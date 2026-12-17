@@ -1,0 +1,9 @@
+{"name": "back-to-lunchtime",
+ "turns": [{"text": "Help me plan a dinner menu for six people, one of them vegetarian.", "now": "2026-12-17T12:40"},
+           {"let_go": true},
+           {"text": "Suggest three names for a grey kitten.", "now": "2026-12-17T16:00"},
+           {"let_go": true},
+           {"text": "back to what we were saying at lunchtime", "now": "2026-12-17T18:30"}],
+ "not_screen": ["kitten"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'past' AND lower(body) LIKE '%kitten%'", "is": "1"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'past' AND lower(body) LIKE '%dinner%'", "is": "0"}]}

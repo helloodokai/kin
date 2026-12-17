@@ -11,7 +11,7 @@ A case is JSON:
    "not_screen": ["words it must not contain", ...],
    "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...]}
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
-to press Yes on the send kin last asked about; "now" is the
+to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread; "now" is the
 page's clock, so a replay sees the same time it was recorded at.
 """
 import json, os, sqlite3, sys
@@ -43,6 +43,9 @@ def play(case, record):
         blocks = []
         for t in case["turns"]:
             inp = dict(t)
+            if inp.pop("let_go", False):   # the person lets go of the thread (something else)
+                d.call("let_go")
+                continue
             if inp.pop("yes", False):   # the person presses Yes on the send kin asked about
                 asked = [b for b in blocks if b.get("type") == "ask" and b.get("send")]
                 if not asked:

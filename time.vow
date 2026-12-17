@@ -328,3 +328,62 @@ pub fn clock_shaped(t: str) -> bool
 {
     return re_test(t, "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})?$");
 }
+
+// when a request looks back to: "just" for the last answer, "FROM TO" on the person's clock ("2026-12-17T11:30
+// 2026-12-17T14:30"), or "" when it names no time. `at` is their time now ("2026-12-17T16:05").
+pub fn back_when(said: str, at: str) -> str uses Alloc
+  example back_when("what did you just say?", "2026-12-17T16:05") == "just"
+  example back_when("say that again", "2026-12-17T16:05") == "just"
+  example back_when("back to what we were saying at lunchtime", "2026-12-17T16:05") == "2026-12-17T11:30 2026-12-17T14:30"
+  example back_when("what were we talking about yesterday?", "2026-12-17T16:05") == "2026-12-16T00:00 2026-12-16T23:59"
+  example back_when("what did we say yesterday afternoon", "2026-12-17T16:05") == "2026-12-16T12:00 2026-12-16T18:00"
+  example back_when("the thing from this morning", "2026-12-17T16:05") == "2026-12-17T05:00 2026-12-17T12:00"
+  example back_when("what were we on about last night", "2026-12-17T08:00") == "2026-12-16T17:00 2026-12-16T23:59"
+  example back_when("what we said on Monday", "2026-12-17T16:05") == "2026-12-14T00:00 2026-12-14T23:59"
+  example back_when("what we said on Thursday", "2026-12-17T16:05") == "2026-12-10T00:00 2026-12-10T23:59"
+  example back_when("anything from last week?", "2026-12-17T16:05") == "2026-12-10T00:00 2026-12-16T23:59"
+  example back_when("what were we saying earlier", "2026-12-17T16:05") == "2026-12-17T00:00 2026-12-17T16:05"
+  example back_when("what's the weather on Monday", "2026-12-17T16:05") == "2026-12-14T00:00 2026-12-14T23:59"
+  example back_when("what were we saying about Lisbon?", "2026-12-17T16:05") == ""
+{
+    let w = plain_words(said);
+    let text = f" {join(w, " ")} ";
+    if text.contains(" just ") or text.contains(" again ") or text.contains(" a moment ago ") or text.contains(" a minute ago ") { return "just"; }
+    let today = at[0..10];
+    var day = "";
+    if text.contains(" yesterday ") or text.contains(" last night ") { day = date_add_days(today, -1); }
+    if text.contains(" last week ") { return f"{date_add_days(today, -7)}T00:00 {date_add_days(today, -1)}T23:59"; }
+    for x in w {
+        let k = weekday_of(x);
+        if k >= 0 {
+            var back = (date_weekday(today) - k + 7) % 7;
+            if back == 0 { back = 7; }
+            day = date_add_days(today, 0 - back);
+        }
+    }
+    var from = "00:00";
+    var to = "23:59";
+    var part = false;
+    if text.contains(" morning ") { from = "05:00"; to = "12:00"; part = true; }
+    if text.contains(" lunchtime ") or text.contains(" lunch ") { from = "11:30"; to = "14:30"; part = true; }
+    if text.contains(" afternoon ") { from = "12:00"; to = "18:00"; part = true; }
+    if text.contains(" evening ") or text.contains(" tonight ") or text.contains(" last night ") { from = "17:00"; to = "23:59"; part = true; }
+    if day == "" and part { day = today; }
+    if day == "" and (text.contains(" earlier ") or text.contains(" today ")) { return f"{today}T00:00 {at}"; }
+    if day == "" { return ""; }
+    return f"{day}T{from} {day}T{to}";
+}
+
+// the words of what was said, lower case, letters and digits only
+fn plain_words(s: str) -> List[str] uses Alloc
+  example plain_words("What did you JUST say?") == list_of(["what", "did", "you", "just", "say"])
+{
+    var out = list(str);
+    var cur = "";
+    for c in f"{s.to_lower()} " {
+        if (c >= 97u8 and c <= 122u8) or (c >= 48u8 and c <= 57u8) or c >= 128u8 { cur += c as str; continue; }
+        if cur.len > 0 { out.push(cur); }
+        cur = "";
+    }
+    return out;
+}

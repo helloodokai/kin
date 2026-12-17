@@ -126,6 +126,8 @@ voiceEl.addEventListener("click", async () => {
 // an answer takes the middle: kin streams into a line, then gives way to the words. What was asked stays a
 // moment in the line it was said in.
 async function present(blocks, asked = "", picture = "") {
+  // kin's own words said again: it is seen to think back a moment before they form
+  if (blocks.some((b) => b.back)) { kin.set("remembering"); await wait(1600); }
   answered();
   const live = liveEl;
   liveEl = null;
@@ -159,7 +161,52 @@ async function present(blocks, asked = "", picture = "") {
   aside();
   if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
   keepGist();
+  keepHand(stage.textContent);
 }
+
+// at hand (ADR 0025): the few things the person keeps in view rest small along the left edge, each as itself (a
+// face or initials, a picture, a sender, a word), quiet until used. They form and dissolve; a touch brings one
+// into the answer, the small cross lets it go. When an answer is about one, kin passes by it so it is noticed.
+const handEl = document.getElementById("hand");
+const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+async function keepHand(said = "") {
+  if (typeof vow === "undefined") return;
+  let items = [];
+  try { items = JSON.parse((await vow.at_hand()) || "[]"); } catch (_) { return; }
+  const keys = new Set(items.map((i) => String(i.key)));
+  for (const el of [...handEl.children]) {
+    if (keys.has(el.dataset.key)) continue;
+    el.classList.remove("on");
+    setTimeout(() => el.remove(), FADE);
+  }
+  for (const it of items) {
+    if ([...handEl.children].some((el) => el.dataset.key === String(it.key))) continue;
+    const el = Blocks.el("div", "at");
+    el.dataset.key = String(it.key);
+    const face = Blocks.el("button", `face ${it.kind}`);
+    face.type = "button";
+    face.title = `${it.label}: bring it in`;
+    if (it.photo) {
+      const img = document.createElement("img");
+      img.alt = "";
+      Blocks.source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; });
+      face.append(img);
+    } else face.textContent = it.kind === "person" ? initials(it.label) : "";
+    face.addEventListener("click", () => { if (!line.disabled) go({ text: `Show me ${it.label}` }); });
+    const name = Blocks.el("span", "name", it.label);
+    const drop = Blocks.el("button", "drop", "×");
+    drop.type = "button";
+    drop.title = `Let go of ${it.label}`;
+    drop.addEventListener("click", async () => { await vow.let_go_of(String(it.key)); keepHand(); });
+    el.append(face, name, drop);
+    handEl.append(el);
+    el.getBoundingClientRect();
+    el.classList.add("on");
+  }
+  const used = [...handEl.children].find((el) => said && said.toLowerCase().includes(el.querySelector(".name").textContent.toLowerCase()));
+  if (used) setTimeout(() => notice(used, 2600), 1800);
+}
+keepHand();
 
 // news of work running in the background, as kin's loop sends it: {job, saying} as an answer forms, {job, done}
 // when a job is over. Meanwhile the app is free, so other work (an offshoot's step, their own question) goes on.
@@ -326,6 +373,14 @@ function width(text, size) {
 // Words that outgrow one line become a page of their own: wider, left-aligned, wrapping, with no guess.
 const sayEl = document.getElementById("say");
 function fits(text) { return width(text, "22px"); }
+// what is said back on the line (an echo, a guess) stays on the line: cut at a word to fit, ending in an ellipsis
+function oneLine(text, used = 0) {
+  const room = Math.max(120, (line.clientWidth || innerWidth * 0.6) - used - 8);
+  if (fits(text) <= room) return text;
+  const words = text.split(" ");
+  while (words.length > 1 && fits(`${words.join(" ")}…`) > room) words.pop();
+  return `${words.join(" ").replace(/[\s,;:.\-–]+$/, "")}…`;
+}
 // at most once a frame, however many keys and events ask for it
 // where a one-line message sits, so a long one can be held there
 let lineTop = 0;
@@ -366,7 +421,7 @@ function echo(text) {
   if (line.value) return;   // they have started typing already: their new words, not their old ones
   guessEl.classList.remove("go");
   guessEl.classList.add("echo");
-  guessEl.replaceChildren(...letters(text));
+  guessEl.replaceChildren(...letters(oneLine(text)));
   guessing = "";
   requestAnimationFrame(centre);
 }
@@ -416,7 +471,7 @@ function spell(text) {
   guessEl.classList.remove("echo");
   const rest = text.slice(line.value.length);
   guessEl.classList.remove("go");
-  guessEl.replaceChildren(...letters(rest));
+  guessEl.replaceChildren(...letters(oneLine(rest, fits(line.value))));
   guessing = text;
   centre();
 }
@@ -761,6 +816,7 @@ async function home(id) {
 // making, learning or using what it learned it settles into a lattice, and anything else (deciding, trying
 // another way) it folds and reshapes as it thinks
 function moving(doing) {
+  if (doing === "remember") return "remembering";
   if (doing === "search" || doing === "fetch") return "reaching";
   if (doing === "read" || doing === "find" || doing === "look") return "reading";
   if (["put", "make", "grow", "use"].includes(doing)) return "making";

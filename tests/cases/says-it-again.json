@@ -1,0 +1,6 @@
+{"name": "says-it-again",
+ "turns": [{"text": "Give me one short tip for keeping basil alive on a windowsill.", "now": "2026-12-17T09:00"},
+           {"text": "what did you just say?", "now": "2026-12-17T09:01"}],
+ "screen": ["basil"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'trail'", "is": "1"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'trail' AND json_extract(body, '$.words') != ''", "is": "1"}]}

@@ -1,0 +1,456 @@
+import "things";
+// The store: every document kin keeps, in one SQLite table. A document is a kind and a body (text, often JSON),
+// and may belong to another (`of`: an app's data belongs to the app).
+
+const PREVIEW: i64 = 120;
+// how long a dropped thing can still be brought back
+pub const GRACE_DAYS: i64 = 30;
+
+// The store knows its version (SQLite's user_version) and moves itself forward when it is opened, one step per
+// version, all in one transaction (ADR 0017). A store that already holds documents is first copied whole beside
+// it, as kin-before-vN.db, so a move can never lose what was kept.
+pub const STORE_VERSION: i64 = 6;
+
+pub fn store_open(path: str) -> i64 uses Db {
+    let db = db_open(path);
+    if db < 0 { panic(f"store: cannot open {path}: {db_error(-1)}"); }
+    let v = store_version(db);
+    if v < STORE_VERSION { move_store(db, path, v); }
+    // a dropped thing can be brought back for 30 days, then it is gone
+    db_exec(db, "DELETE FROM versions WHERE doc NOT IN (SELECT id FROM docs) AND at < datetime('now', ?)", list_of([f"-{GRACE_DAYS} days"]));
+    return db;
+}
+
+// the version the store is at: 0 for a new store, or one from before versions were kept
+pub fn store_version(db: i64) -> i64 uses Db {
+    return json_i64(db_query(db, "PRAGMA user_version", list(str)), "0.user_version", 0);
+}
+
+fn move_store(db: i64, path: str, from: i64) uses Db {
+    if has_table(db, "docs") {
+        let copy = before_name(path, STORE_VERSION);
+        if not db_exec(db, "VACUUM INTO ?", list_of([copy])) and not has_file_store(copy) {
+            panic(f"store: cannot keep a copy before moving it forward: {db_error(db)}");
+        }
+    }
+    db_exec(db, "BEGIN", list(str));
+    for v in from + 1..STORE_VERSION + 1 {
+        if not store_step(db, v) {
+            let why = db_error(db);
+            db_exec(db, "ROLLBACK", list(str));
+            panic(f"store: cannot move to version {v}: {why}");
+        }
+    }
+    db_exec(db, f"PRAGMA user_version = {STORE_VERSION}", list(str));
+    db_exec(db, "COMMIT", list(str));
+}
+
+// one step forward, to version v; false if it could not be made
+fn store_step(db: i64, v: i64) -> bool uses Db {
+    if v == 1 {
+        // the documents table, as it was before versions were kept (a store from before `of` gains it)
+        if not db_exec(db, "CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP, of INTEGER NOT NULL DEFAULT 0)", list(str)) { return false; }
+        if not has_column(db, "docs", "of") { return db_exec(db, "ALTER TABLE docs ADD COLUMN of INTEGER NOT NULL DEFAULT 0", list(str)); }
+        return true;
+    }
+    if v == 2 {
+        // links between the person's things: an event with a person, at a place (ADR 0017)
+        return db_exec(db, "CREATE TABLE IF NOT EXISTS links(from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, how TEXT NOT NULL, PRIMARY KEY(from_id, to_id, how))", list(str));
+    }
+    if v == 3 {
+        // the bodies a document had before each change or drop, so a change can be undone (ADR 0017)
+        return db_exec(db, "CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY, doc INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, of INTEGER NOT NULL DEFAULT 0, at TEXT DEFAULT CURRENT_TIMESTAMP)", list(str))
+            and db_exec(db, "CREATE INDEX IF NOT EXISTS versions_doc ON versions(doc)", list(str));
+    }
+    if v == 4 {
+        // documents kept before things had shapes become the thing they are; the rest stay as they were
+        let rows = db_query(db, "SELECT id, kind, body FROM docs WHERE kind IN ('markdown', 'link')", list(str));
+        for i in 0..json_len(rows, "") {
+            let moved = as_thing(json_str(rows, f"{i}.kind", ""), json_str(rows, f"{i}.body", ""));
+            if moved.len == 2 and not db_exec(db, "UPDATE docs SET kind = ?, body = ? WHERE id = ?", list_of([moved[0], moved[1], f"{json_i64(rows, f"{i}.id", 0)}"])) { return false; }
+        }
+        return true;
+    }
+    if v == 5 {
+        // facts about the person kept as one plain line become facts that say where they came from
+        let rows = db_query(db, "SELECT id, body, at FROM docs WHERE kind = 'about'", list(str));
+        for i in 0..json_len(rows, "") {
+            let body = as_fact(json_str(rows, f"{i}.body", ""), json_str(rows, f"{i}.at", ""));
+            if not db_exec(db, "UPDATE docs SET body = ? WHERE id = ?", list_of([body, f"{json_i64(rows, f"{i}.id", 0)}"])) { return false; }
+        }
+        return true;
+    }
+    if v == 6 {
+        // the record: one plain line for everything kin did, at the person's time, linked to what it touched
+        return db_exec(db, "CREATE TABLE IF NOT EXISTS record(id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M', 'now', 'localtime')), what TEXT NOT NULL, doc INTEGER NOT NULL DEFAULT 0)", list(str))
+            and db_exec(db, "CREATE INDEX IF NOT EXISTS record_at ON record(at)", list(str));
+    }
+    return false;
+}
+
+fn has_table(db: i64, name: str) -> bool uses Db {
+    return json_len(db_query(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", list_of([name])), "") > 0;
+}
+
+fn has_column(db: i64, table: str, column: str) -> bool uses Db {
+    return json_len(db_query(db, "SELECT name FROM pragma_table_info(?) WHERE name = ?", list_of([table, column])), "") > 0;
+}
+
+// a copy kept from an earlier VACUUM INTO (the same move tried before and stopped) counts as kept
+fn has_file_store(path: str) -> bool uses Db {
+    let other = db_open(path);
+    if other < 0 { return false; }
+    let ok = has_table(other, "docs");
+    db_close(other);
+    return ok;
+}
+
+// where the copy of a store goes before it moves to version v: beside it
+pub fn before_name(path: str, v: i64) -> str uses Alloc
+  example before_name("kin.db", 2) == "kin-before-v2.db"
+  example before_name("/a/b/kin.db", 1) == "/a/b/kin-before-v1.db"
+  example before_name("store", 3) == "store-before-v3.db"
+{
+    let base = if path.ends_with(".db") { path[0..path.len - 3] } else { path };
+    return f"{base}-before-v{v}.db";
+}
+
+pub fn put_doc(db: i64, kind: str, body: str) -> i64 uses Db(write) {
+    if not db_exec(db, "INSERT INTO docs(kind, body) VALUES (?, ?)", list_of([kind, body])) {
+        panic(f"store: cannot save a {kind}: {db_error(db)}");
+    }
+    return db_last_id(db);
+}
+
+// store a document that belongs to another, and give its id
+pub fn put_doc_of(db: i64, kind: str, body: str, of: i64) -> i64 uses Db(write) {
+    if not db_exec(db, "INSERT INTO docs(kind, body, of) VALUES (?, ?, ?)", list_of([kind, body, f"{of}"])) {
+        panic(f"store: cannot save a {kind}: {db_error(db)}");
+    }
+    return db_last_id(db);
+}
+
+// the newest document of a kind that belongs to another, as {"id", "kind", "body"}, or ""
+pub fn doc_of(db: i64, kind: str, of: i64) -> str uses Db(read) {
+    return first_row(db_query(db, "SELECT id, kind, body FROM docs WHERE kind = ? AND of = ? ORDER BY id DESC LIMIT 1", list_of([kind, f"{of}"])));
+}
+
+// give a document a new body, keeping its id, kind and owner; false when there is no such document.
+// The person's documents keep the body they had, so the change can be undone.
+pub fn replace_doc(db: i64, id: i64, body: str) -> bool uses Db(read), Db(write) {
+    keep_version(db, id);
+    return db_exec(db, "UPDATE docs SET body = ? WHERE id = ?", list_of([body, f"{id}"])) and db_changes(db) == 1;
+}
+
+// the newest VERSIONS_KEPT bodies of each of the person's documents are kept; kin's bookkeeping keeps none
+pub const VERSIONS_KEPT: i64 = 20;
+
+fn keep_version(db: i64, id: i64) uses Db(read), Db(write) {
+    let doc = get_doc(db, id);
+    if doc == "" or internal_kind(json_str(doc, "kind", "")) { return; }
+    db_exec(db, "INSERT INTO versions(doc, kind, body, of) SELECT id, kind, body, of FROM docs WHERE id = ?", list_of([f"{id}"]));
+    db_exec(db, "DELETE FROM versions WHERE doc = ? AND id NOT IN (SELECT id FROM versions WHERE doc = ? ORDER BY id DESC LIMIT ?)", list_of([f"{id}", f"{id}", f"{VERSIONS_KEPT}"]));
+}
+
+// a document back as it was before its last change, or back at all after it was dropped (its links stay gone);
+// false when there is nothing to go back to
+pub fn undo_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {
+    let v = first_row(db_query(db, "SELECT id, kind, body, of FROM versions WHERE doc = ? ORDER BY id DESC LIMIT 1", list_of([f"{id}"])));
+    if v == "" { return false; }
+    let back = if get_doc(db, id) == "" {
+        db_exec(db, "INSERT INTO docs(id, kind, body, of) VALUES (?, ?, ?, ?)", list_of([f"{id}", json_str(v, "kind", ""), json_str(v, "body", ""), f"{json_i64(v, "of", 0)}"]))
+    } else {
+        db_exec(db, "UPDATE docs SET body = ? WHERE id = ?", list_of([json_str(v, "body", ""), f"{id}"]))
+    };
+    return back and db_exec(db, "DELETE FROM versions WHERE id = ?", list_of([f"{json_i64(v, "id", 0)}"]));
+}
+
+// the document as {"id", "kind", "body", "of"}, or "" when there is none
+pub fn get_doc(db: i64, id: i64) -> str uses Db(read) {
+    return first_row(db_query(db, "SELECT id, kind, body, of FROM docs WHERE id = ?", list_of([f"{id}"])));
+}
+
+// documents of that kind, or whose body contains query, newest first: [{"id", "kind", "preview"}]
+pub fn find_docs(db: i64, query: str, limit: i64) -> str
+  requires limit > 0
+  uses Db(read)
+{
+    let rows = db_query(db, "SELECT id, kind, substr(body, 1, ?) AS preview FROM docs WHERE ? = '' OR kind = ? OR instr(body, ?) > 0 ORDER BY id DESC LIMIT ?",
+                        list_of([f"{PREVIEW}", query, query, query, f"{limit}"]));
+    return if rows == "" { "[]" } else { rows };
+}
+
+// the documents of exactly this kind, newest first (find_docs also matches any body that mentions the word)
+pub fn docs_of_kind(db: i64, kind: str, limit: i64) -> str
+  requires limit > 0
+  uses Db(read)
+{
+    let rows = db_query(db, "SELECT id, kind, substr(body, 1, ?) AS preview FROM docs WHERE kind = ? ORDER BY id DESC LIMIT ?",
+                        list_of([f"{PREVIEW}", kind, f"{limit}"]));
+    return if rows == "" { "[]" } else { rows };
+}
+
+// one line in the record (ADR 0021): what kin, or an ability, did, in plain words, and the document it touched
+// It is written in the person's time: the page's clock from the last turn, while that is fresh (ten minutes), else
+// this Mac's clock, as for the keeper's lines when kin is closed
+pub fn record(db: i64, what: str, doc: i64) -> bool uses Db(write) {
+    return db_exec(db, "INSERT INTO record(at, what, doc) VALUES (COALESCE((SELECT json_extract(body, '$.now') FROM docs WHERE kind = 'clock' AND at > datetime('now', '-10 minutes') ORDER BY id DESC LIMIT 1), strftime('%Y-%m-%dT%H:%M', 'now', 'localtime')), ?, ?)", list_of([what, f"{doc}"]));
+}
+
+// the page's clock at the start of a turn ("YYYY-MM-DDTHH:MM", the person's time), for the record
+pub fn set_clock(db: i64, now: str) -> bool uses Db(write), Alloc {
+    db_exec(db, "DELETE FROM docs WHERE kind = 'clock'", list(str));
+    return db_exec(db, "INSERT INTO docs(kind, body) VALUES ('clock', ?)", list_of([f"{{\"now\": {json_quote(now[0..16])}}}"]));
+}
+
+// the record from a day on ("YYYY-MM-DD", the person's time), newest first: [{id, at, what, doc}]
+pub fn record_since(db: i64, day: str, limit: i64) -> str
+  requires limit > 0
+  uses Db(read)
+{
+    let rows = db_query(db, "SELECT id, at, what, doc FROM record WHERE at >= ? ORDER BY id DESC LIMIT ?", list_of([day, f"{limit}"]));
+    return if rows == "" { "[]" } else { rows };
+}
+
+// everything of the kinds `keep` says, oldest first, with its links: {"docs": [{id, kind, body, of}], "links": [...]}
+pub fn store_dump(db: i64, kinds: List[str]) -> str uses Db(read), Alloc {
+    var docs = list(str);
+    for k in kinds {
+        let rows = db_query(db, "SELECT id, kind, body, of FROM docs WHERE kind = ? ORDER BY id", list_of([k]));
+        for i in 0..json_len(rows, "") { docs.push(json_raw(rows, f"{i}")); }
+    }
+    let links = db_query(db, "SELECT from_id, to_id, how FROM links", list(str));
+    return f"{{\"docs\": [{join(docs, ", ")}], \"links\": {if links == "" { "[]" } else { links }}}}";
+}
+
+// the kinds the store holds now
+pub fn store_kinds(db: i64) -> List[str] uses Db(read), Alloc {
+    let rows = db_query(db, "SELECT DISTINCT kind FROM docs", list(str));
+    var out = list(str);
+    for i in 0..json_len(rows, "") { out.push(json_str(rows, f"{i}.kind", "")); }
+    return out;
+}
+
+// what a dump holds, taken into this store: each document new (or matched to one already here with the same kind
+// and body), parents before what belongs to them, links between them kept. Gives how many came in new
+pub fn store_take(db: i64, dump: str) -> i64 uses Db(read), Db(write), Alloc {
+    var ids = map(i64, i64);
+    var added = 0;
+    for i in 0..json_len(dump, "docs") {
+        let old = json_i64(dump, f"docs.{i}.id", 0);
+        let kind = json_str(dump, f"docs.{i}.kind", "");
+        let body = json_str(dump, f"docs.{i}.body", "");
+        if kind == "" { continue; }
+        let same = db_query(db, "SELECT id FROM docs WHERE kind = ? AND body = ? LIMIT 1", list_of([kind, body]));
+        if json_len(same, "") > 0 { ids.set(old, json_i64(same, "0.id", 0)); continue; }
+        let of = json_i64(dump, f"docs.{i}.of", 0);
+        ids.set(old, put_doc_of(db, kind, body, if of > 0 and ids.has(of) { ids.get(of) } else { 0 }));
+        added += 1;
+    }
+    for i in 0..json_len(dump, "links") {
+        let a = json_i64(dump, f"links.{i}.from_id", 0);
+        let b = json_i64(dump, f"links.{i}.to_id", 0);
+        if ids.has(a) and ids.has(b) {
+            db_exec(db, "INSERT OR IGNORE INTO links(from_id, to_id, how) VALUES (?, ?, ?)", list_of([f"{ids.get(a)}", f"{ids.get(b)}", json_str(dump, f"links.{i}.how", "")]));
+        }
+    }
+    return added;
+}
+
+example "a dump taken into a fresh store" {
+    let a = store_open(":memory:");
+    let tom = put_doc(a, "person", "{\"name\": \"Tom\"}");
+    let lunch = put_doc(a, "event", "{\"title\": \"Lunch\", \"at\": \"2026-12-18T13:00\"}");
+    set_links(a, lunch, "[{\"to\": " + f"{tom}" + ", \"how\": \"with\"}]");
+    put_doc(a, "state", "{}");
+    let dump = store_dump(a, list_of(["person", "event"]));
+    let b = store_open(":memory:");
+    check store_take(b, dump) == 2;
+    check store_take(b, dump) == 0;                         // taking it again adds nothing
+    check links_words(b, json_i64(bodies_of_kind(b, "event", 1), "0.id", 0)) == "with Tom";
+    check json_len(bodies_of_kind(b, "state", 1), "") == 0;
+}
+
+// every document of a kind whole, newest first: [{id, body}]
+pub fn bodies_of_kind(db: i64, kind: str, limit: i64) -> str
+  requires limit > 0
+  uses Db(read)
+{
+    let rows = db_query(db, "SELECT id, body FROM docs WHERE kind = ? ORDER BY id DESC LIMIT ?", list_of([kind, f"{limit}"]));
+    return if rows == "" { "[]" } else { rows };
+}
+
+// the things of a kind that came from somewhere outside kin (the Mac, an ability), as {"origin": doc id}
+pub fn things_from(db: i64, kind: str) -> str uses Db(read), Alloc {
+    let rows = db_query(db, "SELECT id, json_extract(body, '$.origin') AS origin FROM docs WHERE kind = ? AND json_valid(body) AND json_extract(body, '$.origin') IS NOT NULL",
+                        list_of([kind]));
+    var pairs = list(str);
+    for i in 0..json_len(rows, "") {
+        pairs.push(f"{json_quote(json_str(rows, f"{i}.origin", ""))}: {json_i64(rows, f"{i}.id", 0)}");
+    }
+    return f"{{{join(pairs, ", ")}}}";
+}
+
+// the thing of a kind that came from `origin` ("cal:E1", "read_gmail:18c2f"), or 0
+pub fn thing_from(db: i64, kind: str, origin: str) -> i64 uses Db(read) {
+    let rows = db_query(db, "SELECT id FROM docs WHERE kind = ? AND json_valid(body) AND json_extract(body, '$.origin') = ? LIMIT 1", list_of([kind, origin]));
+    return json_i64(rows, "0.id", 0);
+}
+
+// like find_docs, but only the person's content: never kin's own bookkeeping (internal_kind)
+pub fn find_content(db: i64, query: str, limit: i64) -> str
+  requires limit > 0
+  uses Db(read)
+{
+    let rows = db_query(db, f"SELECT id, kind, substr(body, 1, ?) AS preview FROM docs WHERE kind NOT IN ({internal_kinds()}) AND (? = '' OR kind = ? OR instr(body, ?) > 0) ORDER BY id DESC LIMIT ?",
+                        list_of([f"{PREVIEW}", query, query, query, f"{limit}"]));
+    return if rows == "" { "[]" } else { rows };
+}
+
+// whether text is one JSON object, the shape an app's data keeps
+pub fn json_object(s: str) -> bool
+  example json_object("{\"a\": 1}")
+  example not json_object("[1]")
+  example not json_object("{oops")
+{
+    return json_valid(s) and s.trim().starts_with("{");
+}
+
+// kin's own bookkeeping, never the person's content: never found, read, shown or changed as a document.
+// Its memory (the trail and its vectors), the suggestions it kept, its settings, sign-ins and abilities included.
+pub fn internal_kind(kind: str) -> bool
+  example internal_kind("state")
+  example internal_kind("trail")
+  example internal_kind("asked_vec")
+  example not internal_kind("table")
+{
+    return internal_kinds().contains(f"'{kind}'");
+}
+// the same kinds, quoted for SQL
+fn internal_kinds() -> str uses Alloc {
+    return "'state', 'recipe', 'key', 'theme', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'search', 'signin', 'ability', 'growing', 'away', 'job', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock'";
+}
+
+pub fn drop_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {
+    keep_version(db, id);
+    let gone = db_exec(db, "DELETE FROM docs WHERE id = ?", list_of([f"{id}"])) and db_changes(db) == 1;
+    if gone { db_exec(db, "DELETE FROM links WHERE from_id = ? OR to_id = ?", list_of([f"{id}", f"{id}"])); }
+    return gone;
+}
+
+// a thing's links become exactly these (a JSON list of {to, how}); refusal has checked them
+pub fn set_links(db: i64, from: i64, links: str) uses Db(write) {
+    db_exec(db, "DELETE FROM links WHERE from_id = ?", list_of([f"{from}"]));
+    for i in 0..json_len(links, "") {
+        db_exec(db, "INSERT OR IGNORE INTO links(from_id, to_id, how) VALUES (?, ?, ?)",
+            list_of([f"{from}", f"{json_i64(links, f"{i}.to", 0)}", json_str(links, f"{i}.how", "")]));
+    }
+}
+
+// a thing's links in words, both ways ("with Anna, at Home"), or ""
+pub fn links_words(db: i64, id: i64) -> str uses Db(read), Alloc {
+    let rows = db_query(db, "SELECT l.how AS how, d.kind AS kind, d.body AS body FROM links l JOIN docs d ON d.id = l.to_id WHERE l.from_id = ? UNION ALL SELECT l.how AS how, d.kind AS kind, d.body AS body FROM links l JOIN docs d ON d.id = l.from_id WHERE l.to_id = ? ORDER BY 1", list_of([f"{id}", f"{id}"]));
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        out.push(f"{json_str(rows, f"{i}.how", "")} {thing_name(json_str(rows, f"{i}.kind", ""), json_str(rows, f"{i}.body", ""))}");
+    }
+    return join(out, ", ");
+}
+
+// the newest document of a kind, as get_doc gives it, or ""
+pub fn latest_doc(db: i64, kind: str) -> str uses Db(read) {
+    return first_row(db_query(db, "SELECT id, kind, body FROM docs WHERE kind = ? ORDER BY id DESC LIMIT 1", list_of([kind])));
+}
+
+// the first row of a query's rows as a JSON object, or "" when there is none
+fn first_row(rows: str) -> str
+  example first_row("[{\"id\": 1}]") == "{\"id\": 1}"
+  example first_row("[]") == ""
+  example first_row("") == ""
+{
+    if rows == "" or json_len(rows, "") == 0 { return ""; }
+    return json_raw(rows, "0");
+}
+
+example "put, get, find and drop" {
+    let db = store_open(":memory:");
+    let a = put_doc(db, "note", "buy milk");
+    let b = put_doc(db, "book", "{\"title\": \"Dune\"}");
+    check a > 0 and b > a;
+    check json_str(get_doc(db, a), "body", "") == "buy milk";
+    check json_str(get_doc(db, b), "kind", "") == "book";
+    check get_doc(db, 999) == "";
+    check json_len(find_docs(db, "book", 10), "") == 1;
+    check json_str(bodies_of_kind(db, "book", 10), "0.body", "") == "{\"title\": \"Dune\"}";
+    check json_i64(find_docs(db, "milk", 10), "0.id", 0) == a;
+    check json_len(find_docs(db, "", 10), "") == 2;
+    check json_i64(find_docs(db, "", 10), "0.id", 0) == b;
+    check json_len(find_docs(db, "", 1), "") == 1;
+    let c = put_doc(db, "book", "{\"title\": \"Emma\"}");
+    check json_i64(latest_doc(db, "book"), "id", 0) == c;
+    check latest_doc(db, "nothing") == "";
+    check drop_doc(db, a);
+    check not drop_doc(db, a);
+    put_doc(db, "note", "about the book");
+    check json_len(docs_of_kind(db, "about", 10), "") == 0;
+    check json_len(docs_of_kind(db, "book", 10), "") == 2;
+    let data = put_doc_of(db, "data", "{\"n\": 1}", c);
+    check json_i64(doc_of(db, "data", c), "id", 0) == data;
+    check json_i64(get_doc(db, data), "of", 0) == c;
+    check doc_of(db, "data", 999) == "";
+    check replace_doc(db, data, "{\"n\": 2}");
+    check json_str(get_doc(db, data), "body", "") == "{\"n\": 2}";
+    check not replace_doc(db, 999, "x");
+    check get_doc(db, a) == "";
+}
+
+// three changes then an undo leave the second; a dropped thing comes back; bookkeeping keeps no versions
+example "the record" {
+    let db = store_open(":memory:");
+    check record(db, "Kept the list “Films”", 7);
+    check record(db, "Told you: Dentist", 8);
+    let rows = record_since(db, "2000-01-01", 10);
+    check json_len(rows, "") == 2;
+    check json_str(rows, "0.what", "") == "Told you: Dentist";
+    check json_str(rows, "0.at", "").len == 16;
+    check json_len(record_since(db, "2999-01-01", 10), "") == 0;
+}
+
+example "versions and undo" {
+    let db = store_open(":memory:");
+    let a = put_doc(db, "note", "{\"title\": \"n\", \"text\": \"one\"}");
+    check replace_doc(db, a, "two");
+    check replace_doc(db, a, "three");
+    check undo_doc(db, a);
+    check json_str(get_doc(db, a), "body", "") == "two";
+    check undo_doc(db, a);
+    check json_str(get_doc(db, a), "body", "").contains("one");
+    check not undo_doc(db, a);
+    check drop_doc(db, a);
+    check undo_doc(db, a);
+    check json_str(get_doc(db, a), "kind", "") == "note";
+    let s = put_doc(db, "state", "x");
+    check replace_doc(db, s, "y");
+    check not undo_doc(db, s);
+    for i in 0..30 { replace_doc(db, a, f"{i}"); }
+    check json_i64(db_query(db, "SELECT count(*) AS n FROM versions WHERE doc = ?", list_of([f"{a}"])), "0.n", 0) == VERSIONS_KEPT;
+}
+
+// the person's content is found; kin's own bookkeeping never is
+example "find_content skips bookkeeping" {
+    let db = store_open(":memory:");
+    let a = put_doc(db, "note", "trail of thought");
+    put_doc(db, "trail", "{\"gist\": \"trail\"}");
+    check json_len(find_content(db, "trail", 10), "") == 1;
+    check json_i64(find_content(db, "trail", 10), "0.id", 0) == a;
+    check json_len(find_content(db, "", 10), "") == 1;
+}
+
+// a preview is for choosing, not reading
+example "previews are short" {
+    let db = store_open(":memory:");
+    var long = "";
+    for i in 0..50 { long += "words "; }
+    put_doc(db, "note", long);
+    check json_str(find_docs(db, "note", 5), "0.preview", "").len <= PREVIEW;
+}

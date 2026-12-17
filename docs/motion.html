@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kin: one motion</title>
+<!-- One of kin's motions, live, filling this frame; the look shows each in its own frame.
+     ?state=making&theme=dark, or &show=attend|offshoot|expand|travel for the motions that are more than one state. -->
+<style>
+:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; }
+:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); font: 300 12px/1.4 system-ui, -apple-system, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); }
+.thing { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46%; height: 26%; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--soft); opacity: .5; }
+.word { position: absolute; transform: translateX(-50%); color: var(--soft); letter-spacing: .04em; white-space: nowrap; }
+</style>
+</head>
+<body>
+<script src="../ui/presence.js"></script>
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = q.get("theme") || "dark";
+const canvas = () => document.body.appendChild(document.createElement("canvas"));
+// never larger than in the app (scale 1), so what is seen here is what kin does; smaller in a small frame
+const W = innerWidth, H = innerHeight, scale = Math.min(1, Math.min(W, H) / 230);
+const show = q.get("show");
+
+if (show === "attend") {
+  // drawing the eye: the flock flows round the edge of a thing, then rests again
+  const thing = document.body.appendChild(Object.assign(document.createElement("div"), { className: "thing" }));
+  const kin = Presence(canvas(), { scale, at: [W * 0.15, H * 0.75] });
+  const cycle = () => { kin.attend(thing.getBoundingClientRect()); setTimeout(() => { kin.attend(null); kin.to(W * 0.15, H * 0.75); }, 5000); };
+  cycle(); setInterval(cycle, 9000);
+} else if (show === "offshoot") {
+  // an offshoot splits off to the side, works in the lattice, waits, and comes home
+  const kin = Presence(canvas(), { scale, at: [W * 0.3, H * 0.5] });
+  const c = canvas(); c.style.transition = "opacity 1.2s ease";
+  const shoot = Presence(c, { count: 240, scale: scale * 0.62, at: [W * 0.3, H * 0.5] });
+  const word = document.body.appendChild(Object.assign(document.createElement("div"), { className: "word" }));
+  Object.assign(word.style, { left: `${W * 0.72}px`, top: `${H * 0.5 + 46 * scale}px`, transition: "opacity .9s ease, color .6s ease" });
+  const run = () => {
+    c.style.opacity = 0.9; shoot.to(W * 0.72, H * 0.5); shoot.set("making");
+    word.textContent = "learning to count bank holidays"; word.style.opacity = 1; word.style.color = "var(--soft)";
+    setTimeout(() => { shoot.set("waiting"); word.textContent = "bank holidays"; word.style.color = "var(--ink)"; }, 6000);
+    setTimeout(() => { shoot.to(W * 0.3, H * 0.5); shoot.set("resting"); word.style.opacity = 0; c.style.opacity = 0; }, 9500);
+  };
+  run(); setInterval(run, 12000);
+} else if (show === "expand") {
+  // left alone, kin spreads wide and fades like mist; someone comes back and it gathers
+  const kin = Presence(canvas(), { scale, at: [W / 2, H / 2] });
+  const run = () => { kin.set("idle"); setTimeout(() => kin.set("resting"), 7000); };
+  run(); setInterval(run, 10000);
+} else if (show === "travel") {
+  // kin lives on the whole screen: it moves to wherever it is wanted, the far motes last
+  const kin = Presence(canvas(), { scale, at: [W * 0.2, H * 0.3] });
+  const spots = [[W * 0.8, H * 0.35], [W * 0.55, H * 0.75], [W * 0.2, H * 0.3]];
+  let i = 0; setInterval(() => { kin.to(...spots[i++ % spots.length]); }, 3200);
+} else {
+  Presence(canvas(), { scale, at: [W / 2, H / 2] }).set(q.get("state") || "resting");
+}
+</script>
+</body>
+</html>

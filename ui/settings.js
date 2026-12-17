@@ -1,0 +1,200 @@
+// The cog: which provider, model, thinking and decision model kin runs on, web search, the Mac's stores kin may
+// read, what kin can reach, keys, theme, and your memory: export, import, forgetting.
+"use strict";
+
+const Settings = (() => {
+  const cog = document.getElementById("cog");
+  const panel = document.getElementById("settings");
+  const set = (id, text) => { document.getElementById(id).textContent = text; };
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("kin-theme", theme);
+    for (const b of panel.querySelectorAll(".themes button")) b.setAttribute("aria-pressed", String(b.dataset.theme === theme));
+  }
+
+  // what kin runs on, and what the settings would change it to; a change to these restarts kin
+  const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5" };
+  const KEYS = [["openai", "OpenAI", "for its models and the trail's embeddings"], ["anthropic", "Anthropic", "for Claude"],
+    ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for classifying and deciding"],
+    ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
+  let now = {}, want = {}, lists = null;
+  const $ = (id) => document.getElementById(id);
+  const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v || b.dataset.p === v)); };
+  const provider = (name) => name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama" : "openai";
+
+  async function load() {
+    if (typeof vow === "undefined") return;
+    const s = JSON.parse(await vow.settings());
+    now = { provider: provider(s.name || "openai:"), model: s.model, thinking: s.thinking, decide: s.decide };
+    want = { ...now };
+    press("s-search", s.search); set("s-search-label", s.search_label);
+    for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!(s.mac && s.mac[b.dataset.v])));
+    keys(s.keys);
+    reach();
+    applyTheme(s.theme);
+    set("s-version", s.version || "");
+    voices(s.voices || ["kin"], s.voice || "kin");
+    show();
+    lists = JSON.parse(await vow.models());
+    show();
+  }
+
+  // updates: a press checks GitHub for a newer kin; when there is one the button offers it, and a second press
+  // installs it in the background (kin closes and opens again, knowing all it knew)
+  const updateSaid = (text) => { $("s-update-said").hidden = !text; $("s-update-said").textContent = text; };
+  $("s-update").addEventListener("click", async () => {
+    const b = $("s-update");
+    if (b.dataset.latest) {
+      b.disabled = true;
+      updateSaid(await vow.install_update().catch(() => false)
+        ? "Updating. I'll close and open again when it's done, knowing everything I knew."
+        : "I couldn't start the update.");
+      return;
+    }
+    b.disabled = true; updateSaid("Checking…");
+    let u;
+    try { u = JSON.parse(await vow.check_update()); } catch (_) { u = { error: "I couldn't reach GitHub" }; }
+    b.disabled = false;
+    if (u.error) { updateSaid(u.error); return; }
+    if (!u.newer) { updateSaid("This is the latest version."); return; }
+    b.dataset.latest = u.latest; b.textContent = `Update to ${u.latest}`; b.classList.add("go");
+    updateSaid(`kin ${u.latest} is out.`);
+  });
+
+  // Odokai's site opens in the browser, as every link does
+  $("odokai").addEventListener("click", (ev) => { ev.preventDefault(); window.open("https://odok.ai"); });
+
+  function show() {
+    press("s-providers", want.provider); press("s-thinking", want.thinking); press("s-decide", want.decide);
+    $("s-thinking-t").hidden = $("s-thinking").hidden = want.provider === "anthropic";
+    // OpenAI's models think little at low and refuse none, so there is no off to offer
+    document.querySelector('#s-thinking [data-v="off"]').hidden = want.provider === "openai";
+    // dated snapshots (gpt-4o-2024-08-06) left out; newest names first
+    const names = lists ? lists[want.provider].filter((n) => !/-\d{4}-\d{2}-\d{2}$|-\d{8}$/.test(n) || n === want.model) : [want.model];
+    const all = names.length ? [...new Set([want.model, ...names].filter(Boolean))].filter((n) => names.includes(n) || n === want.model) : [];
+    const sel = $("s-models");
+    sel.replaceChildren(...all.sort().reverse().map((n) => { const o = document.createElement("option"); o.value = o.textContent = n; return o; }));
+    if (!all.length) { const o = document.createElement("option"); o.textContent = want.provider === "ollama" ? "Ollama isn't running, or has no models" : "Add its key below to see its models"; o.value = ""; sel.append(o); }
+    sel.value = all.includes(want.model) ? want.model : (all[0] || "");
+    want.model = sel.value;
+    const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
+    $("s-switch").hidden = !changed || !want.model;
+  }
+
+  // the voices kin speaks in, by kin's names for them; the next voice call is in the one chosen
+  function voices(names, chosen) {
+    const sel = $("s-voice");
+    sel.replaceChildren(...names.map((n) => { const o = document.createElement("option"); o.value = o.textContent = n; return o; }));
+    sel.value = chosen;
+  }
+  $("s-voice").addEventListener("change", (e) => { if (typeof vow !== "undefined") vow.set_voice(e.target.value); });
+
+  // each ability, sign-in and learned key, with what it may do; Remove turns it off for good
+  async function reach() {
+    const all = JSON.parse(await vow.reach());
+    const empty = document.createElement("span"); empty.className = "note"; empty.textContent = "Nothing yet. When kin learns to use a service, it shows here.";
+    $("s-reach").replaceChildren(...(all.length ? all.map((r) => {
+      const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
+      row.className = "row"; b.textContent = r.what; note.textContent = r.may;
+      const off = document.createElement("button"); off.className = "quiet"; off.textContent = "Remove";
+      off.addEventListener("click", async () => { if (await vow.turn_off(r.id)) reach(); });
+      row.append(b, note, off);
+      return row;
+    }) : [empty]));
+  }
+
+  function keys(have) {
+    $("s-keys").replaceChildren(...KEYS.map(([p, label, why]) => {
+      const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
+      row.className = "row"; b.textContent = label; note.textContent = have[p] ? `kept, ${why}` : why;
+      const act = document.createElement("button"); act.className = "quiet"; act.textContent = have[p] ? "Replace" : "Add";
+      act.addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "password"; input.placeholder = `Paste the ${label} key, then Return`; input.autocomplete = "off";
+        input.spellcheck = false; input.setAttribute("data-gramm", "false");
+        input.addEventListener("keydown", async (ev) => {
+          if (ev.key === "Escape") { ev.stopPropagation(); load(); }
+          if (ev.key !== "Enter" || !input.value.trim()) return;
+          if (await vow.set_model_key(p, input.value)) load();
+        });
+        row.after(input); input.focus();
+      });
+      row.append(b, note, act);
+      if (have[p]) {
+        const drop = document.createElement("button"); drop.className = "quiet"; drop.textContent = "Remove";
+        drop.addEventListener("click", async () => { if (await vow.drop_model_key(p)) load(); });
+        row.append(drop);
+      }
+      return row;
+    }));
+  }
+
+  for (const b of $("s-providers").querySelectorAll("button")) b.addEventListener("click", () => {
+    want.provider = b.dataset.p;
+    want.model = want.provider === now.provider ? now.model : DEFAULTS[want.provider] || "";
+    show();
+  });
+  $("s-models").addEventListener("change", (ev) => { want.model = ev.target.value; show(); });
+  for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => { want.thinking = b.dataset.v; show(); });
+  for (const b of $("s-decide").querySelectorAll("button")) b.addEventListener("click", () => { want.decide = b.dataset.v; show(); });
+  for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { if (await vow.set_search(b.dataset.v)) load(); });
+  // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it
+  const MAC_PANE = { calendar: "Calendars", contacts: "Contacts", reminders: "Reminders" };
+  for (const b of $("s-mac").querySelectorAll("button")) b.addEventListener("click", async () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    if (!(await vow.set_mac(b.dataset.v, on))) return;
+    b.setAttribute("aria-pressed", String(on));
+    if (!on) return;
+    set("s-mac-note", "Reading…");
+    const r = JSON.parse(await vow.mac_sync());
+    const no = r.refused.filter((x) => x === b.dataset.v);
+    set("s-mac-note", no.length ? `The Mac said no. Allow kin in System Settings, Privacy & Security, ${MAC_PANE[no[0]]}.`
+                                : "kin reads these and keeps up with them; it never changes them.");
+  });
+  $("s-go").addEventListener("click", async () => {
+    if (await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide)) { set("s-why", "Restarting…"); vow.restart(); }
+  });
+  // everything kin has, as files in Downloads; and an export's kin.json taken back in
+  const memoryNote = (text) => { $("s-memory-note").hidden = !text; set("s-memory-note", text); };
+  $("s-export").addEventListener("click", async () => {
+    memoryNote("Exporting…");
+    const dir = await vow.export_all();
+    memoryNote(dir ? `Saved in your Downloads as “${dir.replace("Downloads/", "")}”.` : "kin could not write to your Downloads.");
+  });
+  $("s-import").addEventListener("click", () => $("s-import-file").click());
+  $("s-import-file").addEventListener("change", async (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    const n = await vow.import_all(await f.text());
+    memoryNote(n < 0 ? "That isn't a kin export: choose the kin.json inside one." : n === 0 ? "kin already had all of it." : `Brought in ${n} ${n === 1 ? "thing" : "things"}.`);
+  });
+  // forgetting everything asks once more, then the page starts afresh
+  const showId = (id, on) => { $(id).hidden = !on; };
+  $("s-forget-ask").addEventListener("click", () => { showId("s-forget", false); showId("s-forget-sure", true); });
+  $("s-forget-no").addEventListener("click", () => { showId("s-forget", true); showId("s-forget-sure", false); });
+  $("s-forget-go").addEventListener("click", async () => { if (await vow.forget_everything()) location.reload(); });
+
+  function toggle(open) {
+    cog.setAttribute("aria-expanded", String(open));
+    // kin becomes the cog in the corner while they are open, and flows back out after (kin.js)
+    queueMicrotask(() => dispatchEvent(new Event("settings")));
+    if (open) { panel.hidden = false; panel.getBoundingClientRect(); panel.classList.add("on"); load(); }
+    else {
+      panel.classList.remove("on");
+      setTimeout(() => { if (!panel.classList.contains("on")) panel.hidden = true; }, 420);
+      const line = document.getElementById("line");
+      if (!line.disabled && !document.body.classList.contains("asking")) line.focus();
+    }
+  }
+
+  cog.addEventListener("click", () => toggle(cog.getAttribute("aria-expanded") !== "true"));
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && cog.getAttribute("aria-expanded") === "true") toggle(false); });
+  for (const b of panel.querySelectorAll(".themes button")) {
+    b.addEventListener("click", () => { applyTheme(b.dataset.theme); if (typeof vow !== "undefined") vow.set_theme(b.dataset.theme); });
+  }
+  applyTheme(document.documentElement.dataset.theme);
+  load();
+  return { load };
+})();

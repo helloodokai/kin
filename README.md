@@ -1,0 +1,38 @@
+# kin
+
+An assistant for the Mac that is almost nothing until you need it.
+
+There's no window full of features. You say what you want, and kin works it out: it searches, reads, asks you
+for what only you know, and shows you the answer, then gets out of the way. When it can't do something, it
+learns to, and asks you once whether to keep what it learned. Things that take a while go off to the side and
+come back when they're done, so you can carry on.
+
+kin itself is a murmuration: a few hundred soft motes that move the way the work does.
+
+Built with [Vow](https://github.com/helloodokai/vow), so everything kin learns is checked by the compiler before
+it runs, inside limits you can read.
+
+## Install
+
+On a Mac with Apple silicon:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/helloodokai/kin/main/install.sh | sh
+```
+
+Run it again to update, or use Check for updates in kin's settings. Everything kin knows stays in
+`~/Library/Application Support/kin`. Growing new abilities needs Apple's command line tools (`xcode-select --install`).
+
+## Releasing
+
+Raise the version in `update.vow`, merge, then push a tag of the same version (`git tag v0.2.0 && git push origin v0.2.0`).
+The release workflow tests kin, builds Kin.app with `release.sh` and publishes it.
+
+## More
+
+- Site: https://helloodokai.github.io/kin/
+- How it works: [SPEC.md](SPEC.md) and the decisions in [docs/decisions](docs/decisions)
+- The look: [docs/look.html](docs/look.html), every motion live, plus the wordmark and mark
+- Names for every part: [docs/vocabulary.md](docs/vocabulary.md)
+
+kin is always written in lower case.

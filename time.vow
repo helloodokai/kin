@@ -1,0 +1,330 @@
+// Time: when a repeating thing comes next, and when the person should hear about it. Pure, so it can be
+// proved here and used both by kin and by the keeper that holds time while kin is closed (ADR 0018).
+// Times are the person's local time, "YYYY-MM-DDTHH:MM"; days are "YYYY-MM-DD".
+
+// whether kin can keep a repeat: day, weekday, week, 2 weeks, month, year, or a day of the month such as
+// "first monday" or "last friday"
+pub fn repeat_ok(every: str) -> bool
+  example repeat_ok("day")
+  example repeat_ok("2 weeks")
+  example repeat_ok("first monday")
+  example repeat_ok("last friday")
+  example not repeat_ok("fortnightly")
+  example not repeat_ok("fifth monday")
+{
+    if every == "day" or every == "weekday" or every == "week" or every == "2 weeks" or every == "month" or every == "year" { return true; }
+    let w = every.words();
+    return w.len == 2 and nth(w[0]) != 0 and weekday_of(w[1]) >= 0;
+}
+
+// the first time after `after` that a thing at `at` repeating `every` comes again, at the same time of day;
+// "" when it does not repeat. Months keep their day, or the month's last day when it is shorter.
+pub fn next_at(at: str, every: str, after: str) -> str uses Alloc
+  example next_at("2026-12-16T08:00", "day", "2026-12-16T08:01") == "2026-12-17T08:00"
+  example next_at("2026-12-10T08:00", "day", "2026-12-16T09:00") == "2026-12-17T08:00"
+  example next_at("2026-12-18T15:00", "weekday", "2026-12-18T15:00") == "2026-12-21T15:00"
+  example next_at("2026-12-16T08:00", "week", "2026-12-16T08:00") == "2026-12-23T08:00"
+  example next_at("2026-12-16T08:00", "2 weeks", "2026-12-16T08:00") == "2026-12-30T08:00"
+  example next_at("2027-01-31T09:00", "month", "2027-01-31T09:00") == "2027-02-28T09:00"
+  example next_at("2027-01-31T09:00", "month", "2027-02-28T09:00") == "2027-03-31T09:00"
+  example next_at("2028-01-31T09:00", "month", "2028-01-31T09:00") == "2028-02-29T09:00"
+  example next_at("2028-02-29T09:00", "year", "2028-02-29T09:00") == "2029-02-28T09:00"
+  example next_at("2028-02-29T09:00", "year", "2031-03-01T00:00") == "2032-02-29T09:00"
+  example next_at("2026-12-07T19:00", "first monday", "2026-12-07T19:00") == "2027-01-04T19:00"
+  example next_at("2026-12-25T10:00", "last friday", "2026-12-25T10:00") == "2027-01-29T10:00"
+  example next_at("2026-12-16T08:00", "", "2026-12-16T08:00") == ""
+  example next_at("2026-12-16T08:00", "now and then", "2026-12-16T08:00") == ""
+{
+    if not repeat_ok(every) or at.len != 16 { return ""; }
+    let time = at[10..16];
+    let start = at[0..10];
+    for k in 1..2000 {
+        let day = nth_day(start, every, k);
+        if day == "" { return ""; }
+        let next = f"{day}{time}";
+        if next > after and (every != "weekday" or not weekend(day)) { return next; }
+    }
+    return "";
+}
+
+// the k-th repeat after `start`
+fn nth_day(start: str, every: str, k: i64) -> str uses Alloc {
+    if every == "day" or every == "weekday" { return date_add_days(start, k); }
+    if every == "week" { return date_add_days(start, 7 * k); }
+    if every == "2 weeks" { return date_add_days(start, 14 * k); }
+    if every == "month" { return month_day(add_months(start, k), parse_i64(start[8..10], 1)); }
+    if every == "year" { return month_day(add_months(start, 12 * k), parse_i64(start[8..10], 1)); }
+    let w = every.words();
+    return weekday_in_month(add_months(start, k), nth(w[0]), weekday_of(w[1]));
+}
+
+// the first day of the month `k` months after the month of `day`
+fn add_months(day: str, k: i64) -> str uses Alloc
+  example add_months("2026-12-16", 1) == "2027-01-01"
+  example add_months("2026-01-31", 13) == "2027-02-01"
+{
+    let m = parse_i64(day[0..4], 0) * 12 + parse_i64(day[5..7], 1) - 1 + k;
+    return f"{m / 12}-{two(m % 12 + 1)}-01";
+}
+
+// day `d` of the month starting `first`, or its last day when the month is shorter
+fn month_day(first: str, d: i64) -> str uses Alloc
+  example month_day("2027-02-01", 31) == "2027-02-28"
+  example month_day("2028-02-01", 29) == "2028-02-29"
+  example month_day("2027-03-01", 5) == "2027-03-05"
+{
+    let last = days_in_month(first);
+    return f"{first[0..8]}{two(if d > last { last } else { d })}";
+}
+
+fn days_in_month(first: str) -> i64 uses Alloc {
+    return date_days(add_months(first, 1)) - date_days(first);
+}
+
+// the n-th (1..4, or -1 for the last) weekday `w` (0 = Sunday) of the month starting `first`
+fn weekday_in_month(first: str, n: i64, w: i64) -> str uses Alloc
+  example weekday_in_month("2027-01-01", 1, 1) == "2027-01-04"
+  example weekday_in_month("2027-01-01", -1, 5) == "2027-01-29"
+  example weekday_in_month("2027-02-01", 2, 2) == "2027-02-09"
+{
+    if n > 0 {
+        let lead = (w - date_weekday(first) + 7) % 7;
+        return date_add_days(first, lead + 7 * (n - 1));
+    }
+    let last = date_add_days(first, days_in_month(first) - 1);
+    return date_add_days(last, 0 - (date_weekday(last) - w + 7) % 7);
+}
+
+fn nth(word: str) -> i64 {
+    if word == "first" { return 1; }
+    if word == "second" { return 2; }
+    if word == "third" { return 3; }
+    if word == "fourth" { return 4; }
+    if word == "last" { return -1; }
+    return 0;
+}
+
+fn weekday_of(word: str) -> i64 {
+    let names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    for i in 0..7 {
+        if names[i] == word { return i; }
+    }
+    return -1;
+}
+
+fn weekend(day: str) -> bool
+  example weekend("2026-12-19")
+  example not weekend("2026-12-18")
+{
+    let w = date_weekday(day);
+    return w == 0 or w == 6;
+}
+
+fn two(n: i64) -> str uses Alloc {
+    return if n < 10 { f"0{n}" } else { f"{n}" };
+}
+
+// a time `minutes` before `at` ("YYYY-MM-DDTHH:MM"); a day alone counts as 9am
+pub fn minus_minutes(at: str, minutes: i64) -> str uses Alloc
+  example minus_minutes("2026-12-18T13:00", 30) == "2026-12-18T12:30"
+  example minus_minutes("2026-12-18T00:10", 20) == "2026-12-17T23:50"
+  example minus_minutes("2026-12-18", 0) == "2026-12-18T09:00"
+  example minus_minutes("2026-12-18T13:00", 1440) == "2026-12-17T13:00"
+{
+    let full = if at.len == 10 { f"{at}T09:00" } else { at };
+    let total = date_days(full[0..10]) * 1440 + parse_i64(full[11..13], 0) * 60 + parse_i64(full[14..16], 0) - minutes;
+    let day = date_from_days(total / 1440);
+    let m = total % 1440;
+    return f"{day}T{two(m / 60)}:{two(m % 60)}";
+}
+
+// whether a time of day ("HH:MM") falls in quiet hours from `from` to `to`, which may run past midnight
+pub fn quiet_at(time: str, from: str, to: str) -> bool
+  example quiet_at("23:30", "22:00", "07:00")
+  example quiet_at("06:59", "22:00", "07:00")
+  example not quiet_at("07:00", "22:00", "07:00")
+  example not quiet_at("12:00", "22:00", "07:00")
+  example quiet_at("13:30", "13:00", "14:00")
+  example not quiet_at("12:00", "", "")
+{
+    if from == "" or to == "" or from == to { return false; }
+    if from < to { return time >= from and time < to; }
+    return time >= from or time < to;
+}
+
+// what the keeper should do with one event now: "tell" (say it is due), "move" (a repeat whose time has
+// passed goes to its next time), or "" (nothing yet). `quiet` holds a telling back in quiet hours.
+pub fn event_due(body: str, now: str, quiet: bool) -> str uses Alloc
+  example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T09:00", false) == "tell"
+  example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T08:59", false) == ""
+  example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30, \"told\": \"2026-12-18T09:30\"}", "2026-12-18T09:10", false) == ""
+  example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T09:00", true) == ""
+  example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\"}", "2026-12-18T09:30", false) == ""
+  example event_due("{\"title\": \"Bins\", \"at\": \"2026-12-14T07:00\", \"every\": \"week\", \"remind\": 0, \"told\": \"2026-12-14T07:00\"}", "2026-12-15T07:00", false) == "move"
+  example event_due("{\"title\": \"Bins\", \"at\": \"2026-12-14T07:00\", \"every\": \"week\", \"remind\": 0, \"done\": true}", "2026-12-14T08:00", false) == "move"
+  example event_due("{\"title\": \"Call Mum\", \"at\": \"2026-12-18T18:00\", \"remind\": 0, \"done\": true}", "2026-12-18T18:00", false) == ""
+  example event_due("{\"title\": \"Call Mum\", \"at\": \"2026-12-18T18:00\", \"remind\": 0, \"snoozed\": \"2026-12-18T18:10\"}", "2026-12-18T18:05", false) == ""
+  example event_due("{\"title\": \"Call Mum\", \"at\": \"2026-12-18T18:00\", \"remind\": 0, \"snoozed\": \"2026-12-18T18:10\", \"told\": \"2026-12-18T18:00\"}", "2026-12-18T18:10", false) == "tell"
+{
+    let at = json_str(body, "at", "");
+    let every = json_str(body, "every", "");
+    // a repeat moves on once it is done, or once its time has passed and it was told
+    let told = json_str(body, "told", "");
+    let past = minutes_between(at, now) >= 60;
+    if every != "" and repeat_ok(every) and (json_bool(body, "done", false) or (past and told == at)) { return "move"; }
+    if not json_has(body, "remind") or json_bool(body, "done", false) { return ""; }
+    let snoozed = json_str(body, "snoozed", "");
+    if snoozed != "" {
+        return if snoozed <= now and told != snoozed and not quiet { "tell" } else { "" };
+    }
+    let when = minus_minutes(at, json_i64(body, "remind", 0));
+    return if when <= now and told != at and not quiet { "tell" } else { "" };
+}
+
+// minutes from a to b (negative when b is before a); a day alone counts as 9am
+fn minutes_between(a: str, b: str) -> i64 uses Alloc {
+    let x = minus_minutes(a, 0);
+    let y = minus_minutes(b, 0);
+    return (date_days(y[0..10]) - date_days(x[0..10])) * 1440 + (parse_i64(y[11..13], 0) - parse_i64(x[11..13], 0)) * 60 + parse_i64(y[14..16], 0) - parse_i64(x[14..16], 0);
+}
+
+// the event once it has been told: it remembers which time it was told for, so it is told once
+pub fn event_told(body: str) -> str uses Alloc {
+    let snoozed = json_str(body, "snoozed", "");
+    return set_text(body, "told", if snoozed != "" { snoozed } else { json_str(body, "at", "") });
+}
+
+// a repeating event at its next time after now, fresh: not done, not told, not snoozed
+pub fn event_moved(body: str, now: str) -> str uses Alloc
+  example json_str(event_moved("{\"title\": \"Bins\", \"at\": \"2026-12-14T07:00\", \"every\": \"week\", \"remind\": 0, \"done\": true, \"told\": \"2026-12-14T07:00\"}", "2026-12-15T07:00"), "at", "") == "2026-12-21T07:00"
+  example not json_has(event_moved("{\"title\": \"Bins\", \"at\": \"2026-12-14T07:00\", \"every\": \"week\", \"done\": true, \"told\": \"x\"}", "2026-12-15T07:00"), "told")
+  example not json_has(event_moved("{\"title\": \"Bins\", \"at\": \"2026-12-14T07:00\", \"every\": \"week\", \"done\": true}", "2026-12-15T07:00"), "done")
+{
+    let next = next_at(json_str(body, "at", ""), json_str(body, "every", ""), now);
+    var out = "{";
+    var first = true;
+    for k in json_keys(body, "") {
+        if k == "done" or k == "told" or k == "snoozed" { continue; }
+        let v = if k == "at" and next != "" { json_quote(next) } else { json_raw(body, k) };
+        out = if first { f"{out}{json_quote(k)}: {v}" } else { f"{out}, {json_quote(k)}: {v}" };
+        first = false;
+    }
+    return f"{out}}}";
+}
+
+// a JSON object with one text field set
+fn set_text(body: str, field: str, value: str) -> str uses Alloc
+  example json_str(set_text("{\"a\": 1}", "b", "x"), "b", "") == "x"
+  example json_str(set_text("{\"b\": \"y\"}", "b", "x"), "b", "") == "x"
+{
+    var out = "{";
+    var first = true;
+    for k in json_keys(body, "") {
+        if k == field { continue; }
+        out = if first { f"{out}{json_quote(k)}: {json_raw(body, k)}" } else { f"{out}, {json_quote(k)}: {json_raw(body, k)}" };
+        first = false;
+    }
+    let pair = f"{json_quote(field)}: {json_quote(value)}";
+    return if first { f"{out}{pair}}}" } else { f"{out}, {pair}}}" };
+}
+
+// whether the keeper should tell the person a timed ask has come: kin does it itself when it is open, at the minute,
+// so only one still waiting two minutes on (kin closed) is told, and only once
+pub fn when_waiting(body: str, now: str) -> bool uses Alloc
+  example when_waiting("{\"at\": \"2026-12-18T08:00\", \"ask\": \"Weather\"}", "2026-12-18T08:02")
+  example not when_waiting("{\"at\": \"2026-12-18T08:00\", \"ask\": \"Weather\"}", "2026-12-18T08:01")
+  example not when_waiting("{\"at\": \"2026-12-18T08:00\", \"ask\": \"Weather\", \"told\": \"2026-12-18T08:00\"}", "2026-12-18T09:00")
+{
+    let at = json_str(body, "at", "");
+    return at.len == 16 and minutes_between(at, now) >= 2 and json_str(body, "told", "") != at;
+}
+
+// the quiet hours a person keeps ({"from": "22:00", "to": "07:00"}), or 22:00 to 07:00 when they have said none
+pub fn quiet_hours(body: str) -> List[str] uses Alloc
+  example quiet_hours("") == list_of(["22:00", "07:00"])
+  example quiet_hours("{\"from\": \"23:00\", \"to\": \"06:30\"}") == list_of(["23:00", "06:30"])
+  example quiet_hours("{\"from\": \"\", \"to\": \"\"}") == list_of(["", ""])
+{
+    if body == "" or not json_valid(body) { return list_of(["22:00", "07:00"]); }
+    return list_of([json_str(body, "from", ""), json_str(body, "to", "")]);
+}
+
+// how often an ability may run on its own (ADR 0022): every N minutes (5 at least), every hour or N hours, or
+// any of the day-based repeats; the minutes between runs, or 0 when it is a day-based repeat or not a repeat
+pub fn run_minutes(every: str) -> i64
+  example run_minutes("15 minutes") == 15
+  example run_minutes("hour") == 60
+  example run_minutes("2 hours") == 120
+  example run_minutes("1 minute") == 0
+  example run_minutes("day") == 0
+  example run_minutes("soon") == 0
+{
+    if every == "hour" { return 60; }
+    let w = every.words();
+    if w.len != 2 or not is_i64(w[0]) { return 0; }
+    let n = parse_i64(w[0], 0);
+    if w[1] == "minutes" and n >= 5 and n <= 720 { return n; }
+    if w[1] == "hours" and n >= 2 and n <= 48 { return n * 60; }
+    return 0;
+}
+
+// whether an ability may run this often
+pub fn run_ok(every: str) -> bool
+  example run_ok("15 minutes")
+  example run_ok("weekday")
+  example not run_ok("2 minutes")
+{
+    return run_minutes(every) > 0 or repeat_ok(every);
+}
+
+// when an ability that ran at `at` runs next, the first time after `after`
+pub fn next_run(at: str, every: str, after: str) -> str uses Alloc
+  example next_run("2026-12-17T09:00", "15 minutes", "2026-12-17T09:00") == "2026-12-17T09:15"
+  example next_run("2026-12-17T09:00", "15 minutes", "2026-12-17T11:07") == "2026-12-17T11:15"
+  example next_run("2026-12-17T23:30", "hour", "2026-12-17T23:30") == "2026-12-18T00:30"
+  example next_run("2026-12-17T08:00", "weekday", "2026-12-18T08:00") == "2026-12-21T08:00"
+  example next_run("2026-12-17T08:00", "now and then", "2026-12-17T08:00") == ""
+{
+    let step = run_minutes(every);
+    if step == 0 { return next_at(at, every, after); }
+    if at.len != 16 or after.len != 16 { return ""; }
+    let gone = minutes_between(at, after);
+    if gone < 0 { return at; }
+    return minus_minutes(at, 0 - (gone / step + 1) * step);
+}
+
+// "2026-12-18 09:05:31", as the clock gives it, as kin writes a time: "2026-12-18T09:05"
+pub fn minute_of(clock: str) -> str uses Alloc
+  example minute_of("2026-12-18 09:05:31") == "2026-12-18T09:05"
+{
+    return f"{clock[0..10]}T{clock[11..16]}";
+}
+
+// the day in a time as the page gives it ("Thursday 2026-12-17T09:00 (their time)"), or the clock's day ("2026-12-17
+// 09:05:31") when it has none
+pub fn day_of(said: str, clock: str) -> str uses Alloc
+  example day_of("Thursday 2026-12-17T09:00 (their time)", "2026-12-20 10:00:00") == "2026-12-17"
+  example day_of("", "2026-12-20 10:00:00") == "2026-12-20"
+{
+    for w in said.words() {
+        if w.len >= 10 and re_test(w[0..10], "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") { return w[0..10]; }
+    }
+    return clock[0..10];
+}
+
+// a time from the Mac (UTC) on this Mac's clock; "" or a shape local_time does not take comes back as it was
+pub fn as_local(t: str) -> str uses Clock, Alloc {
+    if not clock_shaped(t) { return t; }
+    return local_time(t);
+}
+
+// whether a time is "YYYY-MM-DD HH:MM", seconds optional: the shape local_time takes
+pub fn clock_shaped(t: str) -> bool
+  example not clock_shaped("")
+  example not clock_shaped("2026-12-18")
+  example clock_shaped("2026-12-18 09:30")
+  example clock_shaped("2026-12-18 09:30:05")
+  example not clock_shaped("2026-12-18T09:30:00Z")
+{
+    return re_test(t, "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})?$");
+}

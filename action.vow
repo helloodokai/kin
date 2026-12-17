@@ -1,0 +1,172 @@
+import "signin";
+import "ability";
+// One action per model call (ADR 0005): its shape, the checks before it runs, and the block it becomes.
+
+// the shape every model call answers in (ask_json)
+pub fn action_shape() -> str {
+    return "action: say|ask|show|make|quiet|search|read|fetch|put|find|look|signin|grow|use 'one action, the simplest that moves the task on; quiet: say nothing, only when they did not ask', text: str? 'say: one short paragraph; fetch that sends or changes something (not a read): what it does, in their words, e.g. Email Tom: Lunch on Friday?', title: str? 'ask: what you need; make: a short name for it', fields: [{name: str, label: str, kind: text|long|number|choice|date|secret|photo, choices: [str]? 'choice: the options; end with Other to let them type one not listed', host: str? 'secret: the host the key is for, e.g. api.example.com'}]? 'ask: the form', submit: str? 'ask: the button label', show_kind: text|table|chart|link|html? 'show: how to draw it; html for an app made before', doc: i64? 'show or read: the document id; put: the document to replace whole, or an app to edit or keep data for', edits: [{old: str 'exact text in the app page', new: str}]? 'put with an app doc: small changes to its page', method: GET|POST?, url: str? 'fetch: the full URL', headers: [str]? 'fetch: e.g. Authorization: Bearer {{KEY_NAME}}', body: str? 'fetch or put: the body', kind: str? 'put: a short kind, e.g. book or table', links: [{to: i64 'the id of a person, place, event or other thing kept', how: str 'one word: with, at, for, from, about'}]? 'put one of their things: what it is linked to, e.g. an event with a person, at a place; with doc, these replace its links', html: str? 'make: the page body, HTML with inline style and script, self-contained', also: [str]? 'search: up to 3 more things to look up at the same time', query: str? 'search: what to look up on the web; read: a word or phrase to look for inside the document; find: a kind or words', facts: [str]? 'what you just found out (not what you plan) that later steps in this task need, one short line each', learned: [str]? 'only what is worth knowing next time about how to do things: a working source, a method; never data that changes day to day', about: [{fact: str 'one short line', from: told|seen|guessed 'told: they said it; seen: in their things or on their screen; guessed: you worked it out', replaces: i64? 'the #id of a fact it corrects'}]? 'lasting things you just learned about the person: where they live, family, diet, tastes, plans', auth_url: str? 'signin: the service sign-in (authorize) address from its docs', token_url: str? 'signin: its token address', scope: str? 'signin: the scopes, space-separated, the least that does the job', client_id: str? 'signin: the client ID they registered', client_secret: str? 'signin: the name of the kept key holding their client secret, if the service gave one', key: str? 'signin: a name to keep the sign-in under, e.g. GMAIL; then send Authorization: Bearer {{GMAIL}}', api_host: str? 'signin: the host the token is sent to, e.g. gmail.googleapis.com', forget: [i64]? 'ids of things you keep about them to remove, only when they asked you to forget, stop or change them', let_go: bool? 'true when they want to leave what you were talking about and start on something else; answer only the new thing, or quiet if they named none', name: str? 'grow or use: the ability, lower_case words joined by _', code: str? 'grow: the whole Vow file', input: str? 'use: its arguments as one JSON object, named as in the ability card', gist: str? 'under 8 words kept at the top of their screen: what this conversation is about and how it is going, in their terms, e.g. deleting Skydive transcripts, harder than hoped; change it only when that changes; leave it out when nothing is being talked about yet, as after let_go'";
+}
+
+// why the action cannot run, or "" when it can
+pub fn action_problem(a: str) -> str
+  example action_problem("{\"action\": \"say\", \"text\": \"Hi\"}") == ""
+  example action_problem("{\"action\": \"say\"}") == "say needs text"
+  example action_problem("{\"action\": \"say\", \"text\": \"[Download it](data:text/markdown,%23%20Hi)\"}") == file_link_problem()
+  example action_problem("{\"action\": \"say\", \"text\": \"[Source](https://bbc.co.uk/news)\"}") == ""
+  example action_problem("{\"action\": \"ask\", \"title\": \"Books\", \"fields\": [{\"name\": \"t\", \"label\": \"Title\", \"kind\": \"text\"}]}") == ""
+  example action_problem("{\"action\": \"ask\", \"title\": \"Books\", \"fields\": []}") == "ask needs at least one field"
+  example action_problem("{\"action\": \"ask\", \"title\": \"Pick\", \"fields\": [{\"name\": \"c\", \"label\": \"C\", \"kind\": \"choice\"}]}") == "field c needs choices"
+  example action_problem("{\"action\": \"ask\", \"title\": \"Key\", \"fields\": [{\"name\": \"k\", \"label\": \"Key\", \"kind\": \"secret\"}]}") == "field k needs the host the key is for"
+  example action_problem("{\"action\": \"ask\", \"title\": \"Key\", \"fields\": [{\"name\": \"\", \"label\": \"Key\", \"kind\": \"text\"}]}") == "every field needs a name"
+  example action_problem("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": 4}") == ""
+  example action_problem("{\"action\": \"show\", \"show_kind\": \"table\"}") == "show needs show_kind and doc"
+  example action_problem("{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"https://api.open-meteo.com/v1/forecast\"}") == ""
+  example action_problem("{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"file:///etc/passwd\"}") == "fetch needs an http or https URL"
+  example action_problem("{\"action\": \"fetch\", \"url\": \"https://a.example\"}") == ""
+  example action_problem("{\"action\": \"fetch\", \"method\": \"PUT\", \"url\": \"https://a.example\"}") == "fetch needs method GET or POST"
+  example action_problem("{\"action\": \"put\", \"kind\": \"book\", \"body\": \"Dune\"}") == ""
+  example action_problem("{\"action\": \"put\", \"kind\": \"book\"}") == "put needs kind and body"
+  example action_problem("{\"action\": \"put\", \"doc\": 6, \"edits\": [{\"old\": \"25\", \"new\": \"50\"}]}") == ""
+  example action_problem("{\"action\": \"put\", \"doc\": 6, \"body\": \"Dune, Hyperion\"}") == ""
+  example action_problem("{\"action\": \"put\", \"doc\": 6}") == "put needs kind and body"
+  example action_problem("{\"action\": \"find\", \"query\": \"book\"}") == ""
+  example action_problem("{\"action\": \"search\", \"query\": \"Bath coordinates\"}") == ""
+  example action_problem("{\"action\": \"search\"}") == "search needs a query"
+  example action_problem("{\"action\": \"read\", \"doc\": 3, \"query\": \"topstories\"}") == ""
+  example action_problem("{\"action\": \"read\", \"doc\": 3}") == "read needs doc and query"
+  example action_problem("{\"action\": \"make\", \"title\": \"Tone\", \"html\": \"<button>Play</button><script>new AudioContext()</script>\"}") == ""
+  example action_problem("{\"action\": \"make\", \"title\": \"Tone\"}") == "make needs the page in html"
+  example action_problem("{\"action\": \"grow\", \"name\": \"add_up\", \"code\": \"// adds\\npub fn add_up(a: i64) -> i64 { return a; }\"}") == ""
+  example action_problem("{\"action\": \"grow\", \"name\": \"Add Up\", \"code\": \"x\"}") == "grow needs a name: lower_case words joined by _"
+  example action_problem("{\"action\": \"use\", \"name\": \"add_up\", \"input\": \"{}\"}") == ""
+  example action_problem("{\"action\": \"dance\"}") == "unknown action dance"
+  example action_problem("{\"action\": \"quiet\"}") == ""
+  example action_problem("{\"action\": \"look\"}") == ""
+  example action_problem("not json") == "not a JSON object"
+{
+    if not json_valid(a) or not json_has(a, "action") { return "not a JSON object"; }
+    let kind = json_str(a, "action", "");
+    if kind == "say" {
+        let text = json_str(a, "text", "");
+        if text.trim() == "" { return "say needs text"; }
+        if text.contains("](data:") or text.contains("](blob:") or text.contains("](file:") { return file_link_problem(); }
+        return "";
+    }
+    if kind == "ask" { return form_problem(a); }
+    if kind == "quiet" { return ""; }
+    if kind == "show" {
+        return if json_str(a, "show_kind", "") == "" or json_i64(a, "doc", 0) <= 0 { "show needs show_kind and doc" } else { "" };
+    }
+    if kind == "fetch" {
+        let m = json_str(a, "method", "GET");
+        if m != "GET" and m != "POST" { return "fetch needs method GET or POST"; }
+        let u = json_str(a, "url", "");
+        return if u.starts_with("https://") or u.starts_with("http://") { "" } else { "fetch needs an http or https URL" };
+    }
+    if kind == "put" {
+        // changing a kept document: its kind stays, and an app changes by edits alone
+        if json_i64(a, "doc", 0) > 0 and (json_len(a, "edits") > 0 or json_str(a, "body", "") != "") { return ""; }
+        return if json_str(a, "kind", "") == "" or json_str(a, "body", "") == "" { "put needs kind and body" } else { "" };
+    }
+    if kind == "find" or kind == "look" { return ""; }
+    if kind == "signin" { return signin_problem(a); }
+    if kind == "make" {
+        if json_str(a, "title", "").trim() == "" { return "make needs a title"; }
+        return if json_str(a, "html", "").trim().len < 40 { "make needs the page in html" } else { "" };
+    }
+    if kind == "read" {
+        return if json_i64(a, "doc", 0) <= 0 or json_str(a, "query", "").trim() == "" { "read needs doc and query" } else { "" };
+    }
+    if kind == "search" {
+        return if json_str(a, "query", "").trim() == "" { "search needs a query" } else { "" };
+    }
+    if kind == "grow" {
+        if not ability_name(json_str(a, "name", "")) { return "grow needs a name: lower_case words joined by _"; }
+        return if json_str(a, "code", "").trim().len < 20 { "grow needs the whole Vow file in code" } else { "" };
+    }
+    if kind == "use" { return if ability_name(json_str(a, "name", "")) { "" } else { "use needs the name of an ability you have" }; }
+    return f"unknown action {kind}";
+}
+
+fn form_problem(a: str) -> str {
+    let n = json_len(a, "fields");
+    if n < 1 { return "ask needs at least one field"; }
+    for i in 0..n {
+        let name = json_str(a, f"fields.{i}.name", "");
+        let kind = json_str(a, f"fields.{i}.kind", "");
+        if name.trim() == "" { return "every field needs a name"; }
+        if kind == "choice" and json_len(a, f"fields.{i}.choices") < 1 { return f"field {name} needs choices"; }
+        if kind == "secret" and json_str(a, f"fields.{i}.host", "") == "" { return f"field {name} needs the host the key is for"; }
+    }
+    return "";
+}
+
+// say, ask and show are for the person; search, fetch, put and find are work for kin
+pub fn is_block(a: str) -> bool
+  example is_block("{\"action\": \"say\", \"text\": \"Hi\"}")
+  example not is_block("{\"action\": \"fetch\"}")
+{
+    let k = json_str(a, "action", "");
+    return k == "say" or k == "ask" or k == "show";
+}
+
+// the block the page draws, as {"type": ...}; only for a checked say, ask or show
+pub fn to_block(a: str) -> str
+  example to_block("{\"action\": \"say\", \"text\": \"Hi\", \"url\": null}") == "{\"type\": \"say\", \"text\": \"Hi\"}"
+  example to_block("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": 4}") == "{\"type\": \"show\", \"kind\": \"table\", \"doc\": 4}"
+  example to_block("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": 4, \"text\": \"Kept.\"}") == "{\"type\": \"show\", \"kind\": \"table\", \"doc\": 4, \"text\": \"Kept.\"}"
+  example json_str(to_block("{\"action\": \"ask\", \"title\": \"T\", \"fields\": [{\"name\": \"a\", \"label\": \"A\", \"kind\": \"text\"}]}"), "submit", "") == "Done"
+{
+    let k = json_str(a, "action", "");
+    if k == "say" { return say_block(json_str(a, "text", "")); }
+    if k == "show" {
+        // with text: one short line said above what is shown (that it was kept, what it is)
+        let said = json_str(a, "text", "").trim();
+        let line = if said == "" { "" } else { f", \"text\": {json_quote(said)}" };
+        return f"{{\"type\": \"show\", \"kind\": {json_quote(json_str(a, "show_kind", ""))}, \"doc\": {json_i64(a, "doc", 0)}{line}}}";
+    }
+    let submit = json_str(a, "submit", "");
+    return f"{{\"type\": \"ask\", \"title\": {json_quote(json_str(a, "title", ""))}, \"fields\": {json_raw(a, "fields")}, \"submit\": {json_quote(if submit == "" { "Done" } else { submit })}}}";
+}
+
+pub fn say_block(text: str) -> str
+  example say_block("a \"b\"") == "{\"type\": \"say\", \"text\": \"a \\\"b\\\"\"}"
+{
+    return f"{{\"type\": \"say\", \"text\": {json_quote(text)}}}";
+}
+
+// whether a stored body can be drawn as that show kind: a table needs columns and rows, a chart labels and series
+pub fn drawable(kind: str, body: str) -> bool
+  example drawable("table", "{\"columns\": [\"day\"], \"rows\": [[\"Mon\"]]}")
+  example not drawable("table", "{\"latitude\": 38.7, \"daily\": {}}")
+  example drawable("table", "[{\"day\": \"Mon\", \"max\": 18}]")
+  example drawable("chart", "{\"labels\": [\"Mon\"], \"series\": [{\"name\": \"max\", \"values\": [18]}]}")
+  example not drawable("chart", "{\"labels\": [\"Mon\"]}")
+  example drawable("text", "anything")
+  example drawable("link", "https://a.example")
+  example not drawable("link", "see the site")
+{
+    if kind == "table" {
+        return (json_len(body, "columns") > 0 and json_len(body, "rows") >= 0) or json_len(body, "0") > 0;
+    }
+    if kind == "chart" { return json_len(body, "labels") > 0 and json_len(body, "series") > 0; }
+    if kind == "link" { return body.trim().starts_with("https://") or body.trim().starts_with("http://"); }
+    return body != "";
+}
+
+// the shape is text the model reads, so a stray quote in a note would break every call
+example "the action shape parses, with every field the loop reads" {
+    let schema = json_schema(action_shape());
+    check json_len(schema, "properties.action.enum") == 14;
+    check json_has(schema, "properties.code");
+    check json_has(schema, "properties.html");
+    check json_has(schema, "properties.about");
+    check json_has(schema, "properties.facts");
+    check json_has(schema, "properties.learned");
+}
+
+// a link can't carry a file in kin: links open web pages in the browser, and nothing else. A document is the answer
+// itself, which kin shows and opens whole with its …
+pub fn file_link_problem() -> str uses Alloc {
+    return "a link can't carry a file in kin; write the document itself as your answer, in Markdown opening with a # title: kin shows it and its … saves it to their Downloads and opens it";
+}

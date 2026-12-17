@@ -1,0 +1,94 @@
+"""kin's conversation tests: each case in tests/cases/ plays turns against a fresh copy of kin's doors, with the
+model's answers replayed from tests/cassettes/NAME.cassette, then checks what kin showed and what it kept.
+
+  python3 tests/run.py                 # every case, replayed: no network, no key
+  python3 tests/run.py reminders       # cases whose name contains any of these words
+  RECORD=1 python3 tests/run.py NAME   # play NAME against the live model and record its answers (needs a key)
+
+A case is JSON:
+  {"name": "...", "turns": [{"text": "...", "now": "2026-12-17T09:00"} ...],
+   "screen": ["words the last screen must contain", ...],
+   "not_screen": ["words it must not contain", ...],
+   "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...]}
+A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
+to press Yes on the send kin last asked about; "now" is the
+page's clock, so a replay sees the same time it was recorded at.
+"""
+import json, os, sqlite3, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "bench"))
+from doors import Doors              # noqa: E402
+from bench import turn, screen_text  # noqa: E402
+
+
+def day_of(now):
+    import datetime
+    return datetime.date.fromisoformat(now[:10]).strftime("%A")
+
+
+def play(case, record):
+    cassette = HERE / "cassettes" / f"{case['name']}.cassette"
+    if record:
+        cassette.unlink(missing_ok=True)
+    elif not cassette.exists():
+        return [f"no cassette: record it once with RECORD=1 python3 tests/run.py {case['name']}"]
+    env = {"VOW_MODEL_CASSETTE": str(cassette)}
+    if record:
+        env["VOW_MODEL_MODE"] = "record"
+    d = Doors(env)
+    problems = []
+    try:
+        blocks = []
+        for t in case["turns"]:
+            inp = dict(t)
+            if inp.pop("yes", False):   # the person presses Yes on the send kin asked about
+                asked = [b for b in blocks if b.get("type") == "ask" and b.get("send")]
+                if not asked:
+                    problems.append("a yes was due, but kin did not ask")
+                    break
+                inp = {"send": asked[-1]["send"]}
+            if "now" in inp:
+                inp.setdefault("day", day_of(inp["now"]))
+            blocks, _ = turn(d, inp)
+        screen = screen_text(d, blocks)
+        for w in case.get("screen", []):
+            if w.lower() not in screen.lower():
+                problems.append(f"the screen does not say {w!r}")
+        for w in case.get("not_screen", []):
+            if w.lower() in screen.lower():
+                problems.append(f"the screen says {w!r}")
+        db = sqlite3.connect(d.dir / "kin.db")
+        for c in case.get("store", []):
+            got = db.execute(c["sql"]).fetchone()
+            got = "" if got is None or got[0] is None else str(got[0])
+            if got != str(c["is"]):
+                problems.append(f"{c['sql']} gave {got!r}, not {c['is']!r}")
+        db.close()
+        if problems:
+            problems.append("screen was:\n    " + screen.replace("\n", "\n    "))
+    except Exception as e:
+        problems.append(f"stopped: {e}")
+    finally:
+        d.close()
+    return problems
+
+
+def main(words):
+    record = os.environ.get("RECORD", "") not in ("", "0")
+    cases = [json.loads(p.read_text()) for p in sorted((HERE / "cases").glob("*.json"))]
+    cases = [c for c in cases if not words or any(w in c["name"] for w in words)]
+    failed = 0
+    for c in cases:
+        problems = play(c, record)
+        print(("FAIL " if problems else "ok   ") + c["name"])
+        for p in problems:
+            print("     " + p)
+        failed += bool(problems)
+    print(f"{len(cases) - failed} of {len(cases)} cases passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

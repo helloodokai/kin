@@ -1,0 +1,5 @@
+{"name": "records-what-it-did",
+ "turns": [{"text": "Keep a list called Groceries with milk and eggs.", "now": "2026-12-17T09:00"},
+           {"text": "What have you done today?", "now": "2026-12-17T09:05"}],
+ "screen": ["Groceries"],
+ "store": [{"sql": "SELECT count(*) FROM record WHERE what LIKE 'Kept the list%Groceries%'", "is": "1"}]}

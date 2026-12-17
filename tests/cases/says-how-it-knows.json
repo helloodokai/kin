@@ -1,0 +1,5 @@
+{"name": "says-how-it-knows",
+ "turns": [{"text": "I'm vegetarian.", "now": "2026-12-17T09:00"},
+           {"text": "How do you know I don't eat meat?", "now": "2026-12-18T10:00"}],
+ "screen": ["told"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.from') = 'told' AND json_extract(body, '$.source') LIKE '%vegetarian%'", "is": "1"}]}

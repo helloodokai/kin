@@ -1,0 +1,32 @@
+# kin's local store: your own conversations, pages and keys. Never commit it.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# what kin builds or grows while it runs
+*.app
+abilities/
+.vow/
+build/
+out/
+
+# secrets, wherever they turn up
+.env
+.env.*
+*.key
+*.pem
+
+# the Mac and editors
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# scratch
+*.log
+__pycache__/
+/Downloads
+*.tested.json
+.test.out
+dist/

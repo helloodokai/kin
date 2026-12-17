@@ -1,0 +1,655 @@
+// Draws blocks (say, ask, show) with its own elements. Model and fetched text only ever go in as text (ADR 0002).
+"use strict";
+
+const Blocks = (() => {
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    if (tag === "input" || tag === "textarea") quiet(e);
+    return e;
+  };
+  // no writing helpers (Writing Tools, autocorrect, Grammarly) hover over kin's fields
+  function quiet(e) {
+    for (const [k, v] of [["spellcheck", "false"], ["autocorrect", "off"], ["autocapitalize", "off"], ["writingsuggestions", "false"],
+      ["data-gramm", "false"], ["data-gramm_editor", "false"], ["data-enable-grammarly", "false"]]) e.setAttribute(k, v);
+  }
+
+  // model text, with the little markdown models write anyway: paragraphs, "- " lists, "#" headings (drawn as a
+  // quiet bold line), [text](url), bare addresses, **bold** (which may hold a link) and *a title*. Everything still goes in
+  // as text nodes; links show their words (or just the site) and open outside.
+  function rich(cls, text) {
+    const box = el("div", cls);
+    let s = String(text || "").trim();
+    // steps written in one run ("...once: 1. Open ... 2. Open ...") become a list of their own
+    if (/(^|\s)1\.\s/.test(s) && /\s2\.\s/.test(s)) s = s.replace(/(^|[.:!?)])\s+(\d{1,2})\.\s+(?=\S)/g, "$1\n$2. ");
+    let para = [], list = null;
+    const endPara = () => { if (para.length) { const q = el("p"); inline(q, para.join("\n")); box.append(q); para = []; } };
+    let gallery = null;
+    // a markdown table (rows of | cells | under a | --- | line) is drawn as a table, like a table block
+    let rows = [];
+    const endTable = () => {
+      if (rows.length > 1 && /^[\s|:-]+$/.test(rows[1])) {
+        const cells = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/\*\*|__|`/g, ""));
+        box.append(table({ columns: cells(rows[0]), rows: rows.slice(2).map(cells) }));
+      } else para.push(...rows);
+      rows = [];
+    };
+    for (const line of s.split("\n")) {
+      if (/^\s*\|.*\|\s*$/.test(line)) { if (!rows.length) { endPara(); list = null; } rows.push(line); continue; }
+      if (rows.length) endTable();
+      // a line of nothing but pictures joins the pictures around it: they sit together, as one view
+      const pics = picturesOnly(line);
+      if (pics) {
+        endPara(); list = null;
+        // a film with no way given leads: they asked to watch it
+        const way = WAYS.includes(pics[0][2]) ? pics[0][2] : filmOf(pics[0][1]) ? "lead" : "strip";
+        if (!gallery) {
+          gallery = el("div", `media ${way}`); gallery.dataset.way = way;
+          // a leading picture goes above everything; one beside the words takes its own column
+          if (way === "lead") box.prepend(gallery); else box.append(gallery);
+          if (way === "margin") box.classList.add("beside");
+        }
+        for (const [alt, url] of pics) gallery.append(filmOf(url) ? film(alt, url) : figure(alt, url));
+        continue;
+      }
+      if (line.trim()) gallery = null;
+      const item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+      const head = line.match(/^\s*#{1,6}\s+(.*)$/);
+      if (item) {
+        endPara();
+        if (!list) { list = el(/^\s*\d/.test(line) ? "ol" : "ul"); box.append(list); }
+        const li = el("li"); inline(li, item[1]); list.append(li);
+        continue;
+      }
+      list = null;
+      if (head) { endPara(); const h = el("p", "head"); inline(h, head[1]); box.append(h); }
+      else if (!line.trim()) endPara();
+      else para.push(line);
+    }
+    if (rows.length) endTable();
+    endPara();
+    if (s.replace(PIC, "").trim().length > 160 || s.replace(PIC, "").trim().includes("\n")) box.classList.add("long");
+    return box;
+  }
+
+  // An answer still forming is drawn as it will be when done. Only what is still being written waits: a table
+  // until its second row says it is one, a link or picture until its address closes, and a ** or * that has not
+  // closed yet shows its words plain.
+  function settled(text) {
+    const s = String(text || "");
+    const nl = s.lastIndexOf("\n");
+    const done = s.slice(0, nl + 1).split("\n");
+    // one table row alone may not be a table yet
+    let k = done.length - 2;
+    while (k >= 0 && /^\s*\|.*\|\s*$/.test(done[k])) k--;
+    if (done.length - 2 - k === 1) done.splice(k + 1, 1);
+    return done.join("\n") + tail(s.slice(nl + 1));
+  }
+  function tail(line) {
+    if (/^\s*\|/.test(line) || /^\s*(#+|[-*•]|\d+[.)])?\s*$/.test(line)) return "";
+    let t = line;
+    // a * at the very end may be the first half of a ** still coming
+    if (/\*$/.test(t) && !/(^|[^*])\*\*$/.test(t)) t = t.replace(/\*+$/, "");
+    const open = t.lastIndexOf("[");
+    if (open >= 0 && !/^\[[^\]]*\]\((?:[^\s()]|\([^\s()]*\))*\)/.test(t.slice(open))) t = t.slice(0, t[open - 1] === "!" ? open - 1 : open);
+    if ((t.match(/\*\*/g) || []).length % 2) { const i = t.lastIndexOf("**"); t = t.slice(0, i) + t.slice(i + 2); }
+    const opens = [...t.matchAll(/(?<![\w*])\*(?![\s*])/g)].filter((m) => !/^\s*$/.test(t.slice(0, m.index)));
+    const i = opens.length ? opens[opens.length - 1].index : -1;
+    if (i >= 0 && !t.slice(i + 1).includes("*")) t = t.slice(0, i) + t.slice(i + 1);
+    return t;
+  }
+  const forming = (text) => rich("say", text);
+  // the pictures already showing (in the words or the strip) move into a new drawing of the same words, so they
+  // never load or fade twice
+  function keep(froms, into) {
+    const key = (e) => `${e.tagName} ${e.dataset.src}`;
+    const old = new Map();
+    for (const from of froms) for (const e of from.querySelectorAll("[data-src]")) if (!old.has(key(e))) old.set(key(e), e);
+    for (const e of into.querySelectorAll("[data-src]")) {
+      const o = old.get(key(e));
+      if (o) { e.dataset.kept = "1"; e.replaceWith(o); old.delete(key(e)); }
+    }
+  }
+
+  // an address may hold brackets of its own, as Wikimedia's do: "...S1_(51179795259).jpg"
+  const URL = "(?:photo:\\d+|https?:\\/\\/(?:[^\\s()]|\\([^\\s()]*\\))+)";   // photo:ID is a photo the person gave kin
+  // ![what it shows](address "way"): the way, if any, says how the pictures sit (see WAYS)
+  const PIC = new RegExp(`!\\[([^\\]]*)\\]\\((${URL})(?:\\s+"(\\w+)")?\\)`, "g");
+  function picturesOnly(line) {
+    if (!line.trim() || line.replace(PIC, "").trim()) return null;
+    return [...line.matchAll(PIC)].map((m) => [m[1], m[2], m[3]]);
+  }
+  // how pictures sit: strip (small, apart, at the foot), moment (the middle for a moment, then the strip),
+  // margin (beside the words), lead (wide, above the words)
+  const WAYS = ["strip", "moment", "margin", "lead"];
+
+  function inline(parent, s) {
+    const re = new RegExp(`!\\[([^\\]]*)\\]\\((${URL})\\)|\\[([^\\]]+)\\]\\((${URL})\\)|(https?:\\/\\/[^\\s)\\]]+)|\\*\\*(.+?)\\*\\*|(?<![\\w*])\\*(?![\\s*])([^*\\n]+?)(?<!\\s)\\*(?![\\w*])`, "g");
+    let at = 0, m;
+    while ((m = re.exec(s))) {
+      parent.append(s.slice(at, m.index));
+      if (m[2] !== undefined) parent.append(filmOf(m[2]) ? link(m[1] || site(m[2]), m[2]) : picture(m[1], m[2]));
+      else if (m[6] !== undefined) { const b = el("strong"); inline(b, m[6]); parent.append(b); }
+      else if (m[7] !== undefined) { const i = el("em"); inline(i, m[7]); parent.append(i); }
+      else parent.append(link(m[3] || site(m[5]), m[4] || m[5]));
+      at = re.lastIndex;
+    }
+    parent.append(s.slice(at));
+  }
+
+  // a picture an answer brings: a thumbnail for the strip apart from the words (kin.js moves it there). A click
+  // looks closer.
+  function figure(alt, url) {
+    const fig = el("figure", "pic"), img = el("img");
+    fig.dataset.src = url;
+    img.alt = alt;
+    fig.append(img);
+    if (alt) fig.append(el("figcaption", null, alt));
+    img.addEventListener("load", () => {
+      fig.style.flex = `${img.naturalWidth / Math.max(1, img.naturalHeight)} 1 0`;
+      fig.classList.add("in");
+    });
+    // one that cannot be had quietly leaves the strip
+    const instead = () => { const row = fig.parentElement; fig.remove(); if (row && !row.children.length) row.classList.remove("on"); };
+    // fetched a moment later, unless a picture already showing took its place (keep)
+    queueMicrotask(() => {
+      if (fig.dataset.kept) return;
+      if (typeof vow !== "undefined") source(url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; else instead(); }).catch(instead);
+      else img.src = url;
+    });
+    fig.addEventListener("click", () => look(fig));
+    return fig;
+  }
+
+  // looking closer: the picture alone, as large as the window allows, everything else stepped back; a click or
+  // Esc returns, the arrow keys move between pictures that sit together
+  let looking = null;
+  function look(fig) {
+    if (!fig.classList.contains("in") || fig.classList.contains("film")) return;
+    let view = document.getElementById("look");
+    if (!view) {
+      view = el("div"); view.id = "look"; document.body.append(view);
+      view.addEventListener("click", unlook);
+    }
+    const img = el("img"); img.src = fig.querySelector("img").src; img.alt = fig.querySelector("img").alt;
+    view.replaceChildren(img, el("p", null, img.alt));
+    looking = fig;
+    document.body.classList.add("looking");
+    requestAnimationFrame(() => view.classList.add("on"));
+  }
+  function unlook() {
+    looking = null;
+    document.body.classList.remove("looking");
+    document.getElementById("look")?.classList.remove("on");
+  }
+  window.addEventListener("keydown", (ev) => {
+    if (!looking) return;
+    const all = [...looking.parentElement.querySelectorAll("figure.in:not(.film)")], at = all.indexOf(looking);
+    if (ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); unlook(); }
+    else if (ev.key === "ArrowRight" && at < all.length - 1) { ev.preventDefault(); look(all[at + 1]); }
+    else if (ev.key === "ArrowLeft" && at > 0) { ev.preventDefault(); look(all[at - 1]); }
+  }, true);
+
+  // a picture in the middle of a sentence: kin fetches it (the page may only load from kin), and it fades in when it comes
+  function picture(alt, url) {
+    const img = el("img", "pic");
+    img.dataset.src = url;
+    img.alt = alt; img.title = alt;
+    // one that cannot be had becomes a link to it, so it is still a click away
+    const instead = () => img.replaceWith(link(alt || site(url), url));
+    queueMicrotask(() => {
+      if (img.dataset.kept) return;
+      if (typeof vow !== "undefined") source(url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; else instead(); }).catch(instead);
+      else img.src = url;
+    });
+    img.addEventListener("load", () => img.classList.add("in"));
+    return img;
+  }
+
+  // where a picture comes from: photo:ID is a photo the person gave kin, kept in its store; anything else kin fetches
+  async function source(url) {
+    const id = (String(url).match(/^photo:(\d+)$/) || [])[1];
+    if (!id) return vow.image(url);
+    const doc = JSON.parse((await vow.read_doc(Number(id))) || "null");
+    return doc && doc.kind === "photo" ? `data:image/jpeg;base64,${doc.body}` : "";
+  }
+
+  const site = (url) => { try { return new window.URL(url).hostname.replace(/^www\./, ""); } catch (_) { return url; } };
+
+  // a link opens outside, except a link to a film, which kin plays itself
+  function link(words, url) {
+    const a = el("a", null, words);
+    a.href = url;
+    a.title = url;
+    a.addEventListener("click", (ev) => { ev.preventDefault(); if (filmOf(url)) watch(words, url); else window.open(url); });
+    return a;
+  }
+
+  // Films: a YouTube or Vimeo address, or a video file (.mp4, .webm, .mov). An answer shows a film as its still,
+  // sitting where pictures sit; a click watches it. kin's page cannot hold the film itself (it loads nothing from
+  // the web and frames nothing), so kin's player plays it over the window, in the place the page steps back for it
+  // (film.m). This only says which addresses are films; kin's film_of says it again before anything plays.
+  function filmOf(url) {
+    let u;
+    try { u = new window.URL(url); } catch (_) { return null; }
+    if (u.protocol !== "https:") return null;
+    const host = u.hostname.replace(/^(www|m)\./, ""), yt = /^[\w-]{11}$/;
+    if (/^(youtube\.com|youtube-nocookie\.com|music\.youtube\.com)$/.test(host)) {
+      const id = u.pathname === "/watch" ? u.searchParams.get("v") : (u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)$/) || [])[1];
+      return yt.test(id || "") ? { kind: "youtube", id } : null;
+    }
+    if (host === "youtu.be") { const id = u.pathname.slice(1); return yt.test(id) ? { kind: "youtube", id } : null; }
+    const vimeo = host === "vimeo.com" ? u.pathname.match(/^\/(\d+)$/) : host === "player.vimeo.com" ? u.pathname.match(/^\/video\/(\d+)$/) : null;
+    if (vimeo) return { kind: "vimeo", id: vimeo[1] };
+    return /\.(mp4|webm|mov|m4v)$/i.test(u.pathname) ? { kind: "file" } : null;
+  }
+  const PLAY = '<span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 7.2v9.6l7.6-4.8z" fill="currentColor"/></svg></span>';
+
+  // a film in an answer: its still (a file has none, so a quiet frame), a plain play mark, its caption; a click watches
+  function film(alt, url) {
+    const fig = el("figure", "pic film"), img = el("img");
+    fig.dataset.src = url;
+    img.alt = alt;
+    fig.append(img);
+    fig.insertAdjacentHTML("beforeend", PLAY);       // a fixed icon, never model text
+    if (alt) fig.append(el("figcaption", null, alt));
+    fig.style.flex = `${16 / 9} 1 0`;
+    const bare = () => { img.remove(); fig.classList.add("bare", "in"); };
+    img.addEventListener("load", () => fig.classList.add("in"));
+    queueMicrotask(() => {
+      if (fig.dataset.kept) return;
+      if (typeof vow !== "undefined") vow.film_poster(url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; else bare(); }).catch(bare);
+      else bare();
+    });
+    fig.addEventListener("click", () => watch(alt, url, img.src));
+    return fig;
+  }
+
+  // watching: the film alone in the middle, the rest stepped back, like looking closer. The page holds its still
+  // in the film's place and kin's player forms over it. Esc, a click off the film, or the cross ends it; both
+  // dissolve together. The place is the window less these margins, as large as fits at 16:9: film.m works it out
+  // the same way, so the two agree as the window changes.
+  const AT = { top: 64, side: 40, bottom: 88 }, RATIO = 16 / 9;
+  let watching = null;
+  function place(frame) {
+    const W = innerWidth, H = innerHeight;
+    const w = Math.max(160, Math.min(W - 2 * AT.side, (H - AT.top - AT.bottom) * RATIO)), h = w / RATIO;
+    Object.assign(frame.style, { left: `${Math.round((W - w) / 2)}px`, top: `${Math.round(AT.top + (H - AT.top - AT.bottom - h) / 2)}px`,
+      width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
+  }
+  function watch(alt, url, still) {
+    if (watching === url) return;
+    unlook();
+    let view = document.getElementById("watch");
+    if (!view) {
+      view = el("div"); view.id = "watch"; document.body.append(view);
+      view.addEventListener("click", (ev) => { if (!ev.target.closest(".frame")) unwatch(); });
+      addEventListener("resize", () => { const f = view.querySelector(".frame"); if (f) place(f); });
+    }
+    const frame = el("div", "frame"), shut = el("button", "shut");
+    shut.type = "button";
+    shut.setAttribute("aria-label", "Stop watching");
+    shut.title = "Stop watching (Esc)";
+    shut.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>');
+    shut.addEventListener("click", unwatch);
+    if (still) { const img = el("img"); img.src = still; img.alt = ""; frame.append(img); }
+    frame.append(shut);
+    if (alt) frame.append(el("p", null, alt));
+    place(frame);
+    view.replaceChildren(frame);
+    watching = url;
+    document.body.classList.add("watching");
+    requestAnimationFrame(() => view.classList.add("on"));
+    // the player is asked for once the page has stepped back, so it forms over the still, not over the answer
+    setTimeout(() => { if (watching === url && typeof vow !== "undefined") vow.film_play(url, AT.top, AT.side, AT.bottom); }, 450);
+  }
+  function unwatch() {
+    if (!watching) return;
+    watching = null;
+    if (typeof vow !== "undefined") vow.film_stop();
+    document.body.classList.remove("watching");
+    document.getElementById("watch")?.classList.remove("on");
+  }
+  window.addEventListener("keydown", (ev) => {
+    if (watching && ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); unwatch(); }
+  }, true);
+
+  // A long answer shows its start, cut at a paragraph, and ends in …; a document (one that opens with a # title)
+  // ends in … too. A click on … keeps the whole of it, pictures and all, as a PDF in the person's Downloads and
+  // opens it.
+  const LONG = 2400;
+  function say(b) {
+    const text = String(b.text || "").trim();
+    const title = (text.match(/^#\s+(.+)$/m) || [])[1];
+    const short = shortened(text, LONG);
+    if (!short && !/^#\s/.test(text)) return rich("say", text);
+    const box = rich("say", short || text);
+    box.classList.add("long");
+    const more = el("button", "more", "…");
+    more.type = "button";
+    more.title = "Save it as a PDF";
+    more.setAttribute("aria-label", "Save it as a PDF");
+    more.addEventListener("click", async () => {
+      if (more.disabled) return;
+      more.disabled = true;
+      try { await vow.print_pdf(slug(title || "kin"), await printable(title || "kin", text)); }
+      finally { setTimeout(() => { more.disabled = false; }, 2000); }
+    });
+    box.append(more);
+    return box;
+  }
+  // the whole text as a page of its own for print: drawn the way kin draws it, kept out of sight while its
+  // pictures come (each given up on after 15 seconds), then written out with them inside it
+  async function printable(title, text) {
+    const box = rich("say", text);
+    const away = el("div");
+    away.style.cssText = "position:fixed;left:-10000px;top:0;width:640px;visibility:hidden";
+    away.append(box);
+    document.body.append(away);
+    const settled = () => [...box.querySelectorAll("img")].every((i) => i.src && i.complete);
+    for (let t = 0; t < 150 && !settled(); t++) await new Promise((r) => setTimeout(r, 100));
+    box.querySelectorAll("img").forEach((i) => { if (!i.src || !i.complete || !i.naturalWidth) (i.closest("figure") || i).remove(); });
+    away.remove();
+    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title.replace(/[*_`]/g, ""))}</title><style>${PRINT}</style></head><body>${box.innerHTML}</body></html>`;
+  }
+  const PRINT = "body{font:11.5pt/1.55 -apple-system,'Helvetica Neue',sans-serif;color:#1d1d1f;margin:0}"
+    + "h1{font-size:22pt;line-height:1.2;margin:0 0 .6em}h2{font-size:15pt;margin:1.4em 0 .4em}h3{font-size:12.5pt;margin:1.2em 0 .3em}"
+    + "p,ul,ol,table{margin:0 0 .8em}img{max-width:100%;height:auto}img.pic{display:block;margin:.6em 0}"
+    + ".media{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 1em}figure{margin:0;flex:1 1 200px}figure img{width:100%;display:block;border-radius:4px}"
+    + "figcaption{font-size:9pt;color:#6e6e73;margin-top:.3em}table{border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:.3em .6em;text-align:left}"
+    + "a{color:inherit}h1,h2,h3,figure,img,tr{break-inside:avoid}h1,h2,h3{break-after:avoid}button{display:none}";
+
+  // the text up to the last paragraph break before limit (a line break, then a sentence end, if none), or null
+  // when it all fits
+  function shortened(text, limit) {
+    if (text.length <= limit) return null;
+    const head = text.slice(0, limit);
+    for (const end of ["\n\n", "\n", ". "]) {
+      const i = head.lastIndexOf(end);
+      if (i > limit / 2) return head.slice(0, i + (end === ". " ? 1 : 0)).trimEnd();
+    }
+    return head.trimEnd();
+  }
+  const slug = (s) => s.toLowerCase().replace(/[*_`]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "kin";
+
+  const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+
+  // A photo field is a round window: the camera when the app has one (the person sees it before anything is
+  // taken), otherwise a place to drop or paste a picture. snap() gives the JPEG's base64, or "".
+  let closeEyes = () => {};
+  function eye() {
+    const box = el("div", "eye");
+    const view = el("canvas");
+    view.width = 480; view.height = 480;
+    let dropped = "", live = false, stop = () => {};
+    box.append(view, el("span", "hint", "Drop or paste a photo"));
+    const show = (src) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.max(view.width / img.width, view.height / img.height), g = view.getContext("2d");
+        g.drawImage(img, (view.width - img.width * k) / 2, (view.height - img.height * k) / 2, img.width * k, img.height * k);
+        box.classList.add("seen");
+      };
+      img.src = src;
+    };
+    box.addEventListener("drop", (ev) => {
+      const f = ev.dataTransfer && ev.dataTransfer.files[0];
+      if (!f || !f.type.startsWith("image/")) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const r = new FileReader();
+      r.onload = () => { dropped = String(r.result); show(dropped); };
+      r.readAsDataURL(f);
+    });
+    if (typeof vowCamera !== "undefined" && typeof vow !== "undefined" && vow.eyes) {
+      vow.eyes(true).then((ok) => {
+        if (!ok) return;
+        live = true;
+        box.classList.add("live", "seen");
+        stop = vowCamera.preview(view, { mirror: true });
+      });
+    }
+    closeEyes = () => { stop(); if (live) vow.eyes(false); live = false; };
+    const snap = async () => {
+      if (!live && !dropped) return "";
+      const out = document.createElement("canvas");
+      out.width = view.width; out.height = view.height;
+      out.getContext("2d").drawImage(view, 0, 0);
+      closeEyes();
+      return out.toDataURL("image/jpeg", 0.85).split(",")[1];
+    };
+    return { box, snap };
+  }
+  function stopEyes() { closeEyes(); closeEyes = () => {}; }
+
+  // onSubmit(title, values, secrets, photo): secrets are [{name, value, host}] to keep before the turn goes on;
+  // photo is a JPEG's base64 when the form had a photo field, else ""
+  function ask(b, onSubmit) {
+    const form = el("form", "ask");
+    // a short title is a heading; a long one (often steps with links) is read like an answer
+    if (b.title) form.append(b.title.length > 90 || b.title.includes("](") ? rich("say", b.title) : el("h2", null, b.title));
+    const inputs = [];
+    for (const f of b.fields || []) {
+      const label = el("label");
+      label.append(el("span", null, f.label || f.name));
+      let input;
+      if (f.kind === "photo") {
+        const e = eye();
+        label.append(e.box);
+        form.append(label);
+        inputs.push({ f, input: null, snap: e.snap });
+        continue;
+      }
+      if (f.kind === "long") {
+        input = el("textarea");
+        input.rows = 3;
+        const grow = () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; };
+        input.addEventListener("input", grow);
+      }
+      else if (f.kind === "choice") {
+        input = el("select");
+        for (const c of f.choices || []) input.append(el("option", null, c));
+      } else {
+        input = el("input");
+        input.type = { number: "number", date: "date", secret: "password" }[f.kind] || "text";
+      }
+      input.name = f.name;
+      label.append(input);
+      form.append(label);
+      const entry = { f, input };
+      inputs.push(entry);
+      // choosing "Other" turns the choice into a line to type the answer, in the same form
+      if (f.kind === "choice") input.addEventListener("change", () => {
+        if (!/^other\b/i.test(entry.input.value)) return;
+        const typed = el("input");
+        typed.type = "text";
+        typed.name = f.name;
+        typed.placeholder = "Which?";
+        entry.input.replaceWith(typed);
+        entry.input = typed;
+        typed.focus();
+      });
+    }
+    const go = el("button");
+    go.append(el("span", null, b.submit || "Done"));
+    go.insertAdjacentHTML("beforeend", ARROW);       // a fixed icon, never model text
+    // a way out: the question goes away and the line is back (Esc does the same)
+    const later = el("button", "later", "Not now");
+    later.type = "button";
+    later.addEventListener("click", () => document.dispatchEvent(new Event("kin:later")));
+    const foot = el("div", "foot");
+    foot.append(go, later);
+    form.append(foot);
+    // Cmd/Ctrl-Return sends the form from a long field, as Return does from a short one
+    form.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); form.requestSubmit(); }
+    });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const values = {}, secrets = [];
+      let photo = "";
+      for (const { f, input, snap } of inputs) {
+        if (snap) { photo = await snap(); values[f.name] = photo ? "the photo they took" : "no photo"; }
+        else if (f.kind === "secret") secrets.push({ name: f.name, value: input.value, host: f.host || "" });
+        else values[f.name] = input.value;
+      }
+      onSubmit(b.title || "", values, secrets, photo);
+    });
+    setTimeout(() => { const first = form.querySelector("input, textarea, select"); if (first) first.focus(); }, 0);
+    return form;
+  }
+
+  // doc is the stored document {id, kind, body}
+  function show(b, doc) {
+    const wrap = el("div", "show");
+    let body = doc && doc.body !== undefined ? doc.body : "";
+    let data = null;
+    try { data = JSON.parse(body); } catch (_) { data = null; }
+    if (b.kind === "html" && data && data.html) wrap.append(app(data, doc.id, doc.kept || "{}"));
+    else if (b.kind === "table" && data) wrap.append(table(data));
+    else if (b.kind === "chart" && data) wrap.append(chart(data));
+    else if (b.kind === "link" && /^https?:\/\//.test(String(body).trim())) {
+      wrap.append(link(site(String(body).trim()), String(body).trim()));
+    } else wrap.append(rich("say", typeof data === "string" ? data : body));
+    return wrap;
+  }
+
+  // An app the model made runs in a frame with an opaque origin: it cannot reach the doors, this page, the
+  // network or storage (ADR 0006). It gets the theme's colours and tells this page only its height.
+  const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src data: blob:";
+  // It may keep its own data: kin.data is what it kept last time and kin.save(object) keeps it again, through
+  // this page, as JSON of at most 200 kB. It shares the person's things with the rest of kin (ADR 0022):
+  // await kin.things("list") gives [{id, ...thing}], and await kin.keep("list", thing, id) keeps one (id to change
+  // one), checked and recorded by kin, giving {id} or {problem}. kin.file(name, text) gives the person a file: kin
+  // saves it in their Downloads and opens it. A download link the app makes (a[download] to a blob or data address)
+  // goes the same way, since the frame itself can't download. Nothing else crosses.
+  const safe = (json) => json.replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  function app(data, id, kept) {
+    const f = el("iframe", "app");
+    f.setAttribute("sandbox", "allow-scripts");
+    f.title = String(data.title || "app");
+    const css = getComputedStyle(document.documentElement);
+    const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}`).join(";");
+    f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">`
+      + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
+      + `font:300 17px/1.55 system-ui,-apple-system,sans-serif}button{font:inherit;color:var(--accent);background:none;border:0;cursor:pointer}</style>`
+      + `<script>new ResizeObserver(()=>parent.postMessage({height:document.documentElement.scrollHeight},"*")).observe(document.documentElement);`
+      + `(()=>{let n=0;const waits={};addEventListener("message",(e)=>{if(e.source!==parent||!e.data||!waits[e.data.answer])return;`
+      + `const w=waits[e.data.answer];delete waits[e.data.answer];w(e.data.value)});`
+      + `const ask=(m)=>new Promise((r)=>{waits[++n]=r;parent.postMessage({...m,ask:n},"*")});`
+      + `window.kin={data:${safe(kept)},save(o){this.data=o;parent.postMessage({save:JSON.stringify(o)},"*")},`
+      + `things:(kind)=>ask({things:String(kind)}),keep:(kind,thing,id)=>ask({keep:{kind:String(kind),thing:JSON.stringify(thing),id:Number(id)||0}}),`
+      + `file(name,text){parent.postMessage({file:{name:String(name),text:String(text)}},"*")}}})();`
+      + `addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[download]");if(!a||!/^(blob|data):/.test(a.href))return;`
+      + `e.preventDefault();fetch(a.href).then((r)=>r.text()).then((t)=>kin.file(a.getAttribute("download")||"kin.txt",t))},true)<\/script>`
+      + `</head><body>${String(data.html)}</body></html>`;
+    window.addEventListener("message", (ev) => {
+      if (ev.source !== f.contentWindow || !ev.data) return;
+      if (typeof ev.data.height === "number") f.style.height = Math.min(Math.max(ev.data.height, 120), 2400) + "px";
+      if (typeof ev.data.save === "string" && ev.data.save.length <= 200000 && id) vow.app_save(id, ev.data.save);
+      // the person's things, asked for by the app: read, or kept through kin's checks; answered by number
+      const reply = (value) => f.contentWindow.postMessage({ answer: ev.data.ask, value }, "*");
+      if (typeof ev.data.ask === "number" && id && typeof ev.data.things === "string") vow.app_things(id, ev.data.things).then((t) => reply(JSON.parse(t)));
+      const k = ev.data.keep;
+      if (typeof ev.data.ask === "number" && id && k && typeof k.kind === "string" && typeof k.thing === "string" && k.thing.length <= 200000) {
+        vow.app_keep(id, k.kind, k.thing, k.id || 0).then((r) => reply(JSON.parse(r)));
+      }
+      const file = ev.data.file;
+      if (file && typeof file.name === "string" && typeof file.text === "string" && file.text.length <= 2000000) vow.save_file(file.name, file.text);
+    });
+    return f;
+  }
+
+  // {columns, rows} or a list of objects
+  function table(data) {
+    let columns = data.columns, rows = data.rows;
+    if (Array.isArray(data) && data.length && typeof data[0] === "object") {
+      columns = Object.keys(data[0]);
+      rows = data.map((r) => columns.map((c) => r[c]));
+    }
+    rows = (rows || []).map((r) => (Array.isArray(r) ? r : [r]));
+    // a column of numbers lines up on the right
+    const isNum = (v) => /^-?[\d,]+(\.\d+)?%?$/.test(String(v).trim());
+    const numeric = (columns || []).map((_, i) => rows.length > 0 && rows.every((r) => r[i] === undefined || r[i] === null || r[i] === "" || isNum(r[i])));
+    const t = el("table"), head = el("tr");
+    (columns || []).forEach((c, i) => head.append(el("th", numeric[i] ? "num" : null, c)));
+    t.append(head);
+    for (const r of rows) {
+      const tr = el("tr");
+      for (const [i, v] of r.entries()) {
+        const td = el("td", numeric[i] ? "num" : null);
+        if (/^https?:\/\/\S+$/.test(String(v))) td.append(link(site(v), String(v)));
+        else td.textContent = v === null || v === undefined ? "" : number(v);
+        tr.append(td);
+      }
+      t.append(tr);
+    }
+    return t;
+  }
+
+  // {labels, series: [{name, values}]} as quiet lines
+  function chart(data) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "chart");
+    svg.setAttribute("viewBox", "0 0 600 240");
+    const labels = data.labels || [], series = data.series || [];
+    const all = series.flatMap((s) => (s.values || []).map(Number)).filter((v) => !isNaN(v));
+    if (!all.length) return svg;
+    const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1;
+    const x = (i) => 40 + (i * 540) / Math.max(1, labels.length - 1);
+    const y = (v) => 200 - ((v - lo) / span) * 170;
+    const line = (x1, y1, x2, y2) => {
+      const l = document.createElementNS(NS, "line");
+      Object.entries({ x1, y1, x2, y2, class: "axis" }).forEach(([k, v]) => l.setAttribute(k, v));
+      return l;
+    };
+    svg.append(line(40, 200, 580, 200));
+    if (data.type === "bar") return bars(svg, labels, series, all, text);
+    labels.forEach((l, i) => svg.append(text(x(i), 222, l)));
+    const text = (tx, ty, s, anchor) => {
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("x", tx); t.setAttribute("y", ty); t.setAttribute("text-anchor", anchor || "middle");
+      t.textContent = String(s);
+      return t;
+    };
+
+    svg.append(text(34, y(hi) + 4, round(hi), "end"), text(34, y(lo) + 4, round(lo), "end"));
+    const colours = ["var(--accent)", "var(--soft)", "#c08a5b", "#6b7fb8"];
+    series.forEach((s, k) => {
+      const d = (s.values || []).map((v, i) => `${i ? "L" : "M"}${x(i)},${y(Number(v))}`).join(" ");
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", d);
+      p.setAttribute("stroke", colours[k % colours.length]);
+      svg.append(p);
+      if (s.name) svg.append(text(580, y(Number((s.values || []).slice(-1)[0])) - 8, s.name, "end"));
+    });
+    return svg;
+  }
+
+  const round = (v) => Math.round(v * 10) / 10;
+
+  // bars rise from the baseline one after another; the first series only, labelled with its values
+  function bars(svg, labels, series, all, text) {
+    const NS = "http://www.w3.org/2000/svg";
+    const hi = Math.max(...all, 0) || 1, n = labels.length || 1, slot = 540 / n, w = Math.min(56, slot * 0.5);
+    (series[0].values || []).forEach((v, i) => {
+      const h = (Number(v) / hi) * 170, x = 40 + slot * i + (slot - w) / 2;
+      const r = document.createElementNS(NS, "rect");
+      Object.entries({ x, y: 200 - h, width: w, height: h, class: "bar" }).forEach(([k, val]) => r.setAttribute(k, val));
+      r.style.animationDelay = `${i * 70}ms`;
+      svg.append(r, text(x + w / 2, 222, labels[i]), text(x + w / 2, 192 - h, short(Number(v))));
+    });
+    return svg;
+  }
+
+  const short = (v) => Math.abs(v) >= 1e9 ? round(v / 1e9) + "bn" : Math.abs(v) >= 1e6 ? round(v / 1e6) + "m" : Math.abs(v) >= 1e4 ? round(v / 1e3) + "k" : String(round(v));
+
+  // a big plain number gets its thousands marked (143,394,458); years, ids and small numbers stay as they are
+  const number = (v) => /^-?\d{5,}(\.\d+)?$/.test(String(v).trim()) ? Number(v).toLocaleString() : String(v);
+
+  // a live answer stops growing where the finished one will be cut, with … after it
+  const cut = (text) => shortened(String(text || "").trim(), LONG);
+  return { say, ask, show, table, chart, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep };
+})();

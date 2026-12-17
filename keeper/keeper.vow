@@ -1,0 +1,169 @@
+import "../store";
+import "../things";
+import "../time";
+import "../fold";
+// kin's keeper (ADR 0018): a small program beside kin in Kin.app. `keeper start` asks the system to run it once a
+// minute; each run reads kin's store once, tells the person, as Kin, what has come, and runs the abilities
+// set to run on their own (ADR 0022).
+
+fn main() uses Db, Clock, Notify, Schedule, Io, Proc, Mcp, Fs(read, "abilities") {
+    let what = if arg_count() > 1 { arg(1) } else { "tick" };
+    if what == "start" {
+        if not schedule_add("tick", "every 1m", list(str)) { exit(1); }
+        return;
+    }
+    if what == "stop" {
+        schedule_remove("tick");
+        return;
+    }
+    // `keeper at 2026-12-21T19:00` keeps that minute and prints what it would tell, for tests and for checking by hand
+    let at = what == "at" and arg_count() > 2;
+    let d = store_open("kin.db");
+    let now = if at { arg(2) } else { minute_of(now_local()) };
+    let says = keep(d, now);
+    for i in 0..says.len / 2 {
+        if at { println(f"{says[2 * i]}: {says[2 * i + 1]}"); } else { notify(says[2 * i], says[2 * i + 1]); }
+    }
+    // abilities set to run on their own (ADR 0022), each in its own program and sandbox, as kin runs them
+    for id in due_runs(d, now) {
+        let body = json_str(get_doc(d, id), "body", "{}");
+        let name = json_str(body, "ability", "");
+        // an ability proven to only read runs freely; one that may send runs only if they said yes to this run
+        let card = card_kept(d, name);
+        if card == "" or (sends_out(card) and not json_bool(body, "agreed", false)) { continue; }
+        ran(d, id, call_ability(name, run_input(body)), now);
+    }
+}
+
+// one call to a kept ability's program; "failed: why" when it could not run
+fn call_ability(name: str, input: str) -> str uses Proc, Mcp, Fs(read, "abilities"), Alloc {
+    let bin = f"abilities/{name}/bin";
+    if not file_exists(bin) { return "failed: it is no longer built"; }
+    let server = mcp_start(shell_quote(bin));
+    let r = mcp_call(server, name, input);
+    mcp_close(server);
+    return if r.ok { r.text } else { f"failed: {r.text}" };
+}
+
+// the runs whose time has come
+fn due_runs(d: i64, now: str) -> List[i64] uses Db(read), Alloc {
+    var out = list(i64);
+    let rows = docs_of_kind(d, "run", 200);
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let at = json_str(json_str(get_doc(d, id), "body", "{}"), "at", "");
+        if at.len == 16 and at <= now { out.push(id); }
+    }
+    return out;
+}
+
+// what a run calls its ability with: its input, and the state its last answer left, if any
+fn run_input(body: str) -> str uses Alloc
+  example run_input("{\"ability\": \"read_mail\", \"input\": {\"box\": \"inbox\"}, \"every\": \"hour\"}") == "{\"box\": \"inbox\"}"
+  example run_input("{\"ability\": \"read_mail\", \"input\": {}, \"state\": \"h42\"}") == "{\"state\": \"h42\"}"
+  example run_input("{\"ability\": \"read_mail\", \"input\": {\"box\": \"inbox\"}, \"state\": \"h42\"}") == "{\"box\": \"inbox\", \"state\": \"h42\"}"
+{
+    let input = json_raw(body, "input").trim();
+    let given = if input.starts_with("{") and json_valid(input) { input } else { "{}" };
+    if not json_has(body, "state") { return given; }
+    let state = f"\"state\": {json_quote(json_str(body, "state", ""))}";
+    if given == "{}" { return f"{{{state}}}"; }
+    return f"{given[0..given.len - 1].trim()}, {state}}}";
+}
+
+// after a run: what it asked kin to keep folds in, its state is kept for next time, and it is set for its next
+// time. A failure is recorded once, not every run
+fn ran(d: i64, id: i64, answer: str, now: str) uses Db(read), Db(write), Alloc {
+    let body = json_str(get_doc(d, id), "body", "{}");
+    let name = json_str(body, "ability", "");
+    let failed = answer.starts_with("failed");
+    if not failed { fold(d, name, answer); }
+    if failed and not json_bool(body, "failing", false) { record(d, f"{name.replace("_", " ")} could not run: {answer[8..answer.len].trim()}", id); }
+    let state = if not failed and json_object(answer) and json_has(answer, "state") { json_str(answer, "state", "") } else { json_str(body, "state", "") };
+    let next = next_run(json_str(body, "at", now), json_str(body, "every", ""), now);
+    replace_doc(d, id, f"{{\"ability\": {json_quote(name)}, \"input\": {run_input(f"{{\"input\": {json_raw(body, "input")}}}")}, \"every\": {json_quote(json_str(body, "every", ""))}, \"at\": {json_quote(next)}, \"state\": {json_quote(state)}, \"failing\": {if failed { "true" } else { "false" }}}}");
+}
+
+example "an ability's run, kept and moved on" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "run", "{\"ability\": \"read_mail\", \"input\": {}, \"every\": \"15 minutes\", \"at\": \"2026-12-17T09:00\"}");
+    check due_runs(d, "2026-12-17T08:59").len == 0;
+    check due_runs(d, "2026-12-17T09:00").len == 1;
+    ran(d, id, "{\"keep\": [{\"kind\": \"person\", \"id\": \"tom@x.com\", \"thing\": {\"name\": \"Tom\"}}], \"state\": \"h42\"}", "2026-12-17T09:00");
+    let after = json_str(get_doc(d, id), "body", "");
+    check json_str(after, "at", "") == "2026-12-17T09:15";
+    check run_input(after) == "{\"state\": \"h42\"}";
+    check json_len(docs_of_kind(d, "person", 10), "") == 1;
+    ran(d, id, "failed: 401", "2026-12-17T09:15");
+    ran(d, id, "failed: 401", "2026-12-17T09:30");
+    check json_len(record_since(d, "2000-01-01", 10), "") == 2;    // kept Tom, then one failure, not two
+    check json_str(json_str(get_doc(d, id), "body", ""), "state", "") == "h42";
+}
+
+// one minute's keeping, at `now` in the person's time: events told or moved on, and timed asks kin was not open
+// for. Gives what to tell the person, as title then line, two by two
+fn keep(d: i64, now: str) -> List[str] uses Db(read), Db(write) {
+    var says = list(str);
+    let quiet = quiet_hours(first_body(d, "quiet"));
+    let hush = quiet_at(now[11..16], quiet[0], quiet[1]);
+    let events = docs_of_kind(d, "event", 1000);
+    for i in 0..json_len(events, "") {
+        let id = json_i64(events, f"{i}.id", 0);
+        let body = json_str(get_doc(d, id), "body", "{}");
+        let act = event_due(body, now, hush);
+        if act == "tell" {
+            says.push(json_str(body, "title", "Reminder"));
+            says.push(soon_words(body, now));
+            replace_doc(d, id, event_told(body));
+            record(d, f"Reminded you: {json_str(body, "title", "")}", id);
+        } else if act == "move" {
+            replace_doc(d, id, event_moved(body, now));
+        }
+    }
+    if hush { return says; }
+    let asks = docs_of_kind(d, "when", 200);
+    for i in 0..json_len(asks, "") {
+        let id = json_i64(asks, f"{i}.id", 0);
+        let body = json_str(get_doc(d, id), "body", "{}");
+        if when_waiting(body, now) {
+            says.push("kin");
+            says.push(f"{json_str(body, "ask", "").trim()}: open kin and it will do it now.");
+            replace_doc(d, id, event_told(body));
+            record(d, f"Told you it was time to: {json_str(body, "ask", "").trim()}", id);
+        }
+    }
+    return says;
+}
+
+example "a minute's keeping" {
+    let d = store_open(":memory:");
+    let bins = put_doc(d, "event", "{\"title\": \"Bins out\", \"at\": \"2026-12-21T19:00\", \"every\": \"week\", \"remind\": 0}");
+    let dentist = put_doc(d, "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-22T09:30\", \"remind\": 30}");
+    put_doc(d, "when", "{\"at\": \"2026-12-21T08:00\", \"ask\": \"Tell me the weather\"}");
+    check keep(d, "2026-12-21T18:59").len == 2;                 // the timed ask kin was closed for, once
+    check keep(d, "2026-12-21T19:00") == list_of(["Bins out", "Now"]);
+    check keep(d, "2026-12-21T19:01").len == 0;                 // told once
+    check keep(d, "2026-12-21T20:00").len == 0;                 // an hour on, the repeat moves to next week
+    check json_str(json_str(get_doc(d, bins), "body", ""), "at", "") == "2026-12-28T19:00";
+    check keep(d, "2026-12-22T09:00") == list_of(["Dentist", "Tuesday 22 December at 9:30am"]);
+    put_doc(d, "quiet", "{\"from\": \"22:00\", \"to\": \"07:00\"}");
+    check keep(d, "2026-12-28T23:00").len == 0;                 // quiet: nothing told
+    check json_str(get_doc(d, dentist), "kind", "") == "event";
+}
+
+// the newest body of a kind, or ""
+fn first_body(d: i64, kind: str) -> str uses Db(read) {
+    let rows = docs_of_kind(d, kind, 1);
+    if json_len(rows, "") == 0 { return ""; }
+    return json_str(get_doc(d, json_i64(rows, "0.id", 0)), "body", "");
+}
+
+// a reminder's line: when it is, as people say it
+fn soon_words(body: str, now: str) -> str uses Alloc
+  example soon_words("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\"}", "2026-12-18T09:00") == "Friday 18 December at 9:30am"
+  example soon_words("{\"title\": \"Bins out\", \"at\": \"2026-12-21T19:00\", \"where\": \"\"}", "2026-12-21T19:00") == "Now"
+{
+    let at = json_str(body, "at", "");
+    if at.len == 16 and at <= now { return "Now"; }
+    return when_words(at, now[0..4]);
+}

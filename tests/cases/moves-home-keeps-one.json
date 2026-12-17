@@ -1,0 +1,5 @@
+{"name": "moves-home-keeps-one",
+ "turns": [{"text": "I live in Leeds.", "now": "2026-12-10T09:00"},
+           {"text": "I've moved to Bath now.", "now": "2026-12-17T09:00"}],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'about' AND lower(body) LIKE '%leeds%'", "is": "0"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'about' AND lower(body) LIKE '%bath%'", "is": "1"}]}

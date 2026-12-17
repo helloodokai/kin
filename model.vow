@@ -1,0 +1,275 @@
+// Which model kin talks to, read the way the Vow runtime reads it (VOW_MODEL, VOW_MODEL_URL, VOW_MODEL_EXTRA).
+// Pure, so the settings screen can show it without touching a key.
+
+pub struct ModelInfo { model: str, provider: str, endpoint: str, thinking: str, }
+
+pub fn model_info(name: str, url: str, extra: str, claude_key: bool) -> ModelInfo
+  example model_info("ollama:gemma4:12b-mlx", "", "", false).provider == "Ollama (this Mac)"
+  example model_info("ollama:gemma4:12b-mlx", "", "", false).model == "gemma4:12b-mlx"
+  example model_info("claude-sonnet-5-5", "", "", true).provider == "Anthropic"
+  example model_info("", "", "", true).model == "claude-opus-5-5"
+  example model_info("", "", "", false).model == "gpt-4o-mini"
+  example model_info("openai:gpt-5", "", "", false).provider == "OpenAI"
+  example model_info("glm-4.6", "https://ollama.com/v1/chat/completions", "", false).provider == "ollama.com"
+  example model_info("qwen@http://127.0.0.1:1234", "", "", false).endpoint == "http://127.0.0.1:1234"
+  example model_info("qwen@http://127.0.0.1:1234", "", "", false).provider == "this Mac"
+{
+    let at = name.find("@http");
+    if at > 0 {
+        let u = name[at + 1..name.len];
+        return ModelInfo { model: name[0..at], provider: host_label(u), endpoint: u, thinking: thinking(extra), };
+    }
+    if name.starts_with("ollama:") {
+        return ModelInfo { model: name[7..name.len], provider: "Ollama (this Mac)", endpoint: "http://127.0.0.1:11434", thinking: thinking(extra), };
+    }
+    var model = name;
+    var claude = false;
+    if name.starts_with("openai:") { model = name[7..name.len]; }
+    else if name.starts_with("anthropic:") { model = name[10..name.len]; claude = true; }
+    else if name.starts_with("claude") { claude = true; }
+    else if name == "" { claude = claude_key and url == ""; }
+    if model == "" { model = if claude { "claude-opus-5-5" } else { "gpt-4o-mini" }; }
+    if url != "" { return ModelInfo { model: model, provider: host_label(url), endpoint: url, thinking: thinking(extra), }; }
+    if claude { return ModelInfo { model: model, provider: "Anthropic", endpoint: "https://api.anthropic.com", thinking: thinking(extra), }; }
+    return ModelInfo { model: model, provider: "OpenAI", endpoint: "https://api.openai.com", thinking: thinking(extra), };
+}
+
+// the host of an address, or "this Mac" for a local one
+fn host_label(u: str) -> str
+  example host_label("https://ollama.com/v1/chat/completions") == "ollama.com"
+  example host_label("http://localhost:1234") == "this Mac"
+{
+    var h = u;
+    let s = h.find("://");
+    if s >= 0 { h = h[s + 3..h.len]; }
+    let slash = h.find("/");
+    if slash >= 0 { h = h[0..slash]; }
+    if h.starts_with("127.0.0.1") or h.starts_with("localhost") or h.starts_with("[::1]") { return "this Mac"; }
+    let colon = h.find(":");
+    if colon >= 0 { h = h[0..colon]; }
+    return h;
+}
+
+// what VOW_MODEL_EXTRA says about thinking, in words
+fn thinking(extra: str) -> str
+  example thinking("") == "model default"
+  example thinking("{\"reasoning_effort\":\"none\"}") == "off"
+  example thinking("{\"reasoning_effort\":\"high\"}") == "high"
+  example thinking("{\"think\":false}") == "off"
+  example thinking("{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":2000}}") == "on, 2000 tokens"
+{
+    if extra == "" { return "model default"; }
+    let effort = json_str(extra, "reasoning_effort", "");
+    if effort == "none" { return "off"; }
+    if effort != "" { return effort; }
+    if json_has(extra, "think") { return if json_bool(extra, "think", true) { "on" } else { "off" }; }
+    let t = json_str(extra, "thinking.type", "");
+    if t == "enabled" { return f"on, {json_i64(extra, "thinking.budget_tokens", 0)} tokens"; }
+    if t == "disabled" { return "off"; }
+    return "model default";
+}
+
+// which web search kin uses, in the words the settings panel shows: the choice made there, or on "auto" the first
+// that can work (Firecrawl with a key, which reads the pages it finds; Ollama's search API with a key; else the
+// model's own for OpenAI and Anthropic)
+pub fn search_label(choice: str, provider: str, ollama_key: bool, firecrawl_key: bool) -> str
+  example search_label("auto", "OpenAI", true, false) == "Ollama's search API"
+  example search_label("auto", "OpenAI", true, true) == "Firecrawl, which reads the pages it finds"
+  example search_label("firecrawl", "OpenAI", true, false) == "none: add a Firecrawl key to search with it"
+  example search_label("auto", "OpenAI", false, false) == "OpenAI's own, inside a model call (slower)"
+  example search_label("auto", "Ollama", false, false) == "none: add an Ollama key to search the web"
+  example search_label("off", "OpenAI", true, true) == "off"
+  example search_label("model", "Ollama (this Mac)", true, false) == "none: this model has no search of its own"
+{
+    if choice == "off" { return "off"; }
+    if choice == "firecrawl" or (choice == "auto" and firecrawl_key) {
+        return if firecrawl_key { "Firecrawl, which reads the pages it finds" } else { "none: add a Firecrawl key to search with it" };
+    }
+    if choice == "ollama" or (choice != "model" and ollama_key) {
+        return if ollama_key { "Ollama's search API" } else { "none: add an Ollama key to search the web" };
+    }
+    if provider == "Anthropic" or provider == "OpenAI" { return f"{provider}'s own, inside a model call (slower)"; }
+    if choice == "model" { return "none: this model has no search of its own"; }
+    return "none: add an Ollama key to search the web";
+}
+
+// a model the settings may switch to: one of the three providers, with a name after the prefix
+pub fn choosable(name: str) -> bool
+  example choosable("openai:gpt-6.2-sol")
+  example choosable("anthropic:claude-sonnet-5-5")
+  example choosable("ollama:gemma4:12b-mlx")
+  example not choosable("ollama:")
+  example not choosable("gpt-6.2-sol")
+  example not choosable("openai:a b")
+{
+    if name.contains(" ") or name.contains("\"") or name.contains("'") { return false; }
+    for p in ["openai:", "anthropic:", "ollama:"] {
+        if name.starts_with(p) and name.len > p.len { return true; }
+    }
+    return false;
+}
+
+// the chat models Ollama has (its /api/tags answer), as quoted JSON strings; embedding models left out
+pub fn ollama_models(tags: str) -> List[str] uses Alloc
+  example ollama_models("{\"models\": [{\"name\": \"llama3.2:latest\"}, {\"name\": \"nomic-embed-text:latest\"}]}").len == 1
+  example ollama_models("not json").len == 0
+{
+    var out = list(str);
+    for i in 0..json_len(tags, "models") {
+        let n = json_str(tags, f"models.{i}.name", "");
+        if n != "" and not n.contains("embed") { out.push(json_quote(n)); }
+    }
+    return out;
+}
+
+// what VOW_MODEL_EXTRA becomes for a model and how much it thinks (off, low, medium, high). Anthropic's
+// models are left to their default; a local Ollama model is capped, as a thinking one can run the GPU for minutes.
+// OpenAI's newer models refuse "none" (their least is low, which thinks little or not at all), so off is low there
+pub fn thinking_extra(name: str, level: str) -> str uses Alloc
+  example thinking_extra("openai:gpt-6.2-sol", "low") == "{\"reasoning_effort\": \"low\"}"
+  example thinking_extra("openai:gpt-6.2-sol", "off") == "{\"reasoning_effort\": \"low\"}"
+  example thinking_extra("ollama:gemma4:latest", "off") == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
+  example thinking_extra("ollama:gemma4:latest", "high") == "{\"reasoning_effort\": \"high\", \"max_tokens\": 6000}"
+  example thinking_extra("anthropic:claude-sonnet-5-5", "high") == ""
+  example thinking_extra("openai:gpt-6.2-sol", "lots") == "{\"reasoning_effort\": \"low\"}"
+{
+    if name.starts_with("anthropic:") { return ""; }
+    var effort = "low";
+    if level == "off" and not name.starts_with("openai:") { effort = "none"; }
+    else if level == "medium" or level == "high" { effort = level; }
+    if name.starts_with("ollama:") {
+        let cap = if effort == "none" { 1500 } else { 6000 };
+        return f"{{\"reasoning_effort\": \"{effort}\", \"max_tokens\": {cap}}}";
+    }
+    return f"{{\"reasoning_effort\": \"{effort}\"}}";
+}
+
+// how much a model thinks, from its VOW_MODEL_EXTRA, as the settings' choice (off, low, medium, high)
+pub fn thinking_level(extra: str) -> str
+  example thinking_level("{\"reasoning_effort\": \"none\"}") == "off"
+  example thinking_level("{\"reasoning_effort\": \"high\"}") == "high"
+  example thinking_level("") == "low"
+{
+    let e = json_str(extra, "reasoning_effort", "low");
+    if e == "none" { return "off"; }
+    if e == "medium" or e == "high" { return e; }
+    return "low";
+}
+
+// OpenAI's chat models from its /v1/models answer, as quoted JSON strings (no audio, image, speech or embeddings)
+pub fn openai_models(body: str) -> List[str] uses Alloc
+  example openai_models("{\"data\": [{\"id\": \"gpt-6.2-sol\"}, {\"id\": \"gpt-4o-audio-preview\"}, {\"id\": \"text-embedding-3-small\"}, {\"id\": \"o3\"}]}").len == 2
+{
+    var out = list(str);
+    for i in 0..json_len(body, "data") {
+        let id = json_str(body, f"data.{i}.id", "");
+        var chat = id.starts_with("gpt-") or (id.len > 1 and id[0] == 111u8 and id[1] >= 48u8 and id[1] <= 57u8);
+        for no in ["audio", "realtime", "tts", "transcribe", "image", "search", "embedding", "instruct"] {
+            if id.contains(no) { chat = false; }
+        }
+        if chat { out.push(json_quote(id)); }
+    }
+    return out;
+}
+
+// Anthropic's models from its /v1/models answer, as quoted JSON strings
+pub fn anthropic_models(body: str) -> List[str] uses Alloc
+  example anthropic_models("{\"data\": [{\"id\": \"claude-sonnet-5-5\"}]}").len == 1
+{
+    var out = list(str);
+    for i in 0..json_len(body, "data") {
+        let id = json_str(body, f"data.{i}.id", "");
+        if id != "" { out.push(json_quote(id)); }
+    }
+    return out;
+}
+
+// the models classify and decide may use: SubQ's two made for it, or "" for kin's own chat model
+pub fn decide_model_ok(name: str) -> bool
+  example decide_model_ok("subq-snap-1.3")
+  example decide_model_ok("")
+  example not decide_model_ok("gpt x")
+{
+    return name == "" or name == "subq-snap-1.3" or name == "jev-1.14";
+}
+
+// the web search choices the settings offer
+pub fn search_ok(choice: str) -> bool
+  example search_ok("auto")
+  example search_ok("firecrawl")
+  example not search_ok("bing")
+{
+    return choice == "auto" or choice == "firecrawl" or choice == "ollama" or choice == "model" or choice == "off";
+}
+
+// the keychain name for a provider's key, or "" for one the settings do not keep
+pub fn key_name(provider: str) -> str
+  example key_name("openai") == "OPENAI_API_KEY"
+  example key_name("subq") == "SUBQ_API_KEY"
+  example key_name("firecrawl") == "FIRECRAWL_API_KEY"
+  example key_name("x") == ""
+{
+    if provider == "openai" { return "OPENAI_API_KEY"; }
+    if provider == "anthropic" { return "ANTHROPIC_API_KEY"; }
+    if provider == "ollama" { return "OLLAMA_API_KEY"; }
+    if provider == "subq" { return "SUBQ_API_KEY"; }
+    if provider == "firecrawl" { return "FIRECRAWL_API_KEY"; }
+    return "";
+}
+
+// what kind of picture these bytes are, by their first bytes: "image/png" and so on, or "" for none kin shows
+pub fn image_type(b: str) -> str
+  example image_type("\x89PNG\r\n") == "image/png"
+  example image_type("GIF89a") == "image/gif"
+  example image_type("<html>") == ""
+{
+    if b.len >= 4 and b[0] == 137u8 and b[1] == 80u8 and b[2] == 78u8 and b[3] == 71u8 { return "image/png"; }
+    if b.len >= 3 and b[0] == 255u8 and b[1] == 216u8 and b[2] == 255u8 { return "image/jpeg"; }
+    if b.starts_with("GIF8") { return "image/gif"; }
+    if b.len >= 12 and b[0..4] == "RIFF" and b[8..12] == "WEBP" { return "image/webp"; }
+    if b.contains("<svg") and b.len < 400000 { return "image/svg+xml"; }
+    return "";
+}
+
+// a picture's address as a screen-sized copy where the site keeps one: Wikimedia's originals can be tens of
+// megabytes, its 1280-pixel copies a few hundred kilobytes. Any other address is kept as it is.
+pub fn screen_sized(url: str) -> str uses Alloc
+  example screen_sized("https://upload.wikimedia.org/wikipedia/commons/b/bb/Lotus_Emira.jpg") == "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Lotus_Emira.jpg/1280px-Lotus_Emira.jpg"
+  example screen_sized("https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/A.jpg/640px-A.jpg") == "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/A.jpg/640px-A.jpg"
+  example screen_sized("https://upload.wikimedia.org/wikipedia/commons/b/bb/Map.svg") == "https://upload.wikimedia.org/wikipedia/commons/b/bb/Map.svg"
+  example screen_sized("https://example.com/a.jpg") == "https://example.com/a.jpg"
+{
+    let base = "https://upload.wikimedia.org/wikipedia/";
+    if not url.starts_with(base) or url.contains("/thumb/") or url.to_lower().ends_with(".svg") { return url; }
+    let rest = url[base.len..url.len];          // commons/b/bb/NAME
+    let first = rest.find("/");
+    if first < 0 { return url; }
+    let name_at = rest.len - 1;
+    var cut = -1;
+    for i in 0..rest.len { if rest[i] == 47u8 { cut = i; } }
+    if cut <= first or cut >= name_at { return url; }
+    let name = rest[cut + 1..rest.len];
+    return f"{base}{rest[0..first]}/thumb{rest[first..rest.len]}/1280px-{name}";
+}
+
+// a search that asks for pictures: photos, pictures, images, pics, shots
+pub fn wants_pictures(query: str) -> bool
+  example wants_pictures("Eva Green Cannes photos") == true
+  example wants_pictures("Bath weather") == false
+{
+    let q = query.to_lower();
+    return q.contains("photo") or q.contains("picture") or q.contains("image") or q.contains("pics") or q.contains("pictures");
+}
+
+// what a picture search is of, without the words asking for pictures
+pub fn picture_subject(query: str) -> str uses Alloc
+  example picture_subject("Eva Green Cannes photos") == "Eva Green Cannes"
+  example picture_subject("photos of the Lotus Emira") == "the Lotus Emira"
+{
+    var kept = list(str);
+    for w in query.words() {
+        let l = w.to_lower();
+        if not (l.starts_with("photo") or l.starts_with("picture") or l.starts_with("image") or l == "pics" or l == "of") { kept.push(w); }
+    }
+    return join(kept, " ");
+}

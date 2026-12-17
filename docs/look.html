@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>kin: the look</title>
+<style>
+/* kin's own tokens, as ui/style.css has them */
+:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; --fade: 420ms; color-scheme: light; }
+:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 300 18px/1.6 system-ui, -apple-system, sans-serif; transition: background var(--fade), color var(--fade); }
+.page { width: min(1080px, 92vw); margin: 0 auto; padding: 72px 0 120px; }
+.small { font-size: 13px; letter-spacing: .02em; color: var(--soft); }
+h1 { font-size: 22px; font-weight: 300; letter-spacing: -.01em; margin: 0 0 .3em; }
+h2 { font-size: 13px; font-weight: 400; letter-spacing: .02em; color: var(--soft); margin: 96px 0 24px; }
+p { margin: 0 0 1em; max-width: 640px; }
+a { color: var(--accent); }
+#theme { position: fixed; top: 20px; right: 24px; font: inherit; font-size: 13px; color: var(--soft); background: none; border: 0; cursor: pointer; }
+
+/* rules */
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px 56px; }
+.rules h3 { font-size: 15px; font-weight: 500; margin: 0 0 .4em; }
+.rules p { font-size: 16px; color: var(--ink); }
+.rules p.small { font-size: 13px; }
+
+/* tokens */
+.type div { margin-bottom: 18px; }
+.type .s { display: block; }
+.swatches { display: flex; gap: 28px; flex-wrap: wrap; }
+.sw { width: 120px; }
+.sw i { display: block; height: 56px; border-radius: 4px; margin-bottom: 8px; border: 1px solid var(--line); }
+.motion { display: flex; gap: 48px; flex-wrap: wrap; align-items: center; }
+.word { font-size: 22px; animation: form 3.2s ease-in-out infinite; }
+@keyframes form { 0% { opacity: 0; filter: blur(8px); transform: translateY(4px); } 30%, 70% { opacity: 1; filter: none; transform: none; } 100% { opacity: 0; filter: blur(8px); transform: translateY(-4px); } }
+.breath { width: 120px; height: 72px; border-radius: 4px; background: var(--line); animation: weigh 3.2s ease-in-out infinite; }
+@keyframes weigh { 50% { opacity: .6; } }
+
+/* a kin window, drawn small */
+.options { display: grid; gap: 72px; }
+.option { display: grid; grid-template-columns: 1fr 300px; gap: 40px; align-items: start; }
+@media (max-width: 900px) { .option { grid-template-columns: 1fr; } }
+.option h3 { font-size: 22px; font-weight: 300; margin: 0 0 .4em; letter-spacing: -.01em; }
+.option p { font-size: 16px; }
+.option .for, .option .against { font-size: 14px; color: var(--soft); margin: .2em 0; }
+.win { position: relative; aspect-ratio: 16 / 10; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.win .thread { position: absolute; top: 18px; left: 0; right: 0; text-align: center; font-size: 11px; letter-spacing: .02em; color: var(--soft); }
+.win .words { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 52%; font-size: 15px; line-height: 1.55; transition: opacity .8s ease, filter .8s ease; }
+.win .words .soft { color: var(--soft); font-size: 12px; }
+.win .line { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 14px; color: var(--soft); opacity: .7; }
+.win img { display: block; object-fit: cover; border-radius: 3px; transition: all .9s cubic-bezier(.2,.7,.2,1); }
+
+/* A: strip */
+.a .strip { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; gap: 8px; }
+.a .strip img { height: 48px; width: 72px; opacity: .85; filter: grayscale(.6); cursor: zoom-in; }
+.a .strip img:hover { opacity: 1; filter: none; transform: translateY(-2px); }
+
+/* B: margin */
+.b .words { left: 40%; width: 42%; }
+.b .side { isolation: isolate; position: absolute; right: 7%; top: 50%; transform: translateY(-50%); width: 24%; }
+.b .side img { width: 100%; aspect-ratio: 4 / 3; }
+.b .side img + img { position: absolute; inset: 0; transform: translate(8px, 8px) rotate(2deg); opacity: .35; z-index: -1; }
+.b .side .cap { font-size: 11px; color: var(--soft); margin-top: 6px; }
+
+/* C: the moment */
+.c .stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.c .stage img { width: 64%; aspect-ratio: 16 / 9; }
+.c .stage .cap { position: absolute; bottom: 72px; font-size: 11px; color: var(--soft); }
+.c .words { opacity: 0; filter: blur(6px); }
+.c.settled .stage img { width: 14%; transform: translate(0, -128%); opacity: .9; }
+.c.settled .stage .cap { opacity: 0; }
+.c.settled .words { opacity: 1; filter: none; top: 56%; }
+.c .play { position: absolute; right: 14px; bottom: 12px; font-size: 11px; color: var(--soft); background: none; border: 0; cursor: pointer; font-family: inherit; }
+
+/* D: leading */
+.d .lead { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); width: 52%; }
+.d .lead img { width: 100%; aspect-ratio: 21 / 9; }
+.d .words { top: 66%; }
+
+.pick { margin-top: 1em; font-size: 14px; color: var(--soft); }
+.pick b { color: var(--accent); font-weight: 500; }
+  .live { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px 24px; margin: 8px 0 40px; }
+  .live figure { margin: 0; }
+  .live iframe { opacity: 0; transition: opacity .6s ease; }
+  .live iframe.ready { opacity: 1; }
+  .live iframe { display: block; width: 100%; aspect-ratio: 4 / 3; border: 0; border-radius: 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+  .live.wide { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+  .live.wide iframe { aspect-ratio: 16 / 7; }
+  .live figcaption { margin-top: 10px; font-size: 15px; }
+  .live figcaption .small { display: block; margin-top: 2px; }
+  .marks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; margin: 8px 0 32px; }
+  .marks > div { display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
+  .marks .on-light { background: #f6f5f2; color: #1d1d1b; }
+  .marks .on-dark { background: #141413; color: #ecebe6; }
+  .marks svg { display: block; }
+</style>
+</head>
+<body>
+<button id="theme">light</button>
+<div class="page">
+  <h1>kin: the look</h1>
+  <p class="small">The rules every part of kin follows, then four ways to show pictures and video that keep to them. Hover the small windows; the third one moves.</p>
+
+  <h2>The rules</h2>
+  <div class="rules">
+    <div><h3>Words are the interface</h3><p>Nothing on screen is there to be operated. No buttons, panels, frames, tabs or chrome. If something must be done, kin asks in a sentence.</p></div>
+    <div><h3>One thing at a time</h3><p>The answer is the only thing in the middle of the window. Everything else is softer, smaller and at the edges, or gone.</p></div>
+    <div><h3>Things form and dissolve</h3><p>Nothing pops. Everything arrives out of blur and leaves into it, at the speed of a breath. Waiting is a faint pulse, never a spinner.</p></div>
+    <div><h3>Two voices</h3><p>The ink voice is what kin says. The soft voice (13px, grey, spaced) is everything about it: where it came from, what kin is doing, how to go back.</p></div>
+    <div><h3>Colour is earned</h3><p>The page is two greys and one quiet green for links. Colour comes from the world (a photo, a map), and only when you look at it.</p></div>
+    <div><h3>One axis</h3><p>Things that belong together stack down the middle; they never sit side by side, where one would pull the other off centre. The gist, and under it what kin is doing.</p></div>
+    <div><h3>Everything recedes</h3><p>An answer is not kept on screen. It leaves when you move on, and is there again if you ask. Pictures follow the same rule.</p></div>
+  </div>
+
+  <h2>Type</h2>
+  <div class="type">
+    <div><span style="font-size:22px;letter-spacing:-.01em">A 2025 Lotus Emira V6 in Vivid Red.</span><span class="s small">say: 22 light, left-aligned in the 640 column</span></div>
+    <div><span style="font-size:19px;line-height:1.65">A longer answer reads left aligned at 19, with generous lines, never wider than 640.</span><span class="s small">long: 19 light, 1.65</span></div>
+    <div><span style="font-size:22px;font-weight:400">What would you like to see?</span><span class="s small">your line: 22 regular, a dot for a caret. Your words and kin's guess are one line, on the same left edge as the answer above: what you type lands exactly on the guess, and only grows rightward; a long message wraps in place and grows downward. Nothing ever moves sideways.</span></div>
+    <div><span style="font-size:16px;letter-spacing:.01em;color:var(--soft)">Getting the two Cannes photos</span><span class="s small">gist: 16, spaced .01em, grey, centred at the top: what this conversation is about</span></div>
+    <div><span style="font-size:13px;letter-spacing:.02em;color:var(--ink);opacity:.62">Reading closely</span><span class="s small">note: 13, ink at 62%, centred under the gist, never beside it: what kin is doing now</span></div>
+    <div><span class="small">Lotus Esprit photos · Wikimedia Commons</span><span class="s small">soft: 13, spaced .02em, grey</span></div>
+  </div>
+
+  <h2>Colour</h2>
+  <div class="swatches">
+    <div class="sw"><i style="background:var(--bg)"></i><span class="small">ground</span></div>
+    <div class="sw"><i style="background:var(--ink)"></i><span class="small">ink</span></div>
+    <div class="sw"><i style="background:var(--soft)"></i><span class="small">soft</span></div>
+    <div class="sw"><i style="background:var(--line)"></i><span class="small">line</span></div>
+    <div class="sw"><i style="background:var(--accent)"></i><span class="small">accent, links only</span></div>
+  </div>
+
+  <h2>Motion</h2>
+  <div class="motion">
+    <div><span class="word">forming</span><br><span class="small">420ms fade, blur 8px to none</span></div>
+    <div><div class="breath"></div><span class="small">waiting: 3.2s breath</span></div>
+  </div>
+
+  <h2>The name and the mark</h2>
+  <div class="rules">
+    <div><h3>kin, in lower case</h3><p>Always lower case, even to start a sentence or a title. The wordmark is a light monoline lowercase with round ends and a plain round dot; it takes the ink colour.</p><p class="small">site/brand/kin-wordmark.svg</p></div>
+    <div><h3>The mark is kin at rest</h3><p>A few hundred motes held close, drawn as the app draws them: a soft blurred body under faint sharp motes. Never combined with the wordmark.</p><p class="small">site/brand/kin-mark.svg, favicon.svg</p></div>
+  </div>
+  <div class="marks">
+    <div><span data-svg="../site/brand/kin-wordmark.svg" data-w="190"></span></div>
+    <div><span data-svg="../site/brand/kin-mark.svg" data-w="190"></span></div>
+    <div class="on-light"><span data-svg="../site/brand/kin-wordmark.svg" data-w="72"></span></div>
+    <div class="on-dark"><span data-svg="../site/brand/kin-wordmark.svg" data-w="72"></span></div>
+    <div class="on-light"><span data-svg="../site/brand/kin-mark.svg" data-w="64"></span></div>
+    <div class="on-dark"><span data-svg="../site/brand/kin-mark.svg" data-w="64"></span></div>
+  </div>
+  <p class="small">Wordmark and mark, then each small on light and dark. The favicon is the mark, in the Mac's ink. Never stretch, outline, recolour beyond ink, or set the mark inside the wordmark.</p>
+
+  <h2>kin's presence</h2>
+  <div class="live">
+    <figure><iframe data-motion="state=resting" title="Resting" loading="lazy"></iframe><figcaption>Resting<span class="small">A breathing point: the person has kin's attention whenever they want it.</span></figcaption></figure>
+    <figure><iframe data-motion="state=thinking" title="Deciding" loading="lazy"></iframe><figcaption>Deciding<span class="small">The body slowly folds and reshapes, as a murmuration does.</span></figcaption></figure>
+    <figure><iframe data-motion="state=reaching" title="Searching, fetching" loading="lazy"></iframe><figcaption>Searching, fetching<span class="small">It leans out into a broad plume and flows back.</span></figcaption></figure>
+    <figure><iframe data-motion="state=reading" title="Reading, recalling" loading="lazy"></iframe><figcaption>Reading, recalling<span class="small">A wide soft body, a slow light passing through it.</span></figcaption></figure>
+    <figure><iframe data-motion="state=making" title="Writing, making, learning, using" loading="lazy"></iframe><figcaption>Writing, making, learning, using<span class="small">A dense lattice, a soft sheet slowly turning.</span></figcaption></figure>
+    <figure><iframe data-motion="state=waiting" title="Waiting on you" loading="lazy"></iframe><figcaption>Waiting on you<span class="small">A soft ring, breathing: a sign-in, a question.</span></figcaption></figure>
+    <figure><iframe data-motion="state=speaking" title="Speaking" loading="lazy"></iframe><figcaption>Speaking<span class="small">It streams into a short ribbon that moves like a voice, just before the words.</span></figcaption></figure>
+  </div>
+  <div class="live wide">
+    <figure><iframe data-motion="show=expand" title="Left alone" loading="lazy"></iframe><figcaption>Left alone<span class="small">It spreads wide and thins like mist, never into specks, and gathers when someone comes back.</span></figcaption></figure>
+    <figure><iframe data-motion="show=travel" title="Moving round the screen" loading="lazy"></iframe><figcaption>Moving round the screen<span class="small">kin lives on the whole screen and flows to wherever it is wanted, to focus, keep clear or show its work; the far motes come last.</span></figcaption></figure>
+    <figure><iframe data-motion="show=attend" title="Drawing the eye" loading="lazy"></iframe><figcaption>Drawing the eye<span class="small">It flows round the edge of something for a few seconds, then rests again.</span></figcaption></figure>
+    <figure><iframe data-motion="show=offshoot" title="An offshoot" loading="lazy"></iframe><figcaption>An offshoot<span class="small">A smaller kin splits to the side, works in kin's motions with one soft line under it, waits in ink when done, and comes home.</span></figcaption></figure>
+  </div>
+  <p class="small">Live, from ui/presence.js through docs/motion.html: what you see here is what kin does.</p>
+  <div class="rules">
+    <div><h3>It shows what kin is up to</h3><p>Resting, a breathing point. Deciding, the body slowly folds and reshapes, as a murmuration does. Searching or fetching, it leans out into a broad plume. Reading, a slow light passes through a wide soft body. Writing or making, it settles into a dense lattice, a soft sheet that slowly turns. Waiting on you, a soft ring breathes. Speaking, it streams into a short soft ribbon, and the words form in the middle as they are said.</p></div>
+    <div><h3>Always one soft body</h3><p>kin never forms thin or sparse lines, dotted rows or streaks of motes, and never lets a few motes wander off on their own (it can spread wide, but then it thins like mist): those read as lines of powder or a swarm of flies. Every shape is full, dense and soft at the edge (a tight lattice sheet is kin; a few rows of dots is not), in the app and on anything made about it.</p></div>
+    <div><h3>It draws the eye</h3><p>When kin wants something seen, the flock leaves its rest and flows round the edge of it for a few seconds, then goes back. Never more than one thing at once.</p></div>
+    <div><h3>It keeps clear</h3><p>At rest it stays well away from words, pictures and the pointer, drifting now and then to another open place.</p></div>
+  </div>
+
+  <h2>Offshoots: work that takes time</h2>
+  <div class="rules">
+    <div><h3>kin sends part of itself</h3><p>When something takes a while (learning to do something new, or anything past a few seconds), a small flock splits from kin and drifts to the side, and your line is free again. Talk to kin about anything meanwhile; several offshoots can work at once, one under another.</p></div>
+    <div><h3>It works in kin's motions</h3><p>The offshoot moves the way its work does, as kin would (a lattice while it learns, a plume while it reaches out), with one soft line under it in your terms: never code, compilers or addresses (&ldquo;reading BBC&rdquo;, not bbc.co.uk).</p></div>
+    <div><h3>It comes home</h3><p>Done, it waits, breathing, and its line turns to ink and says what it was about. It flies back into kin by itself when you are free and nothing else is on screen, or when you click it; then its answer forms in the middle and its topic takes the top.</p></div>
+  </div>
+  <p class="small">Learning something new is one plain question once it is made: &ldquo;I can learn to count England and Wales bank holidays by year. It only talks to GOV.UK. Keep it?&rdquo; Keep it, or Not now.</p>
+
+  <h2>Pictures and video: four ways</h2>
+  <div class="options">
+
+    <div class="option">
+      <div class="win a">
+        <div class="thread">Lotus Emira photos</div>
+        <div class="words">A 2025 Lotus Emira V6 in Vivid Red, from the front and rear.<br><span class="soft">Wikimedia Commons</span></div>
+        <div class="strip"><img class="f" alt=""><img class="r" alt=""></div>
+        <div class="line">What would you like to see?</div>
+      </div>
+      <div><h3>A. The strip</h3><p>Small thumbnails in a row at the foot, apart from the words. A click looks closer.</p>
+        <p class="for">For: the words stay whole; it's what's built now.</p>
+        <p class="against">Against: pictures feel like attachments, and you have to go and look.</p></div>
+    </div>
+
+    <div class="option">
+      <div class="win b">
+        <div class="thread">Lotus Emira photos</div>
+        <div class="words">A 2025 Lotus Emira V6 in Vivid Red, from the front and rear.<br><span class="soft">Wikimedia Commons</span></div>
+        <div class="side"><img class="f" alt=""><img class="r" alt=""><div class="cap">2 pictures</div></div>
+        <div class="line">What would you like to see?</div>
+      </div>
+      <div><h3>B. The margin</h3><p>The words shift left; one picture sits beside them, the rest a soft pile behind it. A click looks closer and walks through them.</p>
+        <p class="for">For: the picture is seen at once, the words keep their place.</p>
+        <p class="against">Against: two things in the middle, which bends "one thing at a time".</p></div>
+    </div>
+
+    <div class="option">
+      <div class="win c">
+        <div class="thread">Lotus Emira photos</div>
+        <div class="stage"><img class="f" alt=""><div class="cap">front three-quarter</div></div>
+        <div class="words">A 2025 Lotus Emira V6 in Vivid Red, from the front and rear.<br><span class="soft">Wikimedia Commons</span></div>
+        <div class="line">What would you like to see?</div>
+        <button class="play">again</button>
+      </div>
+      <div><h3>C. The moment</h3><p>When you asked to see something, the picture is the answer: it takes the middle for a moment, then settles into a small mark above the words, still a click away. Video plays here, then settles the same way.</p>
+        <p class="for">For: the most kin-like; one thing at a time, and it moves the way kin moves.</p>
+        <p class="against">Against: needs a rule for when a picture leads and when it is only by the way.</p></div>
+    </div>
+
+    <div class="option">
+      <div class="win d">
+        <div class="thread">Lotus Emira photos</div>
+        <div class="lead"><img class="f" alt=""></div>
+        <div class="words">A 2025 Lotus Emira V6 in Vivid Red, from the front and rear.<br><span class="soft">Wikimedia Commons</span></div>
+        <div class="line">What would you like to see?</div>
+      </div>
+      <div><h3>D. Leading</h3><p>A wide, cropped picture above the words, like the top of a magazine page. Further pictures are a click away inside it.</p>
+        <p class="for">For: calm and clear; simple to build.</p>
+        <p class="against">Against: feels like a web page, the thing kin is trying not to be.</p></div>
+    </div>
+
+  </div>
+  <p class="pick">Chosen: <b>all four</b>, picked by the model per answer with a word after a picture's address (strip, the default; moment; margin; lead). A thumbnail clicked opens as C. See ui/blocks.js WAYS.</p>
+  <p class="pick">Video: a <b>film</b> sits in the same four places as its still with a soft round play mark, leading the answer unless the model picks another way. A click <b>watches</b> it: the rest steps back as in C, the still holds the film's place, and kin's player forms over it, fitted at 16:9 inside the window less 64px top, 40px sides and 88px bottom, with the caption beneath and a plain cross above. Esc, a click off the film or the cross ends it; the page and the player dissolve together. Sound plays, since the person chose to watch; nothing plays on its own. See ADR 0016.</p>
+</div>
+<script>
+const F = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/2025_Lotus_Emira_V6_in_Vivid_Red%2C_front_right.jpg/1280px-2025_Lotus_Emira_V6_in_Vivid_Red%2C_front_right.jpg";
+const R = "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/2025_Lotus_Emira_V6_in_Vivid_Red%2C_rear_right.jpg/1280px-2025_Lotus_Emira_V6_in_Vivid_Red%2C_rear_right.jpg";
+document.querySelectorAll("img.f").forEach((i) => (i.src = F));
+document.querySelectorAll("img.r").forEach((i) => (i.src = R));
+const c = document.querySelector(".win.c");
+const moment = () => { c.classList.remove("settled"); setTimeout(() => c.classList.add("settled"), 2600); };
+c.querySelector(".play").addEventListener("click", moment);
+moment();
+const t = document.getElementById("theme");
+const frames = () => document.querySelectorAll("iframe[data-motion]").forEach(f => { f.classList.remove("ready"); f.onload = () => f.classList.add("ready"); f.src = `motion.html?${f.dataset.motion}&theme=${document.documentElement.dataset.theme}`; });
+t.addEventListener("click", () => { const d = document.documentElement; const dark = d.dataset.theme === "dark"; d.dataset.theme = dark ? "light" : "dark"; t.textContent = dark ? "dark" : "light"; frames(); });
+frames();
+document.querySelectorAll("[data-svg]").forEach(async el => { el.innerHTML = await (await fetch(el.dataset.svg)).text(); el.firstElementChild.setAttribute("width", el.dataset.w); el.firstElementChild.removeAttribute("height"); });
+</script>
+</body>
+</html>

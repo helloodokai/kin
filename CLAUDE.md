@@ -1,0 +1,39 @@
+# Working on kin
+
+Read SPEC.md, then docs/decisions/, then docs/vocabulary.md before changing anything.
+
+## Vocabulary
+
+docs/vocabulary.md is kin's one set of names. Use those words in code, comments, UI text, kin's prompt,
+commit messages and talk. A new part of kin gets its entry in the same commit that adds it; a rename
+changes the vocabulary, the code and the prompt together. Never use a retired word for a thing.
+
+## The look
+
+docs/look.html is kin's style guide: its rules, type, colour, motion, presence and how pictures sit. Anything
+that changes how kin looks or moves follows it, and changes it in the same commit when the look itself changes.
+
+## Direction
+
+Low to zero interface: a blank screen that grows only as far as the moment needs (SPEC section 9).
+Things form and dissolve, never pop in. kin can look at the window you were in when you ask
+(ADR 0015); video comes later, in the same places on the screen. kin does not drive other apps: no Control.
+
+## The loop
+
+kin is an installed app, `~/Applications/Kin.app`, living in `~/Library/Application Support/kin` (its store, abilities
+and page); it opens from Finder or the Dock. `VOWC=path/to/vowc.sh ./run.sh` installs what changed and reopens it:
+the page, `kin.sh` and `grow.sh` every time, the Vow program only when its code changed (a rebuild is a new app to
+macOS, so Screen Recording must be allowed again). Its output is in `~/Library/Logs/kin.log`.
+
+    VOWC=path/to/vowc.sh      # Vow v0.43.0 or later (now_local, local_time, Net(read), --mcp runs main as the loop, page uses, no page WebRTC)
+    ./test.sh                 # everything: check, every example, every conversation case; must pass
+    RECORD=1 python3 tests/run.py NAME   # record a new case's model answers once (tests/run.py says how)
+    cd bench && VOWC=$VOWC python3 bench.py [groups]     # task bench; BENCH_SUBQ=1 runs it on SubQ
+    cd bench && VOWC=$VOWC python3 week.py [days] [times] # a simulated week
+
+Every change is tested twice before it merges: `./test.sh` green, and tried by hand in the installed Kin.app
+(after `./run.sh`), with what was checked written in the PR. The foundation is built in the order of
+docs/foundation.md.
+
+App work stays in this repo, never in Vow.

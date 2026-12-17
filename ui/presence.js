@@ -1,0 +1,302 @@
+// kin's presence: a few hundred motes held close, soft at the edge, living on the whole screen. At rest they
+// breathe together as one point; thinking, the body slowly folds and reshapes like a murmuration; speaking, they stream into a line that moves
+// like a voice and frays at its ends. Left alone they spread wide and fade like mist, never into specks, and gather when someone comes back.
+// Working, they move the way the work does: the body leaning out into a broad plume and flowing back (searching,
+// fetching), a wide soft body a slow light passes through (reading), settling into a dense lattice, a soft sheet that
+// slowly turns (writing, making), and an open ring breathing slowly (waiting on the person).
+// kin is always one full, soft body (a dense lattice sheet counts): never thin or sparse lines of motes, never a
+// few stray motes on their own.
+// Attending, they swarm around something on the screen, circling its edge, to draw the eye to it.
+// An offshoot is a smaller one (fewer motes, smaller) that splits from kin to work on something on its own.
+// Everything moves slowly and together, like seeds or dust in light, never darting. A state is a wish:
+// the motes drift towards it, each with its own lag; a new home is a place they flow to, the far ones last.
+"use strict";
+
+const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
+  const ctx = canvas.getContext("2d");
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // the largest mote's radius, in units
+  const R = 2.4;
+  let BOX = Math.round(900 * scale);
+  const layer = document.createElement("canvas"), lctx = layer.getContext("2d");
+  layer.width = layer.height = BOX * dpr;
+  // U spaces the flock; D sizes each bird and the soft body's blur, so the flock can spread wide with birds
+  // that stay small
+  const U = 3.2 * dpr * scale, D = 1.8 * dpr * scale;
+  // the soft body: the motes blurred by about r pixels, on a canvas of its own just under this one. WebKit, which
+  // draws kin's window, has no canvas blur filter, but blurs any element with CSS: a true soft blur, the same in
+  // every engine. It follows this canvas's place and opacity, and goes when kin stops.
+  const soft = document.createElement("canvas"), sctx = soft.getContext("2d");
+  soft.setAttribute("aria-hidden", "true");
+  Object.assign(soft.style, { position: "fixed", left: "0", top: "0", pointerEvents: "none", zIndex: getComputedStyle(canvas).zIndex });
+  canvas.before(soft);
+  let blurNow = "";
+  function soften(src, r, x, y) {
+    if (soft.width !== src.width) {
+      soft.width = soft.height = src.width;
+      soft.style.width = soft.style.height = `${src.width / dpr}px`;
+    }
+    const at = canvas.getBoundingClientRect();
+    soft.style.transform = `translate(${at.left + x / dpr}px, ${at.top + y / dpr}px)`;
+    soft.style.opacity = getComputedStyle(canvas).opacity;
+    const blur = `blur(${(Math.round(r / dpr * 4) / 4).toFixed(2)}px)`;
+    if (blur !== blurNow) { soft.style.filter = blur; blurNow = blur; }
+    sctx.clearRect(0, 0, soft.width, soft.height);
+    sctx.drawImage(src, 0, 0);
+  }
+  // 0..1 and back again, smoothly: for motion that loops, so nothing ever snaps back to its start
+  const loop = (x) => 0.5 - 0.5 * Math.cos(2 * Math.PI * x);
+  const leaning = (words) => {
+    let h = 2166136261;
+    for (let i = 0; i < words.length; i++) h = Math.imul(h ^ words.charCodeAt(i), 16777619);
+    const r = (k) => ((h >>> k) & 255) / 255;
+    // a long question spreads the body wider; a short one keeps it close
+    const reach = Math.min(1, words.length / 160);
+    return [0.3 + 0.3 * r(0) + 0.1 * reach, 0.14 + 0.2 * r(8), 0.06 + 0.12 * r(16), (r(24) < 0.5 ? -1 : 1) * (0.8 + 0.4 * r(4))];
+  };
+  const gauss = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(2 * Math.PI * Math.random());
+  const motes = Array.from({ length: count }, () => ({
+    x: NaN, y: 0, vx: 0, vy: 0, a: Math.random() * Math.PI * 2,
+    r: Math.min(R, Math.abs(gauss()) * 0.7), u: Math.max(-1, Math.min(1, gauss() * 0.42)),
+    s: Math.random(), size: 0.4 + Math.random() * 0.6,
+  }));
+  const WANT = { resting: [0, 0, 0], idle: [0, 0, 1], stirring: [0.35, 0, 0], thinking: [1, 0, 0], speaking: [0, 1, 0],
+    reaching: [0.3, 0, 0, 1], reading: [0.2, 0, 0, 0, 1], making: [0.2, 0, 0, 0, 0, 1], waiting: [0, 0, 0, 0, 0, 0, 1],
+    gear: [0, 0, 0, 0, 0, 0, 0, 1] };
+  // how much of each working motion is showing: reaching, reading, making, waiting, and the cog it becomes while
+  // the settings are open
+  const work = [0, 0, 0, 0, 0];
+  let want = WANT.resting, k = 0, o = 0, d = 0, a = 0, ring = null;
+  // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the Shoal has parted
+  let fields = null, filling = -1, f = 0;
+  let hx = at ? at[0] : innerWidth / 2, hy = at ? at[1] : innerHeight / 2, homeX = hx, homeY = hy, alive = true;
+
+  // the ink colour is read now and then, not every frame (reading styles each frame stalls typing)
+  let ink = getComputedStyle(canvas).color, frame = 0, last = null;
+  function fit() { canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; last = null; }
+  fit();
+  addEventListener("resize", fit);
+
+  // the motion keeps to time, not frames: the same on a 60 or 120 Hz screen, and a slow frame (or a hidden window)
+  // is never made up in one leap
+  let then = null;
+  // what was asked shapes how kin thinks: its lobes and which way it turns, eased in so it never jumps
+  let lean = [0.48, 0.26, 0.12, 1], leant = [0.48, 0.26, 0.12, 1], turn = 0;
+  // how the whole flock is fitted inside the window: eased, so where it would cross an edge it is drawn in gently
+  const held = { s: 1, dx: 0, dy: 0, mx: 0, my: 0, m: 0 };
+  function draw(now) {
+    const t = now / 1000;
+    const step = (then === null ? 16.7 : Math.min(50, Math.max(4, now - then))) / 16.7;
+    then = now;
+    const ease = (c) => 1 - Math.pow(1 - c, step);
+    if (++frame % 60 === 0) ink = getComputedStyle(canvas).color;
+    k += (want[0] - k) * ease(0.035);
+    o += (want[1] - o) * ease(0.05);
+    d += (want[2] - d) * ease(want[2] > d ? 0.004 : 0.03);   // loosening is slow, gathering is quick
+    a += ((ring ? 1 : 0) - a) * ease(0.03);
+    f += ((fields ? 1 : 0) - f) * ease(0.03);
+    for (let i = 0; i < 5; i++) work[i] += ((want[3 + i] || 0) - work[i]) * ease(0.03);
+    const reach = t * 0.22 + 0.9 * Math.sin(t * 0.37), scan = loop(t * 0.12);
+    for (let i = 0; i < 4; i++) leant[i] += (lean[i] - leant[i]) * ease(0.01);
+    turn += leant[3] * step / 60;   // how far the thinking body has turned, so a change of way slows it and turns it back
+    hx += (homeX - hx) * ease(0.025); hy += (homeY - hy) * ease(0.025);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const B = BOX * dpr, cx = B / 2, cy = B / 2, ox = hx * dpr - cx, oy = hy * dpr - cy;
+    const b = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 5.5);
+    const fx = cx + U * 8 * Math.sin(t * 0.31) * k, fy = cy + U * 5 * Math.sin(t * 0.43 + 0.6) * k;
+      const swell = 0.55 + 0.45 * Math.sin(t * 2.1) * Math.sin(t * 0.83 + 1.3);
+    lctx.clearRect(0, 0, B, B);
+    lctx.fillStyle = ink;
+    for (const p of motes) {
+      let lit = 0;
+      // resting: a loose, breathing flock with air between its birds, its edge slowly swelling and passing round
+      // it, each bird drifting a little on its own; left alone it loosens into a wide faint drift
+      const ra = p.a + t * (0.05 + 0.04 * d * (p.s - 0.5));
+      const swirl = 1 + 0.2 * Math.sin(2 * ra - t * 0.3) + 0.1 * Math.sin(3 * ra + t * 0.21 + 1.7);
+      const rr = U * 20 * (0.85 + 0.3 * b) * (0.3 + p.r) * swirl * (1 + 2.5 * d);
+      const rx = cx + Math.cos(ra) * rr * 1.25 + U * 1.6 * Math.sin(t * 0.7 + p.s * 40) + d * U * 20 * Math.sin(t * 0.21 + p.s * 17);
+      const ry = cy + Math.sin(ra) * rr * 0.85 * (1 - 0.35 * d) + U * 1.3 * Math.cos(t * 0.6 + p.s * 30) + d * U * 14 * Math.cos(t * 0.17 + p.s * 23);
+      // thinking: the body slowly folds and reshapes itself, as a murmuration does: lobes swelling and passing
+      // round it, the inside turning faster than the edge, the whole drifting a little
+      const th = p.a + turn * (0.5 - 0.14 * p.r) + 0.3 * Math.sin(t * 0.8 + p.s * 6), sh = t * 0.35;
+      const lobe = 1 + leant[0] * Math.sin(2 * th - t * 0.5) + leant[1] * Math.sin(3 * th + t * 0.37 + 1.1) + leant[2] * Math.sin(5 * th - t * 0.8);
+      const tr = U * 26 * (0.35 + 0.65 * p.r / R) * lobe;
+      const bx = Math.cos(th) * tr * (1.1 + 0.15 * Math.sin(sh)), by = Math.sin(th) * tr * (0.95 - 0.12 * Math.sin(sh));
+      // the whole body bends a little, so it never sits as a plain oval
+      const bend = U * 8 * Math.sin(bx / (U * 14) + t * 0.55);
+      const tx = fx + bx, ty = fy + by + bend;
+      // speaking: a line that moves like a voice, fraying at its ends
+      const u = p.u, edge = Math.sin(Math.PI * (u + 1) / 2), fray = Math.pow(Math.abs(u), 3), drift = loop(t * 0.2 + p.s);
+      const wave = U * 9 * edge * swell * (0.7 + 0.3 * Math.sin(u * 23 + t * 3)) * Math.sin(u * 9 - t * 4.2);
+      const sx = cx + u * U * 48 + Math.sign(u) * fray * U * 12 * drift + U * (0.6 + 4.5 * fray) * Math.sin(t * 0.9 + p.s * 40);
+      const sy = cy + wave + U * 3.2 * edge * Math.sin(p.a * 3 + t * 0.6) * p.r + U * (0.8 + 5 * fray) * Math.cos(t * 0.7 + p.s * 30) - fray * U * 6 * drift;
+      let gx = rx + (tx - rx) * k, gy = ry + (ty - ry) * k;
+      gx += (sx - gx) * o; gy += (sy - gy) * o;
+      // reaching: the body leans out into a broad plume, turning slowly, motes flowing out along it and back in
+      if (work[0] > 0.001) {
+        const along = p.s < 0.3 ? 0 : loop(p.s + t * (0.1 + 0.04 * p.r)), len = U * 52 * along * (0.7 + 0.3 * p.r);
+        const side = U * (p.s < 0.4 ? 9 * p.r : 14 - 7 * along) * p.u;
+        const ex = cx + Math.cos(reach) * len - Math.sin(reach) * side, ey = cy + Math.sin(reach) * len + Math.cos(reach) * side;
+        gx += (ex - gx) * work[0]; gy += (ey - gy) * work[0];
+      }
+      // reading: a wide soft body, a slow light passing through it from side to side, gathering the motes it lights
+      if (work[1] > 0.001) {
+        const wa = p.a + t * 0.06, wr = U * 9 * p.r;
+        const bx = Math.cos(wa) * wr * 1.9, by = Math.sin(wa) * wr * 0.8;
+        lit = Math.max(0, 1 - Math.abs(bx / (U * 32) + 0.5 - scan) * 4) * work[1];
+        const ex = cx + bx * (1 - 0.12 * lit), ey = cy + by * (1 - 0.3 * lit) - U * 1.5 * lit;
+        gx += (ex - gx) * work[1]; gy += (ey - gy) * work[1];
+      }
+      // making: settling into a dense lattice, a soft sheet that slowly turns, the last places still filling
+      if (work[2] > 0.001) {
+        const n = Math.floor(p.s * 300), col = (n % 20) - 9.5, rowm = Math.floor(n / 20) - 7, spin = t * 0.12;
+        const lx = col * U * 3.2, ly = rowm * U * 3.2, settle = loop(t * 0.04 + p.s);
+        const ex = cx + (lx * Math.cos(spin) - ly * Math.sin(spin)) * (0.7 + 0.3 * settle);
+        const ey = cy + (lx * Math.sin(spin) + ly * Math.cos(spin)) * 0.55 * (0.7 + 0.3 * settle);
+        gx += (ex - gx) * work[2]; gy += (ey - gy) * work[2];
+      }
+      // waiting: an open ring, breathing slowly
+      if (work[3] > 0.001) {
+        const wr = U * (24 + 4 * p.r + 6 * p.u) * (1 + 0.18 * b), wa = p.a + t * 0.08;
+        gx += (cx + Math.cos(wa) * wr - gx) * work[3]; gy += (cy + Math.sin(wa) * wr * 0.9 - gy) * work[3];
+      }
+      // the cog: a small toothed wheel turning slowly, the motes filling the band between its hole and its teeth
+      if (work[4] > 0.001) {
+        const ga = p.a + t * 0.12, teeth = 0.5 + 0.5 * Math.tanh(4 * Math.cos(8 * (p.a + 0.04 * p.u)));
+        const outer = U * (6.2 + 2.2 * teeth), inner = U * 3.2, rad = inner + (outer - inner) * Math.min(1, p.r / R * 1.15 + 0.08 * (p.s - 0.5));
+        gx += (cx + Math.cos(ga) * rad - gx) * work[4]; gy += (cy + Math.sin(ga) * rad - gy) * work[4];
+      }
+      // attending: a full, soft flock flowing round the edge of the thing, a little way out, deepest in its middle
+      if (a > 0.001 && ring) {
+        const q = ((t - ring.t) * 0.16 + 0.09 * p.u + 0.02 * p.s) % 1 + 1, off = 8 + 24 * (p.r / R) * (0.55 + 0.45 * (1 - Math.abs(p.u)));
+        const [px, py] = edgeAt(q % 1, ring.w / 2 + off, ring.h / 2 + off);
+        const out = U * 5 * (0.5 + 0.5 * Math.sin(t * 0.9 + p.s * 31)) / (Math.hypot(px, py) || 1);
+        const ax = cx + px * (dpr + out), ay = cy + py * (dpr + out);
+        gx += (ax - gx) * a; gy += (ay - gy) * a;
+      }
+      // tending a form: the Shoal parts into faint lines of motes, one drifting just under each field, the one
+      // being filled a little fuller
+      let mine = 1;
+      if (f > 0.001 && fields) {
+        const n = fields.length;
+        const g = filling >= 0 && p.s < 0.3 ? filling : Math.min(n - 1, Math.floor((filling >= 0 ? (p.s - 0.3) / 0.7 : p.s) * n));
+        const fb = fields[g];
+        const fx2 = fb.left + fb.width * (p.a / (Math.PI * 2)) + 5 * Math.sin(t * 0.35 + p.s * 23);
+        const fy2 = fb.top + fb.height + 8 + 2.5 * (p.r / R) + 1.5 * Math.sin(t * 0.8 + p.s * 31);
+        gx += (cx + (fx2 - hx) * dpr - gx) * f; gy += (cy + (fy2 - hy) * dpr - gy) * f;
+        mine = g === filling ? 1 + 0.5 * f : 1 - 0.35 * f;
+      }
+      // the motes live on the screen, so a new home is somewhere they flow to
+      gx += ox; gy += oy;
+      if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gy < y0) y0 = gy; if (gy > y1) y1 = gy;
+      gx = held.mx + (gx - held.mx) * held.s + held.dx; gy = held.my + (gy - held.my) * held.s + held.dy;
+      if (Number.isNaN(p.x)) { p.x = gx; p.y = gy; }
+      // a soft spring, in small even steps, and never faster than a calm glide
+      const pull = 0.02 + 0.03 * p.s, n = Math.ceil(step), h = step / n;
+      for (let j = 0; j < n; j++) {
+        p.vx = (p.vx + (gx - p.x) * pull * h) * Math.pow(0.9, h);
+        p.vy = (p.vy + (gy - p.y) * pull * h) * Math.pow(0.9, h);
+        const v = Math.hypot(p.vx, p.vy), cap = U * 2.2;
+        if (v > 0.5 * cap) { const sc = cap * Math.tanh(v / cap) / v; p.vx *= sc; p.vy *= sc; }   // eases up to the limit, never hits it
+        p.x += p.vx * h; p.y += p.vy * h;
+      }
+      p.al = Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.55 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
+    }
+    const blurPx = (5 + 9 * k + 14 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
+    // where the flock's shape would reach past the window, it is drawn in: scaled about its middle and moved, both eased
+    if (Number.isFinite(x0)) {
+      const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+      const sc = Math.min(1, (W - 2 * m) / Math.max(1, x1 - x0), (H - 2 * m) / Math.max(1, y1 - y0));
+      const nx0 = mx + (x0 - mx) * sc, nx1 = mx + (x1 - mx) * sc, ny0 = my + (y0 - my) * sc, ny1 = my + (y1 - my) * sc;
+      const dx = nx0 < m ? m - nx0 : nx1 > W - m ? W - m - nx1 : 0, dy = ny0 < m ? m - ny0 : ny1 > H - m ? H - m - ny1 : 0;
+      const e = ease(0.08);
+      held.s += (sc - held.s) * e; held.dx += (dx - held.dx) * e; held.dy += (dy - held.dy) * e;
+      held.mx = mx; held.my = my;
+    }
+    keepInside(blurPx);   // and should a mote still stray (a spring's overshoot), it is held inside
+    for (const p of motes) {
+      lctx.globalAlpha = p.al;
+      lctx.beginPath();
+      lctx.arc(p.x - ox, p.y - oy, p.size * D * (1 - 0.3 * o) * (1 + 1.2 * d), 0, Math.PI * 2);
+      lctx.fill();
+    }
+    // a soft body under faint sharp motes: more blur while thinking, clearer while speaking
+    // only where kin was last drawn is cleared, not the whole window
+    if (last) ctx.clearRect(last[0] - 40, last[1] - 40, last[2] + 80, last[2] + 80);
+    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+    last = [ox, oy, B];
+    soften(layer, blurPx, ox, oy);
+    // in the lattice each mote shows clearly: a full sheet of soft points
+    ctx.globalAlpha = (0.26 + 0.28 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4]) * (1 - 0.9 * d);
+    ctx.drawImage(layer, ox, oy);
+    if (alive) requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // kin never leaves the window, not a mote of it, soft edge and all: where the flock would cross an edge it is
+  // moved back in (its home with it, so it does not lean out again), and where it is wider or taller than the
+  // window it gathers in. Each frame's correction is tiny, so it reads as the flock keeping to the window.
+  function keepInside(blurPx) {
+    const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of motes) {
+      if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+      if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+    }
+    if (!Number.isFinite(x0)) return;
+    const gx = Math.min(1, (W - 2 * m) / Math.max(1, x1 - x0)), gy = Math.min(1, (H - 2 * m) / Math.max(1, y1 - y0));
+    if (gx < 1 || gy < 1) {
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+      for (const p of motes) { p.x = mx + (p.x - mx) * gx; p.y = my + (p.y - my) * gy; }
+      x0 = mx + (x0 - mx) * gx; x1 = mx + (x1 - mx) * gx; y0 = my + (y0 - my) * gy; y1 = my + (y1 - my) * gy;
+    }
+    const dx = x0 < m ? m - x0 : x1 > W - m ? W - m - x1 : 0;
+    const dy = y0 < m ? m - y0 : y1 > H - m ? H - m - y1 : 0;
+    if (!dx && !dy) return;
+    for (const p of motes) { p.x += dx; p.y += dy; }
+    hx += dx / dpr; hy += dy / dpr; homeX += dx / dpr; homeY += dy / dpr;
+  }
+
+  // a point on a rounded rectangle's edge, q from 0 to 1 going round, half-width w and half-height h
+  function edgeAt(q, w, h) {
+    const per = 4 * (w + h);
+    let s = q * per;
+    if (s < 2 * w) return [-w + s, -h];
+    s -= 2 * w; if (s < 2 * h) return [w, -h + s];
+    s -= 2 * h; if (s < 2 * w) return [w - s, h];
+    s -= 2 * w; return [-w, h - s];
+  }
+
+  return {
+    // swarm round a box on the screen ({left, top, width, height}), or let go of it (null)
+    attend(box) {
+      ring = box ? { w: box.width, h: box.height, t: performance.now() / 1000 } : null;
+      if (box) {
+        BOX = Math.max(Math.round(900 * scale), Math.ceil(Math.max(box.width, box.height)) + 140);
+        layer.width = layer.height = BOX * dpr;
+        homeX = box.left + box.width / 2; homeY = box.top + box.height / 2;
+      }
+    },
+    attending() { return !!ring; },
+    // part round a form's fields ([{left, top, width, height}], the index of the one being filled or -1), or
+    // gather again (null)
+    tend(boxes, focus = -1) {
+      fields = boxes && boxes.length ? boxes : null;
+      filling = focus;
+      if (!fields) return;
+      const l = Math.min(...fields.map((r) => r.left)), r = Math.max(...fields.map((r) => r.left + r.width));
+      const tp = Math.min(...fields.map((r) => r.top)), bt = Math.max(...fields.map((r) => r.top + r.height)) + 20;
+      const size = Math.max(Math.round(900 * scale), Math.ceil(Math.max(r - l, bt - tp)) + 160);
+      if (size !== BOX) { BOX = size; layer.width = layer.height = BOX * dpr; }
+      homeX = (l + r) / 2; homeY = (tp + bt) / 2;
+    },
+    tending() { return !!fields; },
+    set(state) { want = WANT[state] || WANT.resting; },
+    // the words of a question, hashed: the same question always thinks the same way, others differently
+    hear(words) { lean = leaning(String(words || "")); },
+    to(x, y) { homeX = x; homeY = y; },
+    at() { return [homeX, homeY]; },
+    stop() { alive = false; removeEventListener("resize", fit); soft.remove(); },
+  };
+};

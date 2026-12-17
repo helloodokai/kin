@@ -1,0 +1,438 @@
+import "time";
+// Things: the person's own things, in a few kinds that keep their shape (ADR 0017). Each kind's body is a JSON
+// object with the fields named here; a body that does not fit is refused with one line the model can act on.
+// Other kinds kin keeps (its bookkeeping, fetched pages, made apps) are not things and are not checked.
+
+// the kinds the person's things come in
+pub fn thing_kind(kind: str) -> bool
+  example thing_kind("person")
+  example thing_kind("list")
+  example not thing_kind("table")
+  example not thing_kind("")
+{
+    for k in ["list", "note", "person", "place", "event", "money", "saved"] {
+        if kind == k { return true; }
+    }
+    return false;
+}
+
+// what is wrong with a body for this kind, or "" when it fits (and for kinds that are not things)
+pub fn thing_problem(kind: str, body: str) -> str uses Alloc
+  example thing_problem("list", "{\"title\": \"Books to read\", \"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\", \"done\": true}]}") == ""
+  example thing_problem("list", "{\"title\": \"Books\", \"items\": []}") == ""
+  example thing_problem("list", "{\"items\": [{\"text\": \"Dune\"}]}") == "a list needs title: its name, as text"
+  example thing_problem("list", "{\"title\": \"Books\", \"items\": [\"Dune\"]}") == "a list's items are objects, each {\"text\": ..., \"done\": true or false}; item 1 is not"
+  example thing_problem("list", "{\"title\": \"Books\"}") == "a list needs items: [{\"text\": ...}], empty if there are none yet"
+  example thing_problem("note", "{\"title\": \"Boiler\", \"text\": \"Serviced in March by Dan\"}") == ""
+  example thing_problem("note", "Serviced in March") == "a note's body is a JSON object: {\"title\": ..., \"text\": \"Markdown\"}"
+  example thing_problem("person", "{\"name\": \"Anna\", \"relation\": \"sister\", \"birthday\": \"--05-03\"}") == ""
+  example thing_problem("person", "{\"name\": \"Anna\", \"birthday\": \"3 May\"}") == "a person's birthday is YYYY-MM-DD, or --MM-DD when the year is not known"
+  example thing_problem("place", "{\"name\": \"Home\", \"lat\": 51.38, \"lon\": -2.36}") == ""
+  example thing_problem("place", "{\"name\": \"Home\", \"lat\": \"north\"}") == "a place's lat is a number"
+  example thing_problem("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\"}") == ""
+  example thing_problem("event", "{\"title\": \"Holiday\", \"at\": \"2026-12-24\", \"until\": \"2027-01-02\"}") == ""
+  example thing_problem("event", "{\"title\": \"Dentist\", \"at\": \"tomorrow\"}") == "an event's at is YYYY-MM-DD, or YYYY-MM-DDTHH:MM in their time"
+  example thing_problem("event", "{\"title\": \"Bins out\", \"at\": \"2026-12-21T07:00\", \"every\": \"week\", \"remind\": 0}") == ""
+  example thing_problem("event", "{\"title\": \"Bins out\", \"at\": \"2026-12-21T07:00\", \"every\": \"fortnightly\"}") != ""
+  example thing_problem("event", "{\"title\": \"Bins out\", \"at\": \"2026-12-21T07:00\", \"remind\": \"soon\"}") != ""
+  example thing_problem("money", "{\"what\": \"Lunch\", \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"2026-12-17\"}") == ""
+  example thing_problem("money", "{\"what\": \"Lunch\", \"amount\": 12.5, \"currency\": \"£\", \"at\": \"2026-12-17\"}") == "money's currency is its three-letter code, like GBP"
+  example thing_problem("saved", "{\"title\": \"Ramen recipe\", \"url\": \"https://example.com/ramen\"}") == ""
+  example thing_problem("table", "anything") == ""
+{
+    if not thing_kind(kind) { return ""; }
+    let what = article(kind);
+    if not json_valid(body) or not body.trim().starts_with("{") { return f"{what}'s body is a JSON object: {shape_hint(kind)}"; }
+    if kind == "list" {
+        let p = need_text(body, "title", "a list", "its name");
+        if p != "" { return p; }
+        if not json_has(body, "items") or not json_raw(body, "items").trim().starts_with("[") { return "a list needs items: [{\"text\": ...}], empty if there are none yet"; }
+        for i in 0..json_len(body, "items") {
+            if not json_raw(body, f"items.{i}").trim().starts_with("{") or json_str(body, f"items.{i}.text", "").trim() == "" {
+                return f"a list's items are objects, each {{\"text\": ..., \"done\": true or false}}; item {i + 1} is not";
+            }
+        }
+        return "";
+    }
+    if kind == "note" {
+        let p = need_text(body, "title", "a note", "what it is about");
+        if p != "" { return p; }
+        return need_text(body, "text", "a note", "the note itself, in Markdown");
+    }
+    if kind == "person" {
+        let p = need_text(body, "name", "a person", "what they are called");
+        if p != "" { return p; }
+        let b = json_str(body, "birthday", "");
+        if b != "" and not full_date(b) and not (b.len == 7 and b.starts_with("--") and full_date(f"2000-{b[2..7]}")) {
+            return "a person's birthday is YYYY-MM-DD, or --MM-DD when the year is not known";
+        }
+        return "";
+    }
+    if kind == "place" {
+        let p = need_text(body, "name", "a place", "what they call it");
+        if p != "" { return p; }
+        for f in ["lat", "lon"] {
+            if json_has(body, f) and not number_at(body, f) { return f"a place's {f} is a number"; }
+        }
+        return "";
+    }
+    if kind == "event" {
+        let p = need_text(body, "title", "an event", "what it is");
+        if p != "" { return p; }
+        if not when_text(json_str(body, "at", "")) { return "an event's at is YYYY-MM-DD, or YYYY-MM-DDTHH:MM in their time"; }
+        if json_has(body, "until") and not when_text(json_str(body, "until", "")) { return "an event's until is YYYY-MM-DD, or YYYY-MM-DDTHH:MM, or left out"; }
+        if json_has(body, "every") and not repeat_ok(json_str(body, "every", "")) { return "an event's every is day, weekday, week, 2 weeks, month, year, a day like first monday or last friday, or left out"; }
+        if json_has(body, "remind") and (not number_at(body, "remind") or json_i64(body, "remind", -1) < 0) { return "an event's remind is how many minutes before to tell them: 0 for at the time, or left out for no reminder"; }
+        if json_has(body, "snoozed") and not when_text(json_str(body, "snoozed", "")) { return "an event's snoozed is YYYY-MM-DDTHH:MM: when to tell them again"; }
+        return "";
+    }
+    if kind == "money" {
+        let p = need_text(body, "what", "money", "what it was for");
+        if p != "" { return p; }
+        if not number_at(body, "amount") { return "money needs amount: a number, negative for money coming in"; }
+        let c = json_str(body, "currency", "");
+        if c.len != 3 or c.to_upper() != c { return "money's currency is its three-letter code, like GBP"; }
+        if not full_date(json_str(body, "at", "")) { return "money needs at: the day, YYYY-MM-DD"; }
+        return "";
+    }
+    return need_text(body, "title", "a saved thing", "what it is");
+}
+
+// one line per kind for kin's prompt: the kinds and their shapes, from the same names the checks use
+pub fn things_guide() -> str uses Alloc
+  example things_guide().contains("person: ")
+  example things_guide().lines().len == 7
+{
+    var out = list(str);
+    for k in ["list", "note", "person", "place", "event", "money", "saved"] { out.push(f"{k}: {shape_hint(k)}"); }
+    return join(out, "\n");
+}
+
+fn shape_hint(kind: str) -> str {
+    if kind == "list" { return "{\"title\": ..., \"items\": [{\"text\": ..., \"done\": false}]}"; }
+    if kind == "note" { return "{\"title\": ..., \"text\": \"Markdown\"}"; }
+    if kind == "person" { return "{\"name\": ..., \"relation\": \"sister\", \"email\": ..., \"phone\": ..., \"birthday\": \"YYYY-MM-DD or --MM-DD\", \"about\": ...}, only name needed"; }
+    if kind == "place" { return "{\"name\": ..., \"address\": ..., \"lat\": 51.2, \"lon\": -0.2, \"about\": ...}, only name needed"; }
+    if kind == "event" { return "{\"title\": ..., \"at\": \"YYYY-MM-DD or YYYY-MM-DDTHH:MM\", \"until\": ..., \"every\": \"week\", \"remind\": 30, \"done\": false, \"about\": ...}; every and remind (minutes before) only when they repeat or want telling"; }
+    if kind == "money" { return "{\"what\": ..., \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"YYYY-MM-DD\"}, amount negative for money in; link it at the place it was spent"; }
+    return "{\"title\": ..., \"url\": ..., \"about\": ...}, only title needed";
+}
+
+fn article(kind: str) -> str {
+    if kind == "money" { return "money"; }
+    if kind == "event" { return "an event"; }
+    return f"a {kind}";
+}
+
+fn need_text(body: str, field: str, what: str, means: str) -> str uses Alloc {
+    if json_str(body, field, "").trim() == "" { return f"{what} needs {field}: {means}, as text"; }
+    return "";
+}
+
+fn number_at(body: str, field: str) -> bool {
+    let raw = json_raw(body, field).trim();
+    return raw != "" and not raw.starts_with("\"") and json_f64(body, field, 0.5) == json_f64(body, field, 1.5);
+}
+
+// YYYY-MM-DD, a real day
+fn full_date(s: str) -> bool
+  example full_date("2026-02-28")
+  example not full_date("2026-02-30")
+  example not full_date("26-02-28")
+{
+    return s.len == 10 and s[4] == 45u8 and s[7] == 45u8 and date_from_days(date_days(s)) == s;
+}
+
+// YYYY-MM-DD, or YYYY-MM-DDTHH:MM with a real time
+fn when_text(s: str) -> bool
+  example when_text("2026-12-18")
+  example when_text("2026-12-18T09:30")
+  example not when_text("2026-12-18T25:00")
+  example not when_text("2026-12-18 09:30")
+{
+    if s.len == 10 { return full_date(s); }
+    if s.len != 16 or s[10] != 84u8 or s[13] != 58u8 or not full_date(s[0..10]) { return false; }
+    let h = parse_i64(s[11..13], -1);
+    let m = parse_i64(s[14..16], -1);
+    return is_i64(s[11..13]) and is_i64(s[14..16]) and h >= 0 and h < 24 and m >= 0 and m < 60;
+}
+
+// a thing as kin shows it: Markdown the page draws, opening with its name as a # title
+pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc
+  example thing_text("list", "{\"title\": \"Books\", \"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\", \"done\": true}]}", "2026") == "# Books\n\n- Dune\n- Emma (done)"
+  example thing_text("list", "{\"title\": \"Books\", \"items\": []}", "2026") == "# Books\n\nNothing on it yet."
+  example thing_text("note", "{\"title\": \"Boiler\", \"text\": \"Serviced in March\"}", "2026") == "# Boiler\n\nServiced in March"
+  example thing_text("person", "{\"name\": \"Anna\", \"relation\": \"sister\", \"birthday\": \"--05-03\"}", "2026") == "# Anna\n\nsister · birthday --05-03"
+  example thing_text("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\"}", "2026") == "# Dentist\n\nFriday 18 December at 9:30am"
+  example thing_text("money", "{\"what\": \"Lunch\", \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"2026-12-17\"}", "2026") == "# Lunch\n\n12.5 GBP on Thursday 17 December"
+  example thing_text("saved", "{\"title\": \"Ramen\", \"url\": \"https://example.com/r\"}", "2026") == "# Ramen\n\nhttps://example.com/r"
+{
+    if kind == "list" {
+        var lines = list(str);
+        for i in 0..json_len(body, "items") {
+            let done = if json_bool(body, f"items.{i}.done", false) { " (done)" } else { "" };
+            lines.push(f"- {json_str(body, f"items.{i}.text", "")}{done}");
+        }
+        let rest = if lines.len == 0 { "Nothing on it yet." } else { join(lines, "\n") };
+        return f"# {json_str(body, "title", "")}\n\n{rest}";
+    }
+    if kind == "note" { return f"# {json_str(body, "title", "")}\n\n{json_str(body, "text", "")}"; }
+    var title = json_str(body, "title", "");
+    var facts = list(str);
+    var about = json_str(body, "about", "");
+    if kind == "person" {
+        title = json_str(body, "name", "");
+        for f in ["relation", "email", "phone"] { if json_str(body, f, "") != "" { facts.push(json_str(body, f, "")); } }
+        if json_str(body, "birthday", "") != "" { facts.push(f"birthday {json_str(body, "birthday", "")}"); }
+    }
+    if kind == "place" {
+        title = json_str(body, "name", "");
+        if json_str(body, "address", "") != "" { facts.push(json_str(body, "address", "")); }
+    }
+    if kind == "event" {
+        let until = json_str(body, "until", "");
+        if json_str(body, "every", "") != "" { facts.push(f"every {json_str(body, "every", "")}"); }
+        facts.push(if until == "" { when_words(json_str(body, "at", ""), year) } else { f"{when_words(json_str(body, "at", ""), year)} to {when_words(until, year)}" });
+    }
+    if kind == "event" and json_has(body, "remind") {
+        let r = json_i64(body, "remind", 0);
+        facts.push(if json_bool(body, "done", false) { "done" } else { if r == 0 { "reminder at the time" } else { f"reminder {minutes_words(r)} before" } });
+    }
+    if kind == "money" {
+        title = json_str(body, "what", "");
+        facts.push(f"{json_str(body, "amount", "")} {json_str(body, "currency", "")} on {when_words(json_str(body, "at", ""), year)}");
+    }
+    if kind == "saved" and json_str(body, "url", "") != "" { facts.push(json_str(body, "url", "")); }
+    var out = f"# {title}";
+    if facts.len > 0 { out = f"{out}\n\n{join(facts, " · ")}"; }
+    if about != "" { out = f"{out}\n\n{about}"; }
+    return out;
+}
+
+// what a thing is called, in a few words
+pub fn thing_name(kind: str, body: str) -> str uses Alloc
+  example thing_name("person", "{\"name\": \"Anna\"}") == "Anna"
+  example thing_name("money", "{\"what\": \"Lunch\"}") == "Lunch"
+  example thing_name("event", "{\"title\": \"Dentist\"}") == "Dentist"
+  example thing_name("note", "not json") == "a note"
+{
+    let field = if kind == "person" or kind == "place" { "name" } else { if kind == "money" { "what" } else { "title" } };
+    let name = json_str(body, field, "").trim();
+    return if name == "" { article(kind) } else { name };
+}
+
+// what is wrong with a put's links, or ""; kinds_of says the kind of each id
+pub fn links_problem(kind: str, links: str, kinds_of: Map[i64, str]) -> str uses Alloc
+  example links_problem("event", "[{\"to\": 3, \"how\": \"with\"}]", map_of_kind(3, "person")) == ""
+  example links_problem("money", "[{\"to\": {\"kind\": \"place\", \"body\": {\"name\": \"Green Leaf Cafe\"}}, \"how\": \"at\"}]", map_of_kind(3, "person")) == ""
+  example links_problem("money", "[{\"to\": {\"kind\": \"shop\", \"body\": {}}, \"how\": \"at\"}]", map_of_kind(3, "person")).starts_with("link 1: to is")
+  example links_problem("event", "[{\"to\": 4, \"how\": \"with\"}]", map_of_kind(3, "person")) == "link 1: there is no thing #4 to link to"
+  example links_problem("event", "[{\"to\": 3, \"how\": \"with Anna\"}]", map_of_kind(3, "person")) == "link 1: how is one lower-case word, like with, at, for or from"
+  example links_problem("table", "[{\"to\": 3, \"how\": \"with\"}]", map_of_kind(3, "person")) == "only the person's things (list, note, person, place, event, money, saved) have links"
+{
+    if not thing_kind(kind) { return "only the person's things (list, note, person, place, event, money, saved) have links"; }
+    for i in 0..json_len(links, "") {
+        let to = json_i64(links, f"{i}.to", 0);
+        let named = json_raw(links, f"{i}.to").trim();
+        if named.starts_with("{") {
+            // a thing named by its shape: kept now if new, the kept one if one has that name
+            let k = json_str(named, "kind", "");
+            if not thing_kind(k) { return f"link {i + 1}: to is a thing's id, or a new thing as {{\"kind\": .., \"body\": {{..}}}}"; }
+            let shape = thing_problem(k, given_body(named));
+            if shape != "" { return f"link {i + 1}: {shape}"; }
+        } else if not thing_kind(kinds_of.get_or(to, "")) { return f"link {i + 1}: there is no thing #{to} to link to"; }
+        if not one_word(json_str(links, f"{i}.how", "")) { return f"link {i + 1}: how is one lower-case word, like with, at, for or from"; }
+    }
+    return "";
+}
+
+// a body given as a JSON object or as a string holding one
+pub fn given_body(x: str) -> str uses Alloc
+  example given_body("{\"body\": {\"name\": \"Home\"}}") == "{\"name\": \"Home\"}"
+  example given_body("{\"body\": \"{\\\"name\\\": \\\"Home\\\"}\"}") == "{\"name\": \"Home\"}"
+{
+    let raw = json_raw(x, "body").trim();
+    return if raw.starts_with("{") { raw } else { json_str(x, "body", "") };
+}
+
+fn map_of_kind(id: i64, kind: str) -> Map[i64, str] uses Alloc {
+    var m = map(i64, str);
+    m.set(id, kind);
+    return m;
+}
+
+fn one_word(s: str) -> bool
+  example one_word("with")
+  example not one_word("With")
+  example not one_word("")
+{
+    if s.len == 0 or s.len > 12 { return false; }
+    for i in 0..s.len {
+        if s[i] < 97u8 or s[i] > 122u8 { return false; }
+    }
+    return true;
+}
+
+// a day or a time as people say it, "Friday 18 December at 1pm", with the year only when it is not `year`;
+// anything else as it is
+pub fn when_words(at: str, year: str) -> str uses Alloc
+  example when_words("2026-12-18T13:00", "2026") == "Friday 18 December at 1pm"
+  example when_words("2026-12-18T09:30", "2026") == "Friday 18 December at 9:30am"
+  example when_words("2026-12-20T00:00", "2026") == "Sunday 20 December at 12am"
+  example when_words("2026-12-20T12:15", "2026") == "Sunday 20 December at 12:15pm"
+  example when_words("2027-01-02", "2026") == "Saturday 2 January 2027"
+  example when_words("soon", "2026") == "soon"
+{
+    if not when_text(at) { return at; }
+    let day = at[0..10];
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let month = months[parse_i64(day[5..7], 1) - 1];
+    let shown_year = if day[0..4] == year { "" } else { f" {day[0..4]}" };   // the year only when it is not this one
+    let words = f"{days[date_weekday(day)]} {parse_i64(day[8..10], 1)} {month}{shown_year}";
+    if at.len == 10 { return words; }
+    let h = parse_i64(at[11..13], 0);
+    let m = at[14..16];
+    let half = if h < 12 { "am" } else { "pm" };
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let mins = if m == "00" { "" } else { f":{m}" };
+    return f"{words} at {h12}{mins}{half}";
+}
+
+// a document kept before things had shapes, as the thing it is: [kind, body], or [] when it stays as it was
+pub fn as_thing(kind: str, body: str) -> List[str] uses Alloc
+  example as_thing("markdown", "# BBC funding\n\nWhere things stand.") == list_of(["note", "{\"title\": \"BBC funding\", \"text\": \"Where things stand.\"}"])
+  example as_thing("markdown", "Just some words") == list_of(["note", "{\"title\": \"Just some words\", \"text\": \"Just some words\"}"])
+  example as_thing("link", "https://www.theguardian.com/news/gallery/2026/dec/16/giant-cats") == list_of(["saved", "{\"title\": \"giant cats\", \"url\": \"https://www.theguardian.com/news/gallery/2026/dec/16/giant-cats\"}"])
+  example as_thing("link", "https://example.com/") == list_of(["saved", "{\"title\": \"example.com\", \"url\": \"https://example.com/\"}"])
+  example as_thing("link", "see the site").len == 0
+  example as_thing("table", "{}").len == 0
+{
+    var out = list(str);
+    if kind == "markdown" {
+        let text = body.trim();
+        let first = if text.lines().len > 0 { text.lines()[0] } else { "" };
+        var title = first;
+        while title.starts_with("#") { title = title[1..title.len]; }
+        title = title.trim();
+        let rest = if first.starts_with("#") { text[first.len..text.len].trim() } else { text };
+        out.push("note");
+        out.push(f"{{\"title\": {json_quote(clip_words(title, 80))}, \"text\": {json_quote(rest)}}}");
+        return out;
+    }
+    if kind == "link" and (body.trim().starts_with("https://") or body.trim().starts_with("http://")) {
+        let url = body.trim();
+        out.push("saved");
+        out.push(f"{{\"title\": {json_quote(link_title(url))}, \"url\": {json_quote(url)}}}");
+    }
+    return out;
+}
+
+// a name for a saved address: its last path part in words, or its host
+fn link_title(url: str) -> str uses Alloc
+  example link_title("https://a.example/news/giant-cats") == "giant cats"
+  example link_title("https://a.example/") == "a.example"
+  example link_title("https://www.a.example/x_y/") == "x y"
+{
+    var rest = url[url.find("//") + 2..url.len];
+    while rest.ends_with("/") { rest = rest[0..rest.len - 1]; }
+    let parts = rest.split("/");
+    if parts.len < 2 { return parts[0].replace("www.", ""); }
+    return parts[parts.len - 1].replace("-", " ").replace("_", " ");
+}
+
+fn clip_words(s: str, n: i64) -> str uses Alloc {
+    if s.len <= n { return s; }
+    return f"{s[0..n].trim()}...";
+}
+
+// minutes as people say them: "30 minutes", "1 hour", "2 days"
+fn minutes_words(m: i64) -> str uses Alloc
+  example minutes_words(30) == "30 minutes"
+  example minutes_words(60) == "1 hour"
+  example minutes_words(90) == "90 minutes"
+  example minutes_words(2880) == "2 days"
+{
+    if m >= 1440 and m % 1440 == 0 { return if m == 1440 { "1 day" } else { f"{m / 1440} days" }; }
+    if m >= 60 and m % 60 == 0 { return if m == 60 { "1 hour" } else { f"{m / 60} hours" }; }
+    return if m == 1 { "1 minute" } else { f"{m} minutes" };
+}
+
+// a line for the record about one of the person's things: "Kept the list “Films”", "Dropped Tom"
+pub fn record_words(verb: str, kind: str, body: str) -> str uses Alloc
+  example record_words("Kept", "list", "{\"title\": \"Films\", \"items\": []}") == "Kept the list “Films”"
+  example record_words("Dropped", "person", "{\"name\": \"Tom\"}") == "Dropped Tom"
+  example record_words("Changed", "app", "{\"title\": \"Budget\", \"html\": \"\"}") == "Changed the app “Budget”"
+  example record_words("Kept", "table", "{\"columns\": []}") == "Kept a table"
+  example record_words("Kept", "when", "{\"at\": \"2026-12-18T08:00\", \"ask\": \"the weather\"}") == "Kept the timed ask “the weather”"
+{
+    if kind == "person" or kind == "place" { return f"{verb} {json_str(body, "name", "someone")}"; }
+    if kind == "when" { return f"{verb} the timed ask “{json_str(body, "ask", "")}”"; }
+    let name = if thing_kind(kind) { thing_name(kind, body) } else { json_str(body, "title", "") };
+    if name == "" { return f"{verb} a {kind}"; }
+    return f"{verb} the {kind} “{name}”";
+}
+
+// a thing as an app gives it back, without the id kin gave it: {"id": 7, "title": "x"} is {"title": "x"}
+pub fn without_id(thing: str) -> str uses Alloc
+  example without_id("{\"id\": 7, \"title\": \"Shopping\", \"items\": []}") == "{\"title\": \"Shopping\", \"items\": []}"
+  example without_id("{\"title\": \"Shopping\"}") == "{\"title\": \"Shopping\"}"
+  example without_id("{\"id\": 7}") == "{}"
+{
+    if not json_valid(thing) or not json_has(thing, "id") { return thing; }
+    var parts = list(str);
+    for k in json_keys(thing, "") {
+        if k != "id" { parts.push(f"{json_quote(k)}: {json_raw(thing, k)}"); }
+    }
+    return f"{{{join(parts, ", ")}}}";
+}
+
+// ---- facts about the person (ADR 0020): shaped like things, kept as kind about ----
+
+// a fact as kin keeps it: {"fact": ..., "from": "told" | "seen" | "guessed", "on": "YYYY-MM-DD", "source": ...}
+pub fn fact_body(fact: str, from: str, on: str, source: str) -> str uses Alloc
+  example fact_body("Lives in Bath", "told", "2026-12-17", "I live in Bath") == "{\"fact\": \"Lives in Bath\", \"from\": \"told\", \"on\": \"2026-12-17\", \"source\": \"I live in Bath\"}"
+  example json_str(fact_body("Likes jazz", "maybe", "2026-12-17", ""), "from", "") == "guessed"
+{
+    let f = if from == "told" or from == "seen" { from } else { "guessed" };
+    return f"{{\"fact\": {json_quote(fact.trim())}, \"from\": {json_quote(f)}, \"on\": {json_quote(on)}, \"source\": {json_quote(source.trim())}}}";
+}
+
+// a fact kept before facts had a shape (one plain line) as one now: they told kin, on the day it was kept
+pub fn as_fact(body: str, at: str) -> str uses Alloc
+  example as_fact("Sam lives in Bath.", "2026-12-14 10:00:00") == "{\"fact\": \"Sam lives in Bath.\", \"from\": \"told\", \"on\": \"2026-12-14\", \"source\": \"\"}"
+  example as_fact("{\"fact\": \"x\", \"from\": \"seen\", \"on\": \"2026-12-01\", \"source\": \"\"}", "2026-12-14") == "{\"fact\": \"x\", \"from\": \"seen\", \"on\": \"2026-12-01\", \"source\": \"\"}"
+{
+    if json_valid(body) and json_has(body, "fact") { return body; }
+    return fact_body(body, "told", if at.len >= 10 { at[0..10] } else { "" }, "");
+}
+
+// one fact as the model sees it: its id, the fact, and how kin knows it
+pub fn fact_line(id: i64, body: str) -> str uses Alloc
+  example fact_line(12, fact_body("Lives in Bath", "told", "2026-12-17", "")) == "#12 Lives in Bath (they told you, 2026-12-17)"
+  example fact_line(13, fact_body("Likes jazz", "guessed", "2026-12-17", "")) == "#13 Likes jazz (your guess, 2026-12-17: say it as a guess)"
+  example fact_line(14, fact_body("Dentist on Friday", "seen", "2026-12-17", "")) == "#14 Dentist on Friday (seen in their things, 2026-12-17)"
+{
+    let from = json_str(body, "from", "told");
+    let on = json_str(body, "on", "");
+    let how = if from == "seen" { "seen in their things" } else { if from == "guessed" { "your guess" } else { "they told you" } };
+    let tail = if from == "guessed" { ": say it as a guess" } else { "" };
+    let when = if on == "" { "" } else { f", {on}" };
+    return f"#{id} {json_str(body, "fact", "")} ({how}{when}{tail})";
+}
+
+// how kin knows a fact, in the person's words: for "how do you know?"
+pub fn fact_how(body: str) -> str uses Alloc
+  example fact_how(fact_body("Lives in Bath", "told", "2026-12-17", "I live in Bath")) == "You told me on 2026-12-17: \"I live in Bath\""
+  example fact_how(fact_body("Likes jazz", "guessed", "2026-12-17", "play me some Coltrane")) == "A guess, from when you said on 2026-12-17: \"play me some Coltrane\""
+  example fact_how(fact_body("Lives in Bath", "told", "", "")) == "You told me"
+{
+    let from = json_str(body, "from", "told");
+    let on = json_str(body, "on", "");
+    let source = json_str(body, "source", "");
+    let when = if on == "" { "" } else { f" on {on}" };
+    let words = if source == "" { "" } else { f": \"{source}\"" };
+    if from == "seen" { return f"I saw it in your things{when}{words}"; }
+    if from == "guessed" { return f"A guess, from when you said{when}{words}"; }
+    return f"You told me{when}{words}";
+}

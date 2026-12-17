@@ -1,0 +1,49 @@
+import "store";
+import "things";
+// Export and import (ADR 0021): everything the person has in kin, as plain files they can read and keep, and one
+// kin.json a fresh kin can take back in whole.
+
+// whether a kind is the person's to take with them: their things, what kin knows about them, what kin made for
+// them, their photos and habits; not kin's working notes (pages it fetched, its state, its trail)
+pub fn exported(kind: str) -> bool
+  example exported("list")
+  example exported("about")
+  example exported("photo")
+  example exported("recipe")
+  example not exported("state")
+  example not exported("fetched")
+  example not exported("trail")
+{
+    if kind == "photo" or kind == "recipe" { return true; }
+    if kind == "fetched" or kind == "used" or kind == "past" { return false; }
+    return not internal_kind(kind);
+}
+
+// the Markdown file for one kind of thing: a heading, then each thing as kin draws it
+pub fn kind_markdown(kind: str, bodies: List[str], year: str) -> str uses Alloc
+  example kind_markdown("list", list_of(["{\"title\": \"Films\", \"items\": [{\"text\": \"Heat\", \"done\": false}]}"]), "2026").starts_with("# Lists\n\n## Films")
+  example kind_markdown("about", list_of([fact_body("Lives in Bath", "told", "2026-12-17", "")]), "2026") == "# About you\n\n- Lives in Bath (You told me on 2026-12-17)\n"
+{
+    if kind == "about" {
+        var lines = list(str);
+        for b in bodies { lines.push(f"- {json_str(b, "fact", "")} ({fact_how(b)})"); }
+        return f"# About you\n\n{join(lines, "\n")}\n";
+    }
+    var parts = list(str);
+    for b in bodies { parts.push(thing_text(kind, b, year).replace("\n# ", "\n## ")); }
+    var out = f"# {kind_title(kind)}\n\n";
+    for p in parts { out = f"{out}{if p.starts_with("# ") { f"#{p}" } else { p }}\n\n"; }
+    return out;
+}
+
+// a kind's file name: "Lists", "People", "Money"
+pub fn kind_title(kind: str) -> str uses Alloc
+  example kind_title("person") == "People"
+  example kind_title("money") == "Money"
+  example kind_title("event") == "Events"
+{
+    if kind == "person" { return "People"; }
+    if kind == "money" { return "Money"; }
+    if kind == "saved" { return "Saved"; }
+    return f"{kind[0..1].to_upper()}{kind[1..kind.len]}s";
+}

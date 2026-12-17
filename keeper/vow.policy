@@ -1,0 +1,12 @@
+// kin's keeper (ADR 0018) holds time while kin is closed. Once a minute it reads kin's store, tells the person what
+// has come (a reminder, or a timed ask kin was not open to do), moves repeats on, and runs the abilities set to run
+// on their own (ADR 0022). It may not reach the network or call a model itself, and the only programs it starts
+// are kin's kept abilities, each in its own sandbox made from what the compiler proved it may do.
+allow Db;
+allow Clock;
+allow Notify;
+allow Schedule;   // only its own once-a-minute run
+allow Io;         // only to read whether it was asked to start, stop or keep a minute, and to print a kept minute's lines when asked
+allow Proc;                   // only to start a kept ability's own program, abilities/NAME/bin, which runs in its own sandbox
+allow Mcp;                    // only to call that ability, as kin does
+allow Fs(read, "abilities");  // only to see that an ability is still built

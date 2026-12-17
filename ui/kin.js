@@ -1,0 +1,797 @@
+// One screen at a time: the answer fades out, the thinking state breathes, the next answer fades in.
+"use strict";
+let centring = 0;
+// text is measured on a canvas, not by laying out the page, so typing never waits on layout
+const measure = document.createElement("canvas").getContext("2d");
+let lineFont = "";
+
+const stage = document.getElementById("stage");
+const thinking = document.getElementById("thinking");
+const line = document.getElementById("line");
+const noteEl = document.getElementById("note");
+const FADE = 420;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// kin's presence: one cloud on the whole screen that comes to where it is working and steps aside after
+const kin = Presence(document.getElementById("kin"));
+// while the settings are open kin stays the cog, whatever else asks it to move
+{
+  const set = kin.set, attend = kin.attend;
+  kin.set = (state) => set(settingsOpen() && state !== "gear" ? "gear" : state);
+  kin.attend = (box) => { if (!(box && settingsOpen())) attend(box); };
+}
+
+// Nothing moves while kin works. The middle is centred in the window, so anything that changes its height (the
+// old answer leaving, the thinking space, an answer forming) would shift the line. So for a turn it is pinned where
+// it is, holding the old answer's height; once the answer is in, it glides once to the centre.
+const centreEl = document.getElementById("centre");
+function pin() {
+  if (centreEl.style.marginTop) return;
+  const main = document.querySelector("main");
+  const top = centreEl.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - parseFloat(getComputedStyle(main).paddingTop);
+  sayEl.style.marginTop = getComputedStyle(sayEl).marginTop;
+  thinking.style.minHeight = `${stage.offsetHeight}px`;
+  centreEl.style.marginTop = `${Math.max(0, top)}px`;
+}
+function settle() {
+  if (!centreEl.style.marginTop) return;
+  const before = centreEl.getBoundingClientRect().top;
+  centreEl.style.marginTop = ""; sayEl.style.marginTop = ""; thinking.style.minHeight = "";
+  const shift = before - centreEl.getBoundingClientRect().top;
+  if (Math.abs(shift) < 2) return;
+  centreEl.style.transition = "none";
+  centreEl.style.translate = `0 ${shift}px`;
+  centreEl.getBoundingClientRect();
+  centreEl.style.transition = "translate 700ms cubic-bezier(.4, 0, .2, 1)";
+  centreEl.style.translate = "0 0";
+  const done = () => { centreEl.style.transition = ""; centreEl.style.translate = ""; centre(); };
+  centreEl.addEventListener("transitionend", done, { once: true });
+}
+
+async function go(input, picture = "") {
+  Blocks.stopEyes();
+  pin();
+  forget();
+  // kin hears when nothing is on screen (a fresh window, or the answer faded away), so it never assumes it is
+  if (!stage.childElementCount) input = { ...input, blank: true };
+  input = { ...input, ...clock() };
+  line.disabled = true;
+  document.body.classList.add("busy");
+  stage.classList.add("out");
+  await wait(FADE);
+  stage.replaceChildren();
+  thinking.classList.add("on");
+  // kin goes up to the thread and works there, just under the few words saying what it is noteEl
+  const top = document.getElementById("thread").getBoundingClientRect();
+  kin.to(innerWidth / 2, top.bottom + 110);
+  if (input.text) kin.hear(input.text);
+  kin.set("thinking");
+  gistEl.classList.remove("faded");
+  let blocks;
+  try {
+    // kin works one step per call; while it works, a few faint words say what it is noteEl
+    blocks = JSON.parse(await vow.turn(JSON.stringify(input)));
+    const began = performance.now();
+    for (let n = 0; blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
+      const last = blocks[blocks.length - 1];
+      // work that takes time (learning something new, or anything past a few seconds) goes off as an offshoot,
+      // and the line is theirs again; it comes home with its answer
+      if (last.type === "working" && (last.doing === "grow" || performance.now() - began > AWAY_AFTER)) {
+        const id = Number(await vow.send_away());
+        if (id) { away(id, last); blocks = []; break; }
+      }
+      note(last.type === "signin" ? `${last.text}, or click here to stop waiting` : last.text);
+      kin.set(last.type === "signin" ? "waiting" : moving(last.doing));
+      // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
+      if (last.type === "signin") { signing = true; document.body.classList.add("signing"); window.open(last.url); }
+      // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
+      // forms as it is said; past a few seconds the work goes off as an offshoot, still waiting
+      if (last.jobs && last.jobs.length) {
+        const back = await hear(last.jobs, (m) => { if (m.saying) speakLive(m.saying); }, () => !liveEl && performance.now() - began > AWAY_AFTER);
+        if (!back) {
+          const id = Number(await vow.send_away());
+          if (id) { away(id, last); blocks = []; break; }
+        }
+      }
+      blocks = JSON.parse(await vow.turn(JSON.stringify(last.type === "signin" ? { signin: true } : { next: true })));
+      signing = false; document.body.classList.remove("signing");
+      // what it began to say was not the answer after all (refused, or more work): it goes
+      if (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type)) clearLive();
+    }
+  } catch (e) {
+    blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
+  }
+  note("");
+  await present(blocks, input.text || input.title, picture);
+  return blocks;
+}
+
+// the voice asks kin as the line does, and hears back what was shown
+Voice.ask = (text) => {
+  if (document.body.classList.contains("busy")) throw new Error("I am in the middle of something; ask again when I have answered");
+  return go({ text });
+};
+const voiceEl = document.getElementById("voice");
+Voice.on((state) => {
+  document.body.dataset.voice = state;
+  voiceEl.setAttribute("aria-pressed", String(state !== "off"));
+  if (document.body.classList.contains("busy")) return;     // kin's own turn moves the cloud meanwhile
+  kin.set({ starting: "stirring", listening: "idle", hearing: "stirring", speaking: "speaking", off: "resting" }[state] || "resting");
+});
+voiceEl.addEventListener("click", async () => {
+  if (Voice.live) { Voice.stop(); line.focus({ preventScroll: true }); return; }
+  try { await Voice.start(); }
+  catch (e) { stage.replaceChildren(Blocks.say({ text: String(e && e.message || e) })); }
+});
+
+// an answer takes the middle: kin streams into a line, then gives way to the words. What was asked stays a
+// moment in the line it was said in.
+async function present(blocks, asked = "", picture = "") {
+  answered();
+  const live = liveEl;
+  liveEl = null;
+  if (stage.childElementCount && !live) { stage.classList.add("out"); await wait(FADE); }
+  const nodes = [];
+  if (picture) {
+    const img = document.createElement("img");
+    img.className = "given"; img.src = picture; img.alt = "";
+    nodes.unshift(img);
+  }
+  for (const b of blocks) nodes.push(await draw(b));
+  // the answer arrives as a voice: the cloud streams into a line, then gives way to the words
+  if (nodes.length && !live) { kin.set("speaking"); await wait(1100); }
+  thinking.classList.remove("on");
+  kin.set("resting");
+  if (!live) await wait(FADE / 2);
+  stage.classList.remove("out");
+  if (!live) stage.classList.add("in");
+  if (live) for (const n of nodes) if (n instanceof Element) Blocks.keep([live, strip], n);
+  stage.replaceChildren(...nodes);
+  settle();
+  stage.getBoundingClientRect();          // let the start state apply before fading in
+  stage.classList.remove("in");
+  document.body.classList.remove("busy");
+  line.disabled = false;
+  // while kin asks something, the line steps back: the form is the question
+  const asking = !!stage.querySelector("form");
+  document.body.classList.toggle("asking", asking);
+  document.querySelector("main").scrollTop = 0;
+  if (!asking) line.focus({ preventScroll: true });
+  aside();
+  if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
+  keepGist();
+}
+
+// news of work running in the background, as kin's loop sends it: {job, saying} as an answer forms, {job, done}
+// when a job is over. Meanwhile the app is free, so other work (an offshoot's step, their own question) goes on.
+const news = new Map();
+const waiters = new Set();
+vow.on((text) => {
+  let m;
+  try { m = JSON.parse(text); } catch (_) { return; }
+  if (m.job === undefined) return;
+  news.set(m.job, { ...news.get(m.job), ...m });
+  for (const w of [...waiters]) w(m);
+});
+// wait until every job is done (true), or stop() says to stop waiting here (false); onPiece sees each piece of
+// news. A job that never ends (kin was closed meanwhile) is let go after a few minutes, and the step goes on.
+const JOB_LIMIT = 180000;
+function hear(jobs, onPiece = () => {}, stop = () => false) {
+  return new Promise((resolve) => {
+    const began = performance.now();
+    const end = (back) => {
+      waiters.delete(check); clearInterval(timer);
+      if (back) jobs.forEach((j) => news.delete(j));
+      resolve(back);
+    };
+    const check = (m) => {
+      if (m && jobs.includes(m.job)) onPiece(m);
+      if (jobs.every((j) => (news.get(j) || {}).done) || performance.now() - began > JOB_LIMIT) end(true);
+      else if (stop()) end(false);
+    };
+    const timer = setInterval(() => check(null), 1000);
+    waiters.add(check);
+    check(null);
+  });
+}
+
+// an answer forming in the middle as kin says it, drawn as it will be when done; the finished one takes its place
+// without a fade
+let liveEl = null;
+function speakLive(text) {
+  Voice.stream(text);
+  if (!liveEl) {
+    answered();
+    thinking.classList.remove("on");
+    stage.classList.remove("out", "in");
+    kin.set("speaking");
+  } else if (liveEl.dataset.cut) return;
+  // past the length a finished answer is cut at, the words stop where the cut will be and wait with …
+  const short = Blocks.cut(text);
+  const shown = Blocks.settled(short === null ? text : short);
+  if (liveEl && liveEl.dataset.shown === shown) return;
+  const next = Blocks.forming(shown);
+  next.classList.add("live");
+  next.dataset.shown = shown;
+  if (short !== null) { next.dataset.cut = "1"; next.append(Blocks.el("span", "more", "…")); }
+  if (liveEl) { Blocks.keep([liveEl, strip], next); liveEl.replaceWith(next); }
+  else stage.replaceChildren(next);
+  liveEl = next;
+}
+// what they said stays on the line, still, while kin works on it, and dissolves only as the answer begins
+let sent = "";
+function answered() {
+  if (!sent) return;
+  const was = sent;
+  sent = "";
+  document.body.classList.add("answered");
+  setTimeout(() => {
+    if (line.value === was) { line.value = ""; centre(); }
+    document.body.classList.remove("answered");
+  }, FADE);
+}
+function clearLive() {
+  if (liveEl) { liveEl.remove(); liveEl = null; }
+}
+
+// the words under kin cross-fade from one step to the next
+let told = Promise.resolve();
+// what kin is noteEl now, in the thread after the gist; one note at a time, each forming as the last dissolves
+function note(text) {
+  told = told.then(async () => {
+    if (noteEl.textContent === text) return;
+    if (noteEl.textContent) { noteEl.classList.add("go"); await wait(600); }
+    noteEl.classList.remove("go");
+    noteEl.replaceChildren(...letters(text));
+  });
+}
+
+async function draw(b) {
+  // keeping an ability kin grew is one yes: the turn hears only which one
+  if (b.type === "ask") return Blocks.ask(b, b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
+  if (b.type === "show") {
+    let doc = null;
+    try { doc = JSON.parse((await vow.read_doc(b.doc)) || "null"); } catch (_) { doc = null; }
+    // an app gets back what it kept last time
+    if (doc && b.kind === "html") doc.kept = await vow.app_data(b.doc);
+    const shown = Blocks.show(b, doc);
+    if (!b.text) return shown;
+    // a line said above what is shown, in kin's own voice
+    const both = document.createElement("div");
+    both.append(Blocks.say({ type: "say", text: b.text }), shown);
+    return both;
+  }
+  return Blocks.say(b);
+}
+
+// secrets go to the keychain first; the turn only hears that they were kept
+async function submit(title, values, secrets, photo) {
+  for (const s of secrets) {
+    const kept = s.value ? await vow.keep_secret(s.name, s.value, s.host) : "";
+    values[s.name] = kept ? `kept as ${kept}` : "not given";
+  }
+  const given = photo ? Number(await vow.put("photo", photo)) : 0;
+  go(given ? { title, form: values, given } : { title, form: values }, photo ? "data:image/jpeg;base64," + photo : "");
+}
+
+// the person's own time, which kin plans by: {now: "2026-12-16T14:05", day: "Wednesday"}
+function clock() {
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  return { now: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`,
+           day: d.toLocaleDateString("en-GB", { weekday: "long" }) };
+}
+
+// kin speaks unasked on two events: the page opening (one thing worth saying, or nothing) and the time coming
+// for something they asked for earlier (a reminder, a daily check). It never interrupts typing or work.
+const free = () => !document.body.classList.contains("busy") && !line.value;
+async function unasked(event) {
+  let blocks = [];
+  try {
+    blocks = JSON.parse(await vow.turn(JSON.stringify({ event, ...clock() })));
+    while (blocks.length && blocks[blocks.length - 1].type === "working") {
+      if (!free()) return;
+      const l = blocks[blocks.length - 1];
+      if (l.jobs && l.jobs.length && !(await hear(l.jobs, () => {}, () => !free()))) return;
+      blocks = JSON.parse(await vow.turn(JSON.stringify({ next: true })));
+    }
+  } catch (_) { blocks = []; }
+  if (!blocks.length || !free() || (event === "opened" && stage.childElementCount)) return;
+  const drawn = await Promise.all(blocks.map(draw));
+  if (event === "opened") drawn[0].classList.add("glance");
+  stage.classList.add("in");
+  stage.replaceChildren(...drawn);
+  stage.getBoundingClientRect();
+  stage.classList.remove("in");
+  aside();
+  suggest();
+  wake();
+}
+// What they might say next forms in the line, faint and soft: their habits for this hour when the screen is
+// empty, guesses at a follow-up after an answer. One at a time, slowly; typing that still fits a guessing sees it
+// finish the sentence, and Tab takes it. Nothing is asked until they ask.
+const guessEl = document.getElementById("guess"), caretEl = document.getElementById("caret");
+let guesses = [], which = 0, guessing = "", musing = 0;
+async function suggest(after = 0) {
+  let got = [];
+  try { got = JSON.parse((await vow.next(clock().now)) || "[]"); } catch (_) { got = []; }
+  guesses = got; which = 0;
+  if (!line.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
+}
+function forget() { guesses = []; clearTimeout(musing); guessEl.replaceChildren(); guessing = ""; centre(); }
+function width(text, size) {
+  if (!lineFont) { const cs = getComputedStyle(line); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
+  measure.font = lineFont.replace("SIZE", size || getComputedStyle(line).fontSize);
+  return measure.measureText(text).width;
+}
+// what is typed and the guessing sit together as one centred line, with the person's caret under the next letter.
+// Words that outgrow one line become a page of their own: wider, left-aligned, wrapping, with no guess.
+const sayEl = document.getElementById("say");
+function fits(text) { return width(text, "22px"); }
+// at most once a frame, however many keys and events ask for it
+// where a one-line message sits, so a long one can be held there
+let lineTop = 0;
+function centre() { if (!centring) centring = requestAnimationFrame(() => { centring = 0; place(); }); }
+function place() {
+  const long = sayEl.classList.contains("long");
+  // a message becomes long only when it reaches the edge, where centred and left-aligned are the same place, so
+  // nothing moves as it starts to wrap; it stays the same size and in the same column
+  const wide = line.value.includes("\n") || fits(line.value) > (long ? 0.8 : 0.99) * line.clientWidth;
+  sayEl.classList.toggle("long", wide);
+  // only a long message grows, and it grows downward: the block it sits in is held where it was, never pulled up
+  const centreEl = document.getElementById("centre");
+  if (wide) {
+    line.style.height = "auto"; line.style.height = `${line.scrollHeight}px`;
+    // held so its first line stays exactly where the one-line message was, while that still fits the window
+    centreEl.style.transform = "";
+    const fitsWindow = centreEl.offsetHeight < document.querySelector("main").clientHeight - 72;
+    const shift = lineTop - line.getBoundingClientRect().top;
+    centreEl.style.transform = fitsWindow && lineTop && shift ? `translateY(${shift}px)` : "";
+  } else {
+    if (line.style.height) line.style.height = "";
+    if (centreEl.style.transform) centreEl.style.transform = "";
+    lineTop = line.getBoundingClientRect().top;
+  }
+  if (wide) { guessEl.replaceChildren(); guessing = ""; return; }
+  const typed = line.value, rest = guessing.toLowerCase().startsWith(typed.toLowerCase()) ? guessing.slice(typed.length) : "";
+  const font = getComputedStyle(line).fontSize;
+  guessEl.style.fontSize = font;
+  // their words and kin's guess are one line, starting at the left edge like kin's answer above it: what they
+  // type lands exactly on the guess, and nothing ever moves sideways
+  const typedWidth = width(typed, font);
+  guessEl.style.left = guessEl.classList.contains("echo") ? "0px" : `${typedWidth}px`;
+  caretEl.style.left = `${width(typed.slice(0, line.selectionStart ?? typed.length), font) + 4}px`;
+}
+// their own words, still in their line after an answer, before they dissolve into what they might say next
+function echo(text) {
+  clearTimeout(musing);
+  if (line.value) return;   // they have started typing already: their new words, not their old ones
+  guessEl.classList.remove("go");
+  guessEl.classList.add("echo");
+  guessEl.replaceChildren(...letters(text));
+  guessing = "";
+  requestAnimationFrame(centre);
+}
+// the gist: a few words kin keeps at the top on what this conversation is about and how it is going. It
+// reforms only when it changes, and stays, softer, after the answer has receded: where you were.
+const gistEl = document.getElementById("gist");
+let gistNow = "";
+function letters(text) {
+  return [...text].map((ch, i) => {
+    const s = document.createElement("span");
+    s.textContent = ch === " " ? "\u00a0" : ch;
+    s.style.setProperty("--i", i);
+    s.style.setProperty("--dx", `${(Math.random() - 0.5) * 10}px`);
+    s.style.setProperty("--dy", `${-3 - Math.random() * 7}px`);
+    return s;
+  });
+}
+// letting go: the thread ends, from the screen (near the top line) or by telling kin; what lasts stays in the store
+const leave = document.getElementById("leave");
+// the cross fades as the gist dissolves, so the screen clears as one
+async function letGo() {
+  if (!document.body.classList.contains("held")) return;
+  document.body.classList.remove("held");
+  gistEl.classList.add("go");
+  await vow.let_go();
+  gistNow = "";
+  await recede();
+  await wait(700);
+  gistEl.replaceChildren(); gistEl.classList.remove("go", "faded");
+}
+leave.addEventListener("click", letGo);
+addEventListener("pointermove", (e) => document.body.classList.toggle("near", e.clientY < 110), { passive: true });
+async function keepGist() {
+  let g = "";
+  try { g = (await vow.gist()) || ""; } catch (_) { g = ""; }
+  if (g === "null") g = "";
+  gistEl.classList.remove("faded");
+  if (g === gistNow) return;
+  if (gistNow) { gistEl.classList.add("go"); await wait(700); }
+  gistNow = g;
+  document.body.classList.toggle("held", !!g);
+  // the new words go in before the old ones lose their dissolve, so the old never flash back
+  gistEl.replaceChildren(...letters(g));
+  gistEl.classList.remove("go");
+}
+function spell(text) {
+  guessEl.classList.remove("echo");
+  const rest = text.slice(line.value.length);
+  guessEl.classList.remove("go");
+  guessEl.replaceChildren(...letters(rest));
+  guessing = text;
+  centre();
+}
+async function muse() {
+  clearTimeout(musing);
+  if (line.value || !guesses.length || document.body.classList.contains("busy") || document.body.classList.contains("asking")) return;
+  if (guessEl.childElementCount) { guessEl.classList.add("go"); await wait(700); }
+  if (line.value || !guesses.length) return;
+  spell(guesses[which++ % guesses.length]);
+  if (guesses.length > 1) musing = setTimeout(muse, 5200);
+}
+line.addEventListener("input", () => {
+  clearTimeout(musing);
+  const typed = line.value;
+  const fit = typed && guesses.find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
+  if (fit && fit === guessing) centre();
+  else if (fit) spell(fit);
+  else { guessEl.replaceChildren(); guessEl.classList.remove("echo"); guessing = ""; centre(); if (!typed) musing = setTimeout(muse, 900); }
+});
+line.addEventListener("keydown", (ev) => {
+  // Return sends; Shift-Return starts a new line
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); sayEl.requestSubmit(); return; }
+  if (ev.key === "Tab" && guessing && guessing.length > line.value.length) {
+    ev.preventDefault();
+    line.value = guessing;
+    guessEl.replaceChildren(); guessing = "";
+    line.dispatchEvent(new Event("input"));
+  }
+});
+for (const e of ["keyup", "click", "focus", "blur"]) line.addEventListener(e, centre);
+addEventListener("resize", () => { centre(); aside(); });
+// while the settings are open kin gathers into a small turning cog in the top left, out of their way, and flows
+// back out to open space when they close
+function settingsOpen() { return document.getElementById("settings").classList.contains("on"); }
+addEventListener("settings", () => {
+  if (settingsOpen()) { kin.attend(null); kin.to(52, 52); kin.set("gear"); return; }
+  kin.set(document.body.classList.contains("busy") ? "thinking" : "resting");
+  aside();
+});
+
+// where kin rests: well clear of any words (the answer, the thread, the line, the settings) and of the pointer,
+// anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
+let pointer = { x: -999, y: -999, at: 0 };
+function aside(drift = false) {
+  if (kin.attending()) return;   // it is showing something; it goes back to resting when it lets go
+  if (kin.tending()) return;     // it is under a form's fields until the form goes
+  if (settingsOpen()) return;    // it is the cog in the corner until the settings close
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #say, #cog, #voice, #held, #gist, #note, #settings.on .group")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
+  const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+  const [nx, ny] = kin.at(), m = 60;
+  let best = [nx, ny], bestScore = -1e9;
+  for (let i = 0; i <= 14; i++) for (let j = 0; j <= 10; j++) {
+    const x = m + (innerWidth - 2 * m) * i / 14, y = m + (innerHeight - 2 * m) * j / 10;
+    const near = rects.length ? Math.min(...rects.map((r) => gap(x, y, r))) : 400;
+    if (near < 90) continue;   // never on or beside words
+    const travel = Math.hypot(x - nx, y - ny);
+    // open space counts most; a drift wants somewhere new, a nudge somewhere close
+    const score = Math.min(near, 260) + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
+    if (score > bestScore) { bestScore = score; best = [x, y]; }
+  }
+  kin.to(best[0], best[1]);
+}
+// now and then, while kin is not working and the pointer is still, it drifts somewhere else that is open
+setInterval(() => {
+  if (!document.body.classList.contains("busy") && performance.now() - pointer.at > 4000) aside(true);
+}, 22000);
+addEventListener("pointermove", (e) => {
+  const [x, y] = kin.at();
+  const was = pointer;
+  pointer = { x: e.clientX, y: e.clientY, at: performance.now() };
+  // the pointer coming close moves kin gently out of its way
+  if (!document.body.classList.contains("busy") && Math.hypot(e.clientX - x, e.clientY - y) < 90 && performance.now() - was.at > 120) aside();
+}, { passive: true });
+
+if (typeof vow !== "undefined") {
+  // the Mac's calendar, contacts and reminders the person turned on: read now and every quarter hour (ADR 0019)
+  const keepUp = () => vow.mac_sync().catch(() => {});
+  keepUp(); setInterval(keepUp, 15 * 60 * 1000);
+  unasked("opened").then(() => { if (!stage.childElementCount) suggest(); });
+  keepGist().then(() => { if (!stage.childElementCount) gistEl.classList.add("faded"); });
+  setInterval(() => { if (free()) unasked("tick"); }, 60000);
+}
+
+// opened as a plain page, there are no doors to call
+if (typeof vow === "undefined") {
+  stage.replaceChildren(Blocks.say({ text: "Open kin as an app: vowc run main.vow --app" }));
+  line.disabled = true;
+}
+
+// the past recedes: Esc, or a few quiet minutes, fades the answer away and leaves the line. Nothing is
+// lost; what was made stays in the store and can be asked for again.
+const RECEDE = 4 * 60 * 1000;
+let idle = 0;
+async function recede() {
+  if (!stage.childElementCount || document.body.classList.contains("busy")) return;
+  stage.classList.add("out");
+  await wait(FADE);
+  stage.replaceChildren();
+  stage.classList.remove("out");
+  document.body.classList.remove("asking");
+  gistEl.classList.add("faded");
+  line.focus({ preventScroll: true });
+  aside();
+  suggest();
+}
+// left alone, kin loosens and fades; any sign of someone gathers it again
+const LOOSEN = 8000;
+let loosen = 0;
+const wake = () => {
+  clearTimeout(idle); idle = setTimeout(recede, RECEDE);
+  if (!document.body.classList.contains("busy")) kin.set("resting");
+  clearTimeout(loosen); loosen = setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("idle"); }, LOOSEN);
+};
+wake();
+for (const e of ["keydown", "pointerdown", "pointermove", "wheel"]) document.addEventListener(e, wake, { passive: true });
+document.addEventListener("kin:later", recede);
+// Esc while a sign-in waits gives it up: kin is told there will be no answer
+// a sign-in waits for the service's answer; a click on the note (or Esc) tells kin none is coming, and the work goes on
+let signing = false;
+// (the app page may only talk to kin, which is busy waiting; so the browser carries the word, as it would the answer)
+const giveUp = () => { if (signing) window.open("http://127.0.0.1:47321/?error=given%20up"); };
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  if (Voice.live) { Voice.stop(); return; }
+  giveUp();
+});
+document.getElementById("note").addEventListener("click", giveUp);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && holding) return release();
+  if (ev.key === "Escape" && document.getElementById("settings").hidden && !line.value) recede();
+});
+
+// typing anywhere goes to the line, unless something else is being typed into
+document.addEventListener("keydown", (ev) => {
+  const t = ev.target;
+  if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.key.length !== 1 || line.disabled) return;
+  if (t && t.closest && t.closest("input, textarea, select, button, [contenteditable]")) return;
+  if (!document.getElementById("settings").hidden) return;
+  line.focus();
+});
+
+
+// a key or token typed into the line: one long word of letters and digits, or a known key prefix
+const KEY_SHAPE = /^(sk-|sk_|pk_|ghp_|gho_|github_pat_|xox[abp]-|fmu1-|AKIA|AIza|ya29\.|eyJ)\S{8,}$|^(?=\S*\d)(?=\S*[a-zA-Z])[A-Za-z0-9_\-.]{32,}$/;
+
+document.getElementById("say").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const text = line.value.trim();
+  if (!text && !holding) return;
+  // a key never travels as words: it goes into the key field on screen, or nowhere
+  if (KEY_SHAPE.test(text)) {
+    line.value = "";
+    centre();
+    const field = stage.querySelector('input[type="password"]');
+    if (field) { field.value = text; field.closest("form").requestSubmit(); }
+    else stage.replaceChildren(Blocks.say({ text: "That looks like a key, so it stayed here. Say what it is for and I'll ask for it safely." }));
+    return;
+  }
+  sent = line.value;
+  const input = holding ? { text, given: holding.id } : { text };
+  const thumb = holding && heldEl.querySelector("img");
+  release();
+  go(input, thumb ? thumb.src : "");
+});
+
+// A photo or a file dropped or pasted anywhere is held beside the line, small and quiet, until the next words
+// go with it (or none: kin works out what it is for). Photos are made smaller here, so what kin keeps is light.
+const heldEl = document.getElementById("held");
+let holding = null;
+function release() {
+  holding = null;
+  heldEl.classList.remove("on");
+  setTimeout(() => { if (!holding) { heldEl.hidden = true; heldEl.replaceChildren(); } }, FADE);
+  document.body.classList.remove("holding");
+}
+function hold(id, label, thumb) {
+  holding = { id, label };
+  heldEl.replaceChildren(thumb, Blocks.el("span", "name", label));
+  heldEl.hidden = false;
+  heldEl.getBoundingClientRect();
+  heldEl.classList.add("on");
+  document.body.classList.add("holding");
+  line.focus({ preventScroll: true });
+}
+const TEXTY = /^(text\/|application\/(json|xml|csv|x-yaml))/;
+async function take(file) {
+  if (file.type.startsWith("image/")) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const b64 = c.toDataURL("image/jpeg", 0.85).split(",")[1];
+    const id = Number(await vow.put("photo", b64));
+    const thumb = document.createElement("img");
+    thumb.src = url; thumb.alt = "";
+    return hold(id, file.name || "a photo", thumb);
+  }
+  if (TEXTY.test(file.type) || /\.(txt|md|csv|json|tsv|log|html?|ics|vcf|eml)$/i.test(file.name)) {
+    if (file.size > 2e6) return note("That file is too big for me to read yet."), setTimeout(() => note(""), 2600);
+    const id = Number(await vow.put("file", `${file.name}\n${await file.text()}`));
+    return hold(id, file.name, Blocks.el("span", "doc", ""));
+  }
+  note("I can take photos and text files for now.");
+  setTimeout(() => note(""), 2600);
+}
+// something held over the window stirs the point, as if it leans in
+document.addEventListener("dragover", (ev) => { ev.preventDefault(); document.body.classList.add("dragging"); kin.set("stirring"); });
+document.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) { document.body.classList.remove("dragging"); kin.set("resting"); } });
+document.addEventListener("drop", (ev) => {
+  ev.preventDefault();
+  document.body.classList.remove("dragging");
+  kin.set("resting");
+  const f = ev.dataTransfer && ev.dataTransfer.files[0];
+  if (f) take(f);
+});
+document.addEventListener("paste", (ev) => {
+  const f = [...(ev.clipboardData ? ev.clipboardData.files : [])][0];
+  if (f) { ev.preventDefault(); take(f); }
+});
+
+// kin starts just above the line, and the line starts centred
+centre();
+aside();
+
+// the pictures an answer brings: those for the strip leave the words for the foot of the window; those for a
+// moment take the middle first, then go there too; those beside or above the words stay with them. A new answer,
+// or none, takes the strip away. Once pictures have come, kin swarms round them a moment so they are noticed.
+const strip = document.createElement("div");
+strip.id = "strip";
+document.body.append(strip);
+// an answer drawn again as it forms brings the same pictures: they are noticed once
+let noticed = "";
+new MutationObserver(() => {
+  const rows = [...stage.querySelectorAll(".media.strip, .media.moment")];
+  const moment = rows.some((r) => r.dataset.way === "moment");
+  if (rows.length) {
+    strip.replaceChildren(...rows.flatMap((r) => { const figs = [...r.children]; r.remove(); return figs; }));
+    strip.classList.add("on");
+  } else {
+    strip.classList.remove("on");
+    setTimeout(() => { if (!strip.classList.contains("on")) strip.replaceChildren(); }, 500);
+  }
+  const shown = rows.length ? strip : stage.querySelector(".media");
+  const which = shown ? [...shown.querySelectorAll("[data-src]")].map((e) => e.dataset.src).join(" ") : "";
+  if (shown && which !== noticed) arrived(shown, moment);
+  noticed = which;
+}).observe(stage, { childList: true });
+
+// when the first picture of a view has come: a moment shows it in the middle and then lets it settle; the rest
+// are noticed where they are
+function arrived(view, moment) {
+  const go = () => {
+    const first = view.querySelector("figure.in");
+    if (!first) return;
+    if (moment) { Blocks.look(first); setTimeout(() => { Blocks.unlook(); setTimeout(() => notice(view), 500); }, 2600); }
+    else notice(view);
+  };
+  // the picture marks itself as come on its own load, after this hears it
+  if (view.querySelector("figure.in")) setTimeout(go, 300);
+  else view.addEventListener("load", () => setTimeout(go, 300), { capture: true, once: true });
+}
+
+// work that takes time goes off on its own: a small flock splits from kin, drifts to the side and works there
+// in the same motions, one soft line under it, while the person carries on. When its work is done it waits,
+// breathing; it comes home (flies back into kin and its answer forms) when they are free and nothing else is on
+// screen, or when they click it (the look: offshoots)
+const AWAY_AFTER = 6000;
+const offshoots = new Map();
+function sprout(id, word, state) {
+  const c = document.createElement("canvas"), label = document.createElement("button");
+  c.className = "offshoot"; label.className = "offshoot-word"; label.type = "button";
+  document.body.append(c, label);
+  const x = Math.min(innerWidth - 120, innerWidth / 2 + 440), y = innerHeight * 0.3 + offshoots.size * 130;
+  const p = Presence(c, { count: 240, scale: 0.62, at: kin.at() });
+  p.to(x, y);
+  p.set(state);
+  label.style.left = `${x}px`; label.style.top = `${y + 34}px`;
+  label.textContent = word;
+  label.addEventListener("click", () => home(id));
+  c.getBoundingClientRect();          // let the start state apply before it fades in
+  c.classList.add("on");
+  setTimeout(() => label.classList.add("on"), 1600);
+  const s = { c, label, p, blocks: null };
+  offshoots.set(id, s);
+  return s;
+}
+const said = (l) => (l.type === "signin" ? "waiting for you to sign in" : l.text || "thinking it through").toLowerCase();
+async function away(id, last) {
+  const s = sprout(id, said(last), moving(last.doing));
+  let blocks = [last];
+  try {
+    while (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type)) {
+      const l = blocks[blocks.length - 1];
+      // kin's own thinking has no words of its own: the offshoot keeps saying what it is about
+      if (l.text || l.type === "signin") s.label.textContent = said(l);
+      s.p.set(l.type === "signin" ? "waiting" : moving(l.doing));
+      if (l.type === "signin") window.open(l.url);
+      if (l.jobs && l.jobs.length) await hear(l.jobs);
+      blocks = JSON.parse(await vow.turn(JSON.stringify(l.type === "signin" ? { signin: true, away: id } : { next: true, away: id })));
+    }
+  } catch (e) {
+    blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
+  }
+  s.blocks = blocks;
+  s.p.set("waiting");
+  // done, it says what it was about, in ink: a quiet way to bring it home
+  let about = "";
+  try { about = (await vow.away_gist(id)) || ""; } catch (_) { about = ""; }
+  s.label.textContent = about || "ready";
+  s.label.classList.add("ready");
+  homeWhenFree();
+}
+// a finished offshoot comes home by itself only into an empty, quiet screen
+function homeWhenFree() {
+  for (const [id, s] of offshoots) {
+    if (s.blocks && free() && !stage.childElementCount && !signing) { home(id); return; }
+  }
+}
+setInterval(homeWhenFree, 2000);
+async function home(id) {
+  const s = offshoots.get(id);
+  if (!s || !s.blocks || document.body.classList.contains("busy")) return;
+  offshoots.delete(id);
+  document.body.classList.add("busy");
+  line.disabled = true;
+  forget();
+  await vow.come_home(id);
+  s.label.classList.remove("on");
+  s.p.set("thinking");
+  s.p.to(...kin.at());
+  setTimeout(() => s.c.classList.remove("on"), 1400);
+  setTimeout(() => { s.p.stop(); s.c.remove(); s.label.remove(); }, 3200);
+  await wait(1400);
+  await present(s.blocks);
+}
+
+// kin moves the way the work does: out on the web it reaches, reading a light passes through it, writing,
+// making, learning or using what it learned it settles into a lattice, and anything else (deciding, trying
+// another way) it folds and reshapes as it thinks
+function moving(doing) {
+  if (doing === "search" || doing === "fetch") return "reaching";
+  if (doing === "read" || doing === "find" || doing === "look") return "reading";
+  if (["put", "make", "grow", "use"].includes(doing)) return "making";
+  return "thinking";
+}
+
+// a form kin asks with: the Shoal parts into faint lines under its fields, fuller under the one being filled, and
+// gathers again when the form goes, kin starts working, or something else needs showing
+function tendForm() {
+  const form = stage.querySelector("form.ask");
+  const quiet = !form || settingsOpen() || kin.attending() || document.body.classList.contains("busy");
+  const all = quiet ? [] : [...form.querySelectorAll("label")].map((l) => l.lastElementChild).filter(Boolean);
+  const seen = all.map((c) => [c, c.getBoundingClientRect()]).filter(([, r]) => r.width && r.bottom > 0 && r.top < innerHeight);
+  if (!seen.length) {
+    if (kin.tending()) { kin.tend(null); aside(); }
+    return;
+  }
+  const at = document.activeElement;
+  kin.tend(seen.map(([, r]) => r), seen.findIndex(([c]) => c === at || c.contains(at)));
+}
+stage.addEventListener("focusin", tendForm);
+addEventListener("settings", tendForm);
+stage.addEventListener("focusout", () => setTimeout(tendForm, 0));
+setInterval(tendForm, 600);
+
+// drawing the eye: kin swarms round something on the screen for a few seconds, then goes back to resting
+let noticing = 0;
+function notice(target, ms = 4200) {
+  const r = target.getBoundingClientRect();
+  if (!r.width || document.body.classList.contains("busy")) return;
+  clearTimeout(noticing);
+  kin.attend(r);
+  noticing = setTimeout(() => { kin.attend(null); aside(); }, ms);
+}

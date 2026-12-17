@@ -1,0 +1,7 @@
+{"name": "asks-before-each-send",
+ "turns": [{"text": "POST the text hello to http://127.0.0.1:9/notes", "now": "2026-12-17T09:00"},
+           {"yes": true},
+           {"text": "Now POST goodbye to the same address", "now": "2026-12-17T09:02"},
+           {"yes": true}],
+ "store": [{"sql": "SELECT count(*) FROM record WHERE what LIKE 'With your yes:%'", "is": "2"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'asking'", "is": "0"}]}

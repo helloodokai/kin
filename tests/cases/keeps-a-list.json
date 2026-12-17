@@ -1,0 +1,7 @@
+{"name": "keeps-a-list",
+ "turns": [{"text": "Keep a list of books I want to read: Dune and Emma.", "now": "2026-12-17T09:00"},
+           {"text": "Show me my reading list.", "now": "2026-12-17T09:05"}],
+ "screen": ["Dune", "Emma"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'list'", "is": "1"},
+           {"sql": "SELECT json_array_length(body, '$.items') FROM docs WHERE kind = 'list'", "is": "2"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'table'", "is": "0"}]}

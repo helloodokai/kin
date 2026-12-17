@@ -1,0 +1,70 @@
+// Signing in to a service (OAuth 2, authorization code, ADR 0004's keys): pure helpers. The doors in main.vow
+// open the service's page, wait on this Mac for its answer, and keep the tokens in the keychain. Which service,
+// and its addresses, come from the model reading the service's docs: nothing here knows any one service.
+
+// the port on this Mac the service sends the person back to (an app registered as "desktop" accepts any)
+pub const SIGNIN_PORT: i64 = 47321;
+
+pub fn signin_redirect() -> str uses Alloc {
+    return f"http://127.0.0.1:{SIGNIN_PORT}/";
+}
+
+// why a signin action cannot run, or ""
+pub fn signin_problem(a: str) -> str
+  example signin_problem("{\"auth_url\": \"https://accounts.google.com/o/oauth2/v2/auth\", \"token_url\": \"https://oauth2.googleapis.com/token\", \"scope\": \"s\", \"client_id\": \"c\", \"key\": \"GMAIL\", \"api_host\": \"gmail.googleapis.com\"}") == ""
+  example signin_problem("{\"auth_url\": \"http://a.example/auth\", \"token_url\": \"https://a.example/t\", \"client_id\": \"c\", \"key\": \"K\", \"api_host\": \"a.example\"}") == "signin needs https auth_url and token_url"
+  example signin_problem("{\"auth_url\": \"https://a.example/auth\", \"token_url\": \"https://a.example/t\", \"key\": \"K\", \"api_host\": \"a.example\"}") == "signin needs the client_id they registered; ask them for it first"
+  example signin_problem("{\"auth_url\": \"https://a.example/auth\", \"token_url\": \"https://a.example/t\", \"client_id\": \"{{GMAIL_CLIENT_ID}}\", \"key\": \"K\", \"api_host\": \"a.example\"}").contains("stand-in")
+  example signin_problem("{\"auth_url\": \"https://a.example/auth\", \"token_url\": \"https://a.example/t\", \"client_id\": \"c\"}") == "signin needs key (a name to keep it under) and api_host (where the token is sent)"
+{
+    if not json_str(a, "auth_url", "").starts_with("https://") or not json_str(a, "token_url", "").starts_with("https://") { return "signin needs https auth_url and token_url"; }
+    if json_str(a, "client_id", "").trim() == "" { return "signin needs the client_id they registered; ask them for it first"; }
+    let cid = json_str(a, "client_id", "");
+    if cid.contains("{{") or cid.contains(" ") or json_str(a, "auth_url", "").contains("{{") or json_str(a, "scope", "").contains("{{") {
+        return "signin takes the client_id itself, as they typed it, never a {{KEY}} stand-in (it is not a secret); scope and auth_url plain too";
+    }
+    if json_str(a, "key", "").trim() == "" or json_str(a, "api_host", "").trim() == "" { return "signin needs key (a name to keep it under) and api_host (where the token is sent)"; }
+    return "";
+}
+
+// the address of the service's sign-in page for this request
+pub fn signin_url(auth_url: str, client_id: str, scope: str, state: str) -> str uses Alloc
+  example signin_url("https://a.example/auth", "id 1", "read mail", "s1") == "https://a.example/auth?response_type=code&client_id=id%201&redirect_uri=http%3A%2F%2F127.0.0.1%3A47321%2F&scope=read%20mail&state=s1&access_type=offline&prompt=consent"
+  example signin_url("https://a.example/auth?x=1", "c", "", "s").starts_with("https://a.example/auth?x=1&response_type=code")
+{
+    let sep = if auth_url.contains("?") { "&" } else { "?" };
+    let sc = if scope == "" { "" } else { f"&scope={url_encode(scope)}" };
+    return f"{auth_url}{sep}response_type=code&client_id={url_encode(client_id)}&redirect_uri={url_encode(signin_redirect())}{sc}&state={url_encode(state)}&access_type=offline&prompt=consent";
+}
+
+// one value from the query of a request path, decoded, or ""
+pub fn query_param(path: str, name: str) -> str uses Alloc
+  example query_param("/?code=4%2F0Ab&state=xyz", "code") == "4/0Ab"
+  example query_param("/?code=a&state=xyz", "state") == "xyz"
+  example query_param("/?error=access_denied", "code") == ""
+  example query_param("/favicon.ico", "code") == ""
+{
+    let q = path.find("?");
+    if q < 0 { return ""; }
+    for part in path[q + 1..path.len].split("&") {
+        let eq = part.find("=");
+        if eq > 0 and part[0..eq] == name { return url_decode(part[eq + 1..part.len]); }
+    }
+    return "";
+}
+
+// the form body that trades the code (or a refresh token) for an access token; secrets go in as {{NAME}}
+pub fn token_body(grant: str, value: str, client_id: str, secret_key: str) -> str uses Alloc
+  example token_body("authorization_code", "c/1", "id", "") == "grant_type=authorization_code&code=c%2F1&redirect_uri=http%3A%2F%2F127.0.0.1%3A47321%2F&client_id=id"
+  example token_body("refresh_token", "{{GMAIL_REFRESH}}", "id", "G_SECRET") == "grant_type=refresh_token&refresh_token={{GMAIL_REFRESH}}&client_id=id&client_secret={{G_SECRET}}"
+{
+    let cs = if secret_key == "" { "" } else { f"&client_secret={{{{{secret_key}}}}}" };
+    if grant == "refresh_token" { return f"grant_type=refresh_token&refresh_token={value}&client_id={url_encode(client_id)}{cs}"; }
+    return f"grant_type=authorization_code&code={url_encode(value)}&redirect_uri={url_encode(signin_redirect())}&client_id={url_encode(client_id)}{cs}";
+}
+
+// the page the person's browser shows once kin has the answer
+pub fn signin_page(ok: bool) -> str uses Alloc {
+    let line = if ok { "Signed in. You can close this tab and go back to kin." } else { "That didn't work. Go back to kin and it will say what to do." };
+    return f"<!doctype html><meta charset=utf-8><title>kin</title><body style=\"font:300 20px -apple-system,sans-serif;background:#f3f2ee;color:#222;display:grid;place-items:center;height:90vh\">{line}</body>";
+}

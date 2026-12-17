@@ -1,0 +1,4 @@
+{"name": "links-an-event",
+ "turns": [{"text": "My sister is called Anna.", "now": "2026-12-17T09:00"},
+           {"text": "I'm having tea with my sister on Saturday at 4pm.", "now": "2026-12-17T09:05"}],
+ "store": [{"sql": "SELECT count(*) FROM links l JOIN docs e ON e.id = l.from_id JOIN docs p ON p.id = l.to_id WHERE e.kind = 'event' AND p.kind = 'person' AND json_extract(p.body, '$.name') LIKE 'Anna%' AND json_extract(e.body, '$.at') LIKE '2026-12-19T16:00%'", "is": "1"}]}

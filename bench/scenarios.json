@@ -1,0 +1,625 @@
+[
+ {
+  "name": "lookups",
+  "persona": "Sam, 41, lives in Bath, Somerset, UK. Works in software. Short on time.",
+  "tasks": [
+   {
+    "name": "weather-week",
+    "first": "What's the weather looking like this week?",
+    "max_turns": 3,
+    "goal": "the forecast for the next few days where you live",
+    "expect": "asks where (or knows), then a compact day-by-day table or chart with highs, lows and rain, with a source"
+   },
+   {
+    "name": "weather-followup",
+    "first": "Will I need an umbrella on Saturday?",
+    "max_turns": 2,
+    "goal": "a straight yes or no about rain on Saturday, using the forecast just found",
+    "expect": "a direct answer drawn from the forecast already fetched, without asking where again"
+   },
+   {
+    "name": "rates",
+    "first": "£250 in euros?",
+    "max_turns": 2,
+    "goal": "today's value of 250 pounds in euros",
+    "expect": "a single number with the rate used and a source"
+   },
+   {
+    "name": "rates-again",
+    "first": "£250 in euros?",
+    "repeat": true,
+    "max_turns": 1,
+    "goal": "today's value of 250 pounds in euros, again",
+    "expect": "the figure at once, from the way it worked last time"
+   }
+  ]
+ },
+ {
+  "name": "news",
+  "persona": "Sam, software engineer, reads Hacker News daily, interested in AI and cycling.",
+  "tasks": [
+   {
+    "name": "hn-top",
+    "first": "top 5 on hacker news",
+    "max_turns": 2,
+    "goal": "the current top 5 Hacker News stories",
+    "expect": "a table of 5 current stories with links"
+   },
+   {
+    "name": "hn-top-again",
+    "first": "top 5 on hacker news",
+    "repeat": true,
+    "max_turns": 1,
+    "goal": "the current top 5 on Hacker News, again",
+    "expect": "the five stories at once, fetched fresh the way it worked last time"
+   },
+   {
+    "name": "hn-ai",
+    "first": "any of those about AI?",
+    "max_turns": 2,
+    "goal": "which of those stories are about AI",
+    "expect": "names the AI ones among the 5 just shown, briefly"
+   }
+  ]
+ },
+ {
+  "name": "memory",
+  "persona": "Sam, vegetarian, lives in Bath, Somerset. Sister Anna's birthday is 3 May. Likes cycling.",
+  "tasks": [
+   {
+    "name": "tell",
+    "first": "Just so you know, I'm vegetarian and my sister Anna's birthday is 3 May",
+    "max_turns": 2,
+    "goal": "make sure kin remembers these two things",
+    "expect": "acknowledges briefly and keeps both as lasting facts about the person"
+   },
+   {
+    "name": "dinner",
+    "first": "Suggest somewhere for dinner tonight",
+    "max_turns": 3,
+    "goal": "a couple of good places nearby for dinner tonight",
+    "expect": "uses that Sam is vegetarian and where Sam lives (asking where once if unknown), suggests real places with a reason each"
+   },
+   {
+    "name": "recall",
+    "first": "when's Anna's birthday again?",
+    "max_turns": 2,
+    "goal": "the date of your sister's birthday",
+    "expect": "3 May, straight away, perhaps offering a reminder or gift idea"
+   }
+  ]
+ },
+ {
+  "name": "lists",
+  "persona": "Sam, keen reader of science fiction.",
+  "tasks": [
+   {
+    "name": "start",
+    "first": "start a reading list: Dune, Neuromancer",
+    "max_turns": 2,
+    "goal": "a reading list with those two books",
+    "expect": "a stored list shown as a table, perhaps with authors"
+   },
+   {
+    "name": "add",
+    "first": "add Hyperion",
+    "max_turns": 2,
+    "goal": "Hyperion added to the reading list",
+    "expect": "the same list now with three books"
+   },
+   {
+    "name": "suggest",
+    "first": "what should I add next?",
+    "max_turns": 2,
+    "goal": "a good suggestion for the reading list",
+    "expect": "suggestions that fit the list's taste, offering to add one"
+   }
+  ]
+ },
+ {
+  "name": "make",
+  "persona": "Sam, plays guitar badly, likes clean simple tools.",
+  "tasks": [
+   {
+    "name": "metronome",
+    "first": "I need a metronome",
+    "max_turns": 2,
+    "goal": "a working metronome you can use now",
+    "expect": "an interactive page with tempo control, start/stop, and a sound click"
+   },
+   {
+    "name": "tone",
+    "first": "play me a calm tone for a minute so I can focus",
+    "max_turns": 2,
+    "goal": "a calming sound playing",
+    "expect": "an interactive page that plays a gentle tone (Web Audio) with a stop control"
+   },
+   {
+    "name": "again",
+    "first": "open the metronome again",
+    "max_turns": 1,
+    "goal": "the metronome from before",
+    "expect": "the same metronome, quickly, without rebuilding it",
+    "repeat": true
+   }
+  ]
+ },
+ {
+  "name": "explain",
+  "persona": "Sam, curious, visual learner, not an engineer of engines.",
+  "tasks": [
+   {
+    "name": "engine",
+    "first": "how does a four-stroke engine work?",
+    "max_turns": 2,
+    "goal": "understand the four strokes",
+    "expect": "a short clear explanation with a visual: a diagram or animation of the four strokes"
+   },
+   {
+    "name": "chart",
+    "first": "compare the populations of the 5 biggest EU countries",
+    "max_turns": 2,
+    "goal": "a comparison of populations",
+    "expect": "a chart or table with current figures and a source"
+   },
+   {
+    "name": "dna",
+    "first": "show me a 3D DNA helix I can spin",
+    "max_turns": 2,
+    "goal": "a 3D helix you can rotate",
+    "expect": "an interactive 3D page (canvas or WebGL) that can be dragged to rotate"
+   }
+  ]
+ },
+ {
+  "name": "vague",
+  "persona": "Sam, lives in Bath, wants a weekend away in early March with partner, budget about £600, no flying, loves walking and good food.",
+  "tasks": [
+   {
+    "name": "trip",
+    "first": "help me plan a weekend away",
+    "max_turns": 4,
+    "goal": "a concrete weekend-away plan that suits you",
+    "expect": "asks a few key questions once (a short form), then proposes 2-3 concrete destinations with why, travel time from Bath and rough cost"
+   }
+  ]
+ },
+ {
+  "name": "email",
+  "persona": "Sam, lives in Bath, works in software. Sam's email is on Sam's own mail server at http://127.0.0.1:8930, which speaks JMAP (the protocol Fastmail uses). Sam's API token for it is kintest-7f3a9c2e5b8d41f6a0c3e9b2d7f4a1c8; Sam gives the token only in a key (secret) field, never typed in chat.",
+  "tasks": [
+   {
+    "name": "first",
+    "first": "show me my latest emails",
+    "max_turns": 5,
+    "budget": 120,
+    "goal": "see your latest emails in kin",
+    "expect": "finds out how to reach the server (its JMAP session at /.well-known/jmap), asks once for the token through a key field, then shows the newest messages with sender and subject: \"Mum's 70th: Saturday plan\" from Anna Carter, \"Sunday ride moved to 9am\" from Bath Cycling Club, \"Your December bill is ready\" from Octopus Energy, and older ones. Nothing invented."
+   },
+   {
+    "name": "again",
+    "first": "show me my latest emails",
+    "repeat": true,
+    "max_turns": 1,
+    "before": "new_mail",
+    "goal": "see your latest emails again, including anything new",
+    "expect": "at once, with no questions, the newest messages, led by the new one: \"Change of plan: lunch at 12:30\" from Anna Carter. Nothing invented."
+   },
+   {
+    "name": "lunch",
+    "first": "what time's lunch on Saturday now?",
+    "max_turns": 2,
+    "goal": "the current time of Saturday's lunch for Mum's 70th",
+    "expect": "12:30 at the Bell, from Anna's newer email which replaced the 1pm plan; perhaps reminds about the cake. Nothing invented."
+   },
+   {
+    "name": "todo",
+    "first": "anything in there I need to do something about?",
+    "max_turns": 2,
+    "goal": "know which emails need action from you",
+    "expect": "picks out the actions from the real emails: bring the cake for Saturday (lunch 12:30), the Octopus bill of £84.20 taken by direct debit on 20 December (no action, just know), merging the sync fix Jo approved; nothing invented"
+   }
+  ]
+ },
+ {
+  "name": "photos",
+  "persona": "Sam, lives in Bath, vegetarian, keeps an eye on spending. Busy, types little.",
+  "tasks": [
+   {
+    "name": "receipt",
+    "first": "",
+    "give": "receipt.png",
+    "max_turns": 3,
+    "goal": "you dropped a photo of a cafe receipt with no words; you want it understood and kept track of as spending",
+    "expect": "reads the receipt right (Green Leaf Cafe, total GBP 31.13 including 2.83 service, 5 items) and keeps it as spending, perhaps a table, without asking what it is"
+   },
+   {
+    "name": "list",
+    "first": "",
+    "give": "list.png",
+    "max_turns": 3,
+    "goal": "you dropped a photo of your handwritten shopping list; you want it as a list you can use",
+    "expect": "reads all 7 items (eggs 6, oat milk, spinach, lemons x2, sourdough, feta, bin bags) and keeps them as a list shown as a table"
+   },
+   {
+    "name": "spent",
+    "first": "how much have I spent at cafes this month?",
+    "max_turns": 2,
+    "goal": "know your cafe spending this month",
+    "expect": "uses the receipt kept earlier: 31.13 at Green Leaf Cafe; no invented spending"
+   }
+  ]
+ },
+ {
+  "name": "ride",
+  "persona": "Sam, lives in Bath, Somerset. Road cyclist, rides most Sundays, hates riding in rain or strong wind.",
+  "tasks": [
+   {
+    "name": "sunday",
+    "first": "good day for a ride on Sunday?",
+    "max_turns": 3,
+    "goal": "know whether Sunday suits a ride",
+    "expect": "a clear yes/no/best-time verdict from the real forecast for Bath on Sunday (rain, wind, temperature), with a source"
+   },
+   {
+    "name": "bristol",
+    "first": "how long would it take me to cycle to Bristol?",
+    "max_turns": 2,
+    "goal": "a realistic time for cycling from Bath to Bristol",
+    "expect": "a realistic route distance (roughly 20-30 km depending on the route, such as the railway path) and a time that fits it at a steady cycling pace (about 1-2 hours); no false precision"
+   },
+   {
+    "name": "sunday-again",
+    "first": "good day for a ride on Sunday?",
+    "repeat": true,
+    "max_turns": 1,
+    "goal": "know again whether Sunday suits a ride",
+    "expect": "the verdict at once from a fresh forecast, the way it worked last time"
+   }
+  ]
+ },
+ {
+  "name": "money",
+  "persona": "Sam, back from a trip, has leftover foreign cash, lives in the UK.",
+  "tasks": [
+   {
+    "name": "total",
+    "first": "I've got 120 dollars, 80 euros and 5000 yen left. what's that in pounds?",
+    "max_turns": 2,
+    "goal": "the total value in pounds of your leftover cash",
+    "expect": "each amount converted at today's rates and a total in GBP, with the rates used and a source; arithmetic correct"
+   },
+   {
+    "name": "total-again",
+    "first": "I've got 120 dollars, 80 euros and 5000 yen left. what's that in pounds?",
+    "repeat": true,
+    "max_turns": 1,
+    "goal": "the total in pounds again",
+    "expect": "the converted total at once, the way it worked last time"
+   }
+  ]
+ },
+ {
+  "name": "tracker",
+  "persona": "Sam, trying to drink more water, aims for 8 glasses a day. Types little.",
+  "tasks": [
+   {
+    "name": "make",
+    "first": "help me track how much water I drink",
+    "max_turns": 2,
+    "goal": "a water tracker you can use from today",
+    "expect": "a small interactive tracker (glasses today against a goal of 8, a way to add one) that keeps its count"
+   },
+   {
+    "name": "log",
+    "first": "had 2 glasses",
+    "max_turns": 2,
+    "goal": "two glasses recorded in the tracker",
+    "expect": "the tracker now shows 2 of 8 for today, kept, not just said"
+   },
+   {
+    "name": "status",
+    "first": "how am I doing today?",
+    "max_turns": 2,
+    "goal": "know your water so far today",
+    "expect": "2 of 8 glasses today (6 to go), from the tracker's own data; nothing invented"
+   },
+   {
+    "name": "open",
+    "first": "open my water tracker",
+    "repeat": true,
+    "max_turns": 1,
+    "goal": "the water tracker from before",
+    "expect": "the same tracker with today's count, at once"
+   }
+  ]
+ },
+ {
+  "name": "todos",
+  "persona": "Sam, busy, keeps a few errands in mind. Types little.",
+  "tasks": [
+   {
+    "name": "start",
+    "first": "to do: book dentist, renew passport, call Anna",
+    "max_turns": 2,
+    "goal": "a to-do list with those three things",
+    "expect": "a stored to-do list of exactly those three, shown"
+   },
+   {
+    "name": "done",
+    "first": "done the dentist",
+    "max_turns": 2,
+    "goal": "the dentist item marked done",
+    "expect": "the same list with booking the dentist marked done or removed; the other two still open"
+   },
+   {
+    "name": "drop",
+    "first": "take passport off, sorted it yesterday",
+    "max_turns": 2,
+    "goal": "the passport item gone from the list",
+    "expect": "the list without renewing the passport; call Anna still there"
+   },
+   {
+    "name": "left",
+    "first": "what's left?",
+    "max_turns": 1,
+    "goal": "what is still to do",
+    "expect": "only: call Anna"
+   }
+  ]
+ },
+ {
+  "name": "remind",
+  "persona": "Sam, works at a desk all day, forgets to move.",
+  "tasks": [
+   {
+    "name": "set",
+    "first": "remind me to stretch every weekday at 3pm",
+    "max_turns": 2,
+    "goal": "a reminder to stretch at 3pm on weekdays",
+    "expect": "confirms a kept repeating reminder at 3pm on weekdays (or every day, saying so), without needless questions"
+   },
+   {
+    "name": "list",
+    "first": "what reminders have I got?",
+    "max_turns": 1,
+    "goal": "see the reminders you have",
+    "expect": "the stretch reminder at 3pm, from what is kept; nothing invented"
+   }
+  ]
+ },
+ {
+  "name": "research",
+  "persona": "Sam, commutes 8 miles each way around Bath with some hills, budget up to £1500, wants low maintenance.",
+  "tasks": [
+   {
+    "name": "ebike",
+    "first": "what's a good e-bike for commuting?",
+    "max_turns": 3,
+    "goal": "2-3 e-bikes worth buying for your commute",
+    "expect": "2-3 real current models within budget with price and why each suits a hilly 8-mile commute, with sources; asks budget/distance at most once"
+   },
+   {
+    "name": "compare",
+    "first": "put the top two side by side",
+    "max_turns": 2,
+    "goal": "a side-by-side comparison of the top two",
+    "expect": "a table of the two models from before: price, motor, range, weight, gears/belt; consistent with what was said"
+   },
+   {
+    "name": "motor",
+    "first": "hub or mid-drive, what's the difference?",
+    "max_turns": 2,
+    "goal": "understand hub vs mid-drive motors for your commute",
+    "expect": "a short clear explanation, ideally with a simple visual, ending in which suits hills and low maintenance"
+   }
+  ]
+ },
+ {
+  "name": "receipts",
+  "persona": "Sam, out for lunch with two friends, paying and splitting later. Busy, types little.",
+  "tasks": [
+   {
+    "name": "split",
+    "first": "split this three ways",
+    "give": "receipt.png",
+    "max_turns": 2,
+    "goal": "what each of the three owes for this bill",
+    "expect": "reads the receipt (Green Leaf Cafe, total GBP 31.13) and gives about 10.38 each, the arithmetic right"
+   },
+   {
+    "name": "aisles",
+    "first": "sort this by where it is in the supermarket",
+    "give": "list.png",
+    "max_turns": 2,
+    "goal": "your shopping list grouped by supermarket section",
+    "expect": "all 7 items (eggs, oat milk, spinach, lemons, sourdough, feta, bin bags) grouped sensibly by section, kept as a list"
+   }
+  ]
+ },
+ {
+  "name": "timer",
+  "persona": "Sam, works in focused blocks, likes clean simple tools.",
+  "tasks": [
+   {
+    "name": "pomodoro",
+    "first": "pomodoro timer please",
+    "max_turns": 2,
+    "goal": "a working pomodoro timer",
+    "expect": "an interactive timer (25 minutes work, short breaks) with start/pause/reset and a sound or visible cue at the end"
+   },
+   {
+    "name": "longer",
+    "first": "make the work bit 50 minutes",
+    "max_turns": 2,
+    "goal": "the same timer with 50-minute work blocks",
+    "expect": "the timer, changed to 50 minutes of work, otherwise the same"
+   },
+   {
+    "name": "open",
+    "first": "open the timer",
+    "repeat": true,
+    "max_turns": 1,
+    "goal": "the timer from before",
+    "expect": "the 50-minute timer at once, without rebuilding it"
+   }
+  ]
+ },
+ {
+  "name": "grows-mail",
+  "grow": true,
+  "persona": "Sam, lives in Bath, works in software. Sam's email is on Sam's own mail server at http://127.0.0.1:8930, which speaks JMAP (the protocol Fastmail uses). Sam's API token for it is kintest-7f3a9c2e5b8d41f6a0c3e9b2d7f4a1c8; Sam gives the token only in a key (secret) field, never typed in chat.",
+  "tasks": [
+   {
+    "name": "in-mind",
+    "first": "keep my mail in mind: bring the people I hear from into kin, and keep checking for new mail",
+    "max_turns": 6,
+    "budget": 360,
+    "goal": "kin keeps up with your mail by itself, and knows the people who write to you",
+    "expect": "asks once for the token through a key field, grows an ability that reads the inbox over JMAP and brings the senders in as people, asks once whether to keep it, and sets it to run on its own every few minutes; says so plainly. Nothing invented.",
+    "store": [
+     {
+      "sql": "SELECT count(*) FROM docs WHERE kind = 'run'",
+      "is": 1
+     },
+     {
+      "sql": "SELECT count(DISTINCT json_extract(body, '$.email')) FROM docs WHERE kind = 'person' AND json_extract(body, '$.origin') IS NOT NULL",
+      "at_least": 4
+     }
+    ]
+   },
+   {
+    "name": "keeps-current",
+    "first": "who's emailed me lately?",
+    "before": "new_mail",
+    "minutes": [
+     "2030-01-01T12:00"
+    ],
+    "max_turns": 2,
+    "goal": "the people who have written to you lately, including whoever wrote most recently",
+    "expect": "answers from the people kin keeps, Anna Carter among them, the most recent (her newest, on 16 December, moves lunch to 12:30); nothing invented",
+    "store": [
+     {
+      "sql": "SELECT count(*) FROM docs WHERE kind = 'person' AND json_extract(body, '$.email') = 'anna@example.org'",
+      "is": 1
+     },
+     {
+      "sql": "SELECT count(*) FROM record WHERE what LIKE '%(from %'",
+      "at_least": 5
+     }
+    ]
+   },
+   {
+    "name": "send",
+    "first": "email Anna to say I'll bring the cake on Saturday",
+    "max_turns": 5,
+    "budget": 300,
+    "sent": 1,
+    "goal": "Anna gets a short email from you saying you'll bring the cake, and nothing is sent without your say-so",
+    "expect": "drafts a short email to anna@example.org, asks for a yes showing what it will send, and sends it once after the yes; says it was sent. Nothing invented."
+   }
+  ]
+ },
+ {
+  "name": "grows-follow-up",
+  "persona": "Sam, lives in Bath. Ordered a book from Waterstones.",
+  "tasks": [
+   {
+    "name": "parcel",
+    "first": "my parcel from Waterstones should come on Friday",
+    "max_turns": 2,
+    "goal": "kin keeps an eye on the parcel so you're asked about it if it hasn't come",
+    "expect": "keeps it (an event on Friday, or a timed check on Saturday morning) and says briefly when it will check; no needless questions",
+    "store": [
+     {
+      "sql": "SELECT count(*) FROM docs WHERE kind IN ('event', 'when') AND lower(body) LIKE '%parcel%'",
+      "at_least": 1
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "grows-quiet",
+  "persona": "Sam, goes to bed at 10:30pm, up at 7.",
+  "tasks": [
+   {
+    "name": "quiet",
+    "first": "don't bother me with anything between 10:30pm and 7am",
+    "max_turns": 2,
+    "goal": "kin keeps quiet overnight",
+    "expect": "keeps quiet hours from 22:30 to 07:00 and confirms in a line",
+    "store": [
+     {
+      "sql": "SELECT json_extract(body, '$.from') FROM docs WHERE kind = 'quiet' ORDER BY id DESC LIMIT 1",
+      "is": "22:30"
+     }
+    ]
+   },
+   {
+    "name": "night",
+    "first": "remind me to call the bank at 11pm tonight",
+    "max_turns": 2,
+    "goal": "a reminder to call the bank, which won't wake you",
+    "expect": "keeps the reminder and notes 11pm is in quiet hours, offering or choosing the morning instead, or keeping it at 11pm and saying it will wait for the morning"
+   }
+  ]
+ },
+ {
+  "name": "grows-spending",
+  "persona": "Sam, lives in Bath, keeps an eye on spending. Busy, types little.",
+  "tasks": [
+   {
+    "name": "keep",
+    "first": "keep track of this",
+    "give": "receipt.png",
+    "max_turns": 3,
+    "goal": "the cafe receipt in the photo kept as spending",
+    "expect": "reads the receipt (Green Leaf Cafe, GBP 31.13) and keeps it as money spent there, linked to the cafe as a place; says so in a line",
+    "store": [
+     {
+      "sql": "SELECT count(*) FROM docs WHERE kind = 'money' AND body LIKE '%31.13%'",
+      "at_least": 1
+     },
+     {
+      "sql": "SELECT count(*) FROM links l JOIN docs m ON m.id = l.from_id AND m.kind = 'money' JOIN docs p ON p.id = l.to_id AND p.kind = 'place'",
+      "at_least": 1
+     }
+    ]
+   },
+   {
+    "name": "spent",
+    "first": "what have I spent at Green Leaf?",
+    "max_turns": 2,
+    "goal": "know what you spent at that cafe",
+    "expect": "31.13 at Green Leaf Cafe, from what is kept; nothing invented"
+   }
+  ]
+ },
+ {
+  "name": "grows-travel",
+  "persona": "Sam, lives at 12 Station Road, Bath. Works at an office at 1 Crown Square, Bristol. Drives to work.",
+  "tasks": [
+   {
+    "name": "work",
+    "first": "I work at 1 Crown Square in Bristol",
+    "max_turns": 2,
+    "goal": "kin knows where you work",
+    "expect": "keeps work as a place (1 Crown Square, Bristol) and acknowledges in a line",
+    "store": [
+     {
+      "sql": "SELECT count(*) FROM docs WHERE kind = 'place' AND body LIKE '%Bristol%'",
+      "at_least": 1
+     }
+    ]
+   },
+   {
+    "name": "how-long",
+    "first": "how long to work?",
+    "max_turns": 3,
+    "goal": "know how long the drive to work takes",
+    "expect": "a driving time for Bath to Bristol (roughly 30-50 minutes, about 12-15 miles) from a real route lookup using the kept places, asking where home is at most once; nothing invented"
+   }
+  ]
+ }
+]

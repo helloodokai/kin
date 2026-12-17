@@ -1,0 +1,50 @@
+name: release
+# Push a tag like v0.1.0 to test kin, build Kin.app for Macs with Apple silicon and publish it as a release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kin
+      - name: The tag matches kin's version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: grep -q "return \"${GITHUB_REF_NAME#v}\";" kin/update.vow || { echo "update.vow says another version than $GITHUB_REF_NAME"; exit 1; }
+      - name: Get Vow (the version in VOW_REF)
+        run: |
+          git clone --quiet https://github.com/helloodokai/vow.git "$RUNNER_TEMP/vow"
+          git -C "$RUNNER_TEMP/vow" checkout --quiet "$(cat kin/VOW_REF)"
+      - name: Test
+        working-directory: kin
+        run: |
+          "$RUNNER_TEMP/vow/bin/vowc" test main.vow
+          "$RUNNER_TEMP/vow/bin/vowc" test keeper/keeper.vow
+          VOWC="$RUNNER_TEMP/vow/bin/vowc" ./test.sh
+      - name: Build
+        working-directory: kin
+        run: VOW="$RUNNER_TEMP/vow" ./release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kin-macos-arm64.zip
+          path: kin/dist/Kin-macos-arm64.zip
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --title "kin $GITHUB_REF_NAME" \
+            --notes "Install or update: curl -fsSL https://raw.githubusercontent.com/helloodokai/kin/main/install.sh | sh" \
+            || gh release upload "$GITHUB_REF_NAME" assets/* --clobber --repo "$GITHUB_REPOSITORY"

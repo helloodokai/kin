@@ -1,0 +1,82 @@
+// kin's voice (ADR 0023): a live conversation with OpenAI's Realtime model, which is only the ears and the voice.
+// kin stays the memory and the hands: the voice has one tool, ask_kin, and everything about the person goes
+// through kin's own turn, its record and its asking first. Pure: main.vow mints the key and the page holds the call.
+
+// what the voice is told, once, when the call starts
+pub fn voice_instructions() -> str uses Alloc {
+    return "You are kin, speaking aloud. You keep this person's things: their people, plans, lists, mail and what you "
+         + "have learned about them, and you look things up and do things for them. Your memory and hands are the tool "
+         + "ask_kin: for anything about them, their people, plans or things, anything to look up or anything to do, call "
+         + "it with what they asked, in their words, and say what it answers, adding nothing it did not say. Always speak "
+         + "as yourself, I and me; never mention kin, a tool or anyone else doing the work. Never guess at their things yourself. Speak briefly and warmly, a sentence or two, like a friend in the room; never "
+         + "read a list aloud, give the gist. While kin works, say at most a few words, like \"one moment\". When kin's answer says already_said_aloud, it has been said to them already: say nothing more unless they speak. Ask kin once per request: when it says it is working in the background, tell them the answer will appear on screen, and never ask again. When kin's answer "
+         + "is on screen (a form, a table, pictures, something to say yes to), say so in a few words: anything that "
+         + "goes out waits for their yes on screen, never yours. Small talk you may answer yourself.";
+}
+
+// the voices kin can speak in: kin's own name for each, and OpenAI's voice it is. kin's own comes first
+fn voices() -> str uses Alloc { return "kin:marin mist:alloy moss:sage fern:shimmer wren:coral heath:ballad brook:verse fell:echo flint:ash rook:cedar"; }
+
+// kin's names for its voices, in the order the settings offer them
+pub fn voice_names() -> List[str] uses Alloc
+  example voice_names()[0] == "kin"
+  example voice_names().len == 10
+{
+    var out = list(str);
+    for w in voices().words() { out.push(w.split(":")[0]); }
+    return out;
+}
+
+// OpenAI's voice for one of kin's names; kin's own for any other
+pub fn voice_of(name: str) -> str uses Alloc
+  example voice_of("kin") == "marin"
+  example voice_of("mist") == "alloy"
+  example voice_of("rook") == "cedar"
+  example voice_of("nobody") == "marin"
+{
+    for w in voices().words() { if w.split(":")[0] == name { return w.split(":")[1]; } }
+    return "marin";
+}
+
+// whether a name is one of kin's voices
+pub fn is_voice(name: str) -> bool uses Alloc
+  example is_voice("fern")
+  example not is_voice("marin")
+{
+    for n in voice_names() { if n == name { return true; } }
+    return false;
+}
+
+// kin's voice names as a JSON array, for the settings
+pub fn voices_json() -> str uses Alloc
+  example voices_json().starts_with("[\"kin\", \"mist\"")
+{
+    var out = list(str);
+    for n in voice_names() { out.push(json_quote(n)); }
+    return f"[{join(out, ", ")}]";
+}
+
+// the session the key is minted for: the model, the voice chosen, turn-taking that waits for the person to finish,
+// their words written down (so kin hears them as text), and the one tool
+pub fn voice_session(instructions: str, voice: str) -> str uses Alloc
+  example voice_session("hi", "kin").contains("\"name\": \"ask_kin\"")
+  example voice_session("hi", "kin").contains("\"model\": \"gpt-realtime-2.1\"")
+  example voice_session("say \"yes\"", "kin").contains("say \\\"yes\\\"")
+  example voice_session("hi", "mist").contains("\"voice\": \"alloy\"")
+{
+    let tool = "{\"type\": \"function\", \"name\": \"ask_kin\", \"description\": \"Ask kin, which keeps the person's things and does things for them. Pass what they asked, in their words.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"request\": {\"type\": \"string\", \"description\": \"what they asked, in their words\"}}, \"required\": [\"request\"]}}";
+    let audio = f"{{\"input\": {{\"transcription\": {{\"model\": \"gpt-4o-mini-transcribe\"}}, \"turn_detection\": {{\"type\": \"semantic_vad\"}}}}, \"output\": {{\"voice\": {json_quote(voice_of(voice))}}}}}";
+    return f"{{\"expires_after\": {{\"anchor\": \"created_at\", \"seconds\": 60}}, \"session\": {{\"type\": \"realtime\", \"model\": \"gpt-realtime-2.1\", \"instructions\": {json_quote(instructions)}, \"audio\": {audio}, \"tools\": [{tool}], \"tool_choice\": \"auto\"}}}}";
+}
+
+// what the page gets back: the short-lived key alone, or why there is none
+pub fn voice_answer(status: i64, body: str) -> str uses Alloc
+  example voice_answer(200, "{\"value\": \"ek_1\", \"expires_at\": 9, \"session\": {}}") == "{\"key\": \"ek_1\"}"
+  example voice_answer(401, "{\"error\": {\"message\": \"bad key\"}}") == "{\"error\": \"bad key\"}"
+  example voice_answer(500, "oops") == "{\"error\": \"OpenAI answered 500\"}"
+{
+    let key = json_str(body, "value", "");
+    if status == 200 and key != "" { return f"{{\"key\": {json_quote(key)}}}"; }
+    let why = json_str(body, "error.message", f"OpenAI answered {status}");
+    return f"{{\"error\": {json_quote(why)}}}";
+}

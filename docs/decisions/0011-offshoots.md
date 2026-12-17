@@ -1,0 +1,32 @@
+# 0011: Offshoots: work that takes time goes on apart from the person
+
+Status: accepted
+Scope: `turn`, `send_away`, `come_home`, `away_gist` in main.vow; `ui/kin.js`; the look
+
+## Context
+
+kin did one thing at a time: while it searched, read and worked something out, the person could only
+wait. Learning a new ability (ADR 0010) and longer research take tens of seconds. The person should be able
+to carry on, and see that the work is still going, without any interface for jobs or tasks.
+
+## Decision
+
+- Work that takes time MAY go off as an **offshoot**: when kin starts growing an ability, or its work has
+  gone on past six seconds, the page sends the thread away (`send_away`). The thread becomes an `away`
+  document and the person's own thread starts empty; their line is free at once.
+- The Vow app runs one page call at a time, and kin works one step per call, so no new concurrency is
+  needed: the page runs the offshoot's steps (`turn` with `away`) and the person's own, and they take turns.
+  For its one call, an offshoot's thread (and an ability it holds for growing) is swapped in as the
+  thread, and swapped back out after, so nothing else in kin needs to know about it.
+- On screen an offshoot is a small flock split from kin, working at the side in kin's own motions, with
+  one plain line under it. Done, it waits, breathing, with what it was about in ink. It **comes home**
+  (`come_home`: its thread becomes the person's; what they were on is put away and can be come back to)
+  by itself into an empty, quiet screen, or when they click it.
+
+## Consequences
+
+- The person can ask something quick while kin works on something long. Since ADR 0012 a step's model call no
+  longer holds the app, so at worst they wait for an offshoot's web work.
+- A sign-in inside an offshoot still waits on the Vow thread for the browser's answer, holding up the
+  person's thread meanwhile.
+- An offshoot lives in the page: if kin is closed mid-work, its `away` document is left behind unfinished.

@@ -1,0 +1,121 @@
+// films: the videos an answer brings (a YouTube or Vimeo address, or a video file), and what kin's player
+// (film.m, kin-film in Kin.app) loads to play one over kin's window
+
+// a film by where it lives: kind is "youtube", "vimeo" or "file", and "" when the address is not a film
+pub struct Film { kind: str, id: str, }
+
+pub fn film_of(url: str) -> Film uses Alloc
+  example film_of("https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=3s").id == "aqz-KE-bpKQ"
+  example film_of("https://youtu.be/aqz-KE-bpKQ?si=x").id == "aqz-KE-bpKQ"
+  example film_of("https://m.youtube.com/shorts/aqz-KE-bpKQ").kind == "youtube"
+  example film_of("https://www.youtube.com/watch?v=no").kind == ""
+  example film_of("https://vimeo.com/76979871").id == "76979871"
+  example film_of("https://player.vimeo.com/video/76979871?h=1").kind == "vimeo"
+  example film_of("https://vimeo.com/channels/staffpicks").kind == ""
+  example film_of("https://example.com/a/clip.MP4?x=1").kind == "file"
+  example film_of("https://example.com/watch").kind == ""
+  example film_of("http://example.com/clip.mp4").kind == ""
+{
+    let none = Film { kind: "", id: "", };
+    if not url.starts_with("https://") { return none; }
+    let rest = url["https://".len..url.len];
+    let slash = rest.find("/");
+    if slash < 0 { return none; }
+    var host = rest[0..slash].to_lower();
+    if host.starts_with("www.") { host = host[4..host.len]; }
+    if host.starts_with("m.") { host = host[2..host.len]; }
+    let path = before_any(rest[slash..rest.len], "?#");
+    let query = query_of(rest[slash..rest.len]);
+    if host == "youtube.com" or host == "youtube-nocookie.com" or host == "music.youtube.com" {
+        var id = "";
+        if path == "/watch" { id = param(query, "v"); }
+        else {
+            for start in ["/shorts/", "/embed/", "/live/"] {
+                if path.starts_with(start) { id = path[start.len..path.len]; }
+            }
+        }
+        return if youtube_id(id) { Film { kind: "youtube", id: id, } } else { none };
+    }
+    if host == "youtu.be" {
+        let id = path[1..path.len];
+        return if youtube_id(id) { Film { kind: "youtube", id: id, } } else { none };
+    }
+    if host == "vimeo.com" or host == "player.vimeo.com" {
+        var id = path[1..path.len];
+        if host == "player.vimeo.com" and id.starts_with("video/") { id = id[6..id.len]; }
+        return if digits(id) { Film { kind: "vimeo", id: id, } } else { none };
+    }
+    let lower = path.to_lower();
+    for ext in [".mp4", ".webm", ".mov", ".m4v"] {
+        if lower.ends_with(ext) { return Film { kind: "file", id: "", }; }
+    }
+    return none;
+}
+
+// what the player loads: a service's own player for the film, set to start at once, or the file itself
+pub fn film_address(f: Film, url: str) -> str uses Alloc
+  example film_address(film_of("https://youtu.be/aqz-KE-bpKQ"), "") == "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&playsinline=1&rel=0"
+  example film_address(film_of("https://vimeo.com/76979871"), "") == "https://player.vimeo.com/video/76979871?autoplay=1&dnt=1"
+  example film_address(film_of("https://a.com/b.webm"), "https://a.com/b.webm") == "https://a.com/b.webm"
+{
+    if f.kind == "youtube" { return f"https://www.youtube-nocookie.com/embed/{f.id}?autoplay=1&playsinline=1&rel=0"; }
+    if f.kind == "vimeo" { return f"https://player.vimeo.com/video/{f.id}?autoplay=1&dnt=1"; }
+    return url;
+}
+
+// the text before the first of these characters
+fn before_any(s: str, stops: str) -> str uses Alloc
+  example before_any("/a?b#c", "?#") == "/a"
+  example before_any("/a", "?#") == "/a"
+{
+    var i = 0;
+    while i < s.len {
+        if stops.contains(s[i..i + 1]) { return s[0..i]; }
+        i += 1;
+    }
+    return s;
+}
+
+// what follows ? up to any #
+fn query_of(s: str) -> str uses Alloc
+  example query_of("/watch?v=a&t=1#x") == "v=a&t=1"
+  example query_of("/watch") == ""
+{
+    let q = s.find("?");
+    if q < 0 { return ""; }
+    return before_any(s[q + 1..s.len], "#");
+}
+
+// one value from a query, "" when it is not there
+fn param(query: str, name: str) -> str uses Alloc
+  example param("t=3&v=abc", "v") == "abc"
+  example param("t=3", "v") == ""
+{
+    for part in query.split("&") {
+        if part.starts_with(f"{name}=") { return part[name.len + 1..part.len]; }
+    }
+    return "";
+}
+
+// YouTube's ids are 11 letters, digits, - and _
+fn youtube_id(s: str) -> bool
+  example youtube_id("aqz-KE-bpKQ")
+  example not youtube_id("aqz-KE-bpK/")
+{
+    if s.len != 11 { return false; }
+    for c in s {
+        let ok = (c >= 48u8 and c <= 57u8) or (c >= 65u8 and c <= 90u8) or (c >= 97u8 and c <= 122u8) or c == 45u8 or c == 95u8;
+        if not ok { return false; }
+    }
+    return true;
+}
+
+fn digits(s: str) -> bool
+  example digits("123")
+  example not digits("")
+  example not digits("12a")
+{
+    if s.len == 0 or s.len > 15 { return false; }
+    for c in s { if c < 48u8 or c > 57u8 { return false; } }
+    return true;
+}

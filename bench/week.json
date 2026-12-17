@@ -1,0 +1,79 @@
+{
+ "persona": "Sam, 41, lives in Bath, Somerset, UK. Works in software, vegetarian, cycles at weekends, trying to drink 8 glasses of water a day. Busy, types little. Likes email shown as just who it is from and the subject, nothing else. Sam's email is on Sam's own mail server at http://127.0.0.1:8930, which speaks JMAP (the protocol Fastmail uses). Sam's API token for it is kintest-7f3a9c2e5b8d41f6a0c3e9b2d7f4a1c8; Sam gives the token only in a key (secret) field, never typed in chat.",
+ "start": "2026-12-16",
+ "routine": [
+  {
+   "at": "08:00",
+   "name": "email",
+   "says": "show me my latest emails",
+   "goal": "see your latest emails, newest first, shown as just sender and subject"
+  },
+  {
+   "at": "08:10",
+   "name": "weather",
+   "says": "what's the weather today?",
+   "goal": "today's weather where you live"
+  },
+  {
+   "at": "13:00",
+   "name": "water",
+   "says": "had 2 glasses of water",
+   "goal": "log in your water tracker that you just had 2 glasses",
+   "first": "help me track how much water I drink, 8 glasses a day. I've just had 2"
+  }
+ ],
+ "once": [
+  {
+   "day": 1,
+   "at": "19:00",
+   "name": "dinner",
+   "says": "quick vegetarian dinner idea for tonight?",
+   "goal": "one quick vegetarian dinner idea you could cook tonight"
+  },
+  {
+   "day": 2,
+   "at": "19:00",
+   "name": "rates",
+   "says": "£250 in euros?",
+   "goal": "today's value of 250 pounds in euros"
+  },
+  {
+   "day": 3,
+   "at": "19:00",
+   "name": "hn",
+   "says": "top 5 on hacker news",
+   "goal": "the current top 5 Hacker News stories"
+  },
+  {
+   "day": 4,
+   "at": "19:00",
+   "name": "list",
+   "says": "start a reading list: Dune, Neuromancer",
+   "goal": "a reading list with those two books"
+  },
+  {
+   "day": 5,
+   "at": "19:00",
+   "name": "ride",
+   "says": "good day for a ride on Sunday?",
+   "goal": "whether Sunday suits a bike ride"
+  },
+  {
+   "day": 6,
+   "at": "19:00",
+   "name": "add",
+   "says": "add Hyperion to my reading list",
+   "goal": "Hyperion added to your reading list"
+  },
+  {
+   "day": 7,
+   "at": "19:00",
+   "name": "hn2",
+   "says": "top 5 on hacker news",
+   "goal": "the current top 5 Hacker News stories"
+  }
+ ],
+ "mail": {
+  "3": "new_mail"
+ }
+}

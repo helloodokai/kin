@@ -1,0 +1,189 @@
+# kin: specification (v1)
+
+## 1. The idea
+
+Apps bundle data, logic and interface. kin keeps only what must last (your data, the
+protocols it speaks, and the boundary it works inside) and makes everything else on the spot.
+
+- **The user is the knowledge.** Only you know your accounts, your intent, your taste.
+- **The model is the know-how.** It works out what is needed to reach the outcome.
+- **The interface is the conversation.** It exists only as long as the outcome needs it.
+- **The store is the memory.** What was learned and made lives in data, not in a transcript.
+
+It starts as a blank screen and grows only as far as the task needs.
+
+v0 made kin a capable harness for a model. v1 gives it a foundation: what it keeps and knows, so what it makes on
+the spot has something lasting to stand on (section 10 below, and docs/foundation.md for the work in order).
+
+## 2. The loop
+
+1. The user types anything.
+2. The model works in steps, calling tools (the doors, section 4) for data and the network.
+3. When it needs the user, or has something to show, it replies with **blocks** (section 3).
+4. The page draws the blocks. What the user does (types, fills in, taps) is the next turn.
+
+Rule: **the simplest reply that moves the task on.** A paragraph until a form or a picture is
+truly needed.
+
+## 3. Say, ask, show
+
+Every reply is a list of blocks. Each block is exactly one of:
+
+| Block | When | Carries |
+|---|---|---|
+| `say` | default | a short paragraph |
+| `ask` | the model needs something only the user knows | a title, fields, a submit label |
+| `show` | the model has something for the user | a kind and a reference to stored data |
+
+Field kinds for `ask`: `text`, `long`, `number`, `choice`, `date`, `file`, `secret`.
+Show kinds for v0: `text`, `image`, `table`, `chart`, `file`, `link`. Later: `video`, `map`, `audio`.
+
+`show` points at a document in the store, never at a URL or raw bytes, so what is shown was
+first fetched through a door. The page cannot reach the network or the disk itself.
+
+The model produces blocks with `ask_json` and a fixed shape, so a small model cannot produce a
+block the page cannot draw. The page never renders HTML written by a model (ADR 0002).
+
+## 4. The doors
+
+The whole boundary is a small set of `pub fn`s in `main.vow`. The compiler proves that the
+app can do nothing else (ADR 0001). v0:
+
+| Door | Effect |
+|---|---|
+| `put(kind, body) -> id` / `read_doc(id)` / `search(query)` / `drop(id)` | `Db` on one local SQLite file |
+| `fetch(method, url, headers, body)` | `Net`; a key's stand-in goes only to that key's host |
+| `keep_secret(name, value, host)` | `Secret`: the value goes to the keychain, never to the model (ADR 0004) |
+| `turn(input)` | `Model`: runs the step loop, returns blocks (ADR 0005) |
+
+The model sees the doors as tools. Anything it builds is a combination of these.
+
+## 5. Models
+
+Any model Vow can call, chosen in settings and switchable per conversation:
+
+- local: `ollama:gemma...` or any OpenAI-compatible server on this Mac (no key)
+- remote OpenAI-compatible: `NAME@https://host` (no key sent) or OpenAI with a key
+- Claude with a key
+
+The floor is a 12B local model. Design for it; better models only make it smoother.
+
+## 6. Small context, on purpose
+
+Each step gets a small, freshly built prompt, never the whole history (ADR 0003):
+
+- the outcome the user asked for, in one line
+- a short summary of where things stand
+- what is on screen now
+- the few documents that matter for this step
+- the door list
+
+The store holds the full record. Small prompts are fast, cheap, and keep a small model on task.
+
+This is the core problem of kin: give the model just enough each step to stay coherent and keep
+state, never the whole history. Next: replace the "so far" log with a few working facts the model
+keeps up to date ("Bath is 51.38, -2.36"; "this forecast URL works"), so dead ends and refusals
+stop taking room, and pass only the one or two documents the next step needs. State then stays a
+fixed size however long a task runs. Rules stay domain-neutral: no special cases for one kind of task.
+
+## 7. Hiding a small model's limits
+
+- **Fixed shapes** for every reply (`ask_json`), so output is always drawable.
+- **Small steps.** One decision per call, not a plan of twenty.
+- **Code does what models do badly:** dates, sums, parsing, sorting, validation.
+- **Retry, then fall back.** A failed step is retried once, then becomes a plain `say` that
+  says what went wrong.
+- **Stream** text as it arrives, so the app feels instant even when the model is not.
+
+## 8. Speed
+
+- **Native where possible.** The doors, the store and model calls are compiled Vow.
+- **WASM where needed.** Heavy work in the page (charts over large tables, image work) runs as
+  WASM. Possible later: model-written Vow compiled to WASM and run in the page, where it
+  can touch nothing.
+- **Reuse before generate.** A screen or step that already worked is used again without a model call.
+
+## 9. Look and feel
+
+Principles to design against, not a finished design:
+
+Reference: the film *Her*. Almost no interface: simple, minimal, only what the moment needs.
+
+- **Not a chat.** There is no transcript on screen. Each answer replaces the last; what lasts is in
+  the store, not on the screen.
+- **Nothing until needed.** A blank canvas and a cursor. No chrome, no menus, no sidebar.
+- **Things grow, they don't appear.** New blocks form out of what is already there; a
+  paragraph can become a form, a form can become a table.
+- **The past recedes.** Earlier turns fade and fold away rather than scrolling forever.
+- **One focus.** At any moment there is one obvious thing to look at or do.
+- **Calm while working.** Between answers the old one fades out, a quiet thinking state takes its
+  place, and the new one fades in. Never a spinner.
+
+### Where things live
+
+Names for all of this are in docs/vocabulary.md; use those words everywhere.
+
+The screen has three places and a presence, and nothing else. kin's prompt describes them too, so it
+answers for the place its words will land.
+
+| Place | Holds | Voice |
+|---|---|---|
+| Top: the thread | the gist (what this is about and how it is going, kept by the model); while kin works, what it is doing now, after a dot | kin's, soft |
+| Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
+| Bottom: your line | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |
+| kin itself | a cloud of motes that works under the thread and rests in empty space, clear of anything you need | none |
+
+Words form out of blur and dissolve back; nothing pops in. When the answer recedes the thread stays,
+fainter: where you were. Later, sight and video join the same places (what kin sees is context in the
+thread, what it shows is the answer); kin does not drive other apps.
+
+## 10. The foundation (v1)
+
+kin keeps five things that last. Everything else is made on the spot and let go.
+
+1. **A model of the person**: the people in their life, their places, what they like and do, each fact with
+   where it came from (told, seen, guessed), when, and how sure; corrected and forgotten on request, and shown to
+   them whenever they ask what kin knows.
+2. **Time**: events and reminders that repeat, a small part that keeps time while kin is closed and speaks
+   through notifications, a sense of the person's day (quiet hours, mornings), and follow-ups on things in flight.
+3. **Their things in lasting shapes**: `list`, `note`, `person`, `place`, `event`, `money`, `saved`, each with a
+   shape checked when kept, linked to each other, every change kept so it can be undone (ADR 0017). Apps kin
+   makes read and write these same things.
+4. **Connections in and out**: what kin may read (photos, files, the screen when asked, the Mac's calendar,
+   contacts and reminders, mail once signed in) and what it may give (files, PDFs, a message sent with a yes),
+   each a door the compiler holds it to.
+5. **Trust**: asking before acting, each yes for one action only; a plain record of everything kin did; undo,
+   with 30 days' grace on deletes; and everything exportable as plain files.
+
+The store knows its version and moves itself forward when kin opens it. `test.sh` runs every check: the
+compiler's, every example, and recorded conversations replayed with checks on what kin showed and kept.
+
+## 11. Evolution (later, deliberately open)
+
+The library of screens and steps that worked, with fitness, lineage and fading, comes after
+v0. Recipes are the first piece: a turn that ends by showing something saves its work steps, and a
+recipe for the same outcome that has worked twice runs its fetches with no model call. A reusable step can also be compiled Vow code: an **ability** kin grows for itself and the person
+keeps (ADR 0010). v0 only records what happened so that later versions can learn from it.
+
+## 12. Not yet
+
+iOS, sharing between people, more than one window.
+
+## 13. First milestone (v0, met)
+
+Done when, on a Mac with a local 12B model:
+
+1. A blank window opens.
+2. "Show me the weather in Lisbon this week" ends in a table or chart, through `say`, then
+   `fetch`, then `show`.
+3. "Keep a list of books I want to read" asks once with a form, stores the list, and shows it.
+4. A key typed into a `secret` field reaches the keychain and never appears in a prompt or log.
+5. The same three work unchanged with a remote model.
+
+## 14. Open questions
+
+- **Secrets.** Settled in ADR 0004: secrets named at run time (Vow v0.26), bound to one host each.
+- **Network scope.** Settled: plain `Net`, open. Keys are bound to their host; nothing else is limited in v0.
+- **Anthropic-compatible servers without a key.** Vow sends no key only to local servers or
+  OpenAI-compatible `NAME@URL`; a remote Anthropic-compatible server needs a key.
+- **Protocols beyond HTTP** (IMAP, for email). Vow has `tcp_connect`; is TLS needed first?

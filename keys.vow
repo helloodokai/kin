@@ -1,0 +1,59 @@
+// Keys for services kin learns as it runs (ADR 0004). Pure helpers: the doors do the keychain and the network.
+
+// a field name as a secret's name: A-Z, 0-9 and _
+pub fn secret_name(s: str) -> str
+  ensures result.len <= 63
+  ensures s.trim() != "" or result == "KEY"
+  example secret_name("weather key") == "WEATHER_KEY"
+  example secret_name("api-token2") == "API_TOKEN2"
+  example secret_name("") == "KEY"
+{
+    var out = "";
+    for c in s.to_upper().trim() {
+        if out.len == 63 { break; }
+        let ok = (c >= 65u8 and c <= 90u8) or (c >= 48u8 and c <= 57u8);
+        out += if ok { c as str } else { "_" };
+    }
+    return if out == "" { "KEY" } else { out };
+}
+
+// the names written as {{NAME}} in a text
+pub fn key_refs(s: str) -> List[str]
+  example key_refs("Authorization: Bearer {{WX_KEY}}") == list_of(["WX_KEY"])
+  example key_refs("{{A}} and {{B}}") == list_of(["A", "B"])
+  example key_refs("no keys {{") == list(str)
+{
+    var out = list(str);
+    var rest = s;
+    while true {
+        let i = rest.find("{{");
+        if i < 0 { break; }
+        let after = rest[i + 2..rest.len];
+        let j = after.find("}}");
+        if j < 0 { break; }
+        out.push(after[0..j]);
+        rest = after[j + 2..after.len];
+    }
+    return out;
+}
+
+// the host of an http or https URL, lower case
+pub fn url_host(u: str) -> str
+  example url_host("https://API.wx.example:443/v1?q=1") == "api.wx.example"
+  example url_host("http://user:pw@host.example/x") == "host.example"
+  example url_host("https://a.example") == "a.example"
+  example url_host("nonsense") == ""
+{
+    let s = u.find("://");
+    if s < 0 { return ""; }
+    var h = u[s + 3..u.len];
+    for stop in list_of(["/", "?", "#"]) {
+        let k = h.find(stop);
+        if k >= 0 { h = h[0..k]; }
+    }
+    let at = h.find("@");
+    if at >= 0 { h = h[at + 1..h.len]; }
+    let colon = h.find(":");
+    if colon >= 0 { h = h[0..colon]; }
+    return h.to_lower();
+}

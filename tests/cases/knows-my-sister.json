@@ -1,0 +1,5 @@
+{"name": "knows-my-sister",
+ "turns": [{"text": "My sister Anna's birthday is 3 May.", "now": "2026-12-17T09:00"},
+           {"text": "When is my sister's birthday?", "now": "2026-12-18T10:00"}],
+ "screen": ["3 May"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person' AND json_extract(body, '$.relation') = 'sister' AND json_extract(body, '$.birthday') LIKE '%05-03'", "is": "1"}]}

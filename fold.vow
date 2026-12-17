@@ -1,0 +1,105 @@
+import "store";
+import "things";
+// Folding in (ADR 0022): an ability never touches the person's things itself. It answers, and what its answer
+// asks kin to keep comes in here: each thing checked against its kind's shape, matched to the one it came from
+// before (so a run every 15 minutes updates rather than doubles), and recorded. kin and the keeper both fold in
+// through this one door.
+
+// what one answer asks kin to keep: {"keep": [{"kind", "id", "thing": {...}}], ...}. Each is given back as
+// {"kind", "origin", "body"} with origin "ABILITY:ID", or as a problem line the model can act on
+pub fn to_keep(ability: str, answer: str) -> List[str] uses Alloc
+  example to_keep("read_mail", "42 new").len == 0
+  example to_keep("read_mail", "{\"keep\": [{\"kind\": \"event\", \"id\": \"m1\", \"thing\": {\"title\": \"Lunch\", \"at\": \"2026-12-19T13:00\"}}]}")[0] == "{\"kind\": \"event\", \"origin\": \"read_mail:m1\", \"body\": {\"title\": \"Lunch\", \"at\": \"2026-12-19T13:00\", \"origin\": \"read_mail:m1\"}}"
+  example to_keep("read_mail", "{\"keep\": [{\"kind\": \"event\", \"id\": \"m1\", \"thing\": {\"title\": \"Lunch\", \"at\": \"Friday\"}}]}")[0] == "problem: keep 1: an event's at is YYYY-MM-DD, or YYYY-MM-DDTHH:MM in their time"
+  example to_keep("read_mail", "{\"keep\": [{\"kind\": \"state\", \"id\": \"x\", \"thing\": {}}]}")[0] == "problem: keep 1: state is not one of the person's things (list, note, person, place, event, money, saved)"
+  example to_keep("read_mail", "{\"keep\": [{\"kind\": \"note\", \"thing\": {\"title\": \"a\", \"text\": \"b\"}}]}")[0] == "problem: keep 1: give each thing an id from where it came from, so the next run finds it again"
+{
+    var out = list(str);
+    if not json_valid(answer) or not answer.trim().starts_with("{") or not json_has(answer, "keep") { return out; }
+    for i in 0..json_len(answer, "keep") {
+        let kind = json_str(answer, f"keep.{i}.kind", "");
+        let id = json_str(answer, f"keep.{i}.id", "").trim();
+        let thing = json_raw(answer, f"keep.{i}.thing");
+        if not thing_kind(kind) {
+            out.push(f"problem: keep {i + 1}: {kind} is not one of the person's things (list, note, person, place, event, money, saved)");
+            continue;
+        }
+        if id == "" {
+            out.push(f"problem: keep {i + 1}: give each thing an id from where it came from, so the next run finds it again");
+            continue;
+        }
+        let problem = thing_problem(kind, thing);
+        if problem != "" {
+            out.push(f"problem: keep {i + 1}: {problem}");
+            continue;
+        }
+        let origin = f"{ability}:{id}";
+        let t = thing.trim();
+        let body = f"{t[0..t.len - 1].trim()}{if t == "{}" { "" } else { ", " }}\"origin\": {json_quote(origin)}}}";
+        out.push(f"{{\"kind\": {json_quote(kind)}, \"origin\": {json_quote(origin)}, \"body\": {body}}}");
+    }
+    return out;
+}
+
+// fold one answer into the store: new things kept, changed ones changed, each recorded as the ability's doing.
+// Gives one line per thing for the model ("kept #12 event Lunch"), problems included
+pub fn fold(d: i64, ability: str, answer: str) -> List[str] uses Db(read), Db(write), Alloc {
+    var lines = list(str);
+    let who = ability.replace("_", " ");
+    for w in to_keep(ability, answer) {
+        if w.starts_with("problem: ") {
+            lines.push(w);
+            continue;
+        }
+        let kind = json_str(w, "kind", "");
+        let body = json_raw(w, "body");
+        let had = thing_from(d, kind, json_str(w, "origin", ""));
+        if had == 0 {
+            let id = put_doc(d, kind, body);
+            record(d, f"{record_words("Kept", kind, body)} (from {who})", id);
+            lines.push(f"kept #{id} {kind} {thing_name(kind, body)}");
+        } else if json_str(get_doc(d, had), "body", "") != body {
+            replace_doc(d, had, body);
+            record(d, f"{record_words("Changed", kind, body)} (from {who})", had);
+            lines.push(f"changed #{had} {kind} {thing_name(kind, body)}");
+        }
+    }
+    return lines;
+}
+
+example "an ability's answer folded in twice" {
+    let d = store_open(":memory:");
+    let answer = "{\"keep\": [{\"kind\": \"event\", \"id\": \"m1\", \"thing\": {\"title\": \"Lunch with Tom\", \"at\": \"2026-12-19T13:00\"}}, {\"kind\": \"person\", \"id\": \"tom@x.com\", \"thing\": {\"name\": \"Tom\", \"email\": \"tom@x.com\"}}]}";
+    check fold(d, "read_mail", answer).len == 2;
+    check fold(d, "read_mail", answer).len == 0;                     // the same answer again changes nothing
+    let moved = answer.replace("13:00", "14:00");
+    let again = fold(d, "read_mail", moved);
+    check again.len == 1;
+    check again[0].starts_with("changed #");
+    check json_len(docs_of_kind(d, "event", 10), "") == 1;
+    check json_str(record_since(d, "2000-01-01", 10), "0.what", "") == "Changed the event “Lunch with Tom” (from read mail)";
+}
+
+// whether an ability may send or change something on the network, as its card says; one that only reads (its
+// network is Net(read), proven by the compiler) or stays on the Mac never does
+pub fn sends_out(card: str) -> bool
+  example not sends_out("sum(a) -> i64 | pure")
+  example not sends_out("mail(q) -> str | network only to api.fastmail.com (reading only)")
+  example sends_out("send(to) -> str | network only to api.fastmail.com")
+  example sends_out("f() -> str | network access (any host)")
+  example not sends_out("f() -> str | network access (any host, reading only)")
+{
+    let parts = card.split(" | ");
+    let reach = if parts.len > 1 { parts[1] } else { "" };
+    for piece in reach.split("; ") {
+        let p = piece.trim();
+        if p.starts_with("network") and not p.contains("reading only") { return true; }
+    }
+    return false;
+}
+
+// a kept ability's card, or "" when there is none by that name
+pub fn card_kept(d: i64, name: str) -> str uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT json_extract(body, '$.card') AS card FROM docs WHERE kind = 'ability' AND json_extract(body, '$.name') = ? AND json_extract(body, '$.kept')", list_of([name]));
+    return json_str(rows, "0.card", "");
+}

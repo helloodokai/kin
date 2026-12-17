@@ -1,0 +1,248 @@
+// Abilities kin grows for itself (ADR 0010): the model writes a small Vow file, the compiler decides whether it
+// may exist, and a kept one runs as its own program that kin starts, calls and stops. Nothing the model writes
+// runs unless the compiler proved it fits the ability policy.
+
+import "fold";
+
+pub struct Grown {
+    ok: bool,
+    card: str,      // what it may do, from vowc review, e.g. "day_events(date) -> str | network only to x.com"
+    about: str,     // the comment above its function: what it does, in the model's words
+    problem: str,   // why it was refused, for the model to fix ("" when ok)
+}
+
+const MAX_CODE: i64 = 20000;
+
+// what any ability may touch: the network (to hosts it names), kept keys (each only to its host) and the clock
+fn ability_policy() -> str uses Alloc {
+    return "// what an ability kin grows may touch: hosts it names, keys kept for those hosts, the clock\nallow Net;\nallow Secret;\nallow Clock;\n";
+}
+
+// a name the model may choose: lower-case words joined by _, so it is a safe folder name too
+pub fn ability_name(name: str) -> bool
+  example ability_name("day_events")
+  example not ability_name("../escape")
+  example not ability_name("Day")
+  example not ability_name("x")
+{
+    return re_test(name, "^[a-z][a-z0-9_]{1,39}$");
+}
+
+// the comment line just above `pub fn NAME(`: what the ability does
+pub fn about_of(code: str, name: str) -> str uses Alloc
+  example about_of("// the events on one day\npub fn day_events(date: str) -> str { return date; }", "day_events") == "the events on one day"
+  example about_of("// add them up.\npub fn f() -> i64 { return 1; }", "f") == "add them up"
+  example about_of("// Count bank holidays\npub fn f() -> i64 { return 1; }", "f") == "count bank holidays"
+  example about_of("// BBC headlines\npub fn f() -> i64 { return 1; }", "f") == "BBC headlines"
+  example about_of("pub fn f() -> i64 { return 1; }", "f") == ""
+{
+    let lines = code.lines();
+    for i in 1..lines.len {
+        let l = lines[i - 1].trim();
+        if lines[i].trim().starts_with(f"pub fn {name}(") and l.starts_with("//") {
+            var about = l[2..l.len].trim();
+            if about.ends_with(".") { about = about[0..about.len - 1]; }
+            // it follows "I can learn to", so a capital that only starts the sentence goes
+            if about.len > 1 and about[1..2] == about[1..2].to_lower() { about = f"{about[0..1].to_lower()}{about[1..about.len]}"; }
+            return about;
+        }
+    }
+    return "";
+}
+
+// the compiler's error lines, short enough for the model to act on
+pub fn compiler_errors(output: str) -> str uses Alloc
+  example compiler_errors("{\"severity\": \"error\", \"code\": \"E0560\", \"line\": 2, \"msg\": \"fn f uses Fs, which vow.policy does not allow\"}") == "line 2: E0560 fn f uses Fs, which the ability policy does not allow"
+  example compiler_errors("{\"severity\": \"error\", \"code\": \"E0101\", \"line\": 4, \"msg\": \"unknown name x\", \"fix\": \"did you mean y?\"}") == "line 4: E0101 unknown name x (fix: did you mean y?)"
+  example compiler_errors("{\"severity\": \"warning\", \"code\": \"W0100\", \"line\": 1, \"msg\": \"unused\"}") == ""
+{
+    var out = list(str);
+    for line in output.lines() {
+        if not json_valid(line) {
+            if line.trim().len > 0 and not line.starts_with("{") and out.len < 8 { out.push(line.trim()); }
+            continue;
+        }
+        if json_str(line, "severity", "error") != "error" or out.len >= 8 { continue; }
+        var msg = f"line {json_i64(line, "line", 0)}: {json_str(line, "code", "")} {ability_msg(json_str(line, "msg", ""))}";
+        let fix = json_str(line, "fix", "");
+        if fix != "" { msg += f" (fix: {fix})"; }
+        out.push(msg);
+    }
+    return join(out, "; ");
+}
+
+// the compiler's policy words, as the model reads them: a library call with no allowed scope is plainly not allowed
+pub fn ability_msg(msg: str) -> str uses Alloc
+  example ability_msg("read_file uses Fs(read), which vow.policy allows only in ") == "read_file uses Fs(read), which the ability policy does not allow"
+  example ability_msg("unknown name x") == "unknown name x"
+{
+    let m = msg.replace("vow.policy", "the ability policy").trim();
+    return if m.ends_with("allows only in") { f"{m[0..m.len - 14]}does not allow" } else { m };
+}
+
+// the ability's own review card line (the one for `name`), without its file location: never a helper's, which
+// may be pure while the ability reaches the network
+pub fn card_of(review: str, name: str) -> str uses Alloc
+  example card_of("day_events(date) -> str | network only to x.com | a/tool.vow:2\n", "day_events") == "day_events(date) -> str | network only to x.com"
+  example card_of("f() | pure | 1 example | a/tool.vow:3", "f") == "f() | pure | 1 example"
+  example card_of("senders(b) -> str | pure | 1 example | a.vow:2\nbring(q) -> str | network only to x.com (reading only) | a.vow:9", "bring") == "bring(q) -> str | network only to x.com (reading only)"
+  example card_of("bring_in(b) -> str | pure | a.vow:2", "bring") == ""
+{
+    for line in review.lines() {
+        let parts = line.trim().split(" | ");
+        if parts.len < 2 or not parts[0].starts_with(f"{name}(") { continue; }
+        var out = parts[0];
+        for i in 1..parts.len - 1 { out += f" | {parts[i]}"; }
+        return out;
+    }
+    return "";
+}
+
+// what an ability can reach, as the person reads it in kin's one question: plain words, never hosts or code
+pub fn plain_reach(card: str) -> str uses Alloc
+  example plain_reach("day_events(date) -> str | network only to www.googleapis.com; secret GCAL only to www.googleapis.com") == "It only talks to Google, using the sign-in you gave me."
+  example plain_reach("sum(a) -> i64 | pure") == "It stays on your Mac."
+  example plain_reach("t() -> str | network only to api.open-meteo.com, news.bbc.co.uk") == "It only talks to Open-meteo and BBC."
+  example plain_reach("mail(q) -> str | network only to api.fastmail.com (reading only); secret FM only to api.fastmail.com") == "It only reads from Fastmail, using the sign-in you gave me."
+{
+    let parts = card.split(" | ");
+    let reach = if parts.len > 1 { parts[1] } else { "" };
+    if not reach.contains("network") { return "It stays on your Mac."; }
+    var names = list(str);
+    for piece in reach.split("; ") {
+        let p = piece.trim();
+        if p.starts_with("network only to ") {
+            for h in p[16..p.len].replace(" (reading only)", "").split(",") {
+                let n = service_name(h.trim());
+                if n != "" and not f"|{join(names, "|")}|".contains(f"|{n}|") { names.push(n); }
+            }
+        }
+    }
+    let with = if card_keys(card).len == 0 { "" } else { ", using the sign-in you gave me" };
+    let verb = if sends_out(card) { "talks to" } else { "reads from" };
+    return f"It only {verb} {join(names, " and ")}{with}.";
+}
+
+
+// a host as a person names the service: www.googleapis.com is Google, a short name is said in capitals
+pub fn service_name(host: str) -> str uses Alloc
+  example service_name("www.googleapis.com") == "Google"
+  example service_name("api.open-meteo.com") == "Open-meteo"
+  example service_name("news.bbc.co.uk") == "BBC"
+  example service_name("www.gov.uk") == "GOV.UK"
+  example service_name("localhost") == "a server on this Mac"
+  example service_name("127.0.0.1") == "a server on this Mac"
+  example service_name("192.168.1.20") == "192.168.1.20"
+{
+    let h = host.to_lower();
+    if h == "localhost" or h == "127.0.0.1" or h == "::1" or h == "[::1]" { return "a server on this Mac"; }
+    if re_test(h, "^[0-9.]+$") or h.contains(":") { return host; }   // an address, not a name
+    let labels = h.split(".");
+    let last = labels[labels.len - 1];
+    var i = if labels.len > 1 { labels.len - 2 } else { 0 };
+    // a country's commercial second level (co.uk, com.au) is not the name
+    let second = labels[i];
+    if i > 0 and last.len == 2 and (second == "co" or second == "com" or second == "org" or second == "net" or second == "ac") { i -= 1; }
+    var n = labels[i];
+    if n == "gov" and last.len == 2 { return f"GOV.{last.to_upper()}"; }
+    if n.ends_with("apis") and n.len > 4 { n = n[0..n.len - 4]; }
+    if n.ends_with("api") and n.len > 3 { n = n[0..n.len - 3]; }
+    if n == "" { return ""; }
+    if n.len <= 3 { return n.to_upper(); }
+    return f"{n[0..1].to_upper()}{n[1..n.len]}";
+}
+
+// the kept keys (sign-ins) an ability's card says it sends
+pub fn card_keys(card: str) -> List[str] uses Alloc
+  example card_keys("d(x) -> str | network only to a.com; secret GCAL only to a.com") == list_of(["GCAL"])
+  example card_keys("d(x) -> str | pure") == list(str)
+{
+    var keys = list(str);
+    let parts = card.split(" | ");
+    if parts.len < 2 { return keys; }
+    for piece in parts[1].split("; ") {
+        let words = piece.trim().words();
+        if words.len > 1 and words[0] == "secret" { keys.push(words[1]); }
+    }
+    return keys;
+}
+
+fn refused(problem: str) -> Grown {
+    return Grown { ok: false, card: "", about: "", problem: problem, };
+}
+
+// write one ability and wait for grow.sh, beside kin and outside its sandbox, to check, review and build it
+// to abilities/NAME/bin as an MCP server
+pub fn grow(name: str, code: str) -> Grown
+  uses Fs(read, "abilities"), Fs(write, "abilities"), Clock
+{
+    if not ability_name(name) { return refused("the name must be lower_case letters, digits and _, 2 to 40 long"); }
+    if code.len > MAX_CODE { return refused("the code is longer than 20000 bytes: grow something smaller"); }
+    if not re_test(code, f"pub fn {name}\\(") { return refused(f"the code must define `pub fn {name}(...)`, with a // comment above it saying what it does"); }
+    let dir = f"abilities/{name}";
+    make_dir(dir);
+    // an ability that no longer compiles must not keep running from an older build
+    for f in ["bin", "grown", "said", "card"] { if file_exists(f"{dir}/{f}") { remove_file(f"{dir}/{f}"); } }
+    write_file(f"{dir}/vow.policy", ability_policy());
+    write_file(f"{dir}/tool.vow", code);
+    write_file(f"{dir}/want", "");
+    var waited = 0;
+    while not file_exists(f"{dir}/grown") and waited < 90000 { sleep_ms(150); waited += 150; }
+    let grown = try_read_file(f"{dir}/grown", "").trim();
+    if grown == "" { return refused("the compiler did not answer (is grow.sh running beside kin?)"); }
+    if grown != "ok" { return refused(compiler_errors(try_read_file(f"{dir}/said", ""))); }
+    let review = try_read_file(f"{dir}/card", "");
+    if not tested(review) {
+        remove_file(f"{dir}/bin");
+        return refused("give it at least one example, on a helper that works the data out (examples can't reach the network): example count_unread(\"[...]\") == 2");
+    }
+    let card = card_of(review, name);
+    if card == "" {
+        remove_file(f"{dir}/bin");
+        return refused(f"the compiler gave no card for `pub fn {name}`");
+    }
+    if review.contains("any host") {
+        remove_file(f"{dir}/bin");
+        return refused(f"name the hosts it talks to, e.g. uses Net(\"api.example.com\"): {card}");
+    }
+    return Grown { ok: true, card: card, about: about_of(code, name), problem: "", };
+}
+
+// whether a review shows any example to run: an ability is kept only once its examples have passed
+pub fn tested(review: str) -> bool
+  example tested("count(s) -> i64 | pure | 2 examples | a/tool.vow:3\nread_mail() -> str | network only to x.com | a/tool.vow:9")
+  example tested("f() -> str | pure | 1 example | a/tool.vow:1")
+  example not tested("read_mail() -> str | network only to x.com | a/tool.vow:9")
+{
+    return re_test(review, "\\| [0-9]+ examples? \\|");
+}
+
+// what an ability answered: the protocol lines its program wrote, the call's own (id 2) holding the text
+pub fn answer_text(said: str) -> str uses Alloc
+  example answer_text("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"42\"}]}}") == "42"
+  example answer_text("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"bad date\"}]}}") == "failed: bad date"
+  example answer_text("{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"message\":\"unknown tool\"}}") == "failed: unknown tool"
+  example answer_text("") == "failed: it gave no answer"
+{
+    for line in said.lines() {
+        if not json_valid(line) or json_i64(line, "id", 0) != 2 { continue; }
+        if json_has(line, "error") { return f"failed: {json_str(line, "error.message", "?")}"; }
+        let text = json_str(line, "result.content.0.text", "");
+        return if json_bool(line, "result.isError", false) { f"failed: {text}" } else { text };
+    }
+    return "failed: it gave no answer";
+}
+
+// run a built ability once: grow.sh, outside kin's sandbox, starts its program (in its own, tighter sandbox),
+// calls its function with a JSON object of arguments, and writes back what it answered
+pub fn use_ability(name: str, args: str) -> str uses Fs(read, "abilities"), Fs(write, "abilities"), Clock, Alloc {
+    let dir = f"abilities/{name}";
+    if not ability_name(name) or not file_exists(f"{dir}/bin") { return f"failed: there is no ability {name}"; }
+    if file_exists(f"{dir}/answer") { remove_file(f"{dir}/answer"); }
+    write_file(f"{dir}/args", if json_valid(args) and args.trim().starts_with("{") { args.replace("\n", " ") } else { "{}" });
+    write_file(f"{dir}/call", "");
+    var waited = 0;
+    while not file_exists(f"{dir}/answer") and waited < 60000 { sleep_ms(100); waited += 100; }
+    if not file_exists(f"{dir}/answer") { return "failed: it did not answer within a minute"; }
+    return answer_text(try_read_file(f"{dir}/answer", ""));
+}

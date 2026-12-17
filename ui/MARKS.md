@@ -1,0 +1,3 @@
+The provider marks in index.html (OpenAI, Anthropic, Ollama) are from @lobehub/icons-static-svg
+(https://github.com/lobehub/lobe-icons, MIT). The marks are the trademarks of their owners; kin uses them only to
+name each provider in its settings.

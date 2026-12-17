@@ -1,0 +1,44 @@
+// kin may: keep documents in its own database, reach the network, call a model,
+// keep keys the person types (each sent only to its host), read the date, read which model is set up,
+// and open the camera for a photo field the person can see.
+allow Db;
+allow Net;
+allow Model;
+allow Secret;
+allow Clock;
+allow Env;
+allow Camera;   // only when a photo field is on screen, opened by the person's own form
+allow Rand;    // the one-time check that a sign-in's answer is for the sign-in kin started
+allow Ui;      // kin's one loop answers the page's calls and tells it how background work is going (ADR 0013)
+allow Io;      // only to end itself, so it starts again on a newly chosen model
+// abilities kin grows (ADR 0010): kin writes them and their calls under abilities/; grow.sh, beside kin, compiles
+// and runs them, each in its own sandbox, so kin itself never runs a program or reads a file outside that folder
+allow Fs(read, "abilities");
+allow Fs(write, "abilities");
+// files the person asks for: kin saves them only in their Downloads (run.sh links it beside kin as Downloads),
+// never over a file already there, then opens each in its usual app
+allow Fs(read, "Downloads");
+allow Fs(write, "Downloads");
+allow Open;
+// sight (ADR 0015): kin may look at the window the person was in when they ask about it, and never at its own.
+// It may not control the computer: there is no Control here, so kin cannot click, type or bring an app forward
+allow Screen;
+// documents the person keeps as PDFs: kin leaves each page in print/, and grow.sh prints it to their Downloads
+allow Fs(read, "print");
+allow Fs(write, "print");
+// films the person chooses to watch: kin leaves the wish in film/, and grow.sh starts the player (kin-film), which
+// plays it over kin's window. kin itself never loads the film
+allow Fs(read, "film");
+allow Fs(write, "film");
+// updates the person asks for: kin leaves the wish in update/, and grow.sh runs kin's installer, which puts the
+// latest release in place of this one and keeps everything kin knows
+allow Fs(read, "update");
+allow Fs(write, "update");
+// the Mac's own Calendar, Contacts and Reminders (ADR 0019): read only, and only those the person turned on in
+// the settings, after the Mac asked them too. kin never adds to them or changes them
+allow Calendar(read);
+allow Contacts(read);
+allow Reminders(read);
+// the voice (ADR 0023): the page listens through the microphone for a live call with OpenAI Realtime, which the
+// person starts and ends with the mic at the end of the line
+allow Microphone;

@@ -1,0 +1,948 @@
+import "time";
+import "ability";
+// Pure pieces of a turn: how the person's input, a block and a document read in a step's prompt.
+
+// a submitted form as one line for the summary; the page has already kept any secret and sends "kept as NAME"
+pub fn form_line(input: str) -> str
+  example form_line("{\"title\": \"Books\", \"form\": {\"title\": \"Dune\", \"author\": \"Herbert\"}}") == "the person filled in Books: title=Dune, author=Herbert"
+  example form_line("{\"form\": {}}") == "the person filled in a form: nothing"
+{
+    let title = json_str(input, "title", "a form");
+    var parts = list(str);
+    for k in json_keys(input, "form") { parts.push(f"{k}={json_str(input, f"form.{k}", "")}"); }
+    return f"the person filled in {title}: {if parts.len == 0 { "nothing" } else { join(parts, ", ") }}";
+}
+
+// what the person answered in a form, one fact each, so nothing they told kin is asked again
+pub fn form_facts(input: str) -> List[str]
+  example form_facts("{\"title\": \"Trip\", \"form\": {\"from\": \"Bath\", \"budget\": \"\"}}").len == 1
+  example form_facts("{\"title\": \"Trip\", \"form\": {\"from\": \"Bath\"}}")[0] == "They told us (Trip) from: Bath"
+{
+    let title = json_str(input, "title", "a form");
+    var out = list(str);
+    for k in json_keys(input, "form") {
+        let v = json_str(input, f"form.{k}", "").trim();
+        if v != "" { out.push(f"They told us ({title}) {k}: {v}"); }
+    }
+    return out;
+}
+
+// what a block shows, in a few words, for "On screen"
+pub fn block_line(b: str) -> str
+  example block_line("{\"type\": \"say\", \"text\": \"Sunny all week\"}") == "said: Sunny all week"
+  example block_line("{\"type\": \"ask\", \"title\": \"Your books\"}") == "a form: Your books"
+  example block_line("{\"type\": \"show\", \"kind\": \"table\", \"doc\": 7}") == "showing #7 as a table"
+{
+    let t = json_str(b, "type", "");
+    if t == "say" { return f"said: {json_str(b, "text", "")}"; }
+    if t == "ask" { return f"a form: {json_str(b, "title", "")}"; }
+    return f"showing #{json_i64(b, "doc", 0)} as a {json_str(b, "kind", "")}";
+}
+
+// the document on screen, from the screen line block_line wrote, or 0
+pub fn shown_doc(screen: str) -> i64
+  example shown_doc("showing #7 as a table") == 7
+  example shown_doc("said: #7 is great") == 0
+  example shown_doc("") == 0
+{
+    if not screen.starts_with("showing #") { return 0; }
+    let rest = screen[9..screen.len];
+    let end = rest.find(" ");
+    let n = if end < 0 { rest } else { rest[0..end] };
+    return if is_i64(n) { parse_i64(n, 0) } else { 0 };
+}
+
+// how the document on screen is drawn, from the screen line block_line wrote
+pub fn shown_kind(screen: str) -> str
+  example shown_kind("showing #7 as a table") == "table"
+  example shown_kind("said: hi") == ""
+{
+    let at = screen.find(" as a ");
+    return if screen.starts_with("showing #") and at > 0 { screen[at + 6..screen.len] } else { "" };
+}
+
+// a kept "when" in a few plain words, to tell the person it is set
+pub fn when_line(body: str) -> str uses Alloc
+  example when_line("{\"at\": \"2026-12-17T15:00\", \"every\": \"weekday\", \"ask\": \"Remind me to stretch\"}") == "Set: Remind me to stretch, every weekday at 15:00, first on Thu 17 Dec."
+  example when_line("{\"at\": \"2027-01-05T09:30\", \"ask\": \"Call Mum\"}") == "Set: Call Mum, on Tue 5 Jan at 09:30."
+{
+    let at = json_str(body, "at", "");
+    let every = json_str(body, "every", "");
+    let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    let day = f"{names[date_weekday(at[0..10])]} {short_time(at[0..10])}";
+    let ask = json_str(body, "ask", "").trim();
+    if every == "" { return f"Set: {ask}, on {day} at {at[11..16]}."; }
+    return f"Set: {ask}, every {every} at {at[11..16]}, first on {day}.";
+}
+
+// whether a "when" body is one kin can keep: {"at": "YYYY-MM-DDTHH:MM", "every": "" | "day" | "week", "ask": "..."}
+pub fn when_problem(body: str) -> str
+  example when_problem("{\"at\": \"2026-12-16T15:00\", \"ask\": \"Remind them to call Mum\"}") == ""
+  example when_problem("{\"at\": \"3pm\", \"ask\": \"x\"}") != ""
+  example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"hour\", \"ask\": \"x\"}") != ""
+  example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"first monday\", \"ask\": \"x\"}") == ""
+{
+    let at = json_str(body, "at", "");
+    let every = json_str(body, "every", "");
+    if not json_valid(body) or at.len != 16 or at[10] != 84u8 or date_days(at[0..10]) <= 0 {
+        return "a when needs at as YYYY-MM-DDTHH:MM in their time";
+    }
+    if every != "" and not repeat_ok(every) { return "every is day, weekday, week, 2 weeks, month, year, a day like first monday, or left out"; }
+    if json_str(body, "ask", "").trim() == "" { return "a when needs ask: what to do then, as they would ask it"; }
+    return "";
+}
+
+// a document as one entry under "Documents" in a prompt
+pub fn doc_line(id: i64, kind: str, body: str, max: i64) -> str
+  requires max > 0
+  example doc_line(3, "book", "Dune", 100) == "#3 book: Dune"
+  example doc_line(3, "fetched", "abcdef", 3).len < 20
+  example json_valid(f"[{json_quote(doc_line(1, "fetched", "12°C", 3))}]") and doc_line(1, "fetched", "12°C", 3) == "#1 fetched: 12..."
+{
+    let b = if body.len <= max { body } else { f"{body[0..cut(body, max)]}..." };
+    return f"#{id} {kind}: {b}";
+}
+
+// a page's text without its menus: lines that are only a link ("Careers <https://...>") are dropped,
+// so the little of a page the model sees is the page's content, not its navigation
+pub fn content_of(text: str) -> str
+  example content_of("Menu\nCareers <https://a.example/c>\nAbout us <https://a.example/a>\nToday: rain at 2pm, 12°C") == "Menu\nToday: rain at 2pm, 12°C"
+  example content_of("See <https://a.example> for more about the long story that follows here") == "See <https://a.example> for more about the long story that follows here"
+  example content_of("") == ""
+{
+    var out = list(str);
+    for line in text.lines() {
+        let t = line.trim();
+        let at = t.find(" <http");
+        // a menu entry: a few words, then one link, and nothing after it
+        if at >= 0 and at < 60 and t.ends_with(">") and t.find(">") == t.len - 1 { continue; }
+        out.push(line);
+    }
+    return join(out, "\n");
+}
+
+// the keys kin holds, as "NAME for host" lines
+pub fn key_lines(keys: Map[str, str]) -> str {
+    var out = list(str);
+    for name in keys { out.push(f"{name} for {keys.get(name)}"); }
+    return join(out, "; ");
+}
+
+example "key lines" {
+    var m = map(str, str);
+    m.set("WX_KEY", "api.wx.example");
+    check key_lines(m) == "WX_KEY for api.wx.example";
+}
+
+// how many meaningful words two outcomes share; recipes and notes are matched by it
+pub fn overlap(a: str, b: str) -> i64
+  ensures result >= 0
+  ensures a.trim() != "" or result == 0
+  ensures b.trim() != "" or result == 0
+  example overlap("get my email", "get my email please") == 2
+  example overlap("Weather in Lisbon this week", "weather lisbon tomorrow") == 2
+  example overlap("books to read", "weather") == 0
+{
+    var seen = map(str, bool);
+    for w in words_of(a) { seen.set(w, true); }
+    var n = 0;
+    var counted = map(str, bool);
+    for w in words_of(b) {
+        if seen.has(w) and not counted.has(w) { n += 1; counted.set(w, true); }
+    }
+    return n;
+}
+
+// lower-case words of three letters or more, without the most common ones
+fn words_of(s: str) -> List[str]
+  example words_of("Show me the weather, in Lisbon!") == list_of(["show", "weather", "lisbon"])
+{
+    var out = list(str);
+    var cur = "";
+    for c in f"{s.to_lower()} " {
+        let letter = (c >= 97u8 and c <= 122u8) or (c >= 48u8 and c <= 57u8) or c >= 128u8;
+        if letter { cur += c as str; continue; }
+        if cur.len >= 3 and not common(cur) { out.push(cur); }
+        cur = "";
+    }
+    return out;
+}
+
+fn common(w: str) -> bool
+  example common("the")
+  example not common("email")
+{
+    for c in list_of(["the", "and", "for", "you", "your", "are", "with", "this", "that", "please", "can", "what", "want", "need", "about", "from"]) {
+        if w == c { return true; }
+    }
+    return false;
+}
+
+// a recipe as one line under "Known": the outcome it reached and the work steps it took
+pub fn recipe_line(recipe: str) -> str
+  example recipe_line("{\"outcome\": \"weather Lisbon\", \"uses\": 2, \"steps\": [{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"https://api.open-meteo.com/v1/forecast?latitude=38.7\"}, {\"action\": \"put\", \"kind\": \"table\"}]}") == "done 2 times for 'weather Lisbon': fetch GET https://api.open-meteo.com/v1/forecast?latitude=38.7; put table"
+{
+    var parts = list(str);
+    for i in 0..json_len(recipe, "steps") {
+        let a = json_str(recipe, f"steps.{i}.action", "");
+        if a == "fetch" { parts.push(f"fetch {json_str(recipe, f"steps.{i}.method", "")} {json_str(recipe, f"steps.{i}.url", "")}"); }
+        else if a == "put" { parts.push(f"put {json_str(recipe, f"steps.{i}.kind", "")}"); }
+        else { parts.push(f"{a} {json_str(recipe, f"steps.{i}.query", "")}".trim()); }
+    }
+    return f"done {json_i64(recipe, "uses", 1)} times for '{json_str(recipe, "outcome", "")}': {join(parts, "; ")}";
+}
+
+// whether recipe steps go out for fresh data (a fetch or a search), so replaying them is worth it
+pub fn fetches(steps: List[str]) -> bool
+  example fetches(list_of(["{\"action\": \"search\", \"query\": \"a\"}"]))
+  example not fetches(list_of(["{\"action\": \"put\", \"kind\": \"table\"}"]))
+  example not fetches(list(str))
+{
+    for st in steps {
+        let k = json_str(st, "action", "");
+        if k == "fetch" or k == "search" { return true; }
+    }
+    return false;
+}
+
+// a work action as a recipe keeps it: what was done, not the data (a put's body is left out); "" when it cannot replay
+pub fn recipe_step(a: str) -> str
+  example recipe_step("{\"action\": \"put\", \"kind\": \"table\", \"body\": \"[1, 2]\", \"url\": null}") == "{\"action\": \"put\", \"kind\": \"table\"}"
+  example recipe_step("{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"https://a.example\", \"headers\": [\"X: {{K}}\"]}") == "{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"https://a.example\", \"headers\": [\"X: {{K}}\"]}"
+  example recipe_step("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://a.example/api\", \"body\": \"{\\\"q\\\": 1}\"}") == "{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://a.example/api\", \"body\": \"{\\\"q\\\": 1}\"}"
+  example recipe_step("{\"action\": \"find\", \"query\": \"book\"}") == "{\"action\": \"find\", \"query\": \"book\"}"
+  example recipe_step("{\"action\": \"search\", \"query\": \"a\", \"also\": [\"b\"]}") == "{\"action\": \"search\", \"query\": \"a\", \"also\": [\"b\"]}"
+  example recipe_step("{\"action\": \"read\", \"id\": 5, \"question\": \"q\"}") == ""
+{
+    let k = json_str(a, "action", "");
+    if k == "put" { return f"{{\"action\": \"put\", \"kind\": {json_quote(json_str(a, "kind", ""))}}}"; }
+    let also = if k == "search" and json_len(a, "also") > 0 { f", \"also\": {json_raw(a, "also")}" } else { "" };
+    if k == "find" or k == "search" { return f"{{\"action\": {json_quote(k)}, \"query\": {json_quote(json_str(a, "query", ""))}{also}}}"; }
+    // only fetches replay; reading a document or making a page needs the model
+    if k != "fetch" { return ""; }
+    let hs = if json_len(a, "headers") > 0 { f", \"headers\": {json_raw(a, "headers")}" } else { "" };
+    // a request's body is part of it (a JMAP or GraphQL query is a POST with the question in its body)
+    let body = if json_str(a, "body", "") != "" { f", \"body\": {json_quote(json_str(a, "body", ""))}" } else { "" };
+    return f"{{\"action\": \"fetch\", \"method\": {json_quote(json_str(a, "method", ""))}, \"url\": {json_quote(json_str(a, "url", ""))}{hs}{body}}}";
+}
+
+// typed words that mean: keep working on the same outcome
+pub fn carry_on(s: str) -> bool
+  example carry_on("Go on")
+  example carry_on("continue")
+  example not carry_on("go on holiday")
+{
+    let t = s.trim().to_lower();
+    return t == "go on" or t == "continue" or t == "keep going" or t == "try again";
+}
+
+// two outcomes asking for the same thing, by their meaningful words
+pub fn same_outcome(a: str, b: str) -> bool
+  example same_outcome("Get my email", "get my email")
+  example not same_outcome("get my email", "get my work email")
+  example not same_outcome("", "")
+{
+    let n = words_of(a).len;
+    return n > 0 and n == words_of(b).len and overlap(a, b) == n;
+}
+
+// search results ({results: [{title, url, content}]}) as short lines a small model can read
+pub fn search_lines(results: str, snippet: i64) -> str
+  requires snippet >= 0
+  example search_lines("{\"results\": [{\"title\": \"Open-Meteo\", \"url\": \"https://open-meteo.com/en/docs\", \"content\": \"Free weather API\"}]}", 100) == "- Open-Meteo https://open-meteo.com/en/docs\n  Free weather API"
+  example search_lines("{\"results\": []}", 100) == ""
+{
+    var out = list(str);
+    for i in 0..json_len(results, "results") {
+        var c = json_str(results, f"results.{i}.content", "").replace("\n", " ").trim();
+        if c.len > snippet { c = f"{c[0..cut(c, snippet)]}..."; }
+        out.push(f"- {json_str(results, f"results.{i}.title", "")} {json_str(results, f"results.{i}.url", "")}\n  {c}");
+    }
+    return join(out, "\n");
+}
+
+// the largest index <= n that starts a character
+fn cut(s: str, n: i64) -> i64
+  requires n >= 0 and n <= s.len
+  example cut("aé", 2) == 1
+{
+    var k = n;
+    while k > 0 and k < s.len and s[k] >= 128u8 and s[k] < 192u8 { k -= 1; }
+    return k;
+}
+
+// whether a fetch address was seen in what the conversation has read (search results, pages, Known), so
+// it is not invented: its host and its path (without the query) must each appear there. A path whose last
+// part holds an id may match a pattern with a word or another id in that place.
+// whether the person named the server an address is on (host and any port): anything there they may have kin fetch
+pub fn their_host(url: str, said: str) -> bool
+  example their_host("http://127.0.0.1:8930/.well-known/jmap", "my mail server is at http://127.0.0.1:8930")
+  example their_host("https://mail.example.org/jmap/api", "it is on mail.example.org")
+  example not their_host("https://mail.example.org.evil.com/x", "it is on mail.example.org")
+  example not their_host("https://api.other.com/x", "it is on mail.example.org")
+  example not their_host("not a url", "anything")
+{
+    let s = url.find("://");
+    if s < 0 { return false; }
+    let rest = url[s + 3..url.len];
+    let p = rest.find("/");
+    let host = if p < 0 { rest } else { rest[0..p] };
+    if host == "" { return false; }
+    // the host must stand as a whole word in what they said, not as the start of a longer name
+    var from = 0;
+    while from <= said.len - host.len {
+        let at = said[from..said.len].find(host);
+        if at < 0 { return false; }
+        let end = from + at + host.len;
+        if end == said.len or not (said[end] == 46u8 or said[end] == 45u8 or (said[end] >= 48u8 and said[end] <= 57u8) or (said[end] >= 97u8 and said[end] <= 122u8)) { return true; }
+        from = from + at + 1;
+    }
+    return false;
+}
+
+pub fn seen_address(url: str, read: str) -> bool
+  example seen_address("https://hacker-news.firebaseio.com/v0/topstories.json", "see https://hacker-news.firebaseio.com/v0/topstories.json for ids")
+  example seen_address("https://hacker-news.firebaseio.com/v0/topstories.json", "base https://hacker-news.firebaseio.com ... | /v0/topstories.json | 500 ids |")
+  example seen_address("https://api.example.com/v1/forecast?lat=1&lon=2", "GET https://api.example.com/v1/forecast?latitude=..")
+  example not seen_address("https://hacker-news.firebaseio.com/v0/news.json", "see https://hacker-news.firebaseio.com/v0/topstories.json")
+  example not seen_address("https://other.example/v0/topstories.json", "https://hacker-news.firebaseio.com/v0/topstories.json")
+  example seen_address("https://hacker-news.firebaseio.com/v0/item/8863.json", "https://hacker-news.firebaseio.com/v0/item/<id>.json")
+{
+    let q = url.find("?");
+    let base = if q >= 0 { url[0..q] } else { url };
+    if read.contains(base) { return true; }
+    let s = base.find("://");
+    if s < 0 { return false; }
+    let rest = base[s + 3..base.len];
+    let p = rest.find("/");
+    if p < 0 { return read.contains(rest); }
+    let host = rest[0..p];
+    let path = rest[p..rest.len];
+    if not read.contains(host) { return false; }
+    if read.contains(path) { return true; }
+    var slash = 0;
+    for i in 0..path.len { if path[i] == 47u8 { slash = i; } }
+    var digit = false;
+    for i in slash..path.len { if path[i] >= 48u8 and path[i] <= 57u8 { digit = true; } }
+    return slash > 0 and digit and read.contains(path[0..slash + 1]);
+}
+
+// short pieces of text around each place a word or phrase appears (any case), at most max of them
+pub fn excerpts(text: str, query: str, width: i64, max: i64) -> str
+  requires width > 0 and max > 0
+  example excerpts("aaaa needle bbbb needle cccc", "NEEDLE", 4, 5) == "...aaa needle bbb...\n...bbb needle ccc..."
+  example excerpts("nothing here", "needle", 4, 5) == ""
+  example excerpts("x needle y needle z needle", "needle", 2, 2).split("\n").len == 2
+{
+    let low = text.to_lower();
+    let q = query.trim().to_lower();
+    if q == "" { return ""; }
+    var out = list(str);
+    var from = 0;
+    while out.len < max {
+        let rel = low[from..low.len].find(q);
+        if rel < 0 { break; }
+        let at = from + rel;
+        let a = start_at(text, if at > width { at - width } else { 0 });
+        let e = start_at(text, if at + q.len + width < text.len { at + q.len + width } else { text.len });
+        out.push(f"...{text[a..e].replace("\n", " ")}...");
+        from = at + q.len;
+    }
+    return join(out, "\n");
+}
+
+// the largest index <= n that starts a character
+fn start_at(s: str, n: i64) -> i64
+  requires n >= 0 and n <= s.len
+{
+    var k = n;
+    while k > 0 and k < s.len and s[k] >= 128u8 and s[k] < 192u8 { k -= 1; }
+    return k;
+}
+
+// addresses in what was read that start like this one's path (up to its first folder), for a model that
+// guessed to copy from instead: "/v0/topstories.json, /v0/item/<id>.json"
+pub fn near_paths(url: str, read: str, max: i64) -> str
+  requires max > 0
+  example near_paths("https://hacker-news.firebaseio.com/v0/stories.json", "| /v0/topstories.json | ids |\nfetch `/v0/item/<id>.json` then /v0/topstories.json", 5) == "/v0/topstories.json, /v0/item/<id>.json"
+  example near_paths("https://a.example/x", "nothing", 5) == ""
+  example near_paths("https://h.example/v0/stories.json", "/v0/item/1.json /v0/item/2.json /v0/item/3.json /v0/topstories.json", 2) == "/v0/topstories.json, /v0/item/1.json"
+{
+    let s = url.find("://");
+    if s < 0 { return ""; }
+    let rest = url[s + 3..url.len];
+    let p = rest.find("/");
+    if p < 0 { return ""; }
+    let path = rest[p..rest.len];
+    var second = -1;
+    for i in 1..path.len { if second < 0 and path[i] == 47u8 { second = i; } }
+    let prefix = if second > 0 { path[0..second + 1] } else { path };
+    if prefix.len < 2 { return ""; }
+    var found = list(str);
+    var from = 0;
+    while found.len < max * 8 {
+        let rel = read[from..read.len].find(prefix);
+        if rel < 0 { break; }
+        let at = from + rel;
+        var e = at;
+        while e < read.len and not ends_address(read[e]) { e += 1; }
+        let cand = read[at..e];
+        var have = false;
+        for f in found { if f == cand { have = true; } }
+        if not have and cand.len > prefix.len { found.push(cand); }
+        from = e;
+    }
+    // the ones sharing the guess's last word come first: a guess of stories.json brings up topstories.json
+    var stem = path[0..path.len];
+    var slash = 0;
+    for i in 0..stem.len { if stem[i] == 47u8 { slash = i; } }
+    stem = stem[slash + 1..stem.len];
+    let dot = stem.find(".");
+    if dot > 0 { stem = stem[0..dot]; }
+    var ranked = list(str);
+    for f in found { if ranked.len < max and stem.len >= 3 and f.contains(stem) { ranked.push(f); } }
+    for f in found { if ranked.len < max and not (stem.len >= 3 and f.contains(stem)) { ranked.push(f); } }
+    return join(ranked, ", ");
+}
+
+fn ends_address(c: u8) -> bool {
+    return c == 32u8 or c == 10u8 or c == 9u8 or c == 96u8 or c == 124u8 or c == 34u8 or c == 39u8 or c == 41u8 or c == 44u8 or c == 93u8;
+}
+
+// a web page as the text a person would read: no scripts, styles or tags, and each link's words followed
+// by its full address in <>, so later fetches can still use addresses that were read. Anything that is
+// not a page (JSON, plain text) comes back as it was.
+// Firecrawl's search answer (POST /v2/search), as search_lines writes Ollama's: a line per result, with as much
+// of the page it read as fits in snippet
+pub fn firecrawl_lines(answer: str, snippet: i64) -> str uses Alloc
+  requires snippet >= 0
+  example firecrawl_lines("{\"success\": true, \"data\": {\"web\": [{\"title\": \"Dacia Spring\", \"url\": \"https://d.example/\", \"description\": \"Cheapest EV\", \"markdown\": \"# Spring\\nFrom 11,990\"}]}}", 100) == "- Dacia Spring https://d.example/\n  # Spring From 11,990"
+  example firecrawl_lines("{\"data\": {\"web\": [{\"title\": \"T\", \"url\": \"https://t.example/\", \"description\": \"Only this\"}]}}", 100) == "- T https://t.example/\n  Only this"
+  example firecrawl_lines("{\"data\": {\"web\": []}}", 100) == ""
+  example firecrawl_lines("{\"data\": {\"web\": [], \"images\": [{\"title\": \"Starlings\", \"imageUrl\": \"https://p.example/s.jpg\", \"url\": \"https://p.example/page\"}, {\"imageUrl\": \"data:x\"}]}}", 100) == "[picture: Starlings (p.example) <https://p.example/s.jpg>]"
+{
+    var out = list(str);
+    for i in 0..json_len(answer, "data.web") {
+        var c = json_str(answer, f"data.web.{i}.markdown", "");
+        if c.trim() == "" { c = json_str(answer, f"data.web.{i}.description", ""); }
+        c = c.replace("\n", " ").trim();
+        if c.len > snippet { c = f"{c[0..cut(c, snippet)]}..."; }
+        out.push(f"- {json_str(answer, f"data.web.{i}.title", "")} {json_str(answer, f"data.web.{i}.url", "")}\n  {c}");
+    }
+    // an image search's pictures, as pages list theirs: [picture: what (where) <address>]
+    for i in 0..json_len(answer, "data.images") {
+        let src = json_str(answer, f"data.images.{i}.imageUrl", "");
+        if not src.starts_with("https://") { continue; }
+        let page = json_str(answer, f"data.images.{i}.url", src);
+        out.push(f"[picture: {json_str(answer, f"data.images.{i}.title", "a picture")} ({url_host(page)}) <{src}>]");
+    }
+    return join(out, "\n");
+}
+
+// a page a plain fetch could not read: turned away as a robot, or a page built by script with little text of its
+// own. A browser (Firecrawl) may read it. A sign-in's refusal (401) or a page that is simply missing is not one.
+pub fn thin_page(status: i64, body: str, url: str) -> bool uses Alloc
+  example thin_page(403, "Forbidden", "https://s.example/")
+  example thin_page(200, "<html><body><div id=\"root\"></div><script src=\"/app.js\"></script></body></html>", "https://s.example/")
+  example not thin_page(200, f"<html><body><p>{repeat("word ", 200)}</p><script>x()</script></body></html>", "https://s.example/")
+  example not thin_page(401, "", "https://api.example/")
+  example not thin_page(404, "<html>gone</html>", "https://s.example/")
+  example not thin_page(200, "{\"a\": 1}", "https://api.example/")
+{
+    if status == 403 or status == 429 or status == 503 { return true; }
+    if status != 200 { return false; }
+    let low = body.to_lower();
+    if not (low.contains("<html") or low.contains("<body")) { return false; }
+    return page_text(body, url).trim().len < 500 and low.contains("<script");
+}
+
+pub fn page_text(body: str, url: str) -> str
+  example page_text("{\"a\": 1}", "https://x.example/") == "{\"a\": 1}"
+  example page_text("<html><head><style>p{}</style><script>x()</script></head><body><p>Hi &amp; bye</p><p>Two  words</p></body></html>", "https://x.example/") == "Hi & bye\nTwo words"
+  example page_text("<html><body><a href=\"item?id=7\">Story</a> | <a href='https://b.example/z'>B</a></body></html>", "https://news.example/news") == "Story <https://news.example/item?id=7> | B <https://b.example/z>"
+  example page_text("<html><body><a href=\"/about\">About</a></body></html>", "https://x.example/a/b") == "About <https://x.example/about>"
+  example page_text("<html><body><a href=\"vote?id=1\"><div class='arrow'></div></a>Story</body></html>", "https://n.example/") == "Story"
+  example page_text("<html><body><p>Hi</p><img alt=\"Red car\" src=\"/i/car.jpg\"><img src=\"/logo.svg\"></body></html>", "https://c.example/p") == "Hi\n[picture: Red car <https://c.example/i/car.jpg>]"
+{
+    let head = body[0..if body.len < 400 { body.len } else { 400 }].to_lower();
+    if not (head.contains("<html") or head.contains("<!doctype html") or head.contains("<body")) { return body; }
+    let low = body.to_lower();
+    var out = list(str);
+    var href = "";
+    var opened = 0;
+    var pictures = 0;
+    var i = 0;
+    while i < body.len {
+        if body[i] != 60u8 {
+            let rel = body[i..body.len].find("<");
+            let e = if rel < 0 { body.len } else { i + rel };
+            out.push(body[i..e]);
+            i = e;
+            continue;
+        }
+        let close = body[i..body.len].find(">");
+        if close < 0 { break; }
+        let tag = low[i + 1..i + close].trim();
+        var next = i + close + 1;
+        if tag.starts_with("script") or tag.starts_with("style") or tag.starts_with("noscript") {
+            let name = if tag.starts_with("script") { "</script" } else if tag.starts_with("style") { "</style" } else { "</noscript" };
+            let end = low[next..low.len].find(name);
+            if end < 0 { break; }
+            let gt = low[next + end..low.len].find(">");
+            next = if gt < 0 { low.len } else { next + end + gt + 1 };
+        } else if tag.starts_with("a ") {
+            href = absolute(attr(body[i..i + close], "href"), url);
+            opened = out.len;
+        } else if tag.starts_with("img ") and pictures < 12 {
+            // a picture on the page, so kin can show it rather than send them to the page
+            let src = absolute(attr(body[i..i + close], "src"), url);
+            if picture_address(src) {
+                out.push(f" [picture: {attr(body[i..i + close], "alt")} <{src}>] ");
+                pictures += 1;
+            }
+        } else if tag.starts_with("meta ") and (tag.contains("og:image\"") or tag.contains("twitter:image\"")) and pictures < 12 {
+            let src = absolute(attr(body[i..i + close], "content"), url);
+            if src.starts_with("https://") or src.starts_with("http://") { out.push(f"\n[picture: the page's own <{src}>]\n"); pictures += 1; }
+        } else if tag == "/a" {
+            // a link with no words (an icon, an arrow) is noise
+            var words = false;
+            for k in opened..out.len { if out[k].trim() != "" { words = true; } }
+            if href != "" and words and not href.starts_with("javascript") { out.push(f" <{href}>"); }
+            href = "";
+        } else if block_tag(tag) {
+            out.push("\n");
+        } else {
+            out.push(" ");
+        }
+        i = next;
+    }
+    let text = join(out, "").replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+        .replace("&#39;", "'").replace("&#x27;", "'").replace("&amp;", "&");
+    var kept = list(str);
+    for l in text.lines() {
+        let w = join(l.words(), " ");
+        if w != "" { kept.push(w); }
+    }
+    return join(kept, "\n");
+}
+
+// the value of a tag's attribute (in quotes or not), or ""
+fn attr(tag: str, name: str) -> str
+  example attr("<a class=x href=\"/a?b=1\">", "href") == "/a?b=1"
+  example attr("<a href='y'>", "href") == "y"
+  example attr("<a href=z>", "href") == "z"
+  example attr("<a>", "href") == ""
+{
+    let at = tag.to_lower().find(f"{name}=");
+    if at < 0 { return ""; }
+    let v = at + name.len + 1;
+    if v >= tag.len { return ""; }
+    let q = tag[v];
+    if q == 34u8 or q == 39u8 {
+        let end = tag[v + 1..tag.len].find(if q == 34u8 { "\"" } else { "'" });
+        return if end < 0 { "" } else { tag[v + 1..v + 1 + end] };
+    }
+    var e = v;
+    while e < tag.len and tag[e] != 32u8 and tag[e] != 62u8 { e += 1; }
+    return tag[v..e];
+}
+
+// a link's address made whole against the page it was on
+fn absolute(href: str, page: str) -> str
+  example absolute("https://a.example/x", "https://b.example/") == "https://a.example/x"
+  example absolute("/x", "https://b.example/p/q") == "https://b.example/x"
+  example absolute("x?id=1", "https://b.example/p/q") == "https://b.example/p/x?id=1"
+  example absolute("#top", "https://b.example/") == ""
+{
+    if href == "" or href.starts_with("#") or href.starts_with("mailto:") { return ""; }
+    if href.starts_with("http://") or href.starts_with("https://") { return href; }
+    let s = page.find("://");
+    if s < 0 { return href; }
+    let slash = page[s + 3..page.len].find("/");
+    let origin = if slash < 0 { page } else { page[0..s + 3 + slash] };
+    if href.starts_with("//") { return f"{page[0..s + 1]}{href}"; }
+    if href.starts_with("/") { return f"{origin}{href}"; }
+    let path = if slash < 0 { "/" } else { page[s + 3 + slash..page.len] };
+    var last = 0;
+    for k in 0..path.len { if path[k] == 47u8 { last = k; } }
+    return f"{origin}{path[0..last + 1]}{href}";
+}
+
+fn block_tag(tag: str) -> bool {
+    let t = if tag.starts_with("/") { tag[1..tag.len] } else { tag };
+    let n = t.words();
+    let name = if n.len > 0 { n[0].replace("/", "") } else { "" };
+    return name == "p" or name == "div" or name == "br" or name == "tr" or name == "li" or name == "h1" or name == "h2"
+        or name == "h3" or name == "h4" or name == "title" or name == "table" or name == "section" or name == "article"
+        or name == "header" or name == "footer" or name == "ul" or name == "ol" or name == "hr" or name == "td";
+}
+
+// a few words for the page while kin works, from the action itself
+// the first n words of a text, so a note stays a glance long
+pub fn first_words(s: str, n: i64) -> str
+  example first_words("Lisbon Portugal weather forecast December 19", 4) == "Lisbon Portugal weather forecast"
+  example first_words("Bath weather", 4) == "Bath weather"
+{
+    var out = list(str);
+    for w in s.words() { if out.len < n { out.push(w); } }
+    return join(out, " ");
+}
+
+pub fn doing(a: str) -> str
+  example doing("{\"action\": \"search\", \"query\": \"Bath weather\"}") == "Looking up Bath weather"
+  example doing("{\"action\": \"search\", \"query\": \"Lisbon Portugal weather forecast December 19\"}") == "Looking up Lisbon Portugal weather forecast"
+  example doing("{\"action\": \"fetch\", \"url\": \"https://www.bbc.co.uk/weather\"}") == "Reading BBC"
+  example doing("{\"action\": \"put\", \"kind\": \"table\"}") == "Writing it down"
+  example doing("{\"action\": \"use\", \"name\": \"day_events\"}") == "Using day events"
+  example doing("{\"action\": \"look\"}") == "Looking at your screen"
+{
+    let k = json_str(a, "action", "");
+    if k == "search" {
+        let more = json_len(a, "also");
+        let q = first_words(json_str(a, "query", ""), 4);
+        return if more > 0 { f"Looking up {q} and {more} more" } else { f"Looking up {q}" };
+    }
+    if k == "fetch" {
+        return f"Reading {service_name(url_host(json_str(a, "url", "")))}";
+    }
+    if k == "read" { return "Reading closely"; }
+    if k == "look" { return "Looking at your screen"; }
+    if k == "put" { return "Writing it down"; }
+    if k == "grow" { return "Learning to do this"; }
+    if k == "use" { return f"Using {json_str(a, "name", "").replace("_", " ")}"; }
+    return "Remembering";
+}
+
+// ---- shapes: how a table was made from fetched JSON, so a repeat can make it again with no model ----
+
+// one value in JSON data as table text: strings as they are, other values as written, "" when absent
+pub fn cell(data: str, path: str) -> str uses Alloc
+  example cell("{\"a\": {\"b\": \"x\"}}", "a.b") == "x"
+  example cell("{\"n\": 84.2}", "n") == "84.2"
+  example cell("{\"n\": 1}", "m") == ""
+{
+    if not json_has(data, path) { return ""; }
+    let raw = json_raw(data, path).trim();
+    return if raw.starts_with("\"") { json_str(data, path, "") } else if raw == "null" { "" } else { raw };
+}
+
+// an ISO time as a short one: "2026-12-16T10:05:00Z" is "16 Dec 10:05"; anything else as it is
+pub fn short_time(iso: str) -> str uses Alloc
+  example short_time("2026-12-16T10:05:00Z") == "16 Dec 10:05"
+  example short_time("2026-03-01") == "1 Mar"
+  example short_time("soon") == "soon"
+{
+    if iso.len < 10 or iso[4] != 45u8 or iso[7] != 45u8 or not is_i64(iso[5..7]) or not is_i64(iso[8..10]) { return iso; }
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let m = parse_i64(iso[5..7], 0);
+    if m < 1 or m > 12 { return iso; }
+    let day = f"{parse_i64(iso[8..10], 0)} {months[m - 1]}";
+    return if iso.len >= 16 and iso[10] == 84u8 { f"{day} {iso[11..16]}" } else { day };
+}
+
+// the table a shape makes from data: {"columns": [...], "rows": [[...]]}, or "" when it finds no rows
+// shape: {"rows": "dot path to the list", "columns": [{"title": "...", "path": "dot path in one item", "format": "date" or ""}]}
+pub fn apply_shape(data: str, shape: str) -> str uses Alloc
+  example apply_shape("{\"r\": {\"list\": [{\"s\": \"Hi\", \"at\": \"2026-12-16T10:05:00Z\"}]}}", "{\"rows\": \"r.list\", \"columns\": [{\"title\": \"Subject\", \"path\": \"s\"}, {\"title\": \"When\", \"path\": \"at\", \"format\": \"date\"}]}") == "{\"columns\": [\"Subject\", \"When\"], \"rows\": [[\"Hi\", \"16 Dec 10:05\"]]}"
+  example apply_shape("{\"h\": [{\"t\": \"Story\", \"u\": \"https://a.b/c\"}]}", "{\"rows\": \"h\", \"columns\": [{\"title\": \"Story\", \"path\": \"t\", \"format\": \"link\", \"link\": \"u\"}]}") == "{\"columns\": [\"Story\"], \"rows\": [[\"[Story](https://a.b/c)\"]]}"
+  example apply_shape("{\"h\": [{\"t\": \"a\"}, {\"t\": \"b\"}, {\"t\": \"c\"}]}", "{\"rows\": \"h\", \"limit\": 2, \"columns\": [{\"title\": \"#\", \"path\": \"#\"}, {\"title\": \"T\", \"path\": \"t\"}]}") == "{\"columns\": [\"#\", \"T\"], \"rows\": [[\"1\", \"a\"], [\"2\", \"b\"]]}"
+  example apply_shape("{\"r\": []}", "{\"rows\": \"r\", \"columns\": [{\"title\": \"A\", \"path\": \"a\"}]}") == ""
+  example apply_shape("not json", "{\"rows\": \"r\", \"columns\": []}") == ""
+{
+    let items = json_str(shape, "rows", "");
+    let ncols = json_len(shape, "columns");
+    if not json_valid(data) or not json_valid(shape) or ncols < 1 or json_len(data, items) < 1 { return ""; }
+    var titles = list(str);
+    for c in 0..ncols { titles.push(json_quote(json_str(shape, f"columns.{c}.title", ""))); }
+    var rows = list(str);
+    let limit = json_i64(shape, "limit", 0);
+    let n = if limit > 0 and limit < json_len(data, items) { limit } else { json_len(data, items) };
+    for i in 0..n {
+        var cells = list(str);
+        for c in 0..ncols {
+            let path = json_str(shape, f"columns.{c}.path", "");
+            let v = if path == "#" { f"{i + 1}" } else { cell(data, f"{items}.{i}.{path}") };
+            let format = json_str(shape, f"columns.{c}.format", "");
+            let url = cell(data, f"{items}.{i}.{json_str(shape, f"columns.{c}.link", "")}");
+            if format == "date" { cells.push(json_quote(short_time(v))); }
+            else if format == "link" and url != "" { cells.push(json_quote(f"[{v}]({url})")); }
+            else { cells.push(json_quote(v)); }
+        }
+        rows.push(f"[{join(cells, ", ")}]");
+    }
+    return f"{{\"columns\": [{join(titles, ", ")}], \"rows\": [{join(rows, ", ")}]}}";
+}
+
+// whether a shape remade the table the model made: as many rows and columns, and most first-row cells the same
+pub fn same_table(made: str, remade: str) -> bool
+  example same_table("{\"columns\": [\"A\", \"B\"], \"rows\": [[\"x\", \"y\"], [\"z\", \"w\"]]}", "{\"columns\": [\"A\", \"B\"], \"rows\": [[\"x\", \"y\"], [\"z\", \"w\"]]}")
+  example same_table("{\"columns\": [\"A\", \"B\"], \"rows\": [[\"x\", \"15 Dec\"]]}", "{\"columns\": [\"A\", \"B\"], \"rows\": [[\"x\", \"15 Dec 18:02\"]]}")
+  example not same_table("{\"columns\": [\"A\"], \"rows\": [[\"x\"], [\"y\"]]}", "{\"columns\": [\"A\"], \"rows\": [[\"x\"]]}")
+  example not same_table("{\"columns\": [\"A\", \"B\"], \"rows\": [[\"x\", \"y\"]]}", "{\"columns\": [\"A\", \"B\"], \"rows\": [[\"p\", \"q\"]]}")
+  example not same_table("", "{\"columns\": [\"A\"], \"rows\": [[\"x\"]]}")
+{
+    if made == "" or remade == "" or not json_valid(made) or not json_valid(remade) { return false; }
+    let ncols = json_len(made, "columns");
+    if ncols < 1 or ncols != json_len(remade, "columns") or json_len(made, "rows") < 1 or json_len(made, "rows") != json_len(remade, "rows") { return false; }
+    // a cell may be written a little differently (a date with or without its time), so one may contain the other
+    var alike = 0;
+    for c in 0..ncols {
+        let a = cell(made, f"rows.0.{c}").trim().to_lower();
+        let b = cell(remade, f"rows.0.{c}").trim().to_lower();
+        if a != "" and b != "" and (a == b or a.contains(b) or b.contains(a)) { alike += 1; }
+    }
+    return alike * 2 >= ncols;
+}
+
+// a page with small changes made: each edit's old text, found exactly, becomes its new text (first place only);
+// "" when there are no edits or an old text is not there, so nothing half-changed is kept
+pub fn apply_edits(page: str, edits: str) -> str uses Alloc
+  example apply_edits("<b>25</b> min", "[{\"old\": \"25\", \"new\": \"50\"}]") == "<b>50</b> min"
+  example apply_edits("a b", "[{\"old\": \"a\", \"new\": \"x\"}, {\"old\": \"b\", \"new\": \"y\"}]") == "x y"
+  example apply_edits("a b", "[{\"old\": \"z\", \"new\": \"x\"}]") == ""
+  example apply_edits("a b", "[]") == ""
+{
+    if json_len(edits, "") < 1 { return ""; }
+    var out = page;
+    for i in 0..json_len(edits, "") {
+        let old = json_str(edits, f"{i}.old", "");
+        let at = out.find(old);
+        if old == "" or at < 0 { return ""; }
+        out = f"{out[0..at]}{json_str(edits, f"{i}.new", "")}{out[at + old.len..out.len]}";
+    }
+    return out;
+}
+
+// ---- habits by the hour ----
+
+// a recipe's record of when it was used, with one more use at `at` ("2026-12-16T08:05"): its times (the
+// last 12, as "08:05"; older records keep "08") and the day it was last used, as JSON fields to keep
+pub fn used_at(recipe: str, at: str) -> str uses Alloc
+  example used_at("{}", "2026-12-16T08:05") == "\"hours\": [\"08:05\"], \"last\": \"2026-12-16\""
+  example used_at("{\"hours\": [\"08\"]}", "2026-12-17T13:00") == "\"hours\": [\"08\", \"13:00\"], \"last\": \"2026-12-17\""
+  example used_at("{\"hours\": [\"08\"], \"last\": \"2026-12-16\"}", "") == "\"hours\": [\"08\"], \"last\": \"2026-12-16\""
+{
+    var hours = list(str);
+    for i in 0..json_len(recipe, "hours") { hours.push(json_quote(json_str(recipe, f"hours.{i}", ""))); }
+    var last = json_str(recipe, "last", "");
+    if at.len == 16 {
+        hours.push(json_quote(at[11..16]));
+        last = at[0..10];
+    }
+    var kept = list(str);
+    for i in 0..hours.len { if i + 12 >= hours.len { kept.push(hours[i]); } }
+    return f"\"hours\": [{join(kept, ", ")}], \"last\": {json_quote(last)}";
+}
+
+// how many of a recipe's uses were within an hour of `at`'s hour
+pub fn near_hour(recipe: str, at: str) -> i64
+  example near_hour("{\"hours\": [\"08\", \"09\", \"13\", \"07\"]}", "2026-12-18T08:10") == 3
+  example near_hour("{\"hours\": [\"23\", \"00\"]}", "2026-12-18T00:30") == 2
+  example near_hour("{}", "2026-12-18T08:10") == 0
+  example near_hour("{\"hours\": [\"08:05\", \"08:00\", \"19:00\"]}", "2026-12-18T08:10") == 2
+{
+    if at.len != 16 { return 0; }
+    let h = parse_i64(at[11..13], 0);
+    var n = 0;
+    for i in 0..json_len(recipe, "hours") {
+        let t = json_str(recipe, f"hours.{i}", "");
+        let gap = parse_i64(if t.len >= 2 { t[0..2] } else { t }, -9) - h;
+        if gap >= -1 and gap <= 1 or gap == 23 or gap == -23 { n += 1; }
+    }
+    return n;
+}
+
+// how far, in minutes, `at` is from the nearest time the recipe is usually used (a bare hour counts as
+// its start); a large number when it has no times
+pub fn minutes_off(recipe: str, at: str) -> i64
+  example minutes_off("{\"hours\": [\"08:00\", \"08:02\"]}", "2026-12-18T08:00") == 0
+  example minutes_off("{\"hours\": [\"08:10\", \"08:12\"]}", "2026-12-18T08:00") == 10
+  example minutes_off("{\"hours\": [\"23:50\"]}", "2026-12-18T00:05") == 15
+  example minutes_off("{\"hours\": [\"08\"]}", "2026-12-18T08:20") == 20
+  example minutes_off("{}", "2026-12-18T08:00") == 9999
+{
+    if at.len != 16 { return 9999; }
+    let now = parse_i64(at[11..13], 0) * 60 + parse_i64(at[14..16], 0);
+    var best = 9999;
+    for i in 0..json_len(recipe, "hours") {
+        let t = json_str(recipe, f"hours.{i}", "");
+        if t.len >= 2 {
+            let m = parse_i64(t[0..2], 0) * 60 + if t.len == 5 { parse_i64(t[3..5], 0) } else { 0 };
+            var gap = m - now;
+            if gap < 0 { gap = 0 - gap; }
+            if 1440 - gap < gap { gap = 1440 - gap; }
+            if gap < best { best = gap; }
+        }
+    }
+    return best;
+}
+
+// how strongly a habit belongs on screen at `at`: used twice or more, within the last two weeks, and more so
+// at the hours it is usually wanted; 0 when it does not belong
+pub fn habit_score(recipe: str, at: str) -> i64
+  example habit_score("{\"uses\": 3, \"hours\": [\"08\", \"08\", \"08\"], \"last\": \"2026-12-17\"}", "2026-12-18T08:00") == 18
+  example habit_score("{\"uses\": 3, \"hours\": [\"08\", \"08\", \"08\"], \"last\": \"2026-12-17\"}", "2026-12-18T19:00") == 3
+  example habit_score("{\"uses\": 1, \"hours\": [\"08\"], \"last\": \"2026-12-17\"}", "2026-12-18T08:00") == 0
+  example habit_score("{\"uses\": 5, \"hours\": [\"08\"], \"last\": \"2026-11-01\"}", "2026-12-18T08:00") == 0
+{
+    if json_i64(recipe, "uses", 1) < 2 or at.len != 16 { return 0; }
+    let last = json_str(recipe, "last", "");
+    if last.len == 10 and date_days(at[0..10]) - date_days(last) > 14 { return 0; }
+    return json_i64(recipe, "uses", 1) + 5 * near_hour(recipe, at);
+}
+
+// a JSON object with one field set (added at the end, or replaced where it is); value is raw JSON
+pub fn set_field(obj: str, key: str, value: str) -> str uses Alloc
+  example set_field("{\"a\": 1, \"b\": 2}", "b", "3") == "{\"a\": 1, \"b\": 3}"
+  example set_field("{\"a\": 1}", "c", "\"x\"") == "{\"a\": 1, \"c\": \"x\"}"
+  example set_field("not json", "c", "1") == "{\"c\": 1}"
+{
+    var parts = list(str);
+    var done = false;
+    if json_valid(obj) {
+        for k in json_keys(obj, "") {
+            if k == key { parts.push(f"{json_quote(k)}: {value}"); done = true; }
+            else { parts.push(f"{json_quote(k)}: {json_raw(obj, k)}"); }
+        }
+    }
+    if not done { parts.push(f"{json_quote(key)}: {value}"); }
+    return f"{{{join(parts, ", ")}}}";
+}
+
+// an address that is a picture itself, worth showing: a photo file, not an icon, logo or tracking pixel
+pub fn picture_address(url: str) -> bool
+  example picture_address("https://c.example/i/car.jpg") == true
+  example picture_address("https://c.example/i/car.webp?w=800") == true
+  example picture_address("https://c.example/logo.png") == false
+  example picture_address("https://c.example/a.svg") == false
+  example picture_address("data:image/png;base64,xx") == false
+{
+    if not url.starts_with("https://") and not url.starts_with("http://") { return false; }
+    let q = url.find("?");
+    let path = (if q < 0 { url } else { url[0..q] }).to_lower();
+    let photo = path.ends_with(".jpg") or path.ends_with(".jpeg") or path.ends_with(".png") or path.ends_with(".webp");
+    let small = path.contains("logo") or path.contains("icon") or path.contains("sprite") or path.contains("avatar") or path.contains("pixel") or path.contains("badge");
+    return photo and not small;
+}
+
+// a name safe to save under: only its last part, plain letters, digits, spaces, dots, dashes and underscores,
+// never hidden, at most 80 characters; "kin.txt" if nothing is left
+pub fn file_name(name: str) -> str uses Alloc
+  example file_name("lotus-cars.md") == "lotus-cars.md"
+  example file_name("../../etc/passwd") == "passwd"
+  example file_name(".zshrc") == "zshrc"
+  example file_name("a/b: notes?.txt") == "b notes.txt"
+  example file_name("") == "kin.txt"
+{
+    var last = name;
+    let parts = name.split("/");
+    if parts.len > 0 { last = parts[parts.len - 1]; }
+    var out = "";
+    for i in 0..last.len {
+        let c = last[i];
+        let ok = (c >= 97u8 and c <= 122u8) or (c >= 65u8 and c <= 90u8) or (c >= 48u8 and c <= 57u8)
+            or c == 32u8 or c == 46u8 or c == 45u8 or c == 95u8;
+        if ok and out.len < 80 { out = f"{out}{last[i..i + 1]}"; }
+    }
+    var clean = out.trim();
+    while clean.starts_with(".") { clean = clean[1..clean.len].trim(); }
+    if clean == "" { return "kin.txt"; }
+    return clean;
+}
+
+// a name with a number before its extension, as the Mac numbers copies: "notes.md", 2 -> "notes 2.md"
+pub fn numbered(name: str, n: i64) -> str uses Alloc
+  example numbered("notes.md", 2) == "notes 2.md"
+  example numbered("notes", 3) == "notes 3"
+  example numbered("a.b.txt", 2) == "a.b 2.txt"
+{
+    var dot = -1;
+    for i in 0..name.len {
+        if name[i] == 46u8 { dot = i; }
+    }
+    if dot <= 0 { return f"{name} {n}"; }
+    return f"{name[0..dot]} {n}{name[dot..name.len]}";
+}
+
+// the window kin looks at: the frontmost one of another app, big enough to hold something (not a menu-bar item
+// or a palette), never kin's own; -1 when there is none
+pub fn seen_window(ws: str) -> i64
+  example seen_window("[{\"app\": \"Kin\", \"width\": 1024, \"height\": 700}, {\"app\": \"Safari\", \"width\": 1200, \"height\": 800}]") == 1
+  example seen_window("[{\"app\": \"Finder\", \"width\": 40, \"height\": 22}, {\"app\": \"Mail\", \"width\": 900, \"height\": 600}]") == 1
+  example seen_window("[{\"app\": \"kin\", \"width\": 1024, \"height\": 700}]") == -1
+  example seen_window("[]") == -1
+  example seen_window("[{\"app\": \"universalAccessAuthWarn\", \"width\": 500, \"height\": 300}, {\"app\": \"System Settings\", \"width\": 700, \"height\": 600}, {\"app\": \"Safari\", \"width\": 1200, \"height\": 800}]") == 2
+{
+    for i in 0..json_len(ws, "") {
+        let app = json_str(ws, f"{i}.app", "");
+        if not system_window(app) and json_i64(ws, f"{i}.width", 0) >= 240 and json_i64(ws, f"{i}.height", 0) >= 160 { return i; }
+    }
+    return -1;
+}
+
+// kin itself, and the Mac's own windows that are never what someone means by "this": its alerts and permission
+// prompts (named in lower case, like universalAccessAuthWarn), the Dock, menus and System Settings
+fn system_window(app: str) -> bool
+  example system_window("kin")
+  example system_window("universalAccessAuthWarn")
+  example system_window("System Settings")
+  example not system_window("Safari")
+{
+    if app == "" or app.to_lower() == "kin" or app[0] >= 97u8 and app[0] <= 122u8 { return true; }
+    for s in ["Window Server", "Dock", "Control Center", "SystemUIServer", "Notification Center", "Spotlight", "WindowManager", "System Settings", "System Preferences", "Screenshot"] {
+        if app == s { return true; }
+    }
+    return false;
+}
+
+// whether a fetch sends or changes something, rather than only reading. GET and HEAD read; so does a POST that
+// only asks: JMAP calls that get or query (mail, as Fastmail speaks it), or a GraphQL query that is no mutation
+pub fn sends(method: str, body: str) -> bool
+  example not sends("GET", "")
+  example not sends("head", "")
+  example sends("POST", "{\"to\": \"anna@example.org\"}")
+  example sends("delete", "")
+  example not sends("POST", "{\"using\": [], \"methodCalls\": [[\"Email/query\", {}, \"a\"], [\"Email/get\", {}, \"b\"]]}")
+  example sends("POST", "{\"using\": [], \"methodCalls\": [[\"Email/set\", {}, \"a\"], [\"EmailSubmission/set\", {}, \"b\"]]}")
+  example not sends("POST", "{\"query\": \"{ viewer { login } }\"}")
+  example not sends("POST", "{\"query\": \"query Q { issues { title } }\"}")
+  example sends("POST", "{\"query\": \"mutation { addStar(id: 1) { ok } }\"}")
+{
+    let m = method.trim().to_upper();
+    if m == "" or m == "GET" or m == "HEAD" { return false; }
+    if m != "POST" or not json_valid(body) { return true; }
+    if json_has(body, "methodCalls") {
+        let n = json_len(body, "methodCalls");
+        if n == 0 { return true; }
+        for i in 0..n {
+            let call = json_str(body, f"methodCalls.{i}.0", "");
+            if not (call.ends_with("/get") or call.ends_with("/query") or call.ends_with("/changes") or call.ends_with("/queryChanges")) { return true; }
+        }
+        return false;
+    }
+    let q = json_str(body, "query", "").trim();
+    if q != "" { return q.contains("mutation") or not (q.starts_with("{") or q.starts_with("query")); }
+    return true;
+}
+
+// what a send does, in the person's words: the model's own line, or the method and host
+pub fn send_words(a: str) -> str uses Alloc
+  example send_words("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://gmail.googleapis.com/x\", \"text\": \"Email Tom: Lunch on Friday\"}") == "Email Tom: Lunch on Friday"
+  example send_words("{\"action\": \"fetch\", \"method\": \"DELETE\", \"url\": \"https://api.example.com/items/3\"}") == "Delete something at api.example.com"
+  example send_words("{\"action\": \"use\", \"name\": \"send_mail\"}") == "Use send mail"
+  example send_words("{\"action\": \"put\", \"kind\": \"run\", \"body\": \"{\\\"ability\\\": \\\"read_mail\\\", \\\"every\\\": \\\"15 minutes\\\"}\"}") == "Run read mail every 15 minutes, even when my window is closed"
+  example send_words("{\"action\": \"fetch\", \"method\": \"post\", \"url\": \"https://api.example.com/items\", \"text\": \"\"}") == "Send something to api.example.com"
+{
+    let said = json_str(a, "text", "").trim();
+    if said != "" { return said; }
+    if json_str(a, "action", "") == "use" { return f"Use {json_str(a, "name", "").replace("_", " ")}"; }
+    if json_str(a, "action", "") == "put" {
+        let b = json_str(a, "body", "{}");
+        return f"Run {json_str(b, "ability", "").replace("_", " ")} every {json_str(b, "every", "")}, even when my window is closed";
+    }
+    let host = url_host(json_str(a, "url", ""));
+    let m = json_str(a, "method", "").to_upper();
+    if m == "DELETE" { return f"Delete something at {host}"; }
+    if m == "PUT" or m == "PATCH" { return f"Change something at {host}"; }
+    return f"Send something to {host}";
+}

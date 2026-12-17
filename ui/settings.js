@@ -152,9 +152,12 @@ const Settings = (() => {
     set("s-mac-note", no.length ? `The Mac said no. Allow kin in System Settings, Privacy & Security, ${MAC_PANE[no[0]]}.`
                                 : "kin reads these and keeps up with them; it never changes them.");
   });
-  $("s-go").addEventListener("click", async () => {
-    if (await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide)) { set("s-why", "Restarting…"); vow.restart(); }
-  });
+  // a new model, thinking or classifier is kept as settings close, and kin starts again on it
+  async function switchModel() {
+    if ($("s-switch").hidden || typeof vow === "undefined") return;
+    $("s-switch").hidden = true;
+    if (await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide)) vow.restart();
+  }
   // everything kin has, as files in Downloads; and an export's kin.json taken back in
   const memoryNote = (text) => { $("s-memory-note").hidden = !text; set("s-memory-note", text); };
   $("s-export").addEventListener("click", async () => {
@@ -182,6 +185,7 @@ const Settings = (() => {
     queueMicrotask(() => dispatchEvent(new Event("settings")));
     if (open) { panel.hidden = false; panel.getBoundingClientRect(); panel.classList.add("on"); load(); }
     else {
+      switchModel();
       panel.classList.remove("on");
       setTimeout(() => { if (!panel.classList.contains("on")) panel.hidden = true; }, 420);
       const line = document.getElementById("line");

@@ -71,8 +71,13 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
   let fields = null, filling = -1, f = 0;
   let hx = at ? at[0] : innerWidth / 2, hy = at ? at[1] : innerHeight / 2, homeX = hx, homeY = hy, alive = true;
 
-  // the ink colour is read now and then, not every frame (reading styles each frame stalls typing)
-  let ink = getComputedStyle(canvas).color, frame = 0, last = null;
+  // the ink colour is read now and then, not every frame (reading styles each frame stalls typing), and at once when
+  // the theme or the Mac's appearance changes. It is read from the page's root: WebKit does not always restyle a
+  // canvas when the Mac turns dark, so the canvas's own colour can stay the old ink
+  const inkNow = () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || getComputedStyle(canvas).color;
+  let ink = inkNow(), frame = 0, last = null;
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { ink = inkNow(); });
+  new MutationObserver(() => { ink = inkNow(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   function fit() { canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; last = null; }
   fit();
   addEventListener("resize", fit);
@@ -89,7 +94,7 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     const step = (then === null ? 16.7 : Math.min(50, Math.max(4, now - then))) / 16.7;
     then = now;
     const ease = (c) => 1 - Math.pow(1 - c, step);
-    if (++frame % 60 === 0) ink = getComputedStyle(canvas).color;
+    if (++frame % 60 === 0) ink = inkNow();
     k += (want[0] - k) * ease(0.035);
     o += (want[1] - o) * ease(0.05);
     d += (want[2] - d) * ease(want[2] > d ? 0.004 : 0.03);   // loosening is slow, gathering is quick

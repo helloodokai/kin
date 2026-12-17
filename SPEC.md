@@ -123,19 +123,25 @@ Reference: the film *Her*. Almost no interface: simple, minimal, only what the m
 
 Names for all of this are in docs/vocabulary.md; use those words everywhere.
 
-The screen has three places and a presence, and nothing else. kin's prompt describes them too, so it
+The screen has four places and a presence, and nothing else. kin's prompt describes them too, so it
 answers for the place its words will land.
 
 | Place | Holds | Voice |
 |---|---|---|
 | Top: the thread | the gist (what this is about and how it is going, kept by the model); while kin works, what it is doing now, after a dot | kin's, soft |
 | Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
+| Left: the edge | what is at hand (ADR 0025): a few things kept in view, each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
 | Bottom: your line | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |
 | kin itself | a cloud of motes that works under the thread and rests in empty space, clear of anything you need | none |
 
 Words form out of blur and dissolve back; nothing pops in. When the answer recedes the thread stays,
 fainter: where you were. Later, sight and video join the same places (what kin sees is context in the
 thread, what it shows is the answer); kin does not drive other apps.
+
+Nothing past stays on screen, but nothing is lost: every answer leaves a trail line kin can be asked back for by when
+as well as what ("what did you just say?", "back to what we were saying at lunchtime"; ADR 0024). Anything
+dropped on kin is understood and kept at hand, and a small presence of kin's own stays within reach outside its
+window (ADR 0026).
 
 ## 10. The foundation (v1)
 
@@ -167,7 +173,8 @@ keeps (ADR 0010). v0 only records what happened so that later versions can learn
 
 ## 12. Not yet
 
-iOS, sharing between people, more than one window.
+iOS, sharing between people, more than one window beyond kin's small presence (ADR 0026), moving kin's memory
+between devices.
 
 ## 13. First milestone (v0, met)
 

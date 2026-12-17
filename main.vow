@@ -306,10 +306,17 @@ pub fn film_play(url: str, top: i64, side: i64, bottom: i64) -> bool uses Fs(rea
 // a network error without how long it took ("after 3 ms"), which says nothing to the person and would make the
 // same failure read differently each time
 fn without_timing(error: str) -> str uses Alloc
-  example without_timing("Failed to connect to 127.0.0.1 port 9 after 0 ms: Couldn't connect to server") == "Failed to connect to 127.0.0.1 port 9: Couldn't connect to server"
+  example without_timing("Failed to connect to 127.0.0.1 port 9 after 0 ms: Couldn't connect to server") == "Failed to connect to 127.0.0.1 port 9: could not connect"
   example without_timing("Resolving timed out after 5002 milliseconds") == "Resolving timed out"
   example without_timing("SSL error") == "SSL error"
+  example without_timing("Failed to connect to 127.0.0.1 port 9 after 10002 ms: Timeout was reached") == "Failed to connect to 127.0.0.1 port 9: could not connect"
 {
+    // a failed connection reads the same whether it was refused or timed out: either way nothing answered there
+    if error.starts_with("Failed to connect") {
+        let colon = error.find(" after ");
+        let head = if colon < 0 { error } else { error[0..colon] };
+        return f"{head.replace(": Couldn't connect to server", "")}: could not connect";
+    }
     let at = error.find(" after ");
     if at < 0 { return error; }
     let rest = error[at + 7..error.len];

@@ -651,5 +651,5 @@ const Blocks = (() => {
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text) => shortened(String(text || "").trim(), LONG);
-  return { say, ask, show, table, chart, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep };
+  return { say, ask, show, table, chart, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
 })();

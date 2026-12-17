@@ -1,7 +1,7 @@
-# 0024: Recall: kin remembers when, as a person does
+# 0024: Revisit by when: kin remembers when, as a person does
 
-Status: proposed
-Scope: the trail (`leave_trail`, `trail_for`, `lately`), revisit (`past_thread`), a new `Ask.Recall`; docs/foundation.md F7.1
+Status: accepted
+Scope: the trail (`leave_trail`, `trail_for`, `lately`), revisit (`past_thread`, `back_when`, `within`), a new `Ask.LookBack`; the Shoal's remembering; docs/foundation.md F7.1
 
 ## Context
 
@@ -18,16 +18,17 @@ actually said.
   asked, what kin said in full (words, not blocks; a table or picture is kept as what it was, such as "a table
   of trains to Bristol"), the things it touched (links to people, places and things), and the thread it belonged
   to. Nothing is shown. What lasts is in the store, not on screen, as before.
-- **Recall by time as well as meaning.** A request that points back in time ("just", "earlier", "this morning",
-  "at lunchtime", "yesterday", "on Monday", "last week") is a recall. The time words become a window on the
+- **Back by time as well as meaning.** A request that points back in time ("just", "earlier", "this morning",
+  "at lunchtime", "yesterday", "on Monday", "last week") is a **look back** (to hear what was said) or a
+  **revisit** (to carry on with it). The time words become a window on the
   person's own clock (lunchtime is 12:00 to 14:30 in their day, "just" is the last answer), and the trail lines in
-  that window are ranked by meaning against the rest of the request. Without time words, recall is by meaning,
+  that window are ranked by meaning against the rest of the request. Without time words, it is by meaning,
   as the trail is now.
 - **What comes back.** "What did you just say?" says the last answer again. "What were we talking about
   yesterday?" is a few gists, each a line, newest first. "Back to what we were saying at lunchtime" revisits
   that line's thread: its gist forms in the thread and kin picks up where it was, the answer included. There
   is never a transcript, only the line asked for.
-- **How it felt, lightly.** When an answer plainly came at a tone (they were rushed, worried, pleased), the model
+- **How it felt, lightly (later).** When an answer plainly came at a tone (they were rushed, worried, pleased), the model
   may give one word for it, kept as a guess in the ADR 0020 sense. It helps kin pick up a thread in the right
   way ("you were worried about the surveyor's report"); it is never shown on its own and can be forgotten like
   any fact.
@@ -39,9 +40,11 @@ actually said.
 - The conversations kin has become something the person can come back to, by when as well as what, with no
   history list.
 - A trail line costs one embedding, as now, and more storage for the full words.
-- "moment" stays the name of a picture way; the new word is **recall** (the asking back), with the **trail**
-  as what is recalled.
-- "Find out what John thinks about this House of Lords stuff" is not recall: it reads John's words from the
-  person's mail and messages, through doors and abilities, as an offshoot. Recall is kin's own memory of its
-  own conversations.
+- "moment" stays the name of a picture way and "recall" the asking what kin keeps; the new word is **look back**,
+  and revisit gains time.
+- The Shoal is seen to remember: thinking back it turns slowly the other way, each mote drawn in and out again in
+  its own time (**remembering**), before it answers or says its words again.
+- "Find out what John thinks about this House of Lords stuff" is not a look back: it reads John's words from the
+  person's mail and messages, through doors and abilities, as an offshoot. Looking back is kin's own memory of
+  its own conversations.
 - Moving between devices does not carry the trail yet. When it comes, the keeper is the natural place to sync from.

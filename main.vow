@@ -1101,6 +1101,10 @@ struct Thread {
 const TRAIL_SAID: i64 = 220;
 const TRAIL_LOOK: i64 = 400;
 const TRAIL_SHOWN: i64 = 4;
+// what kin said is kept in full (up to this), so it can be said again; looking back shows this many lines, each this long
+const TRAIL_WORDS: i64 = 6000;
+const TRAIL_BACK: i64 = 12;
+const TRAIL_BACK_SAID: i64 = 500;
 // the largest picture kin fetches for the page
 const IMAGE_MAX: i64 = 20000000;
 // the status run.sh takes as "open kin again"
@@ -1131,7 +1135,8 @@ fn wanted(context: str) -> f64 uses Model, Alloc
 union Ask {
     Recall 'they ask what kin knows, remembers or keeps about them (never about the world), their habits, how it does things, or what kin itself has done for them',
     Change 'they tell kin to forget, stop, drop or correct something it keeps about them or does for them by habit',
-    Revisit 'they want to go back to something they talked about with kin before',
+    LookBack 'they ask what was said or talked about with kin at some time before, to hear it, not to carry on with it: what kin just said, what they talked about yesterday or this morning',
+    Revisit 'they want to go back to something they talked about with kin before and carry on with it',
     Task 'they want something done, found or answered: anything else, including questions about the world',
 }
 
@@ -1143,6 +1148,9 @@ fn asks(said: str) -> Ask uses Model, Alloc
   example asks("stop showing me the weather when I open you") == Ask.Change
   example asks("what were we saying about the Lisbon trip?") == Ask.Revisit
   example asks("go back to the boiler quotes from yesterday") == Ask.Revisit
+  example asks("back to what we were saying at lunchtime") == Ask.Revisit
+  example asks("what did you just say?") == Ask.LookBack
+  example asks("what were we talking about yesterday?") == Ask.LookBack
   example asks("what's the weather in Lisbon this weekend") == Ask.Task
   example asks("what do you know about the Manchester Compact?") == Ask.Task
 {
@@ -1193,21 +1201,55 @@ fn usual_time(recipe: str) -> str uses Alloc
 }
 
 // the person wants an earlier conversation back: the past thread that fits best, or ""
-fn past_thread(d: i64, said: str) -> str uses Db(read), Model, Alloc {
+// (when it names a time, "FROM TO" from back_when, only the threads from then are offered, if there are any)
+fn past_thread(d: i64, said: str, when: str) -> str uses Db(read), Model, Alloc {
     let rows = docs_of_kind(d, "past", 30);
     var ids = list(i64);
     var options = list(str);
+    let windowed = when != "" and when != "just" and any_past_in(d, rows, when);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let b = json_str(get_doc(d, id), "body", "{}");
+        if windowed and not within(json_str(b, "at", ""), when) { continue; }
         ids.push(id);
-        options.push(f"{json_str(b, "gist", "")} (they asked: {json_str(b, "outcome", "")})");
+        options.push(f"{json_str(b, "gist", "")} (they asked: {json_str(b, "outcome", "")}; last talked about {json_str(b, "at", "earlier")})");
     }
     if ids.len == 0 { return ""; }
+    // the one conversation from the time they named is the one they mean
+    if windowed and ids.len == 1 { return f"{ids[0]}"; }
     options.push("none of these");
     let i = choose(said, options);
     if i < 0 or i >= ids.len { return ""; }
     return f"{ids[i]}";
+}
+
+fn any_past_in(d: i64, rows: str, when: str) -> bool uses Db(read), Alloc {
+    for i in 0..json_len(rows, "") {
+        if within(json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "at", ""), when) { return true; }
+    }
+    return false;
+}
+
+// whether a time ("2026-12-17T13:05") falls in a window from back_when ("FROM TO")
+fn within(at: str, when: str) -> bool uses Alloc
+  example within("2026-12-17T13:05", "2026-12-17T11:30 2026-12-17T14:30")
+  example not within("2026-12-17T15:05", "2026-12-17T11:30 2026-12-17T14:30")
+  example not within("", "2026-12-17T11:30 2026-12-17T14:30")
+  example not within("2026-12-17T13:05", "")
+{
+    let parts = when.words();
+    if parts.len != 2 or at.len < 16 { return false; }
+    return at[0..16] >= parts[0] and at[0..16] <= parts[1];
+}
+
+fn looks_back(a: Ask) -> bool {
+    match a {
+        Recall => { return false; }
+        Change => { return false; }
+        LookBack => { return true; }
+        Revisit => { return false; }
+        Task => { return false; }
+    }
 }
 
 // a habit kin got wrong: the second time it is corrected it is dropped
@@ -1237,6 +1279,7 @@ fn changes(a: Ask) -> bool {
     match a {
         Recall => { return false; }
         Change => { return true; }
+        LookBack => { return false; }
         Revisit => { return false; }
         Task => { return false; }
     }
@@ -1259,6 +1302,7 @@ fn recalls(a: Ask) -> bool {
     match a {
         Recall => { return true; }
         Change => { return false; }
+        LookBack => { return false; }
         Revisit => { return false; }
         Task => { return false; }
     }
@@ -1632,8 +1676,16 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Env, 
         match ask {
             Recall => { told = ""; }
             Change => { told = "They asked you to forget, stop or change something you keep (listed in Documents with ids): put the id of each thing to remove in forget; if only part of a line should go, also put the rest back in about. Then confirm in one short line. If nothing fits, say so."; }
+            LookBack => {
+                // "what did you just say?" is answered at once, with kin's own words, no model
+                if back_when(typed, json_str(input, "now", "")) == "just" {
+                    let last = last_words(d);
+                    if last != "" { return f"[{back_block(last)}]"; }
+                }
+                told = "They ask what was said or talked about before. Answer from the trail lines in Documents alone, in a few short lines, newest first: what it was about and what came of it, not a transcript. If none fits, say so in one line.";
+            }
             Revisit => {
-                let past = past_thread(d, typed);
+                let past = past_thread(d, typed, back_when(typed, json_str(input, "now", "")));
                 if past != "" {
                     put_away(d, t);
                     t = load_thread(json_str(get_doc(d, parse_i64(past, 0)), "body", "{}"));
@@ -1647,6 +1699,12 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Env, 
         if told != "" { t.facts = keep_facts(t.facts, list_of([told])); }
         if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{lately(d)}\nWhat you did for them since yesterday, newest first (the record):\n{record_lines(d, date_add_days(day_of(t.now, now_local()), -1))}"; }
         if changes(ask) { t.docs = f"Everything you keep about them, with ids:\n{kept_lines(d, true)}"; }
+        if looks_back(ask) { t.docs = f"What you talked about then (the trail), newest first:\n{looked_back(d, back_when(typed, t.at))}"; }
+        // thinking back is a step of its own on screen, so kin is seen to remember before it answers
+        if looks_back(ask) or told.starts_with("You are back") {
+            put_state(d, thread_json(t));
+            return working("Thinking back", "remember");
+        }
         if t.outcome == "" { return f"[{say_block("What would you like to do?")}]"; }
         if t.ready > 0 {
             remember(d, t.outcome, t.steps, "", t.at, json_str(get_doc(d, t.ready), "body", ""));
@@ -2075,6 +2133,13 @@ fn show_block(d: i64, mut t: Thread, kind: str, id: i64, line: str) -> str {
 // working, and waiting on jobs in the background: the page takes the next step once they are all done
 fn waiting_on(text: str, kind: str, jobs: List[i64]) -> str uses Alloc {
     return f"[{{\"type\": \"working\", \"text\": {json_quote(text)}, \"doing\": {json_quote(kind)}, \"jobs\": [{ids_json(jobs)}]}}]";
+}
+
+// kin's own words said again: the page lets kin remember them before they form
+fn back_block(text: str) -> str uses Alloc
+  example back_block("Hi") == "{\"type\": \"say\", \"text\": \"Hi\", \"back\": true}"
+{
+    return f"{{\"type\": \"say\", \"text\": {json_quote(text)}, \"back\": true}}";
 }
 
 fn working(text: str, kind: str) -> str {
@@ -2624,7 +2689,29 @@ fn leave_trail(d: i64, t: Thread, seen: str) uses Db, Model {
     let said = clip(seen.replace("\n", " "), TRAIL_SAID);
     let v = try_embed(f"{t.outcome}\n{t.gist}\n{said}");
     let vec = if v.len > 0 { f", \"vec\": {vec_json(v)}" } else { "" };
-    put_doc(d, "trail", f"{{\"at\": {json_quote(t.at)}, \"gist\": {json_quote(t.gist)}, \"asked\": {json_quote(t.outcome)}, \"said\": {json_quote(said)}{vec}}}");
+    put_doc(d, "trail", f"{{\"at\": {json_quote(t.at)}, \"gist\": {json_quote(t.gist)}, \"asked\": {json_quote(t.outcome)}, \"said\": {json_quote(said)}, \"words\": {json_quote(clip(seen, TRAIL_WORDS))}{vec}}}");
+}
+
+// what kin said last, in full, or ""
+fn last_words(d: i64) -> str uses Db(read), Alloc {
+    let b = json_str(latest_doc(d, "trail"), "body", "{}");
+    return json_str(b, "words", json_str(b, "said", ""));
+}
+
+// the trail in a window from back_when ("FROM TO"), newest first, each with its time, gist and what kin said;
+// with no window, what was talked about lately
+fn looked_back(d: i64, when: str) -> str uses Db(read), Alloc {
+    if when == "" or when == "just" { return lately(d); }
+    let rows = docs_of_kind(d, "trail", TRAIL_LOOK);
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        let b = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
+        let at = json_str(b, "at", "");
+        if not within(at, when) or out.len >= TRAIL_BACK { continue; }
+        out.push(f"{at}: about {json_str(b, "gist", "")}; they asked \"{json_str(b, "asked", "")}\"; you said: {clip(json_str(b, "words", json_str(b, "said", "")).replace("\n", " "), TRAIL_BACK_SAID)}");
+    }
+    if out.len == 0 { return "(nothing kept from then)"; }
+    return join(out, "\n");
 }
 
 // the request's own vector, made once and kept while the request is the same (a request takes several steps)

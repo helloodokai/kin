@@ -1,0 +1,4 @@
+{"name": "looks-back-yesterday", 
+ "turns": [{"text": "Help me think of a funny name for my sourdough starter.", "now": "2026-12-16T10:00"}, {"let_go": true}, {"text": "Suggest a quick lunch I can make with eggs.", "now": "2026-12-17T12:00"}, {"let_go": true}, {"text": "what were we talking about yesterday?", "now": "2026-12-17T15:00"}], 
+ "screen": ["sourdough"], 
+ "not_screen": ["eggs"]}

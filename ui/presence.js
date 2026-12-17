@@ -62,10 +62,10 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
   }));
   const WANT = { resting: [0, 0, 0], idle: [0, 0, 1], stirring: [0.35, 0, 0], thinking: [1, 0, 0], speaking: [0, 1, 0],
     reaching: [0.3, 0, 0, 1], reading: [0.2, 0, 0, 0, 1], making: [0.2, 0, 0, 0, 0, 1], waiting: [0, 0, 0, 0, 0, 0, 1],
-    gear: [0, 0, 0, 0, 0, 0, 0, 1] };
-  // how much of each working motion is showing: reaching, reading, making, waiting, and the cog it becomes while
-  // the settings are open
-  const work = [0, 0, 0, 0, 0];
+    gear: [0, 0, 0, 0, 0, 0, 0, 1], remembering: [0.25, 0, 0, 0, 0, 0, 0, 0, 1] };
+  // how much of each working motion is showing: reaching, reading, making, waiting, the cog it becomes while
+  // the settings are open, and remembering
+  const work = [0, 0, 0, 0, 0, 0];
   let want = WANT.resting, k = 0, o = 0, d = 0, a = 0, ring = null;
   // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the Shoal has parted
   let fields = null, filling = -1, f = 0;
@@ -100,7 +100,7 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     d += (want[2] - d) * ease(want[2] > d ? 0.004 : 0.03);   // loosening is slow, gathering is quick
     a += ((ring ? 1 : 0) - a) * ease(0.03);
     f += ((fields ? 1 : 0) - f) * ease(0.03);
-    for (let i = 0; i < 5; i++) work[i] += ((want[3 + i] || 0) - work[i]) * ease(0.03);
+    for (let i = 0; i < 6; i++) work[i] += ((want[3 + i] || 0) - work[i]) * ease(0.03);
     const reach = t * 0.22 + 0.9 * Math.sin(t * 0.37), scan = loop(t * 0.12);
     for (let i = 0; i < 4; i++) leant[i] += (lean[i] - leant[i]) * ease(0.01);
     turn += leant[3] * step / 60;   // how far the thinking body has turned, so a change of way slows it and turns it back
@@ -115,12 +115,12 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     for (const p of motes) {
       let lit = 0;
       // resting: a loose, breathing flock with air between its birds, its edge slowly swelling and passing round
-      // it, each bird drifting a little on its own; left alone it loosens into a wide faint drift
+      // it, each bird drifting a little on its own; left alone it loosens a little, still plainly there and clear of the words
       const ra = p.a + t * (0.05 + 0.04 * d * (p.s - 0.5));
       const swirl = 1 + 0.2 * Math.sin(2 * ra - t * 0.3) + 0.1 * Math.sin(3 * ra + t * 0.21 + 1.7);
-      const rr = U * 20 * (0.85 + 0.3 * b) * (0.3 + p.r) * swirl * (1 + 2.5 * d);
-      const rx = cx + Math.cos(ra) * rr * 1.25 + U * 1.6 * Math.sin(t * 0.7 + p.s * 40) + d * U * 20 * Math.sin(t * 0.21 + p.s * 17);
-      const ry = cy + Math.sin(ra) * rr * 0.85 * (1 - 0.35 * d) + U * 1.3 * Math.cos(t * 0.6 + p.s * 30) + d * U * 14 * Math.cos(t * 0.17 + p.s * 23);
+      const rr = U * 20 * (0.85 + 0.3 * b) * (0.3 + p.r) * swirl * (1 + 0.7 * d);
+      const rx = cx + Math.cos(ra) * rr * 1.25 + U * 1.6 * Math.sin(t * 0.7 + p.s * 40) + d * U * 7 * Math.sin(t * 0.21 + p.s * 17);
+      const ry = cy + Math.sin(ra) * rr * 0.85 * (1 - 0.35 * d) + U * 1.3 * Math.cos(t * 0.6 + p.s * 30) + d * U * 5 * Math.cos(t * 0.17 + p.s * 23);
       // thinking: the body slowly folds and reshapes itself, as a murmuration does: lobes swelling and passing
       // round it, the inside turning faster than the edge, the whole drifting a little
       const th = p.a + turn * (0.5 - 0.14 * p.r) + 0.3 * Math.sin(t * 0.8 + p.s * 6), sh = t * 0.35;
@@ -171,6 +171,13 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
         const outer = U * (6.2 + 2.2 * teeth), inner = U * 3.2, rad = inner + (outer - inner) * Math.min(1, p.r / R * 1.15 + 0.08 * (p.s - 0.5));
         gx += (cx + Math.cos(ga) * rad - gx) * work[4]; gy += (cy + Math.sin(ga) * rad - gy) * work[4];
       }
+      // remembering: thinking back, the body turns slowly the other way, each mote drawn in toward the middle and
+      // out again in its own time, like time wound gently back; one soft body, never a snap
+      if (work[5] > 0.001) {
+        const ra = p.a - t * (0.07 + 0.03 * p.r), pull = loop(p.s + t * 0.045);
+        const rad = U * (10 + 22 * p.r / R) * (0.5 + 0.5 * pull);
+        gx += (cx + Math.cos(ra) * rad - gx) * work[5]; gy += (cy + Math.sin(ra) * rad * 0.85 - gy) * work[5];
+      }
       // attending: a full, soft flock flowing round the edge of the thing, a little way out, deepest in its middle
       if (a > 0.001 && ring) {
         const q = ((t - ring.t) * 0.16 + 0.09 * p.u + 0.02 * p.s) % 1 + 1, off = 8 + 24 * (p.r / R) * (0.55 + 0.45 * (1 - Math.abs(p.u)));
@@ -205,9 +212,9 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
         if (v > 0.5 * cap) { const sc = cap * Math.tanh(v / cap) / v; p.vx *= sc; p.vy *= sc; }   // eases up to the limit, never hits it
         p.x += p.vx * h; p.y += p.vy * h;
       }
-      p.al = Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.55 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
+      p.al = Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
     }
-    const blurPx = (5 + 9 * k + 14 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
+    const blurPx = (5 + 9 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
     // where the flock's shape would reach past the window, it is drawn in: scaled about its middle and moved, both eased
     if (Number.isFinite(x0)) {
       const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
@@ -223,7 +230,7 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     for (const p of motes) {
       lctx.globalAlpha = p.al;
       lctx.beginPath();
-      lctx.arc(p.x - ox, p.y - oy, p.size * D * (1 - 0.3 * o) * (1 + 1.2 * d), 0, Math.PI * 2);
+      lctx.arc(p.x - ox, p.y - oy, p.size * D * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
     }
     // a soft body under faint sharp motes: more blur while thinking, clearer while speaking
@@ -233,7 +240,7 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     last = [ox, oy, B];
     soften(layer, blurPx, ox, oy);
     // in the lattice each mote shows clearly: a full sheet of soft points
-    ctx.globalAlpha = (0.26 + 0.28 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4]) * (1 - 0.9 * d);
+    ctx.globalAlpha = (0.26 + 0.28 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4]) * (1 - 0.35 * d);
     ctx.drawImage(layer, ox, oy);
     if (alive) requestAnimationFrame(draw);
   }

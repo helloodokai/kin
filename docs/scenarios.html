@@ -116,6 +116,19 @@ const SCENARIOS = [
       { ask: "I'm thinking about getting the boiler looked at before winter properly sets in.\nWhat should I ask the engineer, and is it worth getting the pressure valve done at the same time?", answer: { work: [["read", "reading your note about the boiler", 1500], ["search", "looking up pressure valves", 1800], ["think", "weighing it up", 1600]], say: "Ask them to check the pressure, the flue and the expansion vessel. Your note says the valve needs doing within the year, so doing it on the same visit saves a call-out.", hand: [["#60", "Your note says the valve needs replacing."]], gist: "the boiler" } },
       { now: "resting on the note", hover: "#60", ms: 3000 },
     ] },
+  { title: "A pin you ask for", why: "Asked to keep something in view, kin pins it down the right edge: a word, what it is now, a line under it. A pin on one of their own things reads from the store. Faint at rest, clear under the hand.",
+    steps: [
+      { ask: "Keep the weather up for me", answer: { work: [["search", "looking up the weather", 1400]], say: "Done, it's on the right.", pin: [{ what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10" }], gist: "the weather" } },
+      { ask: "And pin my design review", answer: { say: "Pinned.", pin: [{ what: "next", on: "#12" }], gist: "the weather" } },
+      { now: "a hand near the weather", pinHover: "weather", ms: 2600 },
+    ] },
+  { title: "Kept fresh, taken down", why: "A pin from the world is looked up again once it is a while old, quietly, breathing while it looks; what changed forms again in place. Pins step back while an answer is read. Taken down, it dissolves; the thing it showed stays in the store.",
+    start: { pins: [{ what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10" }, { what: "to watch", on: "#1831" }], fresh: { weather: { value: "8° dry", line: "dry till evening" } } },
+    steps: [
+      { now: "the weather grows old", stale: "weather", ms: 4200 },
+      { ask: "What should I watch tonight?", answer: { work: [["read", "reading your To watch list", 1200]], say: "Dune: you added it first and it's the longest, so a free evening suits it.", hand: [["#1831", "Your list to watch."]], gist: "tonight's film" } },
+      { now: "taking the weather down", takeDown: "weather", ms: 2600 },
+    ] },
 ];
 
 const list = $("#list"), frame = $("#kin");
@@ -145,6 +158,8 @@ window.startKin = () => ({
   things: JSON.parse(JSON.stringify(THINGS)), gist: startWith.gist || "", at: 1,
   hand: (startWith.hand || []).map(([key, why]) => ({ key, why, at: 1 })),
   kept: (startWith.kept || []).map((key) => ({ key, since: "2026-12-18 08:10:00" })),
+  pins: (startWith.pins || []).map((p, n) => ({ id: 800 + n, on: "", ask: "", value: "", line: "", stale: false, ...p })),
+  fresh: startWith.fresh || {},
 });
 
 async function type(w, text) {
@@ -201,6 +216,22 @@ async function play(i) {
     }
     if (step.cross) { const e = el(w, step.cross); if (e) e.querySelector(".drop").click(); await wait(step.ms || 2000); }
     if (step.all) { const b = w.document.querySelector("#hand .all"); if (b) b.click(); await wait(step.ms || 2000); }
+    if (step.pinHover) {
+      const e = [...w.document.querySelectorAll("#pins .pin")].find((p) => p.querySelector(".k").textContent === step.pinHover);
+      // a script cannot hover: the pin is shown as a hand near it would show it
+      if (e) { e.style.opacity = "1"; e.querySelector(".drop").style.opacity = "1"; await wait(step.ms || 2500); e.style.opacity = ""; e.querySelector(".drop").style.opacity = ""; await wait(600); }
+    }
+    if (step.stale) {
+      const p = w.KIN.pins.find((x) => x.what === step.stale);
+      if (p) p.stale = true;
+      w.keepPins();
+      await wait(step.ms || 3500);
+    }
+    if (step.takeDown) {
+      const e = [...w.document.querySelectorAll("#pins .pin")].find((p) => p.querySelector(".k").textContent === step.takeDown);
+      if (e) e.querySelector(".drop").click();
+      await wait(step.ms || 2000);
+    }
     if (step.leave) { w.document.getElementById("leave").click(); await wait(step.ms || 2000); }
   }
   if (me !== run) return;

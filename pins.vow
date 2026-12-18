@@ -1,0 +1,77 @@
+import "things";
+// Pins (ADR 0029): small live things kin keeps in view down the right edge because the person asked to keep them
+// there. These are the pure parts: what a pin is, and how one on their own thing reads now.
+
+// how many pins can be in view at once; one more and the oldest goes
+pub const PIN_MAX: i64 = 4;
+// how old, in minutes, a pin from the world may get before it is looked up again
+pub const PIN_FRESH: i64 = 15;
+
+// a pin's word, as it is matched: "Weather " and "weather" are one pin
+pub fn pin_word(s: str) -> str uses Alloc
+  example pin_word("  Next Train ") == "next train"
+  example pin_word("weather") == "weather"
+{
+    return s.trim().to_lower();
+}
+
+// a pin as it is kept: its word, the #id of one of their things it shows (or ""), the words that look it up again
+// when it is from the world (or ""), and what it shows now with the time it was looked at
+pub fn pin_body(what: str, on: str, ask: str, value: str, line: str, at: str) -> str uses Alloc
+  example pin_body("weather", "", "the weather in town today", "6° light rain", "clearing by 10", "2026-12-18T08:00") == "{\"what\": \"weather\", \"on\": \"\", \"ask\": \"the weather in town today\", \"value\": \"6° light rain\", \"line\": \"clearing by 10\", \"at\": \"2026-12-18T08:00\"}"
+{
+    return f"{{\"what\": {json_quote(pin_word(what))}, \"on\": {json_quote(on)}, \"ask\": {json_quote(ask.trim())}, \"value\": {json_quote(value.trim())}, \"line\": {json_quote(line.trim())}, \"at\": {json_quote(at)}}}";
+}
+
+// a pin given again: what the step gives replaces what was kept, and what it leaves out stays
+pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
+  example json_str(pin_merged(pin_body("weather", "", "the weather today", "6°", "rain", "08:00"), "{\"what\": \"Weather\", \"value\": \"9°\"}", "09:00"), "value", "") == "9°"
+  example json_str(pin_merged(pin_body("weather", "", "the weather today", "6°", "rain", "08:00"), "{\"what\": \"Weather\", \"value\": \"9°\"}", "09:00"), "ask", "") == "the weather today"
+  example json_str(pin_merged(pin_body("weather", "", "the weather today", "6°", "rain", "08:00"), "{\"what\": \"Weather\", \"value\": \"9°\"}", "09:00"), "at", "") == "09:00"
+  example json_str(pin_merged("", "{\"what\": \"next\", \"on\": \"#12\"}", "09:00"), "on", "") == "#12"
+{
+    let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
+    return pin_body(picked(kept, given, "what"), picked(kept, given, "on"), picked(kept, given, "ask"), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
+}
+
+// one field of a pin given again: the new words, else the kept ones
+fn picked(kept: str, given: str, k: str) -> str uses Alloc {
+    return if json_str(given, k, "").trim() != "" { json_str(given, k, "") } else { json_str(kept, k, "") };
+}
+
+// how a pin on one of their own things reads now: [value, line]. An event is its time over its name; a list is how
+// many are left on it; anything else is its name
+pub fn pin_face(kind: str, body: str, today: str) -> List[str] uses Alloc
+  example pin_face("event", "{\"title\": \"Design review\", \"at\": \"2026-12-18T10:00\"}", "2026-12-18") == list_of(["10:00", "Design review"])
+  example pin_face("list", "{\"title\": \"To watch\", \"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\"}]}", "") == list_of(["2", "left on To watch"])
+  example pin_face("list", "{\"title\": \"To watch\", \"items\": [{\"text\": \"Dune\", \"done\": true}]}", "") == list_of(["all done", "To watch"])
+  example pin_face("person", "{\"name\": \"Mum\"}", "") == list_of(["Mum", ""])
+{
+    let name = thing_name(kind, body);
+    let mark = hand_mark(kind, body, today);
+    if kind == "list" { return if mark == "" { list_of(["all done", name]) } else { list_of([mark, f"left on {name}"]) }; }
+    if kind == "event" and mark != "" { return list_of([mark, name]); }
+    return list_of([name, ""]);
+}
+
+// whether a pin from the world wants looking up again: never looked at, or older than PIN_FRESH minutes. Times are
+// the person's own, "2026-12-18T08:00"
+pub fn pin_stale(ask: str, at: str, now: str) -> bool uses Alloc
+  example pin_stale("the weather today", "2026-12-18T08:00", "2026-12-18T08:10") == false
+  example pin_stale("the weather today", "2026-12-18T08:00", "2026-12-18T08:20") == true
+  example pin_stale("the weather today", "2026-12-17T23:55", "2026-12-18T00:05") == false
+  example pin_stale("the weather today", "", "2026-12-18T08:20") == true
+  example pin_stale("", "", "2026-12-18T08:20") == false
+{
+    if ask.trim() == "" { return false; }
+    if at.len < 16 or now.len < 16 { return true; }
+    return minutes_of(now) - minutes_of(at) > PIN_FRESH;
+}
+
+// minutes since the start of the year 2000 for a "YYYY-MM-DDTHH:MM" time, near enough to compare two
+fn minutes_of(t: str) -> i64 uses Alloc
+  example minutes_of("2026-12-18T00:05") - minutes_of("2026-12-17T23:55") == 10
+{
+    let days = date_days(t[0..10]);
+    return days * 1440 + parse_i64(t[11..13], 0) * 60 + parse_i64(t[14..16], 0);
+}

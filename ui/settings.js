@@ -120,7 +120,7 @@ const Settings = (() => {
     const save = async () => {
       if (input.value.trim() === e.url) return;
       if (!(await vow.set_address(p, input.value))) { said.textContent = "That isn't an http or https address."; return; }
-      e.url = input.value.trim().replace(/\/+$/, ""); moved = true; said.textContent = ""; show();
+      moved = true; said.textContent = ""; addresses = JSON.parse(await vow.settings()).addresses; show();
     };
     input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); save(); } if (ev.key === "Escape") { ev.stopPropagation(); input.value = e.url; } });
     input.addEventListener("change", save);

@@ -25,10 +25,10 @@ How it evolves:
 | **gist** | a few words on what this is about and how it is going; written by the model, kept until it changes | `#gist`, `gist` field and door, `Thread.gist` | context, title, summary |
 | **note** | what kin is doing now, after the gist, only while it works | `#note`, `note()`, `doing()` in turn.vow | busy message, status, working text |
 | **answer** | the one thing in the middle: words, a table, a form, a page | `#stage` | result, response, output |
-| **line** | the person's place at the bottom, where they type. A message too long for one line becomes a wider, wrapping page of its own (Shift-Return for a new line) | `#line`, `#say` | input, prompt box, chat box |
+| **composer** | the person's place at the bottom of the window, where they type. A long message grows up the page from there (Shift-Return for a new line). Sent, its words are **handed over**: they lift as kin takes them, a slow light runs through them while kin works, and they rise into the flock as the answer begins | `#composer`, `#compose`, `composing`, `handOver()` | line (for this), input, prompt box, chat box |
 | **caret** | the crisp point under the next letter | `#caret` | cursor |
-| **echo** | what they just asked, kept in the line for a moment after the answer | `echo()`, `.echo` | previous question |
-| **guesses** | what they might say next, forming faintly in the line; Tab takes one | `#guess`, `guesses`, door `next` | suggestions, ghost, marks |
+| **echo** | what they just asked, kept in the composer for a moment after the answer | `echo()`, `.echo` | previous question |
+| **guesses** | what they might say next, forming faintly in the composer; Tab takes one | `#guess`, `guesses`, door `next` | suggestions, ghost, marks |
 | **the Shoal** | our name for it, never shown or said to the person (to them it is just kin): the cloud of motes, kin's presence on screen, which works under the thread and rests in empty space. Its shapes are below (moving with the work, notice, the cog) | `Presence` in presence.js, `#kin` | murmuration, mark, flock, point, avatar |
 | **leaning** | the Shoal's thinking shape takes something of the question: its lobes and which way it turns come from the words asked (a hash, on the Mac, free and instant), eased in. The same question thinks the same way. Every move the Shoal makes is eased and limited in speed, so it is always calm. | `kin.hear(words)` |
 | **motes** | the points kin is made of | | particles, birds, dots |
@@ -36,7 +36,7 @@ How it evolves:
 | **let go** | ending the thread: the gist dissolves, the answer recedes, the next request starts fresh. The thread is **put away** (kept as a **past thread**), not deleted. From **something else** (a plain cross beside the gist) or by telling kin | `let_go` door and action field, `#leave`, `put_away()` | new chat, reset, clear |
 | **more** (…) | the end of a long answer, cut at a paragraph, or of a document (an answer opening with a # title): a click keeps the whole of it, pictures and all, as a PDF in their Downloads and opens it | `.more`, `say()`, `shortened()` and `printable()` in blocks.js | read more, expand, download |
 | **files** | what kin gives the person, saved in their Downloads (never over a file already there): from **more**, or an app's `kin.file(name, text)` (and its download links); each opens in its usual app | `save_file` door, `file_name()`, `numbered()`, the `Downloads` link run.sh makes | export |
-| **not now** | the quiet way out of a question kin asks: it recedes and the line is back (Esc too) | `.later`, `kin:later` | cancel, dismiss |
+| **not now** | the quiet way out of a question kin asks: it recedes and the composer is back (Esc too) | `.later`, `kin:later` | cancel, dismiss |
 | **recede** | the answer fading away after Esc or a few quiet minutes; the thread stays, fainter | `recede()` | clear, reset |
 
 kin's states: **resting** (gathered), **idle** (loosened after a while alone), **stirring** (something

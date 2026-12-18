@@ -58,7 +58,7 @@ body.busy #leave { opacity: 0; pointer-events: none; }
 /* the thread's words leave from where they are, fully there, back into blur */
 @keyframes gist-out { from { opacity: 1; filter: none; transform: none; } to { opacity: 0; filter: blur(7px); transform: translate(var(--dx), var(--dy)); } }
 /* centred while it fits; a long answer starts at the top and scrolls, never cut off above */
-main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 48px; overflow-y: auto; scrollbar-gutter: stable both-edges; }
+main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 150px; overflow-y: auto; scrollbar-gutter: stable both-edges; }
 #centre { width: min(640px, 100%); display: grid; margin: auto; }
 #stage, #thinking { grid-area: 1 / 1; }
 /* while kin works the middle stays empty and keeps its place, so nothing jumps */
@@ -73,7 +73,7 @@ main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 48px; overflow-y
 /* kin's presence lives on the whole screen, above everything and touching nothing: a breathing cloud of motes
    that moves out of the way of what you need. The person's marks are crisp and solid; kin's are soft. */
 #kin { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5; }
-#say { position: relative; }
+#composer { position: relative; }
 #held { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translate(-50%, 6px); display: flex; align-items: center; gap: 10px;
   font-size: 13px; color: var(--soft); opacity: 0; transition: opacity var(--fade) ease, transform var(--fade) ease; white-space: nowrap; }
 #held.on { opacity: 1; transform: translate(-50%, 0); }
@@ -87,7 +87,7 @@ main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 48px; overflow-y
 img.given { display: block; width: 44px; height: 44px; object-fit: cover; border-radius: 9px; margin: 0 auto 14px; opacity: .8; }
 #held img { width: 36px; height: 36px; object-fit: cover; border-radius: 8px; }
 #held .doc { width: 22px; height: 28px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--soft); opacity: .6; }
-body.dragging #say { opacity: 1; }
+body.dragging #composer { opacity: 1; }
 
 /* blocks */
 .say { text-align: left; text-wrap: pretty; font-size: 22px; font-weight: 300; letter-spacing: -.01em; margin: 0 0 1em; white-space: pre-wrap; }
@@ -144,18 +144,18 @@ svg.chart .bar { fill: var(--accent); opacity: .85; transform-box: fill-box; tra
 iframe.app { display: block; width: 100%; height: 320px; border: 0; background: transparent; color-scheme: normal; transition: height var(--fade) ease; }
 a { color: var(--accent); }
 
-/* the line you type into: centred on a blank screen, just under an answer otherwise */
-#say { grid-area: 2 / 1; margin-top: 2.5em; }
-#stage:empty ~ #say { margin-top: 0; }
-#line {
+/* the composer you type into lives at the bottom of the window, where everyone expects it, in the answer's column;
+   a long message grows up the page from there */
+#composer { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); width: min(640px, calc(100% - 16vw)); z-index: 3; }
+#compose {
   width: 100%; font: inherit; font-size: 22px; font-weight: 400; color: var(--ink); background: transparent;
   border: 0; padding: .4em 0; outline: none; text-align: left; caret-color: transparent;
   display: block; resize: none; overflow: hidden; line-height: 1.45;
 }
 /* a long message: same size, same column, wrapping left-aligned with the ordinary caret, growing downward as they
    write. Nothing about the line changes size or place as it becomes long, so the words never jump */
-#say.long #line { caret-color: var(--ink); transition: none; }
-#say.long #caret, #say.long #guess { display: none; }
+#composer.long #compose { caret-color: var(--ink); transition: none; max-height: 45vh; overflow-y: auto; }
+#composer.long #caret, #composer.long #guess { display: none; }
 /* what is typed and what kin guesses sit together as one centred line; the guess forms out of blur, faint
    and soft, and the person's caret is one crisp point under where the next letter goes */
 #guess { position: absolute; top: 0; left: 0; white-space: pre; pointer-events: none; padding: .4em 0; font: inherit; font-size: 22px; font-weight: 400; line-height: 1.45; }
@@ -169,19 +169,19 @@ a { color: var(--accent); }
 @keyframes dissolve { from { opacity: .3; filter: blur(.4px); transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), var(--dy)); } }
 #caret { position: absolute; left: 0; top: calc(50% + 17px); width: 4.4px; height: 4.4px; border-radius: 50%; background: var(--ink);
   transform: translate(-50%, -50%); opacity: 0; transition: opacity .3s ease; pointer-events: none; }
-#line:focus ~ #caret { opacity: .85; animation: weigh 3.2s ease-in-out infinite; }
+#compose:focus ~ #caret { opacity: .85; animation: weigh 3.2s ease-in-out infinite; }
 @keyframes weigh { 50% { opacity: .65; } }
 body.asking #caret { top: calc(50% + 13px); }
-#line::placeholder { color: var(--soft); }
-#say { transition: opacity var(--fade) ease; }
+#compose::placeholder { color: var(--soft); }
+#composer { transition: opacity var(--fade) ease; }
 /* while kin works, what they said stays, still: no caret, no guesses; it dissolves as the answer begins */
 body.busy #caret, body.busy #guess { opacity: 0; }
-body.answered #say { opacity: 0; }
-#line:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
+body.answered #composer { opacity: 0; }
+#compose:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
 /* handed over: the letters lift one after another as kin takes them and settle softer, then a slow light passes
    through them while kin works; as the answer begins they rise and dissolve toward the flock */
-#say.sent:not(.long) #line { -webkit-text-fill-color: transparent; }
-body.busy #guess.sent, body.answered #say.sent { opacity: 1; }
+#composer.sent:not(.long) #compose { -webkit-text-fill-color: transparent; }
+body.busy #guess.sent, body.answered #composer.sent { opacity: 1; }
 #guess.sent { text-shadow: none; }
 #guess.sent span { opacity: 1; filter: none; transform: none;
   animation: taken 900ms cubic-bezier(.3, .7, .2, 1) forwards, mulling 2.8s ease-in-out infinite;
@@ -190,11 +190,11 @@ body.busy #guess.sent, body.answered #say.sent { opacity: 1; }
 @keyframes taken { 0% { opacity: 1; transform: none; } 35% { opacity: 1; transform: translateY(-6px); } 100% { opacity: .4; transform: none; } }
 @keyframes mulling { 0%, 100% { opacity: .4; transform: none; } 50% { opacity: .8; transform: translateY(-1.5px); } }
 @keyframes rise { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), calc(var(--dy) * 2.5)); } }
-#say.sent.long #line { -webkit-text-fill-color: var(--ink); animation: mulling-whole 2.8s ease-in-out infinite; }
+#composer.sent.long #compose { -webkit-text-fill-color: var(--ink); animation: mulling-whole 2.8s ease-in-out infinite; }
 @keyframes mulling-whole { 0%, 100% { opacity: .45; } 50% { opacity: .75; } }
-body.asking #line, body.asking #guess { font-size: 16px; }
-body.asking #say { opacity: .5; }
-body.asking #say:focus-within, body.asking #say:hover { opacity: 1; }
+body.asking #compose, body.asking #guess { font-size: 16px; }
+body.asking #composer { opacity: .5; }
+body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 
 /* settings: a quiet cog, bottom left; the panel fades in over the stage */
 #cog {

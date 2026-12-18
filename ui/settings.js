@@ -216,8 +216,8 @@ const Settings = (() => {
       switchModel();
       panel.classList.remove("on");
       setTimeout(() => { if (!panel.classList.contains("on")) panel.hidden = true; }, 420);
-      const line = document.getElementById("line");
-      if (!line.disabled && !document.body.classList.contains("asking")) line.focus();
+      const composing = document.getElementById("compose");
+      if (!composing.disabled && !document.body.classList.contains("asking")) composing.focus();
     }
   }
 

@@ -1170,7 +1170,7 @@ const NEXT_KEPT: i64 = 60;
 // how sure kin must be that an unasked line is wanted before it says it
 const WANT_BAR: f64 = 0.6;
 
-// what an unasked line would interrupt: the hour, what they usually ask then, and the line itself
+// what an unasked line would interrupt: the hour, what they usually ask then, and the composer itself
 fn glance_context(d: i64, t: Thread, line: str) -> str uses Db, Alloc {
     var usual = list(str);
     for r in habits(d, t.at) { if usual.len < 4 { usual.push(json_str(r, "outcome", "")); } }
@@ -1660,7 +1660,7 @@ pub fn watched(url: str, title: str) -> bool uses Db {
 }
 
 // take: something dropped on kin (ADR 0026), kept as what it is: {id, label}, the label being what kin says it is
-// holding beside the line. It comes to hand with the words it is given with. A card for someone kin knows already is that person, not a second one.
+// holding beside the composer. It comes to hand with the words it is given with. A card for someone kin knows already is that person, not a second one.
 pub fn take(name: str, text: str) -> str uses Db {
     let d = open();
     let it = dropped(name, text);
@@ -1922,7 +1922,7 @@ fn next_system() -> str {
     return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. Short, plain, specific to what is on screen. Never repeat what they just asked.";    // what the person last saw for a habit, kept to tell what is ne;
 }
 
-// what the person might say next, as a JSON list of short lines in their own words, formed faintly in the line
+// what the person might say next, as a JSON list of short lines in their own words, formed faintly in the composer
 // for them to take. With nothing on screen: their habits for this hour, with no model. With an answer on
 // screen: a quick guess at the follow-ups, from what they asked, what they see and what kin knows of them.
 // usage: model calls and tokens this run of kin has used, {"calls": n, "in": n, "out": n}

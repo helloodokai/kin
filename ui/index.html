@@ -19,14 +19,14 @@
   <div id="centre">
     <section id="stage" aria-live="polite"></section>
     <div id="thinking"></div>
-    <form id="say" autocomplete="off">
-      <span id="held" hidden></span>
-      <span id="guess" aria-hidden="true"></span>
-      <textarea id="line" name="line" rows="1" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" writingsuggestions="false" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" aria-label="Say anything, or drop a photo or file" autofocus></textarea>
-      <i id="caret" aria-hidden="true"></i>
-    </form>
   </div>
 </main>
+<form id="composer" autocomplete="off">
+  <span id="held" hidden></span>
+  <span id="guess" aria-hidden="true"></span>
+  <textarea id="compose" name="compose" rows="1" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" writingsuggestions="false" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" aria-label="Say anything, or drop a photo or file" autofocus></textarea>
+  <i id="caret" aria-hidden="true"></i>
+</form>
 <button id="voice" type="button" aria-pressed="false" aria-label="Talk with kin" title="Talk with kin (Esc ends)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
 <button id="cog" aria-label="Settings" aria-expanded="false" aria-controls="settings">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

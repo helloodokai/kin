@@ -1,4 +1,5 @@
 {"name": "pins-a-focus-timer",
  "turns": [{"text": "Start a 25 minute focus timer and pin it", "now": "2026-12-18T10:00"}],
  "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'pin' AND json_extract(body, '$.until') LIKE '2026-12-18T10:25%'", "is": "1"},
-           {"sql": "SELECT count(*) FROM docs WHERE kind = 'pin' AND json_extract(body, '$.svg') LIKE '<svg%'", "is": "1"}]}
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'pin' AND json_extract(body, '$.svg') LIKE '<svg%'", "is": "1"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'event' AND json_extract(body, '$.at') = '2026-12-18T10:25' AND json_extract(body, '$.remind') = 0", "is": "1"}]}

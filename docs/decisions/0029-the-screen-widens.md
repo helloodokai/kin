@@ -1,6 +1,6 @@
 # 0029 The screen widens
 
-Status: accepted; pins you ask for built, as widgets (2026-12-18), learned pins, spreads and the whole screen not yet (docs/morning.html shows them)
+Status: accepted; pins built, as widgets, learned and kept fresh (2026-12-18); spreads and the whole screen not yet (docs/morning.html shows them)
 
 ## Context
 
@@ -90,7 +90,14 @@ and 3D.
   habit. Nothing shows but the pin breathing while it looks.
 - Pins are in every step's prompt (listed Pinned), so "is it still raining" can use one and "take the weather down"
   knows which.
-- Learned pins (offered when a read-only habit keeps coming at an hour) come next, then spots.
+- Learned pins: on opening, a habit that only reads, asked for at about this hour at least three times, not pinned
+  and never offered, is offered as a pin in one line, decided with no model. The offer is a turn of the
+  conversation, so "yes" pins it; it is marked on the habit so it is never offered again.
+- Spots: pins keep the order they came in and never shuffle; past the room (eight places: small one, medium two,
+  large four) the oldest go, never the newest.
+- A timer pin keeps an event at its end with `remind: 0`, so the keeper tells them it is up even when kin is
+  closed; the event goes when the pin goes.
+- Tapped, a pin with a link opens it, and one on their own thing comes to hand in the conversation.
 
 ### Pins like widgets (2026-12-18)
 

@@ -12,7 +12,8 @@ A case is JSON:
    "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...]}
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
 to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread, or {"drop": {"name":
-"anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it); "now" is the
+"anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"seed": {"kind":
+"recipe", "body": {...}}} to put a document in the store as kin would have kept it before; "now" is the
 page's clock, so a replay sees the same time it was recorded at.
 """
 import json, os, sqlite3, sys
@@ -50,6 +51,13 @@ def play(case, record):
                 continue
             if given and "text" in inp:
                 inp["given"], given = given, 0
+            if "seed" in inp:   # something kin kept before the case begins (a habit built over days), put straight in the store
+                d.call("gist")
+                db = sqlite3.connect(d.dir / "kin.db")
+                db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (inp["seed"]["kind"], json.dumps(inp["seed"]["body"])))
+                db.commit()
+                db.close()
+                continue
             if inp.pop("let_go", False):   # the person lets go of the thread (something else)
                 d.call("let_go")
                 continue

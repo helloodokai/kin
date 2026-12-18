@@ -353,7 +353,14 @@ function pinThing(p) {
     await vow.unpin(p.id);
     keepPins();
   });
-  el.addEventListener("click", () => { if (el.dataset.link) window.open(el.dataset.link); });
+  // tapped: the page it comes from opens; one on their own thing comes to hand in the conversation instead
+  el.addEventListener("click", async () => {
+    if (el.dataset.link) return window.open(el.dataset.link);
+    if (!el.dataset.on) return;
+    notice(el, 1600);
+    await vow.hand(Number(el.dataset.on.slice(1)));
+    keepHand();
+  });
   words.append(drop);
   el.append(pic, words);
   pinDressed(el, p);
@@ -365,15 +372,23 @@ function pinDressed(el, p) {
   el.dataset.link = p.link || "";
   el.dataset.until = p.until || "";
   el.dataset.svg = p.svg || "";
-  const pic = el.querySelector(".pic");
-  // inside an image currentColor is black: it is drawn in kin's own ink instead, so it reads in either theme
-  const ink = getComputedStyle(document.body).getPropertyValue("--ink").trim() || "#e8e8e8";
-  if (p.svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(p.svg.replace(/currentColor/gi, ink));
-  else pic.removeAttribute("src");
-  el.classList.toggle("pictured", !!p.svg);
+  el.dataset.on = p.on || "";
+  pinInk(el);
   el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
   el.querySelector(".s").textContent = p.line;
 }
+// a pin's picture in kin's ink: inside an image currentColor is black, so it is drawn in the ink of the theme now
+function pinInk(el) {
+  const pic = el.querySelector(".pic"), svg = el.dataset.svg;
+  const ink = getComputedStyle(document.body).getPropertyValue("--ink").trim() || "#e8e8e8";
+  if (svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/currentColor/gi, ink));
+  else pic.removeAttribute("src");
+  el.classList.toggle("pictured", !!svg);
+}
+// the theme changes (chosen, or the system's): every picture is drawn again in the new ink
+const reInk = () => requestAnimationFrame(() => pinsEl.querySelectorAll(".pin").forEach(pinInk));
+new MutationObserver(reInk).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 // a pin as it is now: what changed dissolves and forms again in place
 function pinNow(el, p) {
   const v = el.querySelector(".v"), s = el.querySelector(".s");
@@ -1115,7 +1130,9 @@ function sprout(id, word, state) {
   const c = document.createElement("canvas"), label = document.createElement("button");
   c.className = "offshoot"; label.className = "offshoot-word"; label.type = "button";
   document.body.append(c, label);
-  const x = Math.min(innerWidth - 120, innerWidth / 2 + 440), y = innerHeight * 0.3 + offshoots.size * 130;
+  // clear of the pins down the right edge, with room for its words
+  const edge = pinsEl.children.length ? pinsEl.getBoundingClientRect().left - 200 : innerWidth - 120;
+  const x = Math.min(edge, innerWidth / 2 + 440), y = innerHeight * 0.3 + offshoots.size * 130;
   const p = Presence(c, { count: 240, scale: 0.62, at: kin.at() });
   p.to(x, y);
   p.set(state);

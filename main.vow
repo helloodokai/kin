@@ -1441,8 +1441,21 @@ fn hand_named(d: i64, key: str) -> str uses Db(read), Alloc {
     return key;
 }
 
+// the conversation's things with any words that name one of their things made that thing, each once
+fn hand_resolved(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
+    var out = list(str);
+    var seen = "\n";
+    for e in hand {
+        let key = hand_named(d, json_str(e, "key", ""));
+        if seen.contains(f"\n{key}\n") { continue; }
+        seen = f"{seen}{key}\n";
+        out.push(hand_entry(key, json_str(e, "why", ""), json_i64(e, "at", 0)));
+    }
+    return out;
+}
+
 fn hand_from(d: i64, a: str, hand: List[str]) -> List[str] uses Db {
-    var out = hand;
+    var out = hand_resolved(d, hand);
     for i in 0..json_len(a, "hand") {
         let p = f"hand.{i}";
         let what = if json_has(a, f"{p}.what") { json_str(a, f"{p}.what", f"{json_i64(a, f"{p}.what", 0)}") } else { json_str(a, p, f"{json_i64(a, p, 0)}") };
@@ -1471,7 +1484,7 @@ fn hand_all(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
         seen = f"{seen}{key}\n";
         out.push(f"{{\"key\": {json_quote(key)}, \"why\": \"\", \"kept\": true, \"since\": {json_quote(json_str(rows, f"{i}.at", ""))}}}");
     }
-    for e in hand {
+    for e in hand_resolved(d, hand) {
         let key = json_str(e, "key", "");
         if seen.contains(f"\n{key}\n") or not hand_real(d, key) { continue; }
         out.push(f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": false, \"at\": {json_i64(e, "at", 0)}, \"since\": \"\"}}");
@@ -1709,7 +1722,7 @@ fn known_person(d: i64, card: str) -> i64 uses Db(read), Alloc {
 pub fn let_go_of(key: str) -> bool uses Db {
     let d = open();
     let r = let_go_at_hand(d, key);
-    rehand(d, unhanded(load_thread(json_str(latest_doc(d, "state"), "body", "{}")).hand, hand_key(key)));
+    rehand(d, unhanded(hand_resolved(d, load_thread(json_str(latest_doc(d, "state"), "body", "{}")).hand), hand_key(key)));
     db_close(d);
     return r;
 }

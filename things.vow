@@ -438,7 +438,7 @@ pub fn fact_how(body: str) -> str uses Alloc
 }
 
 // a thing's small mark on the edge: an event by when it is (its time today, its day this week, else its date), a
-// message by who sent it (a short name in capitals such as FFA, else their initials); "" for the rest, which show as
+// list by how many things are still on it, a message by who sent it (a short name in capitals such as FFA, else their initials); "" for the rest, which show as
 // themselves (a face, a picture) or a dot
 pub fn hand_mark(kind: str, body: str, today: str) -> str uses Alloc
   example hand_mark("event", "{\"at\": \"2026-12-18T10:00\"}", "2026-12-18") == "10:00"
@@ -451,8 +451,16 @@ pub fn hand_mark(kind: str, body: str, today: str) -> str uses Alloc
   example hand_mark("message", "{\"from\": \"FFA fixtures <fixtures@example.org>\"}", "") == "FFA"
   example hand_mark("message", "{\"from\": \"\\\"Rosa Delgado\\\" <rosa@example.com>\"}", "") == "RD"
   example hand_mark("message", "{\"from\": \"rosa@example.com\"}", "") == "R"
-  example hand_mark("list", "{}", "") == ""
+  example hand_mark("list", "{\"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\", \"done\": true}, {\"text\": \"Kim\"}]}", "") == "2"
+  example hand_mark("list", "{\"items\": []}", "") == ""
+  example hand_mark("note", "{}", "") == ""
 {
+    // a list by how many things are still on it
+    if kind == "list" {
+        var left = 0;
+        for i in 0..json_len(body, "items") { if not json_bool(body, f"items.{i}.done", false) { left = left + 1; } }
+        return if left == 0 { "" } else { f"{left}" };
+    }
     if kind == "event" {
         let at = json_str(body, "at", "");
         if at.len < 10 or not when_text(at) { return ""; }

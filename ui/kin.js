@@ -67,6 +67,7 @@ async function go(input, picture = "") {
   const top = document.getElementById("thread").getBoundingClientRect();
   kin.to(innerWidth / 2, top.bottom + 110);
   if (input.text) kin.hear(input.text);
+  clearTimeout(held.next); held = { state: "thinking", at: performance.now(), next: 0 };
   kin.set("thinking");
   gistEl.classList.remove("faded");
   let blocks;
@@ -83,7 +84,7 @@ async function go(input, picture = "") {
         if (id) { away(id, last); blocks = []; break; }
       }
       note(last.type === "signin" ? `${last.text}, or click here to stop waiting` : last.text);
-      kin.set(last.type === "signin" ? "waiting" : moving(last.doing));
+      steady(last.type === "signin" ? "waiting" : moving(last.doing));
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
       if (last.type === "signin") { signing = true; document.body.classList.add("signing"); window.open(last.url); }
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
@@ -142,6 +143,10 @@ async function present(blocks, asked = "", picture = "") {
     nodes.unshift(img);
   }
   for (const b of blocks) nodes.push(await draw(b));
+  // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
+  const drawn = blocks.find((b) => b.formation);
+  drewSubject = !!drawn;
+  if (drawn) showHeld(drawn.formation, drawn.held);
   // the answer arrives as a voice: the cloud streams into a line, then gives way to the words
   if (nodes.length && !live) { kin.set("speaking"); await wait(1100); }
   thinking.classList.remove("on");
@@ -316,6 +321,14 @@ keepHand();
 // thing reads from the store each time; one from the world is looked up again, quietly, once it is a while old.
 const pinsEl = document.getElementById("pins");
 const freshening = new Set();
+// the pins there when kin opened are not new; after that a new pin is shown arriving
+let pinsKnown = false;
+setTimeout(() => { pinsKnown = true; }, 4000);
+// a new pin's picture, formed in dots in the open just left of it, a moment, before the flock lets go
+async function pinFormation(el, svg) {
+  const r = el.getBoundingClientRect();
+  formation(await Formations.matrix(svg, r.left - 120, r.top + r.height / 2, 96), 2600);
+}
 async function keepPins() {
   if (typeof vow === "undefined") return;
   let items = [];
@@ -330,10 +343,25 @@ async function keepPins() {
   for (const p of items) {
     let el = pinsEl.querySelector(`.pin[data-id="${p.id}"]:not(.going)`);
     if (el) pinNow(el, p);
-    else { el = pinThing(p); pinsEl.append(el); el.getBoundingClientRect(); el.classList.add("on"); }
+    else {
+      el = pinThing(p); pinsEl.append(el); el.getBoundingClientRect(); el.classList.add("on");
+      if (pinsKnown && p.svg) pinFormation(el, p.svg);
+    }
     if (p.stale) freshen(p);
   }
+  pinsFit();
 }
+// the pins always fit the window whole: where the column would run past its top or bottom, the oldest step out of
+// view (they are still kept) until the rest fit, and come back when there is room
+function pinsFit() {
+  const all = [...pinsEl.querySelectorAll(".pin:not(.going)")];
+  all.forEach((el) => el.classList.remove("spill"));
+  for (const el of all) {
+    if (pinsEl.getBoundingClientRect().height <= innerHeight - 64 || el === all[all.length - 1]) break;
+    el.classList.add("spill");
+  }
+}
+addEventListener("resize", pinsFit);
 // one pin, a widget with no box: a small, medium or large place on the right edge holding its word, what it is now,
 // the line under it and the picture kin drew for it (an image, so nothing in it runs). Tapped, it opens the page it
 // comes from; under the hand, a soft way to take it down
@@ -381,7 +409,7 @@ function pinDressed(el, p) {
 function pinInk(el) {
   const pic = el.querySelector(".pic"), svg = el.dataset.svg;
   const ink = getComputedStyle(document.body).getPropertyValue("--ink").trim() || "#e8e8e8";
-  if (svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/currentColor/gi, ink));
+  if (svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(Formations.fit(svg).replace(/currentColor/gi, ink));
   else pic.removeAttribute("src");
   el.classList.toggle("pictured", !!svg);
 }
@@ -661,10 +689,15 @@ const FEELS = {
   tender: { pace: 0.7, bend: 0.9, wide: 1.15, hue: "rgb(222 130 150)", amt: 3 },
   concerned: { pace: 0.8, bend: 0.75, wide: 0.85, hue: "rgb(130 120 170)", amt: 2 },
 };
-let grown = 0;
+let grown = 0, felt = "", drewSubject = false;
+// how kin's face shows each feeling, when it changes
+const FACE = { calm: "calm", warm: "happy", bright: "happy", playful: "playful", curious: "curious", focused: "focused", tender: "calm", concerned: "concerned" };
 async function feelNow() {
   let f = null;
   try { f = JSON.parse(await vow.feeling()); } catch (_) { return; }
+  // a feeling that changed with this answer shows for a moment as a face of dots, where kin is
+  if (f.now && f.now !== felt && FACE[f.now] && !drewSubject) { const [x, y] = kin.at(); formation(Formations.face(FACE[f.now], x, y), 2400); }
+  if (f.now) felt = f.now;
   const word = f.now || f.often, m = FEELS[word] || FEELS.calm;
   const root = document.documentElement.style;
   root.setProperty("--mood", m.hue);
@@ -884,10 +917,10 @@ addEventListener("settings", () => {
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
 let pointer = { x: -999, y: -999, at: 0 };
 function aside(drift = false) {
-  if (kin.attending()) return;   // it is showing something; it goes back to resting when it lets go
+  if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #cog, #voice, #held, #gist, #note, #settings.on .group, #hand .at.on, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #cog, #voice, #held, #gist, #note, #settings.on .group, #hand .at, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [nx, ny] = kin.at(), m = 60;
@@ -906,7 +939,7 @@ function aside(drift = false) {
 // now and then, while kin is not working and the pointer is still, it drifts somewhere else that is open
 setInterval(() => {
   if (!document.body.classList.contains("busy") && performance.now() - pointer.at > 4000) aside(true);
-}, 22000);
+}, 45000);
 addEventListener("pointermove", (e) => {
   const [x, y] = kin.at();
   const was = pointer;
@@ -1212,6 +1245,45 @@ async function home(id) {
 // kin moves the way the work does: out on the web it reaches, reading a light passes through it, writing,
 // making, learning or using what it learned it settles into a lattice, and anything else (deciding, trying
 // another way) it folds and reshapes as it thinks
+// what the answer drew: formed in the middle while the words step back. One they asked to see is large and held until
+// they move on; one kin offered itself is smaller and lets go after a few seconds, or sooner if they move on. The
+// answer carries on meanwhile, so nothing waits on it
+const OFFERED = 4200;
+async function showHeld(svg, asked) {
+  const room = Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.6, asked ? 520 : 300));
+  clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
+  stage.classList.add("behind");
+  kin.form(await Formations.matrix(svg, innerWidth / 2, innerHeight / 2, room, 46));
+  await (asked ? looked() : Promise.race([looked(), wait(OFFERED)]));
+  kin.form(null);
+  stage.classList.remove("behind");
+  aside();
+}
+// a formation they asked to see stays until they move on: a key, a click or a touch, after it has had a few seconds
+// to form and be seen, and never longer than LOOKED_MAX
+const LOOKED_MIN = 4000, LOOKED_MAX = 20000;
+function looked() {
+  return new Promise((done) => {
+    const from = performance.now(), evs = ["keydown", "pointerdown", "wheel"];
+    const end = () => { evs.forEach((e) => removeEventListener(e, moved, true)); clearTimeout(cap); done(); };
+    const moved = () => { if (performance.now() - from > LOOKED_MIN) end(); };
+    const cap = setTimeout(end, LOOKED_MAX);
+    evs.forEach((e) => addEventListener(e, moved, true));
+  });
+}
+
+// the work's motion, held a moment: a step that comes quickly after another does not reshape the flock at once, so a
+// run of quick steps reads as one calm piece of work, never a flicker of shapes
+const HOLD = 2400;
+let held = { state: "", at: 0, next: 0 };
+function steady(state) {
+  clearTimeout(held.next);
+  const wait = held.at + HOLD - performance.now();
+  if (state === held.state) return;
+  if (wait <= 0) { held = { state, at: performance.now(), next: 0 }; kin.set(state); return; }
+  held.next = setTimeout(() => { if (document.body.classList.contains("busy")) steady(state); }, wait);
+}
+
 function moving(doing) {
   if (doing === "remember") return "remembering";
   if (doing === "search" || doing === "fetch") return "reaching";
@@ -1232,8 +1304,16 @@ function tendForm() {
     return;
   }
   const at = document.activeElement;
+  if (!pointed.has(form)) {
+    pointed.add(form);
+    const r = seen[0][1];
+    if (!form.contains(at)) return formation(Formations.arrow(r.left - 10, r.top + r.height / 2, [r.left - 200, r.top + r.height / 2 - 40]), 2200);
+  }
+  if (kin.forming()) return;
   kin.tend(seen.map(([, r]) => r), seen.findIndex(([c]) => c === at || c.contains(at)));
 }
+// the forms kin has already pointed to
+const pointed = new WeakSet();
 stage.addEventListener("focusin", tendForm);
 addEventListener("settings", tendForm);
 stage.addEventListener("focusout", () => setTimeout(tendForm, 0));
@@ -1249,9 +1329,21 @@ function beside(el) {
   const box = { left: names + 52, top: a.top, width: 34, height: a.height, right: names + 86, bottom: a.bottom };
   return { getBoundingClientRect: () => box };
 }
+// a formation (dots from formations.js) formed for a moment, when kin is free to: never while it works, attends,
+// tends a form or is the cog
+let forming = 0;
+function formation(points, ms) {
+  if (!points || !points.length || document.body.classList.contains("busy") || kin.attending() || kin.forming() || settingsOpen()) return;
+  clearTimeout(forming);
+  kin.tend(null);
+  kin.form(points);
+  forming = setTimeout(() => { kin.form(null); aside(); tendForm(); }, ms);
+}
+
 function notice(target, ms = 4200) {
   const r = target.getBoundingClientRect();
-  if (!r.width || document.body.classList.contains("busy")) return;
+  // a formation it is holding is not left to greet something
+  if (!r.width || document.body.classList.contains("busy") || kin.forming()) return;
   clearTimeout(noticing);
   kin.attend(r);
   noticing = setTimeout(() => { kin.attend(null); aside(); }, ms);

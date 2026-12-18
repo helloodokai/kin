@@ -90,7 +90,7 @@
     for (const key of a.unhand || []) { K.hand = K.hand.filter((e) => e.key !== key); K.kept = K.kept.filter((k) => k.key !== key); }
     if (a.back && K.saved[a.back]) { K.hand = K.saved[a.back].map((e) => ({ ...e, at: K.at })); }
     if (a.gist !== undefined) K.gist = a.gist;
-    return JSON.stringify([{ type: "say", text: a.say, back: !!a.back }]);
+    return JSON.stringify([{ type: "say", text: a.say, back: !!a.back, formation: a.formation || "", held: !!a.held }]);
   }
 
   // a small picture for a photo, drawn here: soft greens like a kit on grass

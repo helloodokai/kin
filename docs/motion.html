@@ -16,6 +16,7 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
 </head>
 <body>
 <script src="../ui/presence.js"></script>
+<script src="../ui/formations.js"></script>
 <script>
 "use strict";
 const q = new URLSearchParams(location.search);
@@ -55,6 +56,22 @@ if (show === "attend") {
   const kin = Presence(canvas(), { scale, at: [W * 0.2, H * 0.3] });
   const spots = [[W * 0.8, H * 0.35], [W * 0.55, H * 0.75], [W * 0.2, H * 0.3]];
   let i = 0; setInterval(() => { kin.to(...spots[i++ % spots.length]); }, 3200);
+} else if (show === "formations") {
+  // formations: a face for how kin feels, a pin's picture as a dot matrix, an arrow toward something; each forms, holds
+  // a moment and lets go
+  const kin = Presence(canvas(), { scale, at: [W / 2, H / 2] });
+  const sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>';
+  const s = Math.min(W, H) * 0.5;
+  const shows = [
+    () => Formations.face("happy", W / 2, H / 2, s),
+    () => Formations.matrix(sun, W / 2, H / 2, s),
+    () => Formations.face("curious", W / 2, H / 2, s),
+    () => Formations.arrow(W * 0.8, H / 2, [W * 0.2, H / 2], W * 0.35),
+    () => Formations.face("playful", W / 2, H / 2, s),
+  ];
+  let i = 0;
+  const run = async () => { kin.form(await shows[i++ % shows.length]()); setTimeout(() => { kin.form(null); kin.to(W / 2, H / 2); }, 2800); };
+  run(); setInterval(run, 5200);
 } else {
   Presence(canvas(), { scale, at: [W / 2, H / 2] }).set(q.get("state") || "resting");
 }

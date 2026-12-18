@@ -2602,7 +2602,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
         return f"[{b}]";
     }
     if is_block(a) {
-        let b = to_block(a);
+        let b = with_formation(to_block(a), json_str(a, "formation", ""), json_bool(a, "held", false));
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -3525,4 +3525,17 @@ fn known_for(d: i64, outcome: str) -> str uses Db(read) {
 // the last n bytes of a text
 fn tail_of(s: str, n: i64) -> str {
     return if s.len <= n { s } else { s[s.len - n..s.len] };
+}
+
+// a say block with the line drawing kin's flock forms in dots as it answers (a formation), when the model drew one
+// that is safe to show, and held when they asked to see it; the block as it was otherwise
+fn with_formation(block: str, svg: str, held: bool) -> str uses Alloc
+  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "", true) == "{\"type\": \"say\", \"text\": \"Hi\"}"
+  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "<svg viewBox=\"0 0 24 24\"><script/></svg>", false) == "{\"type\": \"say\", \"text\": \"Hi\"}"
+  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "<svg viewBox=\"0 0 24 24\"><circle r=\"4\"/></svg>", false), "formation", "").starts_with("<svg")
+  example json_bool(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "<svg viewBox=\"0 0 24 24\"><circle r=\"4\"/></svg>", true), "held", false)
+{
+    let s = safe_svg(svg);
+    if s == "" or json_str(block, "type", "") != "say" { return block; }
+    return f"{block[0..block.len - 1]}, \"formation\": {json_quote(s)}, \"held\": {if held { "true" } else { "false" }}}}";
 }

@@ -39,7 +39,7 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
 {
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
     let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), picked(kept, given, "ask"), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
-    let svg = pin_svg(json_str(given, "svg", ""));
+    let svg = safe_svg(json_str(given, "svg", ""));
     let link = pin_link(json_str(given, "link", ""));
     let until = json_str(given, "until", "").trim();
     let size = pin_size(picked(kept, given, "size"));
@@ -72,15 +72,15 @@ pub fn pin_size(s: str) -> str uses Alloc
 // a pin's picture as it may be kept: an SVG the model drew, whole, with nothing in it that runs or reaches out (no
 // script, no embedded page, no outside address), or "". The page shows it as an image, so even what slips through
 // cannot run
-pub fn pin_svg(s: str) -> str uses Alloc
-  example pin_svg("<svg viewBox=\"0 0 48 48\"><circle cx=\"24\" cy=\"24\" r=\"10\"/></svg>").starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox")
-  example pin_svg("<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>") == "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>"
-  example pin_svg("") == ""
-  example pin_svg("a sun") == ""
-  example pin_svg("<svg><script>alert(1)</script></svg>") == ""
-  example pin_svg("<svg><circle onload=\"x()\"/></svg>") == ""
-  example pin_svg("<svg><image href=\"https://example.com/a.png\"/></svg>") == ""
-  example pin_svg("<svg><foreignObject><div/></foreignObject></svg>") == ""
+pub fn safe_svg(s: str) -> str uses Alloc
+  example safe_svg("<svg viewBox=\"0 0 48 48\"><circle cx=\"24\" cy=\"24\" r=\"10\"/></svg>").starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox")
+  example safe_svg("<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>") == "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>"
+  example safe_svg("") == ""
+  example safe_svg("a sun") == ""
+  example safe_svg("<svg><script>alert(1)</script></svg>") == ""
+  example safe_svg("<svg><circle onload=\"x()\"/></svg>") == ""
+  example safe_svg("<svg><image href=\"https://example.com/a.png\"/></svg>") == ""
+  example safe_svg("<svg><foreignObject><div/></foreignObject></svg>") == ""
 {
     let t = s.trim();
     // the SVG namespaces are names, not addresses anything is fetched from

@@ -1,4 +1,4 @@
-// kin's presence: a few hundred motes held close, soft at the edge, living on the whole screen. At rest they
+// kin's presence: a few hundred motes, bright where they gather and faint where they spread apart, living on the whole screen. At rest they
 // wheel as a murmuration, a ribbon of small birds; thinking, the body slowly folds and reshapes the way the question leans; speaking, they stream into a line that moves
 // like a voice and frays at its ends. Left alone they spread wide and fade like mist, never into specks, and gather when someone comes back.
 // Working, they move the way the work does: the body leaning out into a broad plume and flowing back (searching,
@@ -8,7 +8,10 @@
 // few stray motes on their own.
 // Attending, they swarm around something on the screen, circling its edge, to draw the eye to it.
 // An offshoot is a smaller one (fewer motes, smaller) that splits from kin to work on something on its own.
-// Everything moves slowly and together, like seeds or dust in light, never darting. A state is a wish:
+// Everything moves slowly and together, like seeds or dust in light, never darting; it is slow by nature and is
+// quick only for a moment when it must be: going somewhere, forming something, starting on work.
+// It can also make a formation anywhere on the screen, as dots: a picture in a dot matrix (a pin's icon), a face that
+// shows how it feels, an arrow toward something that needs them. The formation forms, holds a moment and lets go. A state is a wish:
 // the motes drift towards it, each with its own lag; a new home is a place they flow to, the far ones last.
 "use strict";
 
@@ -80,13 +83,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     const L = U * (48 + 16 * e) * (1 + 0.5 * d), Wd = U * (19 + 7 * e) * (1 + 0.3 * d) * wideMood;
     const u = p.mu;
     const bend = bendMood * L * ((0.2 + 0.14 * e + 0.12 * leant[0] * e) * Math.sin(2.2 * u + lt * 0.31) + (0.07 + 0.05 * e) * Math.sin(4.1 * u - lt * 0.53 + 1.3));
-    const along = u * L * 0.5 * (1 - 0.14 * Math.sin(lt * 0.17 + u * 1.3)) + U * 1.4 * Math.sin(lt * 0.9 + p.s * 40);
+    const along = u * L * 0.5 * (1 - 0.14 * Math.sin(lt * 0.17 + u * 1.3)) + U * 0.45 * Math.sin(lt * 0.5 + p.s * 40);
     const taper = Math.pow(Math.max(0, 1 - u * u), 0.55);
     const pinch = 1 - 0.4 * Math.pow(0.5 + 0.5 * Math.sin(3.1 * u - lt * 0.29 + 0.7), 6);
     const twist = Math.cos((2.2 + 1.2 * e) * u - lt * (0.42 + 0.45 * e) + 0.4 * leant[1] * Math.sin(lt * 0.2));
-    const across = p.mv * Wd * taper * pinch * (0.16 + 0.84 * Math.abs(twist)) + U * 0.8 * Math.sin(lt * 1.1 + p.s * 70);
+    const across = p.mv * Wd * taper * pinch * (0.16 + 0.84 * Math.abs(twist)) + U * 0.3 * Math.sin(lt * 0.55 + p.s * 70);
     const y = bend + across;
-    const head = 0.4 * Math.sin(lt * 0.043) + 0.25 * Math.sin(lt * 0.11 + 1) + 0.5 * turn * e;
+    const head = 0.28 * Math.sin(lt * 0.031) + 0.14 * Math.sin(lt * 0.08 + 1) + 0.3 * turn * e;
     return [along * Math.cos(head) - y * Math.sin(head), along * Math.sin(head) + y * Math.cos(head)];
   }
   const WANT = { resting: [0, 0, 0], idle: [0, 0, 1], stirring: [0.35, 0, 0], thinking: [1, 0, 0], speaking: [0, 1, 0],
@@ -98,6 +101,16 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   let want = WANT.resting, k = 0, o = 0, d = 0, a = 0, ring = null;
   // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the Shoal has parted
   let fields = null, filling = -1, f = 0;
+  // a formation: the dots it forms on the screen ([[x, y]] in window pixels, from formations.js), and how far it has formed
+  let figure = null, g = 0;
+  // the flock is slow by nature (CALM slows every motion's clock) and quick only when a moment needs it: going
+  // somewhere, forming something, starting on work. hurry is that burst, 1 at once, easing back to 0 over a second
+  // or two
+  const CALM = 0.55;
+  // how far the resting body reaches: it extends and thins far out, its far motes faint
+  const SPREAD = 1.75;
+  let hurry = 0, grid = null;
+  const rush = () => { hurry = 1; };
   let hx = at ? at[0] : innerWidth / 2, hy = at ? at[1] : innerHeight / 2, homeX = hx, homeY = hy, gx0 = hx, gy0 = hy, alive = true;
 
   // the ink colour is read now and then, not every frame (reading styles each frame stalls typing), and at once when
@@ -140,17 +153,19 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     return want + (c + tmp) * f;
   };
   function draw(now) {
-    const t = now / 1000;
+    const t = now / 1000 * CALM;
     const step = (then === null ? 16.7 : Math.min(50, Math.max(4, now - then))) / 16.7;
     then = now;
     const ease = (c) => 1 - Math.pow(1 - c, step), dt = step / 60;
     if (++frame % 60 === 0) ink = inkNow();
-    k = glide("k", k, want[0], 0.7, dt);
-    o = glide("o", o, want[1], 0.5, dt);
+    k = glide("k", k, want[0], 1.2, dt);
+    o = glide("o", o, want[1], 0.8, dt);
     d = glide("d", d, want[2], want[2] > d ? 6 : 0.8, dt);   // loosening is slow, gathering is quick
     a = glide("a", a, ring ? 1 : 0, 0.8, dt);
     f = glide("f", f, fields ? 1 : 0, 0.8, dt);
-    for (let i = 0; i < 6; i++) work[i] = glide("w" + i, work[i], want[3 + i] || 0, 0.8, dt);
+    g = glide("g", g, figure ? 1 : 0, figure ? 1.1 : 0.9, dt);
+    hurry = Math.max(0, hurry - dt * 0.7);
+    for (let i = 0; i < 6; i++) work[i] = glide("w" + i, work[i], want[3 + i] || 0, 1.4, dt);
     const reach = t * 0.22 + 0.9 * Math.sin(t * 0.37), scan = loop(t * 0.12);
     for (let i = 0; i < 4; i++) leant[i] = glide("l" + i, leant[i], lean[i], 2.5, dt);
     turn += leant[3] * step / 60;   // how far the thinking body has turned, so a change of way slows it and turns it back
@@ -159,21 +174,22 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     gx0 = glide("gx", gx0, homeX, 0.55, dt); gy0 = glide("gy", gy0, homeY, 0.55, dt);
     hx = glide("hx", hx, gx0, 0.55, dt); hy = glide("hy", hy, gy0, 0.55, dt);
     bendMood = glide("bm", bendMood, bendWant, 5, dt); wideMood = glide("wm", wideMood, wideWant, 5, dt);
-    tempo = glide("tp", tempo, pace * (1 + 0.8 * k + 0.4 * o) * (1 - 0.5 * d), 2, dt);
+    tempo = glide("tp", tempo, 0.45 * pace * (1 + 0.35 * k + 0.2 * o) * (1 - 0.5 * d), 3, dt);
     lt += tempo * step / 60;
-    const busy = Math.min(1, Math.max(k, o, a, f, ...work));
+    const busy = Math.min(1, Math.max(k, o, a, f, g, ...work));
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const B = BOX * dpr, cx = B / 2, cy = B / 2, ox = hx * dpr - cx, oy = hy * dpr - cy;
     const b = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 5.5);
     const fx = cx + U * 8 * Math.sin(t * 0.31) * k, fy = cy + U * 5 * Math.sin(t * 0.43 + 0.6) * k;
       const swell = 0.55 + 0.45 * Math.sin(t * 2.1) * Math.sin(t * 0.83 + 1.3);
     lctx.fillStyle = ink;
-    for (const p of motes) {
+    for (let i = 0; i < motes.length; i++) {
+      const p = motes[i];
       let lit = 0;
       // resting: the murmuration, breathing. It is the resting body only: once kin is doing something it draws in,
       // so each action's own shape forms close by and quickly, not from the ribbon's far ends
       const [mx, my] = murm(p, 0.15 + 0.15 * b), inn = 1 - 0.6 * busy;
-      const rx = cx + mx * inn, ry = cy + my * inn;
+      const rx = cx + mx * inn * SPREAD, ry = cy + my * inn * SPREAD;
       // thinking: its own shape, the body slowly folding and reshaping, lobes swelling and passing round it the way
       // the question leans, the inside turning faster than the edge, the whole bending a little so it is never an oval
       const th = p.a + turn * (0.5 - 0.14 * p.r) + 0.3 * Math.sin(t * 0.8 + p.s * 6), sh = t * 0.35;
@@ -237,6 +253,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
         const ax = cx + px * (dpr + out), ay = cy + py * (dpr + out);
         gx += (ax - gx) * a; gy += (ay - gy) * a;
       }
+      // a formation: every mote takes a dot of it, several to a dot, so each dot is a small bright point that barely
+      // stirs; the formation is the last of the shapes, so it forms whatever kin was doing
+      if (g > 0.001 && figure) {
+        const [qx, qy] = figure[i % figure.length];
+        const ex = cx + (qx - hx) * dpr + 0.35 * dpr * Math.sin(t * 0.7 + p.s * 40), ey = cy + (qy - hy) * dpr + 0.35 * dpr * Math.cos(t * 0.6 + p.s * 31);
+        gx += (ex - gx) * g; gy += (ey - gy) * g;
+      }
       // tending a form: the Shoal parts into faint lines of motes, one drifting just under each field, the one
       // being filled a little fuller
       let mine = 1;
@@ -255,17 +278,17 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
       gx = held.mx + (gx - held.mx) * held.s + held.dx; gy = held.my + (gy - held.my) * held.s + held.dy;
       if (Number.isNaN(p.x)) { p.x = gx; p.y = gy; }
       // a soft spring, in small even steps, and never faster than a calm glide
-      const pull = 0.02 + 0.03 * p.s, n = Math.ceil(step), h = step / n;
+      const pull = (0.012 + 0.02 * p.s) * (1 + 2.5 * hurry), n = Math.ceil(step), h = step / n;
       for (let j = 0; j < n; j++) {
         p.vx = (p.vx + (gx - p.x) * pull * h) * Math.pow(0.9, h);
         p.vy = (p.vy + (gy - p.y) * pull * h) * Math.pow(0.9, h);
-        const v = Math.hypot(p.vx, p.vy), cap = U * 2.2;
+        const v = Math.hypot(p.vx, p.vy), cap = U * (0.9 + 2.6 * hurry);
         if (v > 0) { const sc = cap * Math.tanh(v / cap) / v; p.vx *= sc; p.vy *= sc; }   // eases up to the limit, never hits it, with no step on the way
         p.x += p.vx * h; p.y += p.vy * h;
       }
       p.al = Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
     }
-    const blurPx = (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
+    const blurPx = (1 - 0.85 * g) * (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
     // where the flock's shape would reach past the window, it is drawn in: scaled about its middle and moved, both eased
     if (Number.isFinite(x0)) {
       const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
@@ -291,10 +314,24 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     const L = layer.width;
     const dox = Number.isFinite(qx0) ? (qx0 + qx1) / 2 - L / 2 : ox, doy = Number.isFinite(qy0) ? (qy0 + qy1) / 2 - L / 2 : oy;
     lctx.clearRect(0, 0, L, L);
+    // a mote apart from the others fades, and brightens again as it comes close to them: how many are near each,
+    // counted on a coarse grid, eased so a mote never flickers. A formation's dots are apart by design and stay clear
+    const cell = U * 4, cols = Math.max(1, Math.ceil((qx1 - qx0) / cell) + 1), rows = Math.max(1, Math.ceil((qy1 - qy0) / cell) + 1);
+    if (!grid || grid.length < cols * rows) grid = new Uint16Array(cols * rows * 2);
+    grid.fill(0, 0, cols * rows);
+    const at = (p) => Math.floor((p.y - qy0) / cell) * cols + Math.floor((p.x - qx0) / cell);
+    for (const p of motes) grid[at(p)]++;
     for (const p of motes) {
-      lctx.globalAlpha = p.al;
+      const c = Math.floor((p.x - qx0) / cell), r = Math.floor((p.y - qy0) / cell);
+      let near = 0;
+      for (let j = Math.max(0, r - 1); j <= Math.min(rows - 1, r + 1); j++) for (let i = Math.max(0, c - 1); i <= Math.min(cols - 1, c + 1); i++) near += grid[j * cols + i];
+      const want = Math.min(1, 0.08 + Math.pow(Math.max(0, near - 1) / 10, 1.4));
+      p.dn = p.dn === undefined ? want : p.dn + (want - p.dn) * ease(0.06);
+    }
+    for (const p of motes) {
+      lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * g);
       lctx.beginPath();
-      lctx.arc(p.x - dox, p.y - doy, p.size * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
+      lctx.arc(p.x - dox, p.y - doy, (p.size + (1.15 - p.size) * g) * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
     }
     // a soft body under faint sharp motes: more blur while thinking, clearer while speaking
@@ -304,7 +341,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     last = [dox, doy, L];
     soften(layer, blurPx, dox, doy);
     // in the lattice each mote shows clearly: a full sheet of soft points
-    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4]) * (1 - 0.35 * d);
+    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4] + 0.3 * g) * (1 - 0.35 * d);
     ctx.drawImage(layer, dox, doy);
     if (alive) requestAnimationFrame(draw);
   }
@@ -354,10 +391,10 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   return {
     // swarm round a box on the screen ({left, top, width, height}), or let go of it (null)
     attend(box) {
-      ring = box ? { w: box.width, h: box.height, t: performance.now() / 1000 } : null;
+      ring = box ? { w: box.width, h: box.height, t: performance.now() / 1000 * CALM } : null;
       if (box) {
         grown(Math.ceil(Math.max(box.width, box.height)) + 140);
-        homeX = box.left + box.width / 2; homeY = box.top + box.height / 2;
+        homeX = box.left + box.width / 2; homeY = box.top + box.height / 2; rush();
       }
     },
     attending() { return !!ring; },
@@ -385,10 +422,23 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
       homeX = (l + r) / 2; homeY = (tp + bt) / 2;
     },
     tending() { return !!fields; },
-    set(state) { want = WANT[state] || WANT.resting; },
+    // make a formation ([[x, y]] in window pixels), or let it go (null); kin flows to its middle while it holds
+    form(points) {
+      // more dots than motes: every few dots, evenly, so the whole shape is there, only sparser
+      const step = points && points.length > motes.length ? points.length / motes.length : 1;
+      figure = points && points.length ? (step > 1 ? motes.map((_, i) => points[Math.floor(i * step)]) : points) : null;
+      rush();
+      if (!figure) return;
+      const xs = figure.map((q) => q[0]), ys = figure.map((q) => q[1]);
+      const l = Math.min(...xs), r = Math.max(...xs), tp = Math.min(...ys), bt = Math.max(...ys);
+      grown(Math.ceil(Math.max(r - l, bt - tp)) + 200);
+      homeX = (l + r) / 2; homeY = (tp + bt) / 2; rush();
+    },
+    forming() { return !!figure; },
+    set(state) { const next = WANT[state] || WANT.resting; if (next !== want && next !== WANT.resting && next !== WANT.idle) rush(); want = next; },
     // the words of a question, hashed: the same question always thinks the same way, others differently
     hear(words) { lean = leaning(String(words || "")); },
-    to(x, y) { homeX = x; homeY = y; },
+    to(x, y) { if (Math.hypot(x - homeX, y - homeY) > 160) rush(); homeX = x; homeY = y; },
     at() { return [homeX, homeY]; },
     stop() { alive = false; removeEventListener("resize", fit); soft.remove(); },
   };

@@ -1,5 +1,5 @@
 // kin's presence: a few hundred motes held close, soft at the edge, living on the whole screen. At rest they
-// breathe together as one point; thinking, the body slowly folds and reshapes like a murmuration; speaking, they stream into a line that moves
+// wheel as a murmuration, a ribbon of small birds; thinking, the body slowly folds and reshapes the way the question leans; speaking, they stream into a line that moves
 // like a voice and frays at its ends. Left alone they spread wide and fade like mist, never into specks, and gather when someone comes back.
 // Working, they move the way the work does: the body leaning out into a broad plume and flowing back (searching,
 // fetching), a wide soft body a slow light passes through (reading), settling into a dense lattice, a soft sheet that
@@ -142,6 +142,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     bendMood += (bendWant - bendMood) * ease(0.004); wideMood += (wideWant - wideMood) * ease(0.004);
     tempo += (pace * (1 + 0.8 * k + 0.4 * o) * (1 - 0.5 * d) - tempo) * ease(0.01);
     lt += tempo * step / 60;
+    const busy = Math.min(1, Math.max(k, o, a, f, ...work));
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const B = BOX * dpr, cx = B / 2, cy = B / 2, ox = hx * dpr - cx, oy = hy * dpr - cy;
     const b = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 5.5);
@@ -150,13 +151,17 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     lctx.fillStyle = ink;
     for (const p of motes) {
       let lit = 0;
-      // resting: a loose, breathing flock with air between its birds, its edge slowly swelling and passing round
-      // it, each bird drifting a little on its own; left alone it loosens a little, still plainly there and clear of the words
-      const [mx, my] = murm(p, 0.15 + 0.15 * b);
-      const rx = cx + mx, ry = cy + my;
-      // thinking: the murmuration busier, folding and wheeling harder, the way the question leans
-      const [nx, ny] = murm(p, 1);
-      const tx = fx + nx, ty = fy + ny;
+      // resting: the murmuration, breathing. It is the resting body only: once kin is doing something it draws in,
+      // so each action's own shape forms close by and quickly, not from the ribbon's far ends
+      const [mx, my] = murm(p, 0.15 + 0.15 * b), inn = 1 - 0.6 * busy;
+      const rx = cx + mx * inn, ry = cy + my * inn;
+      // thinking: its own shape, the body slowly folding and reshaping, lobes swelling and passing round it the way
+      // the question leans, the inside turning faster than the edge, the whole bending a little so it is never an oval
+      const th = p.a + turn * (0.5 - 0.14 * p.r) + 0.3 * Math.sin(t * 0.8 + p.s * 6), sh = t * 0.35;
+      const lobe = 1 + leant[0] * Math.sin(2 * th - t * 0.5) + leant[1] * Math.sin(3 * th + t * 0.37 + 1.1) + leant[2] * Math.sin(5 * th - t * 0.8);
+      const tr = U * 26 * (0.35 + 0.65 * p.r / R) * lobe;
+      const bx = Math.cos(th) * tr * (1.1 + 0.15 * Math.sin(sh)), by = Math.sin(th) * tr * (0.95 - 0.12 * Math.sin(sh));
+      const tx = fx + bx, ty = fy + by + U * 8 * Math.sin(bx / (U * 14) + t * 0.55);
       // speaking: a line that moves like a voice, fraying at its ends
       const u = p.u, edge = Math.sin(Math.PI * (u + 1) / 2), fray = Math.pow(Math.abs(u), 3), drift = loop(t * 0.2 + p.s);
       const wave = U * 9 * edge * swell * (0.7 + 0.3 * Math.sin(u * 23 + t * 3)) * Math.sin(u * 9 - t * 4.2);

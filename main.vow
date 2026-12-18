@@ -379,7 +379,7 @@ fn settings_in(d: i64) -> str uses Env, Secret, Db {
     var theme = json_str(latest_doc(d, "theme"), "body", "system");
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
-    return f"{{\"name\": {json_quote(chosen_model())}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(env("VOW_MODEL_EXTRA", "")))}, \"search\": {json_quote(search)}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(env("VOW_DECIDE_MODEL", ""))}, \"keys\": {{\"openai\": {openai_own()}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}}}";
+    return f"{{\"name\": {json_quote(chosen_model())}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(env("VOW_MODEL_EXTRA", "")))}, \"search\": {json_quote(search)}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(env("VOW_DECIDE_MODEL", ""))}, \"keys\": {{\"openai\": {openai_own()}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 fn mac_json(d: i64) -> str uses Db(read), Alloc {
@@ -418,9 +418,47 @@ fn chosen_model() -> str uses Env {
 }
 
 // whether the OpenAI key is the person's own: on an Ollama cloud model kin.sh gives the runtime the Ollama key in
-// OPENAI_API_KEY (the runtime's one key for an OpenAI-shaped server), and that must never go to OpenAI
+// OPENAI_API_KEY (the runtime's one key for an OpenAI-shaped server), and that must never go to OpenAI; nor must
+// a key typed for an OpenAI-shaped service elsewhere (the OpenAI provider given another address), which kin.sh
+// says with KIN_OPENAI_ELSEWHERE
 fn openai_own() -> bool uses Env, Secret {
-    return has_secret("OPENAI_API_KEY") and not chosen_model().starts_with("ollama-cloud:");
+    return has_secret("OPENAI_API_KEY") and not chosen_model().starts_with("ollama-cloud:") and env("KIN_OPENAI_ELSEWHERE", "") == "";
+}
+
+// what kin says when its model gave no answer, from what the settings chose
+fn unanswered_now() -> str uses Env, Secret {
+    let p = model_provider(chosen_model());
+    let k = model_key(p);
+    let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
+    let at = if p == "ollama" and env("OLLAMA_HOST", "") != "" { env("OLLAMA_HOST", "") } else if env("VOW_MODEL_URL", "") != "" { env("VOW_MODEL_URL", "") } else { m.endpoint };
+    return unanswered(p, k != "" and not has_secret(key_name(k)), at);
+}
+
+// where a model provider answers: the address set in the settings, or "" for its own
+fn address_of(d: i64, provider: str) -> str uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'address' AND json_extract(body, '$.provider') = ? ORDER BY id DESC LIMIT 1", list_of([provider]));
+    return json_str(json_str(rows, "0.body", "{}"), "url", "");
+}
+
+// each model provider's address for the settings: the one set ("" for none) and its own
+fn addresses_json(d: i64) -> str uses Db(read), Alloc {
+    var out = list(str);
+    for p in ["openai", "anthropic", "ollama", "ollama-cloud"] {
+        out.push(f"{json_quote(p)}: {{\"url\": {json_quote(address_of(d, p))}, \"own\": {json_quote(own_address(p))}}}");
+    }
+    return f"{{{join(out, ", ")}}}";
+}
+
+// a model provider's address, typed into the settings; "" goes back to the provider's own. kin uses it from its
+// next start, as with a new model
+pub fn set_address(provider: str, url: str) -> bool uses Db {
+    if own_address(provider) == "" { return false; }
+    let u = address_ok(url);
+    if url.trim() != "" and u == "" { return false; }
+    let d = open();
+    put_doc(d, "address", f"{{\"provider\": {json_quote(provider)}, \"url\": {json_quote(u)}}}");
+    db_close(d);
+    return true;
 }
 
 // a short-lived key for one live voice call (voice.vow): the page starts the call with it, and the person's own
@@ -597,7 +635,7 @@ pub fn forget_everything() -> bool uses Db {
 // forget_everything, with the store already open
 fn forget_everything_in(d: i64) -> bool uses Db {
     // what was forgotten goes whole: no versions to bring it back, no record of what it was
-    return db_exec(d, "DELETE FROM docs WHERE kind NOT IN ('theme', 'model', 'extra', 'decide', 'search', 'key', 'signin', 'ability')", list(str))
+    return db_exec(d, "DELETE FROM docs WHERE kind NOT IN ('theme', 'model', 'extra', 'decide', 'search', 'address', 'key', 'signin', 'ability')", list(str))
         and db_exec(d, "DELETE FROM versions", list(str))
         and db_exec(d, "DELETE FROM record", list(str))
         and db_exec(d, "DELETE FROM links WHERE from_id NOT IN (SELECT id FROM docs) OR to_id NOT IN (SELECT id FROM docs)", list(str));
@@ -2263,7 +2301,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     let known = known_for(d, t.outcome);
     if a == "" {
         t.active = false;
-        return f"[{say_block("The model did not answer. Check that it is running, then say go on.")}]";
+        return f"[{say_block(unanswered_now())}]";
     }
     // what the model found out is kept even when its action is refused; what it learned about the person, at once
     // letting go: they want to talk about something else, so this thread's earlier asks, facts and screen go

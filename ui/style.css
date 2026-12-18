@@ -235,10 +235,12 @@ body.asking #say:focus-within, body.asking #say:hover { opacity: 1; }
 .providers .mark { width: 1.05em; height: 1.05em; flex: none; opacity: .8; }
 .providers button[aria-pressed="true"] .mark { opacity: 1; }
 #s-forget-sure, #settings .note { color: var(--soft); font-size: 13px; }
-#s-keys .row { display: flex; gap: .9em; align-items: baseline; margin-top: .25em; }
-#s-keys .row b { font-weight: inherit; min-width: 6.5em; }
-#s-keys .row span { color: var(--soft); font-size: 13px; flex: 1; }
-#s-keys input { margin-top: .2em; }
+#s-keys .row, #s-provider .row { display: flex; gap: .9em; align-items: baseline; margin-top: .25em; }
+#s-keys .row b, #s-provider .row b { font-weight: inherit; min-width: 6.5em; }
+#s-keys .row span, #s-provider .row span { color: var(--soft); font-size: 13px; flex: 1; }
+#s-keys input, #s-provider input { margin-top: .2em; }
+#s-provider .row input[type="url"] { flex: 1; margin-top: 0; }
+#s-provider .note:empty { display: none; }
 /* what kin can reach: what it is, then quietly what it may do; Remove sits to the right of its name */
 #s-reach .row { display: grid; grid-template-columns: 1fr auto; column-gap: .9em; margin-top: .55em; }
 #s-reach .row b { font-weight: inherit; }

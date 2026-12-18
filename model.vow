@@ -299,3 +299,90 @@ pub fn picture_subject(query: str) -> str uses Alloc
     }
     return join(kept, " ");
 }
+
+// the providers the settings offer for kin's own model, as the page names them
+pub fn model_provider(name: str) -> str
+  example model_provider("anthropic:claude-sonnet-5-5") == "anthropic"
+  example model_provider("claude-opus-5-5") == "anthropic"
+  example model_provider("ollama:gemma4") == "ollama"
+  example model_provider("ollama-cloud:glm-5.3-flash") == "ollama-cloud"
+  example model_provider("openai:gpt-6.2-sol") == "openai"
+  example model_provider("") == "openai"
+{
+    if name.starts_with("anthropic:") or name.starts_with("claude") { return "anthropic"; }
+    if name.starts_with("ollama-cloud:") { return "ollama-cloud"; }
+    if name.starts_with("ollama:") { return "ollama"; }
+    return "openai";
+}
+
+// a provider as the person reads it
+pub fn provider_name(provider: str) -> str
+  example provider_name("ollama-cloud") == "Ollama cloud"
+  example provider_name("ollama") == "Ollama"
+  example provider_name("anthropic") == "Anthropic"
+  example provider_name("openai") == "OpenAI"
+{
+    if provider == "ollama-cloud" { return "Ollama cloud"; }
+    if provider == "ollama" { return "Ollama"; }
+    if provider == "anthropic" { return "Anthropic"; }
+    return "OpenAI";
+}
+
+// where a provider answers when the settings give it no other address; "" for one kin does not know
+pub fn own_address(provider: str) -> str
+  example own_address("openai") == "https://api.openai.com/v1/chat/completions"
+  example own_address("anthropic") == "https://api.anthropic.com/v1/messages"
+  example own_address("ollama") == "http://127.0.0.1:11434"
+  example own_address("ollama-cloud") == "https://ollama.com/v1/chat/completions"
+  example own_address("subq") == ""
+{
+    if provider == "openai" { return "https://api.openai.com/v1/chat/completions"; }
+    if provider == "anthropic" { return "https://api.anthropic.com/v1/messages"; }
+    if provider == "ollama" { return "http://127.0.0.1:11434"; }
+    if provider == "ollama-cloud" { return ollama_cloud(); }
+    return "";
+}
+
+// an address as typed into the settings: trimmed, without a trailing slash; "" when it is not an http or https
+// address, or has a space or a quote in it
+pub fn address_ok(url: str) -> str
+  example address_ok(" https://api.groq.com/openai/v1/chat/completions/ ") == "https://api.groq.com/openai/v1/chat/completions"
+  example address_ok("http://192.168.1.20:11434") == "http://192.168.1.20:11434"
+  example address_ok("ftp://x") == ""
+  example address_ok("https://") == ""
+  example address_ok("https://a b") == ""
+  example address_ok("https://a\"b") == ""
+  example address_ok("") == ""
+{
+    var u = url.trim();
+    while u.ends_with("/") { u = u[0..u.len - 1]; }
+    let scheme = if u.starts_with("https://") { 8 } else if u.starts_with("http://") { 7 } else { 0 };
+    if scheme == 0 or u.len <= scheme or u.contains(" ") or u.contains("\"") { return ""; }
+    return u;
+}
+
+// the keychain key a model provider's calls carry, by the settings' name for it; "" for one that needs none
+pub fn model_key(provider: str) -> str
+  example model_key("ollama-cloud") == "ollama"
+  example model_key("ollama") == ""
+  example model_key("anthropic") == "anthropic"
+  example model_key("openai") == "openai"
+{
+    if provider == "ollama-cloud" { return "ollama"; }
+    if provider == "ollama" { return ""; }
+    return provider;
+}
+
+// what kin says when its model did not answer: the key that is missing, or where it asked and what to check
+pub fn unanswered(provider: str, key_missing: bool, address: str) -> str
+  example unanswered("ollama-cloud", true, "") == "Ollama cloud needs its key. Add it in the settings, under the provider, then say go on."
+  example unanswered("ollama", false, "http://127.0.0.1:11434") == "Ollama on this Mac did not answer. Check that it is running, then say go on."
+  example unanswered("openai", false, "https://api.groq.com/openai/v1/chat/completions") == "The model at api.groq.com did not answer. Check its address and key in the settings, then say go on."
+  example unanswered("ollama-cloud", false, "https://ollama.com/v1/chat/completions") == "Ollama cloud did not answer. Check its key in the settings, then say go on."
+{
+    if key_missing { return f"{provider_name(provider)} needs its key. Add it in the settings, under the provider, then say go on."; }
+    let at = host_label(address);
+    if at == "this Mac" { return f"{provider_name(provider)} on this Mac did not answer. Check that it is running, then say go on."; }
+    if address == own_address(provider) { return f"{provider_name(provider)} did not answer. Check its key in the settings, then say go on."; }
+    return f"The model at {at} did not answer. Check its address and key in the settings, then say go on.";
+}

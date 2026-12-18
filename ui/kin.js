@@ -56,11 +56,14 @@ async function go(input, picture = "") {
   input = { ...input, ...clock() };
   composing.disabled = true;
   document.body.classList.add("busy");
+  // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
+  const asking = vow.turn(JSON.stringify(input));
+  asking.catch(() => {});
   stage.classList.add("out");
   await wait(FADE);
   stage.replaceChildren();
   thinking.classList.add("on");
-  // kin goes up to the thread and works there, just under the few words saying what it is noteEl
+  // kin rises to the top of the middle and works there, under the height of the thread
   const top = document.getElementById("thread").getBoundingClientRect();
   kin.to(innerWidth / 2, top.bottom + 110);
   if (input.text) kin.hear(input.text);
@@ -68,8 +71,8 @@ async function go(input, picture = "") {
   gistEl.classList.remove("faded");
   let blocks;
   try {
-    // kin works one step per call; while it works, a few faint words say what it is noteEl
-    blocks = JSON.parse(await vow.turn(JSON.stringify(input)));
+    // kin works one step per call; while it works, a few faint words say what it is doing
+    blocks = JSON.parse(await asking);
     const began = performance.now();
     for (let n = 0; blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
       const last = blocks[blocks.length - 1];
@@ -232,7 +235,7 @@ async function keepHand(answered = false) {
   for (const el of fresh) { el.getBoundingClientRect(); el.classList.add("on"); }
   // the flock greets what came, then passes round what the answer was about
   const round = [...(greet ? fresh : []), ...lit];
-  round.forEach((el, n) => setTimeout(() => { if (!recalling) notice(el, 2200); }, FADE + n * 2400));
+  round.forEach((el, n) => setTimeout(() => { if (!recalling) notice(beside(el), 2200); }, FADE + n * 2400));
   // two or more at hand: a soft line under them lets them all go, seen off together by the flock
   const all = handEl.querySelector(".all");
   const many = items.length > 1;
@@ -275,7 +278,7 @@ function handThing(it) {
   drop.title = `Let go of ${it.label}`;
   drop.addEventListener("click", async () => {
     outOfMind();
-    notice(el, 1500);
+    notice(beside(el), 1500);
     el.classList.remove("lit");
     await wait(700);
     await vow.let_go_of(String(el.dataset.key));
@@ -369,11 +372,10 @@ function showRecall(at, parts) {
   recallEl.style.top = `${Math.max(16, Math.min(innerHeight - h - 16, a.top - 24))}px`;
   recallEl.getBoundingClientRect();
   recallEl.classList.add("on");
-  // the flock draws near and rests just beyond the words, never over them or the edge
+  // the flock moves off into the nearest open space, clear of these words and the answer's
   clearTimeout(noticing);
   kin.attend(null);
-  const r = recallEl.getBoundingClientRect();
-  kin.to(Math.min(innerWidth - 80, r.right + 90), r.top + r.height / 2);
+  aside();
 }
 function outOfMind() {
   if (!recalling) return;
@@ -487,7 +489,7 @@ function clearLive() {
 
 // the words under kin cross-fade from one step to the next
 let told = Promise.resolve();
-// what kin is noteEl now, in the thread after the gist; one note at a time, each forming as the last dissolves
+// what kin is doing now, in the thread under the gist; one note at a time, each forming as the last dissolves
 function note(text) {
   told = told.then(async () => {
     if (noteEl.textContent === text) return;
@@ -680,7 +682,9 @@ async function letGo() {
   if (!document.body.classList.contains("held")) return;
   document.body.classList.remove("held");
   gistEl.classList.add("go");
+  outOfMind();
   await vow.let_go();
+  keepHand();   // its things go with it; the kept ones stay
   gistNow = "";
   await recede();
   await wait(700);
@@ -1092,6 +1096,14 @@ setInterval(tendForm, 600);
 
 // drawing the eye: kin swarms round something on the screen for a few seconds, then goes back to resting
 let noticing = 0;
+// a place in the open just past the names, level with one thing at hand: the flock turns there, beside it, so
+// in a full column it never crosses the things above and below
+function beside(el) {
+  const a = el.getBoundingClientRect();
+  const names = Math.max(...[...handEl.querySelectorAll(".at.on .name")].map((n) => n.getBoundingClientRect().right), a.right);
+  const box = { left: names + 52, top: a.top, width: 34, height: a.height, right: names + 86, bottom: a.bottom };
+  return { getBoundingClientRect: () => box };
+}
 function notice(target, ms = 4200) {
   const r = target.getBoundingClientRect();
   if (!r.width || document.body.classList.contains("busy")) return;

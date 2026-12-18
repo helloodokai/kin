@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kin: scenarios</title>
+<!-- Scenarios: the real page (ui/) playing scripted conversations, so at hand, the composer and the flock can be
+     watched on their own and together. kin's program is stood in for by docs/scenarios/stand-in.js, which keeps
+     at hand as main.vow does and answers each turn as the scenario says. Serve the repo root over http
+     (python3 -m http.server) and open docs/scenarios.html; ?s=N opens on a scenario, ?theme=light|dark. -->
+<style>
+:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; }
+:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+  font: 300 13px/1.55 system-ui, -apple-system, sans-serif; }
+iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+/* the guide, outside kin: which scenario, what it shows, what is happening now */
+#guide { position: fixed; right: 28px; bottom: 120px; width: 300px; color: var(--soft); z-index: 2; pointer-events: none; }
+#guide b { color: var(--ink); font-weight: 400; display: block; margin-bottom: 4px; font-size: 14px; }
+#guide .now { margin-top: 10px; color: var(--ink); opacity: .75; min-height: 1.5em; transition: opacity .4s ease; }
+#list { position: fixed; right: 28px; top: 22px; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+#list button { border: 0; background: none; font: inherit; font-size: 12px; color: var(--soft); cursor: pointer; padding: 1px 0; opacity: .7; }
+#list button:hover { opacity: 1; }
+#list button[aria-current="true"] { color: var(--ink); opacity: 1; }
+#controls { position: fixed; right: 28px; bottom: 84px; z-index: 2; display: flex; gap: 14px; }
+#controls button { border: 0; background: none; font: inherit; font-size: 12px; color: var(--soft); cursor: pointer; padding: 0; }
+#controls button:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+<iframe id="kin" title="kin"></iframe>
+<nav id="list" aria-label="Scenarios"></nav>
+<div id="guide"><b></b><span class="why"></span><div class="now"></div></div>
+<div id="controls"><button id="again" type="button">again</button><button id="next" type="button">next</button><button id="all" type="button">play all</button></div>
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+const theme = q.get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+document.documentElement.dataset.theme = theme;
+const $ = (s) => document.querySelector(s);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// the person's things this morning, as kin's at_hand() describes them
+const THINGS = {
+  "#12": { label: "Design review", kind: "event", mark: "10:00", recall: "# Design review\n\nFriday 18 December at 10am · with Sam and Ana · the big room" },
+  "#5": { label: "Mum", kind: "person", recall: "# Mum\n\nmother · mobile ending 482" },
+  "#30": { label: "Saturday's kick-off moved", kind: "message", mark: "FFA", recall: "from FFA fixtures, Friday 18 December\n\nKick-off is now 9:30, not 10. Please confirm your team can make it." },
+  "#31": { label: "Under 11s match", kind: "event", mark: "Sat", recall: "# Under 11s match\n\nSaturday 19 December at 10am · away at Eastfield" },
+  "#1831": { label: "To watch", kind: "list", mark: "5", recall: "# To watch\n\n- Severance\n- The Bear\n- Shogun (done)\n- Slow Horses\n- Andor\n- Pluribus" },
+  "#40": { label: "Sam", kind: "person", recall: "# Sam\n\nworks with you · in the design review" },
+  "#41": { label: "Jo", kind: "person", recall: "# Jo\n\nfriend · birthday 3 May" },
+  "#50": { label: "the photo", kind: "photo", photo: 50, recall: "" },
+  "trip budget": { label: "the trip budget", kind: "subject", recall: "" },
+  "#60": { label: "Boiler", kind: "note", recall: "# Boiler\n\nServiced in March. The engineer said the pressure valve will need replacing within the year." },
+};
+
+// each scenario: what it shows, where it starts, and its steps. A step is the person asking (typed into the
+// composer, with kin's answer), resting on something, letting go, or dropping something on kin.
+const SCENARIOS = [
+  { title: "Something comes to hand", why: "One ask about one of their things: the event comes to hand by itself, the flock greets it, and resting on it brings it to mind.",
+    steps: [
+      { ask: "Can you check my 10am meeting?", answer: { work: [["find", "looking at your calendar", 1200]], say: "Your design review is at 10, in the big room, with Sam and Ana.", hand: [["#12", "You asked me to check it."]], gist: "your 10am" } },
+      { now: "resting on it", hover: "#12", ms: 3200 },
+    ] },
+  { title: "It changes in place", why: "“It” is the thing at hand. When kin moves the meeting, its mark dissolves and forms again as 11:00, in the same place.",
+    start: { hand: [["#12", "You asked me to check it."]], gist: "your 10am" },
+    steps: [
+      { ask: "Move it to 11.", answer: { work: [["put", "moving your design review", 1100]], say: "Done. It's at 11 now, and Sam and Ana have been told.", hand: [["#12", "You moved it to 11."]], gist: "your 11am", change: { "#12": { mark: "11:00", recall: "# Design review\n\nFriday 18 December at 11am, moved from 10 · with Sam and Ana" } } } },
+      { now: "resting on it", hover: "#12", ms: 3000 },
+    ] },
+  { title: "One ask, two things", why: "An email that changes a match: both come to hand, greeted one after the other, and both stay lit until the next answer.",
+    steps: [
+      { ask: "Can you check the email from FFA that just came in?", answer: { work: [["find", "reading your mail", 1000], ["read", "reading the FFA email", 900]], say: "Kick-off on Saturday moves to 9:30. Your match is still at 10, so I haven't changed it yet.", hand: [["#30", "You asked me to check it. It changes Saturday's match."], ["#31", "The FFA email moves it. I haven't changed it yet."]], gist: "Saturday's match" } },
+      { now: "resting on the email", hover: "#30", ms: 3200 },
+      { now: "and on the match", hover: "#31", ms: 2600 },
+    ] },
+  { title: "A person, then kept", why: "A person comes to hand from talk. Asked to keep her in mind, she moves to the top, a little apart, and stays beyond this conversation.",
+    start: { hand: [["#12", "You asked me to check it."]], gist: "your morning" },
+    steps: [
+      { ask: "Did Mum call yesterday?", answer: { work: [["find", "looking for Mum", 800]], say: "I can't see your calls, so I couldn't say. Want me to remind you to ring her?", hand: [["#5", "You asked if she called. I can't see your calls."]] } },
+      { ask: "Keep her in mind today.", answer: { say: "I will. I'll remind you at 6 to ring her.", keep: ["#5"], unhand: [] } },
+      { now: "resting on her, kept", hover: "#5", ms: 3000 },
+    ] },
+  { title: "A list", why: "A list shows how many things are left on it. Resting on it brings its first items to mind, the done ones softer.",
+    steps: [
+      { ask: "What's on my To watch list?", answer: { work: [["find", "finding your list", 900]], say: "Five to go: Severance, The Bear, Slow Horses, Andor and Pluribus. You've done Shogun.", hand: [["#1831", "You asked what's on it."]], gist: "your To watch list" } },
+      { now: "resting on it", hover: "#1831", ms: 3400 },
+    ] },
+  { title: "A dropped photo", why: "A photo dropped on kin is held beside the composer until words go with it; then it comes to hand as itself.",
+    start: { hand: [["#31", "The FFA email moves it."]], gist: "Saturday's match" },
+    steps: [
+      { now: "a photo is dropped on kin", drop: "#50" },
+      { ask: "Is this the new away kit?", answer: { work: [["look", "looking at the photo", 1400]], say: "It looks like it: the green with the white sash, as the club posted in November.", gist: "the away kit" } },
+      { now: "resting on it", hover: "#50", ms: 3000 },
+    ] },
+  { title: "The edge fills", why: "At most five things from the conversation. A sixth comes, and the least recent gives way, dissolving where it was while the rest close up.",
+    start: { hand: [["#12", "You asked me to check it."], ["#5", "You asked if she called."], ["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "your morning" },
+    steps: [
+      { ask: "Who's Sam?", answer: { say: "Sam works with you. They're in your design review.", hand: [["#40", "You asked who Sam is."]] } },
+      { ask: "And how's the trip budget looking?", answer: { work: [["find", "adding up the trip", 1300]], say: "£394 paid, £560 still to pay.", hand: [["trip budget", "You asked how it's looking."]], gist: "the trip budget" } },
+    ] },
+  { title: "Letting go", why: "The cross lets one go: it dissolves where it is and the others glide up. Then letting go of them all, seen off by the flock.",
+    start: { hand: [["#12", "You asked me to check it."], ["#5", "You asked if she called."], ["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "your morning" },
+    steps: [
+      { now: "letting go of Mum", cross: "#5", ms: 2400 },
+      { now: "letting go of them all", all: true, ms: 2600 },
+    ] },
+  { title: "Something else, and back", why: "Leaving a conversation takes its things with it; kept ones stay. Going back to it brings them back.",
+    start: { kept: ["#5"], hand: [["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "Saturday's match" },
+    steps: [
+      { now: "something else", leave: true, ms: 2600 },
+      { ask: "How tall is Everest?", answer: { work: [["search", "looking it up", 1200]], say: "8,849 metres.", gist: "Everest" } },
+      { ask: "Back to what we said about the match.", answer: { say: "Kick-off moved to 9:30 and your match is still at 10. Shall I move it?", back: "Saturday's match", gist: "Saturday's match" } },
+    ] },
+  { title: "A long, slow ask", why: "A long message grows up the page from the composer. Sent, its words are handed over and a slow light runs through them while kin works; nothing of the world comes to hand.",
+    steps: [
+      { ask: "I'm thinking about getting the boiler looked at before winter properly sets in.\nWhat should I ask the engineer, and is it worth getting the pressure valve done at the same time?", answer: { work: [["read", "reading your note about the boiler", 1500], ["search", "looking up pressure valves", 1800], ["think", "weighing it up", 1600]], say: "Ask them to check the pressure, the flue and the expansion vessel. Your note says the valve needs doing within the year, so doing it on the same visit saves a call-out.", hand: [["#60", "Your note says the valve needs replacing."]], gist: "the boiler" } },
+      { now: "resting on the note", hover: "#60", ms: 3000 },
+    ] },
+];
+
+const list = $("#list"), frame = $("#kin");
+SCENARIOS.forEach((s, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = `${i + 1}. ${s.title}`;
+  b.addEventListener("click", () => play(i));
+  list.append(b);
+});
+let current = 0, run = 0, all = false;
+const say = (t) => { const e = $("#guide .now"); e.style.opacity = 0; setTimeout(() => { e.textContent = t; e.style.opacity = 1; }, 200); };
+
+// a fresh page for each scenario: the real ui/index.html with the stand-in loaded before kin's own scripts
+async function fresh(start = {}) {
+  const ui = new URL("../ui/", location.href).href;
+  const html = (await (await fetch(ui + "index.html", { cache: "reload" })).text())
+    .replace("<head>", `<head><base href="${ui}">`)
+    .replace('<script src="theme.js"><\/script>', `<script>window.KIN = parent.startKin();<\/script><script src="${new URL("scenarios/stand-in.js", location.href).href}"><\/script><script src="theme.js"><\/script>`);
+  startWith = start;
+  frame.srcdoc = html;
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(900);
+  return frame.contentWindow;
+}
+let startWith = {};
+window.startKin = () => ({
+  things: JSON.parse(JSON.stringify(THINGS)), gist: startWith.gist || "", at: 1,
+  hand: (startWith.hand || []).map(([key, why]) => ({ key, why, at: 1 })),
+  kept: (startWith.kept || []).map((key) => ({ key, since: "2026-12-18 08:10:00" })),
+});
+
+async function type(w, text) {
+  const c = w.document.getElementById("compose");
+  c.focus();
+  for (const ch of text) {
+    c.value += ch;
+    c.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await wait(ch === " " ? 70 : 38 + Math.random() * 40);
+  }
+  await wait(500);
+  w.document.getElementById("composer").requestSubmit();
+}
+const el = (w, key) => w.document.querySelector(`#hand .at[data-key="${CSS.escape(key)}"]`);
+async function answered(w) {
+  await wait(300);
+  while (w.document.body.classList.contains("busy")) await wait(100);
+  await wait(2600);
+}
+
+async function play(i) {
+  const me = ++run;
+  current = i;
+  const s = SCENARIOS[i];
+  [...list.children].forEach((b, n) => b.setAttribute("aria-current", String(n === i)));
+  $("#guide b").textContent = s.title;
+  $("#guide .why").textContent = s.why;
+  say("");
+  history.replaceState(null, "", `?s=${i + 1}${q.get("theme") ? `&theme=${theme}` : ""}`);
+  const w = await fresh(s.start);
+  w.document.documentElement.dataset.theme = theme;
+  await wait(800);
+  for (const step of s.steps) {
+    if (me !== run) return;
+    if (step.now) say(step.now);
+    if (step.ask) {
+      say(step.ask.split("\n")[0].length > 60 ? "asking at length" : `“${step.ask.split("\n")[0]}”`);
+      w.KIN.answer = () => {
+        for (const [key, t] of Object.entries(step.answer.change || {})) Object.assign(w.KIN.things[key], t);
+        return step.answer;
+      };
+      await type(w, step.ask);
+      await answered(w);
+    }
+    if (step.drop) {
+      const t = THINGS[step.drop], img = w.document.createElement("img");
+      img.src = `data:image/jpeg;base64,${w.KIN.picture(Number(step.drop.slice(1)))}`; img.alt = "";
+      w.hold(Number(step.drop.slice(1)), t.label, img);
+      await wait(1800);
+    }
+    if (step.hover) {
+      const e = el(w, step.hover);
+      if (e) { e.dispatchEvent(new w.PointerEvent("pointerenter")); await wait(step.ms || 2500); e.dispatchEvent(new w.PointerEvent("pointerleave")); await wait(900); }
+    }
+    if (step.cross) { const e = el(w, step.cross); if (e) e.querySelector(".drop").click(); await wait(step.ms || 2000); }
+    if (step.all) { const b = w.document.querySelector("#hand .all"); if (b) b.click(); await wait(step.ms || 2000); }
+    if (step.leave) { w.document.getElementById("leave").click(); await wait(step.ms || 2000); }
+  }
+  if (me !== run) return;
+  say("done");
+  if (all && i + 1 < SCENARIOS.length) { await wait(1500); if (me === run) play(i + 1); } else all = false;
+}
+$("#again").addEventListener("click", () => { all = false; play(current); });
+$("#next").addEventListener("click", () => { all = false; play((current + 1) % SCENARIOS.length); });
+$("#all").addEventListener("click", () => { all = true; play(0); });
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") $("#next").click();
+  if (e.key === "ArrowLeft") { all = false; play((current + SCENARIOS.length - 1) % SCENARIOS.length); }
+});
+play(Math.max(0, Math.min(SCENARIOS.length - 1, Number(q.get("s") || 1) - 1)));
+</script>
+</body>
+</html>

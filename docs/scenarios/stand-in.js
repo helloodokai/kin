@@ -11,7 +11,9 @@
   K.gist = K.gist || "";
   K.at = K.at || 0;
   K.saved = K.saved || {};            // conversations let go of, by gist, to come back to
-  const HAND_MAX = 5, KEPT_MAX = 3;
+  K.pins = K.pins || [];              // down the right: [{id, what, on, ask, value, line, stale}]
+  K.fresh = K.fresh || {};            // what a pin from the world reads when looked up again: {what: {value, line}}
+  const HAND_MAX = 5, KEPT_MAX = 3, PIN_MAX = 4;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // as handed() in main.vow: a thing already at hand keeps its place and is refreshed; past 5 the least recent goes
@@ -37,11 +39,37 @@
     return [...kept, ...K.hand.filter((e) => !seen.has(e.key)).map((e) => item(e.key, { why: e.why, kept: false, at: e.at, since: "" }))];
   }
 
+  // as pins_from() in main.vow: a pin given again by its word is that pin, freshened; past 4 the oldest goes
+  let pinId = 900;
+  function pinned(p) {
+    const what = p.what.trim().toLowerCase();
+    const i = K.pins.findIndex((e) => e.what === what);
+    const kept = i >= 0 ? K.pins[i] : { id: ++pinId, what, on: "", ask: "", value: "", line: "" };
+    const next = { ...kept, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)), what, stale: false };
+    if (i >= 0) K.pins[i] = next; else K.pins.push(next);
+    while (K.pins.length > PIN_MAX) K.pins.shift();
+  }
+  // as pin_now(): one on their own thing reads from it (an event its time over its name, a list how many are left)
+  function pinFace(p) {
+    const t = p.on && K.things[p.on];
+    if (!t) return [p.value, p.line];
+    if (t.kind === "list") return t.mark ? [t.mark, `left on ${t.label}`] : ["all done", t.label];
+    if (t.kind === "event" && t.mark) return [t.mark, t.label];
+    return [t.label, ""];
+  }
+
   // the answer to a turn comes from the scenario: {work: [[doing, words, ms]], say, hand: [[key, why]], keep, unhand,
   // gist, back}; working steps come one per call, as kin's own loop sends them
   let steps = [];
   async function turn(json) {
     const input = JSON.parse(json || "{}");
+    // a pin looked up again, quietly: a step of looking, then its fresh figure
+    if (input.pin) {
+      await wait(1600);
+      const f = K.fresh[input.pin] || {};
+      pinned({ what: input.pin, value: f.value, line: f.line });
+      return "[]";
+    }
     if (!input.next) {
       K.at++;
       if (input.given) handed(`#${input.given}`, "You handed it to me.");
@@ -55,6 +83,8 @@
     await wait(a.ms || 700);
     for (const [key, why] of a.hand || []) handed(key, why);
     for (const key of a.keep || []) keep(key);
+    for (const p of a.pin || []) pinned(p);
+    for (const w of a.unpin || []) K.pins = K.pins.filter((p) => p.what !== w);
     for (const key of a.unhand || []) { K.hand = K.hand.filter((e) => e.key !== key); K.kept = K.kept.filter((k) => k.key !== key); }
     if (a.back && K.saved[a.back]) { K.hand = K.saved[a.back].map((e) => ({ ...e, at: K.at })); }
     if (a.gist !== undefined) K.gist = a.gist;
@@ -78,6 +108,10 @@
 
   const answers = {
     at_hand: () => JSON.stringify(atHand()),
+    pins: () => JSON.stringify(K.pins.map((p) => { const [value, line] = pinFace(p); return { id: p.id, what: p.what, value, line, ask: p.ask, stale: !!p.stale }; })),
+    unpin: (id) => { K.pins = K.pins.filter((p) => p.id !== Number(id)); return true; },
+    pin_fresh: (id) => (K.pins.some((p) => p.id === Number(id) && p.ask) ? 1 : 0),
+    pin_done: () => true,
     turn,
     gist: () => K.gist,
     let_go: () => { if (K.gist) K.saved[K.gist] = K.hand.slice(); K.hand = []; K.gist = ""; return true; },

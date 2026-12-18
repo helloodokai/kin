@@ -167,6 +167,7 @@ async function present(blocks, asked = "", picture = "") {
   if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
   keepGist();
   keepHand(true);
+  keepPins();
 }
 
 // at hand (ADR 0025): what the conversation is about rests small along the left edge, each as itself (a face or
@@ -309,6 +310,80 @@ function handNow(el, it) {
   }, 320);
 }
 keepHand();
+
+// pins (ADR 0029): small live things kept in view down the right edge because the person asked. Each is a word in
+// the soft voice, what it is now in ink, and a line under it; faint at rest, clear under the hand. One on their own
+// thing reads from the store each time; one from the world is looked up again, quietly, once it is a while old.
+const pinsEl = document.getElementById("pins");
+const freshening = new Set();
+async function keepPins() {
+  if (typeof vow === "undefined") return;
+  let items = [];
+  try { items = JSON.parse((await vow.pins(clock().now)) || "[]"); } catch (_) { return; }
+  const ids = new Set(items.map((p) => String(p.id)));
+  for (const el of pinsEl.querySelectorAll(".pin:not(.going)")) {
+    if (ids.has(el.dataset.id)) continue;
+    el.classList.add("going");
+    el.classList.remove("on");
+    setTimeout(() => el.remove(), FADE);
+  }
+  for (const p of items) {
+    let el = pinsEl.querySelector(`.pin[data-id="${p.id}"]:not(.going)`);
+    if (el) pinNow(el, p);
+    else { el = pinThing(p); pinsEl.append(el); el.getBoundingClientRect(); el.classList.add("on"); }
+    if (p.stale) freshen(p);
+  }
+}
+// one pin: its word, what it is now, the line under it; under the hand, a soft way to take it down
+function pinThing(p) {
+  const el = Blocks.el("div", "pin");
+  el.dataset.id = String(p.id);
+  const drop = Blocks.el("button", "drop", "take down");
+  drop.type = "button";
+  drop.addEventListener("click", async () => {
+    el.classList.remove("on");
+    await wait(700);
+    await vow.unpin(p.id);
+    keepPins();
+  });
+  el.append(Blocks.el("span", "k", p.what), Blocks.el("span", "v", p.value), Blocks.el("span", "s", p.line), drop);
+  return el;
+}
+// a pin as it is now: what changed dissolves and forms again in place
+function pinNow(el, p) {
+  const v = el.querySelector(".v"), s = el.querySelector(".s");
+  if (v.textContent === p.value && s.textContent === p.line) return;
+  el.classList.add("changing");
+  setTimeout(() => { v.textContent = p.value; s.textContent = p.line; el.classList.remove("changing"); }, 320);
+}
+// a pin from the world looked up again in a quiet lane of its own, steps taken one at a time like an offshoot's,
+// with nothing on screen but the pin catching its breath
+async function freshen(p) {
+  if (freshening.has(p.id)) return;
+  freshening.add(p.id);
+  const el = pinsEl.querySelector(`.pin[data-id="${p.id}"]`);
+  if (el) el.classList.add("looking");
+  let lane = 0;
+  try {
+    lane = Number(await vow.pin_fresh(p.id));
+    if (lane) {
+      let blocks = JSON.parse(await vow.turn(JSON.stringify({ text: p.ask, pin: p.what, away: lane, ...clock() })));
+      for (let n = 0; n < 8 && blocks.length && blocks[blocks.length - 1].type === "working"; n++) {
+        const l = blocks[blocks.length - 1];
+        if (l.jobs && l.jobs.length) await hear(l.jobs);
+        blocks = JSON.parse(await vow.turn(JSON.stringify({ next: true, away: lane })));
+      }
+    }
+  } catch (_) { /* it stays as last looked up, and is tried again later */ }
+  if (lane) await vow.pin_done(lane);
+  if (el) el.classList.remove("looking");
+  freshening.delete(p.id);
+  keepPins();
+}
+keepPins();
+// an event pin reads its time from the clock, and one from the world grows old: looked at again each minute
+setInterval(() => { if (!document.hidden) keepPins(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) keepPins(); });
 
 // resting on something at hand brings it to mind beside it, the way it would come back to you: the picture with
 // soft edges, a person's details, a list's first lines, a subject's words, and when they kept it. No box: it forms

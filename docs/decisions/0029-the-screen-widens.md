@@ -1,6 +1,6 @@
 # 0029 The screen widens
 
-Status: accepted, not built yet (docs/morning.html shows it)
+Status: accepted; pins you ask for built (2026-12-18), learned pins, spreads and the whole screen not yet (docs/morning.html shows them)
 
 ## Context
 
@@ -76,3 +76,18 @@ side, centred as one. The prompt learns the parts and when each is worth it, and
 Habits and their shapes (docs/vocabulary.md) grow a spot. Maps need a tile source and 3D needs a WebGL part, both drawn only
 from the store. Built in steps: pins first (the smallest real gain), then spreads, then the whole screen, then maps
 and 3D.
+
+## Pins, as built (2026-12-18)
+
+- A pin comes when the person asks to keep something in view ("keep the weather up", "pin my design review"): the
+  step's `pin` field gives a word for it and either `on`, one of their own things, or `ask`, the words that look it
+  up in the world, with its `value` and `line` as they are now. `unpin` takes one down by its word. At most 4.
+- A pin on their own thing is drawn from the store each time, so it is always as the thing is (an event's time
+  over its name, how many are left on a list). No model call.
+- A pin from the world is **kept fresh**: once it is 15 minutes old and kin is open, the page looks it up again in a
+  quiet lane of its own (an `away` document taking steps like an offshoot, with `Thread.pin` set). That turn only
+  looks (search, read, fetch, find, use), answers with the pin's fresh value and line, leaves no trail and teaches no
+  habit. Nothing shows but the pin breathing while it looks.
+- Pins are in every step's prompt (listed Pinned), so "is it still raining" can use one and "take the weather down"
+  knows which.
+- Learned pins (offered when a read-only habit keeps coming at an hour) come next, then spots.

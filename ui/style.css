@@ -90,6 +90,10 @@ body.dragging #say { opacity: 1; }
 .say p { margin: 0 0 .7em; }
 .say p:last-child, .say ul:last-child, .say ol:last-child { margin-bottom: 0; }
 .say .head { font-weight: 500; }
+/* code is set small and quiet in a monospace, never in a box; a long line scrolls rather than pushing the column out */
+.say code, .say pre.code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .72em; color: var(--soft); }
+.say pre.code { margin: 0 0 .9em; white-space: pre; overflow-x: auto; line-height: 1.55; max-width: 100%; }
+.say pre.code:last-child { margin-bottom: 0; }
 /* … at the end of a long answer or a document: the rest, whole, in its own app */
 .say .more { display: block; margin-top: .4em; padding: 0 .2em; font: inherit; font-size: 22px; line-height: 1; letter-spacing: .1em;
   color: var(--soft); background: none; border: 0; cursor: pointer; transition: color .3s ease; }

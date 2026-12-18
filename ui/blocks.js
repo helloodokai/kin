@@ -16,7 +16,8 @@ const Blocks = (() => {
   }
 
   // model text, with the little markdown models write anyway: paragraphs, "- " lists, "#" headings (drawn as a
-  // quiet bold line), [text](url), bare addresses, **bold** (which may hold a link) and *a title*. Everything still goes in
+  // quiet bold line), [text](url), bare addresses, **bold** (which may hold a link), *a title*, `code` and ``` blocks
+  // (set quietly in a monospace, never with their fences). Everything still goes in
   // as text nodes; links show their words (or just the site) and open outside.
   function rich(cls, text) {
     const box = el("div", cls);
@@ -35,7 +36,15 @@ const Blocks = (() => {
       } else para.push(...rows);
       rows = [];
     };
+    let code = null;
     for (const line of s.split("\n")) {
+      if (/^\s*```/.test(line)) {
+        if (code) { code = null; continue; }
+        endPara(); if (rows.length) endTable(); list = null;
+        code = el("pre", "code"); box.append(code);
+        continue;
+      }
+      if (code) { code.textContent += (code.textContent ? "\n" : "") + line; continue; }
       if (/^\s*\|.*\|\s*$/.test(line)) { if (!rows.length) { endPara(); list = null; } rows.push(line); continue; }
       if (rows.length) endTable();
       // a line of nothing but pictures joins the pictures around it: they sit together, as one view
@@ -125,13 +134,14 @@ const Blocks = (() => {
   const WAYS = ["strip", "moment", "margin", "lead"];
 
   function inline(parent, s) {
-    const re = new RegExp(`!\\[([^\\]]*)\\]\\((${URL})\\)|\\[([^\\]]+)\\]\\((${URL})\\)|(https?:\\/\\/[^\\s)\\]]+)|\\*\\*(.+?)\\*\\*|(?<![\\w*])\\*(?![\\s*])([^*\\n]+?)(?<!\\s)\\*(?![\\w*])`, "g");
+    const re = new RegExp(`!\\[([^\\]]*)\\]\\((${URL})\\)|\\[([^\\]]+)\\]\\((${URL})\\)|(https?:\\/\\/[^\\s)\\]]+)|\\*\\*(.+?)\\*\\*|\\x60([^\\x60\\n]+)\\x60|(?<![\\w*])\\*(?![\\s*])([^*\\n]+?)(?<!\\s)\\*(?![\\w*])`, "g");
     let at = 0, m;
     while ((m = re.exec(s))) {
       parent.append(s.slice(at, m.index));
       if (m[2] !== undefined) parent.append(filmOf(m[2]) ? link(m[1] || site(m[2]), m[2]) : picture(m[1], m[2]));
       else if (m[6] !== undefined) { const b = el("strong"); inline(b, m[6]); parent.append(b); }
-      else if (m[7] !== undefined) { const i = el("em"); inline(i, m[7]); parent.append(i); }
+      else if (m[7] !== undefined) parent.append(el("code", "", m[7]));
+      else if (m[8] !== undefined) { const i = el("em"); inline(i, m[8]); parent.append(i); }
       else parent.append(link(m[3] || site(m[5]), m[4] || m[5]));
       at = re.lastIndex;
     }

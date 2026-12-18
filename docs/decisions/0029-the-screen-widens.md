@@ -41,8 +41,11 @@ Rules:
 7. **Data first.** A pin, spread or whole screen only shows what is in the store, so closing it loses nothing and it
    comes back as it was left.
 8. **Quiet.** Pins stay faint until looked at. No badges, counts or nudges unless asked for.
-9. **Always one way back.** Esc, or "put it away", narrows to blank.
-10. **Instant when known.** A learned shape draws straight from the store with no model call; the model is only
+9. **A surface for apps.** Pins, a spread's panes and the whole screen sit on a **surface**, a step lighter than kin's
+   room, which forms as the screen widens and sinks back as it narrows. The thread, the line and the flock stay on the
+   room outside it, so it is always plain where kin ends and the app begins.
+10. **Always one way back.** Esc, or "put it away", narrows to blank.
+11. **Instant when known.** A learned shape draws straight from the store with no model call; the model is only
     needed for something new.
 
 ### Media

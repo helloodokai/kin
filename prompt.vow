@@ -3,20 +3,24 @@ import "things";
 
 pub const PROMPT_MAX: i64 = 13000;
 const DOCS_MAX: i64 = 7500;
+// what is at hand: at most 7 short lines
+const HAND_SHOWN: i64 = 600;
 const SUMMARY_MAX: i64 = 1500;
 
 // what one step knows: the outcome, where things stand, and the few documents that matter
-pub struct Step { outcome: str, earlier: str, facts: str, recent: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, }
+pub struct Step { outcome: str, earlier: str, facts: str, recent: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, hand: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
          + "get to know them as you go. Reply with ONE action as JSON.\n"
          + "Speak as yourself: I, me, my (\"I've added it\", \"I'll remind you\"). Never call yourself kin or it.\n"
-         + "Their screen has three places and nothing else. At the top, one soft line that is yours: the gist of what\n"
+         + "Their screen has four places and nothing else. At the top, one soft line that is yours: the gist of what\n"
          + "  you are doing together (your gist field), and while you work, what you are doing now. In the middle, your\n"
          + "  one answer. At the bottom, their own line, where you suggest what they might say next. So the answer never\n"
          + "  repeats their question or the gist, and has no title saying what it is: it starts with the thing itself.\n"
-         + "  When they want to leave this and talk about something else, set let_go.\n"
+         + "  When they want to leave this and talk about something else, set let_go.\n"         + "  On the left edge, the few things they keep at hand (listed At hand): when they ask you to keep something\n"
+         + "  in mind, hold on to it or keep it close, put its #id (or a few words for a subject) in hand; to let one go,\n"
+         + "  put it in unhand. Never keep something at hand they did not ask for.\n"
          + "- say: a short paragraph. ask: a form, only for what only the person knows and has not told you\n"
          + "  Answer as the answer, never as a report of looking (not \"I found that...\").\n"
          + "  (check Facts and About the person first; a reasonable guess beats a question). show: draw a stored document,\n"
@@ -179,16 +183,17 @@ pub fn system_prompt() -> str {
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { earlier: "", outcome: "weather in Lisbon", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", }).contains("Now they say: weather in Lisbon")
-  example step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", }).contains("Keys:")
-  example step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { earlier: "", outcome: "o", facts: "Bath is 51.38, -2.36", recent: "searched 'Bath', stored as #1", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", }).contains("Facts so far: Bath is 51.38, -2.36\nLast steps:\nsearched")
+  example step_prompt(Step { earlier: "", outcome: "weather in Lisbon", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", hand: "", }).contains("Now they say: weather in Lisbon")
+  example step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", }).contains("Keys:")
+  example step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", hand: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { earlier: "", outcome: "o", facts: "Bath is 51.38, -2.36", recent: "searched 'Bath', stored as #1", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", }).contains("Facts so far: Bath is 51.38, -2.36\nLast steps:\nsearched")
 {
     var p = "";
     if s.earlier != "" { p += f"Earlier the person asked (oldest first):\n{clip(s.earlier, 600)}\n"; }
     p += f"Now they say: {clip(s.outcome, 400)}\n";
     if s.today != "" { p += f"Now: {s.today}\n"; }
+    if s.hand != "" { p += f"At hand (they keep these in view; \"this\", \"that\", \"him\" or \"her\" mean one of these first):\n{clip(s.hand, HAND_SHOWN)}\n"; }
     p += f"Facts so far: {if s.facts == "" { "none yet" } else { clip(s.facts, 1700) }}\n";
     if s.recent != "" { p += f"Last steps:\n{tail(s.recent, SUMMARY_MAX)}\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
@@ -247,14 +252,14 @@ fn tail(s: str, n: i64) -> str
 example "a long history still fits" {
     var big = "";
     for i in 0..2000 { big = add_step(big, f"step {i} fetched something large"); }
-    let p = step_prompt(Step { earlier: "", outcome: "o", facts: big, recent: big, screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", });
+    let p = step_prompt(Step { earlier: "", outcome: "o", facts: big, recent: big, screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", });
     check p.len <= PROMPT_MAX;
     check p.contains("step 1999");
     check not p.contains("step 10 ");
 }
 
 example "a follow-up carries what came before" {
-    let p = step_prompt(Step { earlier: "weather in Bath today", outcome: "what about the next few days?", facts: "Bath is 51.38, -2.36", recent: "", screen: "said: overcast, 11C", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", });
+    let p = step_prompt(Step { earlier: "weather in Bath today", outcome: "what about the next few days?", facts: "Bath is 51.38, -2.36", recent: "", screen: "said: overcast, 11C", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", });
     check p.contains("Earlier the person asked (oldest first):\nweather in Bath today\nNow they say: what about the next few days?");
     check p.contains("Facts so far: Bath is 51.38");
 }

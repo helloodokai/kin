@@ -1,8 +1,8 @@
 # 0025: At hand: things the person keeps in view, as context for every turn
 
-Status: proposed
-Scope: a new `hand` list in the store, the screen's fourth place (SPEC section 9), the action's `hand` field,
-`at_hand()` in the prompt; docs/foundation.md F7.2
+Status: accepted
+Scope: a new `hand` list in the store, the screen's fourth place (SPEC section 9), the action's `hand` and `unhand`
+fields, `hand_lines()` in the prompt, the doors `at_hand()` and `let_go_of()`; docs/foundation.md F7.2
 
 ## Context
 

@@ -1252,6 +1252,106 @@ fn looks_back(a: Ask) -> bool {
     }
 }
 
+// ---- at hand (ADR 0025): the few things the person keeps in view, on the edge and in every step ----
+
+const HAND_MAX: i64 = 7;
+
+// keeps a thing ("#12") or a subject (a few words) at hand; past HAND_MAX the oldest goes
+fn keep_at_hand(d: i64, what: str) uses Db {
+    let key = hand_key(what);
+    if key == "" { return; }
+    let id = if key.starts_with("#") { parse_i64(key[1..key.len], 0) } else { 0 };
+    if id > 0 and get_doc(d, id) == "" { return; }
+    let rows = docs_of_kind(d, "hand", 50);
+    for i in 0..json_len(rows, "") {
+        if json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "") == key { return; }
+    }
+    put_doc(d, "hand", f"{{\"key\": {json_quote(key)}}}");
+    let now = docs_of_kind(d, "hand", 50);
+    for i in HAND_MAX..json_len(now, "") { drop_doc(d, json_i64(now, f"{i}.id", 0)); }
+}
+
+// lets go of something at hand, by its key ("#12", or a subject's words) or the id of its own entry
+fn let_go_at_hand(d: i64, what: str) -> bool uses Db {
+    let key = hand_key(what);
+    let rows = docs_of_kind(d, "hand", 50);
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        if json_str(json_str(get_doc(d, id), "body", "{}"), "key", "") == key or f"{id}" == what.trim() { return drop_doc(d, id); }
+    }
+    return false;
+}
+
+// how a thing or subject is held: "#12" for a thing, a subject's words in lower case without trailing stops
+fn hand_key(what: str) -> str uses Alloc
+  example hand_key(" #12 ") == "#12"
+  example hand_key("12") == "#12"
+  example hand_key("The house move.") == "the house move"
+  example hand_key("") == ""
+{
+    var w = what.trim();
+    while w.ends_with(".") { w = w[0..w.len - 1].trim(); }
+    if w == "" { return ""; }
+    if w.starts_with("#") { return w; }
+    if parse_i64(w, -1) > 0 { return f"#{w}"; }
+    return w.to_lower();
+}
+
+// the model's hand and unhand
+fn hand_from(d: i64, a: str) uses Db {
+    for i in 0..json_len(a, "hand") { keep_at_hand(d, json_str(a, f"hand.{i}", f"{json_i64(a, f"hand.{i}", 0)}")); }
+    for i in 0..json_len(a, "unhand") { let_go_at_hand(d, json_str(a, f"unhand.{i}", f"{json_i64(a, f"unhand.{i}", 0)}")); }
+}
+
+// what something at hand is called and what kind it is: a thing's name, a photo, a file's name, a subject's words
+fn hand_item(d: i64, key: str) -> List[str] uses Db(read), Alloc {
+    if not key.starts_with("#") { return list_of([key, "subject", "0"]); }
+    let id = parse_i64(key[1..key.len], 0);
+    let doc = get_doc(d, id);
+    let k = json_str(doc, "kind", "");
+    let body = json_str(doc, "body", "");
+    if k == "photo" { return list_of(["the photo", "photo", f"{id}"]); }
+    if k == "file" { let first = body.split("\n"); return list_of([if first.len > 0 { first[0] } else { "a file" }, "file", "0"]); }
+    return list_of([thing_name(k, body), k, "0"]);
+}
+
+// at hand, one line each for the model: "#12 Anna (person)", "the house move (a subject)"
+fn hand_lines(d: i64) -> str uses Db(read), Alloc {
+    let rows = docs_of_kind(d, "hand", HAND_MAX);
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        let key = json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "");
+        let it = hand_item(d, key);
+        out.push(if key.starts_with("#") { f"{key} {it[0]} ({it[1]})" } else { f"{it[0]} (a subject)" });
+    }
+    return join(out, "\n");
+}
+
+// at_hand: what is at hand, oldest first, for the edge of the screen: [{key, label, kind, photo}]
+pub fn at_hand() -> str uses Db {
+    let d = open();
+    let rows = docs_of_kind(d, "hand", HAND_MAX);
+    var out = list(str);
+    var i = json_len(rows, "") - 1;
+    while i >= 0 {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let key = json_str(json_str(get_doc(d, id), "body", "{}"), "key", "");
+        let it = hand_item(d, key);
+        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}}}");
+        i -= 1;
+    }
+    db_close(d);
+    return f"[{join(out, ", ")}]";
+}
+
+// let_go_of: the person let something at hand go (the thing itself stays in the store)
+pub fn let_go_of(key: str) -> bool uses Db {
+    let d = open();
+    let r = let_go_at_hand(d, key);
+    db_close(d);
+    return r;
+}
+
 // a habit kin got wrong: the second time it is corrected it is dropped
 fn doubt(d: i64, outcome: str) uses Db {
     let rows = docs_of_kind(d, "recipe", 200);
@@ -1738,6 +1838,8 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Env, Cl
     }
     // something given with no words still starts work: the model reads what it is and what fits
     if given > 0 and typed == "" and not json_has(input, "form") { typed = "Here is something for you."; }
+    // what they hand kin is at hand (ADR 0026)
+    if given > 0 { keep_at_hand(d, f"#{given}"); }
     if typed != "" and not carry_on(typed) {
         let f = if t.outcome != "" and t.screen != "" and t.screen != "nothing" { follow(typed, t.outcome) } else { Follow.NewAsk };
         t.restyle = restyles(f);
@@ -1832,7 +1934,7 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Env, R
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let p = step_prompt(Step { outcome: asked, earlier: join(t.earlier, "\n"), facts: join(t.facts, "\n"), recent: last_lines(t.recent, RECENT_STEPS), screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), });
+    let p = step_prompt(Step { outcome: asked, earlier: join(t.earlier, "\n"), facts: join(t.facts, "\n"), recent: last_lines(t.recent, RECENT_STEPS), screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d), });
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile
     if t.image > 0 {
         return act(d, t, try_ask_json_image(system_prompt(), p, action_shape(), base64_decode(json_str(get_doc(d, t.image), "body", "")), ""));
@@ -1861,6 +1963,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     let gist = json_str(a, "gist", "");
     if not t.unasked and gist != "" and gist != "null" { t.gist = gist; }
     forget_ids(d, a);
+    hand_from(d, a);
     learn_about(d, a, t.outcome, day_of(t.now, now_local()));
     // learned notes wait for the work to succeed: a turn that failed must not teach the next one
     for n in facts_at(a, "learned") { t.pending.push(n); }

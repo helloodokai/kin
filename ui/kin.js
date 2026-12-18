@@ -169,8 +169,14 @@ async function present(blocks, asked = "", picture = "") {
 // into the answer, the small cross lets it go. When an answer is about one, kin passes by it so it is noticed.
 const handEl = document.getElementById("hand");
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+// what is at hand is kin's company too: the flock comes to greet a thing as it is kept, gathers round one as it
+// is let go, comes over to one the pointer rests on, and passes by one the answer used. Nothing is greeted as kin
+// opens: what was already at hand is simply there
+let handSeen = false;
 async function keepHand(said = "") {
   if (typeof vow === "undefined") return;
+  const greet = handSeen;
+  handSeen = true;
   let items = [];
   try { items = JSON.parse((await vow.at_hand()) || "[]"); } catch (_) { return; }
   const keys = new Set(items.map((i) => String(i.key)));
@@ -197,11 +203,20 @@ async function keepHand(said = "") {
     const drop = Blocks.el("button", "drop", "×");
     drop.type = "button";
     drop.title = `Let go of ${it.label}`;
-    drop.addEventListener("click", async () => { await vow.let_go_of(String(it.key)); keepHand(); });
+    drop.addEventListener("click", async () => {
+      notice(el, 1500);
+      await wait(700);
+      await vow.let_go_of(String(it.key));
+      keepHand();
+    });
+    let resting = 0;
+    el.addEventListener("pointerenter", () => { resting = setTimeout(() => notice(el, 1800), 700); });
+    el.addEventListener("pointerleave", () => clearTimeout(resting));
     el.append(face, name, drop);
     handEl.append(el);
     el.getBoundingClientRect();
     el.classList.add("on");
+    if (greet) setTimeout(() => notice(el, 2400), FADE);
   }
   const used = [...handEl.children].find((el) => said && said.toLowerCase().includes(el.querySelector(".name").textContent.toLowerCase()));
   if (used) setTimeout(() => notice(used, 2600), 1800);

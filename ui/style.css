@@ -369,4 +369,5 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 #hand .drop { border: 0; background: none; color: var(--soft); font: inherit; font-size: 13px; cursor: pointer; opacity: 0;
   transition: opacity .3s ease; padding: 2px 4px; }
 #hand .at:hover .drop { opacity: .8; }
+@media (max-width: 900px) { #hand .name { opacity: 0; transition: opacity var(--fade) ease; } #hand .at:hover .name { opacity: 1; } }
 body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }

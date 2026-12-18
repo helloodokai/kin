@@ -1435,7 +1435,7 @@ fn hand_names(words: str) -> List[str] uses Alloc
 fn hand_named(d: i64, key: str) -> str uses Db(read), Alloc {
     if key == "" or key.starts_with("#") { return key; }
     for n in hand_names(key) {
-        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND (lower(json_extract(body, '$.title')) = ? OR lower(json_extract(body, '$.name')) = ?) ORDER BY id DESC LIMIT 1", list_of([n, n]));
+        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) AND (lower(json_extract(body, '$.title')) = ? OR lower(json_extract(body, '$.name')) = ?) ORDER BY id DESC LIMIT 1", list_of([n, n]));
         if json_len(rows, "") > 0 { return f"#{json_i64(rows, "0.id", 0)}"; }
     }
     return key;

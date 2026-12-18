@@ -540,3 +540,6 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover) { opacity: .22;
 #pins .drop:hover { color: var(--ink); }
 /* while the flock holds a formation they asked to see, the words step back */
 #stage.behind { opacity: .08; filter: blur(2px); }
+/* a key being pasted: the field takes the room, Save stays on one line beside it */
+#s-provider .paste input, #s-keys .paste input { flex: 1; min-width: 0; }
+#s-provider .paste button, #s-keys .paste button { flex: none; white-space: nowrap; }

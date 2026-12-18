@@ -54,11 +54,8 @@ class Doors:
             shutil.copy(KIN / "grow.sh", self.dir)
             self.grower = subprocess.Popen(["./grow.sh"], cwd=self.dir, env=dict(os.environ, VOWC=os.environ.get("VOWC", "vowc")),
                                            stdout=subprocess.DEVNULL, stderr=open(self.dir / "grow.txt", "w"))
+        # kin gives itself its model settings from its store, as in Kin.app; the environment only for SubQ
         e = dict(os.environ, **(env or {}), **kin_model())
-        e.setdefault("VOW_MODEL", "openai:gpt-6.2-sol")
-        e.setdefault("VOW_MODEL_EXTRA", '{"reasoning_effort": "low"}')   # as run.sh: thinking kept low
-        e.setdefault("VOW_DECIDE_MODEL", "subq-snap-1.3")                 # as run.sh: classify and decide on Snap
-        e.setdefault("VOW_MODEL_TIMEOUT", "60")
         self.proc = subprocess.Popen([os.environ.get("VOWC", "vowc"), "run", "main.vow", "--mcp"], cwd=self.dir, env=e,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.dir / "stderr.txt", "w"),
                                      text=True, bufsize=1)

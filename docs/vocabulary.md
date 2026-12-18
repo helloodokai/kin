@@ -126,6 +126,14 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **watched** | a film kin played, kept so "what was I watching last night" has an answer | kind `watched`, door `watched()` | history, recents |
 | **feeling** | how a moment feels to kin, one word it gives with each answer (calm, warm, bright, playful, curious, focused, tender, concerned). Never said: it moves the flock's pace and shape and tints the light a few percent, eased over seconds (ADR 0028) | feel.vow, action field `feel`, kind `feel`, door `feeling()`, `feelNow()` and `FEELS` in kin.js, `--mood` in style.css | mood, emotion, sentiment |
 | **temperament** | the feeling kin has had most with this person, which the flock keeps between moments; and a flock that has known them longer has more birds in it | `temperament()`, `kin.grow()` | personality, profile |
+| **widen** / **narrow** | the screen growing a step only as far as the moment needs (nothing, a line, an answer, at hand, pins, a spread, the whole screen) and going back down to nothing when it has passed (ADR 0029) | | layout, mode, view |
+| **pin** | a small live thing kin keeps in view down the right edge because the person keeps wanting it (the 8am weather, the next train, a timer); faint until looked at, dropped with a word | | widget, tile, card |
+| **spread** | a few things side by side for one task (the packing list, the bookings, a map), centred as one | | workspace, dashboard, split view |
+| **the whole screen** | an app or thing given the full window for as long as the work needs it, then given back | | full screen mode, fullscreen app |
+| **parts** | what the page knows how to draw, in kin's look: words, list, table, chart, form, picture, film, map, 3D object, timeline, editor, pin. The model picks and fills them; it never writes HTML | | components, widgets, elements |
+| **spot** | where a pin or part has learned to sit for this person; kept, so adapting never shuffles | | position, slot |
+| **map** | places from the store drawn on plain muted tiles kept through a door; a still until looked at | | |
+| **3D object** | a glTF or USDZ file kept in the store, drawn softly lit in kin's greys; turns when looked at | | model, mesh |
 | **the edge** | the left side of the window, the screen's fourth place, where what is at hand sits: quiet until touched or used | `#hand`, `keepHand()` | sidebar, tray, dock |
 | **doubt** | a habit corrected once is doubted; corrected again, it is dropped | `doubt()`, recipe field `doubts` | |
 | **passed over** | a habit kin raised unasked and the person moved past; twice, and kin stops raising it | `passed_over()`, recipe field `passed` | |

@@ -210,8 +210,8 @@ async function keepHand(said = "") {
       keepHand();
     });
     let resting = 0;
-    el.addEventListener("pointerenter", () => { resting = setTimeout(() => notice(el, 1800), 700); });
-    el.addEventListener("pointerleave", () => clearTimeout(resting));
+    el.addEventListener("pointerenter", () => { resting = setTimeout(() => bringToMind(el, it), 450); });
+    el.addEventListener("pointerleave", () => { clearTimeout(resting); outOfMind(); });
     el.append(face, name, drop);
     handEl.append(el);
     el.getBoundingClientRect();
@@ -222,6 +222,62 @@ async function keepHand(said = "") {
   if (used) setTimeout(() => notice(used, 2600), 1800);
 }
 keepHand();
+
+// resting on something at hand brings it to mind beside it, the way it would come back to you: the picture with
+// soft edges, a person's details, a list's first lines, a subject's words, and when they kept it. No box: it forms
+// out of blur on a soft fall of the page's own colour, and the flock gathers round it while it is in mind
+const recallEl = document.getElementById("recall");
+let recalling = null;
+function bringToMind(at, it) {
+  recalling = at;
+  const parts = [];
+  if (it.photo) {
+    const img = document.createElement("img");
+    img.alt = "";
+    Blocks.source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; });
+    parts.push(img);
+  }
+  const lines = String(it.recall || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const title = lines[0] && lines[0].startsWith("# ") ? lines.shift().slice(2) : it.photo ? "" : it.label;
+  if (title) parts.push(Blocks.el("p", "title", title));
+  const items = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+  const rest = lines.filter((l) => !l.startsWith("- "));
+  // a thing's text is its name, then what it is (soft, "sister · birthday 3 May"), then what is known of it
+  if (rest.length > 1) parts.push(Blocks.el("p", "facts", rest.shift()));
+  if (rest.length) parts.push(Blocks.el("p", "said", rest.slice(0, 3).join(" ")));
+  if (items.length) {
+    const ul = document.createElement("ul");
+    for (const x of items.slice(0, 5)) ul.append(Blocks.el("li", "", x));
+    if (items.length > 5) ul.append(Blocks.el("li", "more", `and ${items.length - 5} more`));
+    parts.push(ul);
+  }
+  parts.push(Blocks.el("p", "since", sinceWords(it.since)));
+  recallEl.replaceChildren(...parts);
+  recallEl.hidden = false;
+  const a = at.getBoundingClientRect(), h = recallEl.offsetHeight;
+  recallEl.style.left = `${Math.round(a.right)}px`;
+  recallEl.style.top = `${Math.max(16, Math.min(innerHeight - h - 16, a.top + a.height / 2 - h / 2))}px`;
+  recallEl.getBoundingClientRect();
+  recallEl.classList.add("on");
+  setTimeout(() => { if (recalling === at) notice(recallEl, 60000); }, 250);
+}
+function outOfMind() {
+  if (!recalling) return;
+  recalling = null;
+  recallEl.classList.remove("on");
+  setTimeout(() => { if (!recalling) recallEl.hidden = true; }, FADE + 200);
+  if (kin.attending()) { clearTimeout(noticing); kin.attend(null); aside(); }
+}
+// when they kept it, said as a person would: "in mind since 9:41", "since yesterday", "since Tuesday 15 December"
+function sinceWords(at) {
+  const t = at ? new Date(`${at.replace(" ", "T")}Z`) : null;
+  if (!t || isNaN(t)) return "";
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(new Date()) - day(t)) / 864e5);
+  if (days === 0) return `in mind since ${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  if (days === 1) return "in mind since yesterday";
+  return `in mind since ${t.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}`;
+}
 
 // news of work running in the background, as kin's loop sends it: {job, saying} as an answer forms, {job, done}
 // when a job is over. Meanwhile the app is free, so other work (an offshoot's step, their own question) goes on.

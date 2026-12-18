@@ -7,7 +7,7 @@ let lineFont = "";
 
 const stage = document.getElementById("stage");
 const thinking = document.getElementById("thinking");
-const line = document.getElementById("line");
+const composing = document.getElementById("compose");
 const noteEl = document.getElementById("note");
 const FADE = 420;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,21 +21,21 @@ const kin = Presence(document.getElementById("kin"));
 }
 
 // Nothing moves while kin works. The middle is centred in the window, so anything that changes its height (the
-// old answer leaving, the thinking space, an answer forming) would shift the line. So for a turn it is pinned where
-// it is, holding the old answer's height; once the answer is in, it glides once to the centre.
+// old answer leaving, the thinking space, an answer forming) would shift what is there. So for a turn it is held
+// where it is, at the old answer's height; once the answer is in, it glides once to the centre. The composer is not in
+// it: it lives at the bottom of the window and never moves.
 const centreEl = document.getElementById("centre");
 function pin() {
   if (centreEl.style.marginTop) return;
   const main = document.querySelector("main");
   const top = centreEl.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - parseFloat(getComputedStyle(main).paddingTop);
-  sayEl.style.marginTop = getComputedStyle(sayEl).marginTop;
   thinking.style.minHeight = `${stage.offsetHeight}px`;
   centreEl.style.marginTop = `${Math.max(0, top)}px`;
 }
 function settle() {
   if (!centreEl.style.marginTop) return;
   const before = centreEl.getBoundingClientRect().top;
-  centreEl.style.marginTop = ""; sayEl.style.marginTop = ""; thinking.style.minHeight = "";
+  centreEl.style.marginTop = ""; thinking.style.minHeight = "";
   const shift = before - centreEl.getBoundingClientRect().top;
   if (Math.abs(shift) < 2) return;
   centreEl.style.transition = "none";
@@ -54,7 +54,7 @@ async function go(input, picture = "") {
   // kin hears when nothing is on screen (a fresh window, or the answer faded away), so it never assumes it is
   if (!stage.childElementCount) input = { ...input, blank: true };
   input = { ...input, ...clock() };
-  line.disabled = true;
+  composing.disabled = true;
   document.body.classList.add("busy");
   stage.classList.add("out");
   await wait(FADE);
@@ -74,7 +74,7 @@ async function go(input, picture = "") {
     for (let n = 0; blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
       const last = blocks[blocks.length - 1];
       // work that takes time (learning something new, or anything past a few seconds) goes off as an offshoot,
-      // and the line is theirs again; it comes home with its answer
+      // and the composer is theirs again; it comes home with its answer
       if (last.type === "working" && (last.doing === "grow" || performance.now() - began > AWAY_AFTER)) {
         const id = Number(await vow.send_away());
         if (id) { away(id, last); blocks = []; break; }
@@ -105,7 +105,7 @@ async function go(input, picture = "") {
   return blocks;
 }
 
-// the voice asks kin as the line does, and hears back what was shown
+// the voice asks kin as the composer does, and hears back what was shown
 Voice.ask = (text) => {
   if (document.body.classList.contains("busy")) throw new Error("I am in the middle of something; ask again when I have answered");
   return go({ text });
@@ -118,13 +118,13 @@ Voice.on((state) => {
   kin.set({ starting: "stirring", listening: "idle", hearing: "stirring", speaking: "speaking", off: "resting" }[state] || "resting");
 });
 voiceEl.addEventListener("click", async () => {
-  if (Voice.live) { Voice.stop(); line.focus({ preventScroll: true }); return; }
+  if (Voice.live) { Voice.stop(); composing.focus({ preventScroll: true }); return; }
   try { await Voice.start(); }
   catch (e) { stage.replaceChildren(Blocks.say({ text: String(e && e.message || e) })); }
 });
 
 // an answer takes the middle: kin streams into a line, then gives way to the words. What was asked stays a
-// moment in the line it was said in.
+// moment in the composer it was said in.
 async function present(blocks, asked = "", picture = "") {
   // kin's own words said again: it is seen to think back a moment before they form
   if (blocks.some((b) => b.back)) { kin.set("remembering"); await wait(1600); }
@@ -153,13 +153,13 @@ async function present(blocks, asked = "", picture = "") {
   stage.getBoundingClientRect();          // let the start state apply before fading in
   stage.classList.remove("in");
   document.body.classList.remove("busy");
-  line.disabled = false;
+  composing.disabled = false;
   if (sent) takenBack();
-  // while kin asks something, the line steps back: the form is the question
+  // while kin asks something, the composer steps back: the form is the question
   const asking = !!stage.querySelector("form");
   document.body.classList.toggle("asking", asking);
   document.querySelector("main").scrollTop = 0;
-  if (!asking) line.focus({ preventScroll: true });
+  if (!asking) composing.focus({ preventScroll: true });
   aside();
   if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
   keepGist();
@@ -268,7 +268,7 @@ function handThing(it) {
     face.append(img);
   } else face.textContent = handMark(it);
   face.classList.toggle("marked", !!face.textContent || !!it.photo);
-  face.addEventListener("click", () => { outOfMind(); if (!line.disabled) go({ text: `Show me ${el.it.label}` }); });
+  face.addEventListener("click", () => { outOfMind(); if (!composing.disabled) go({ text: `Show me ${el.it.label}` }); });
   const name = Blocks.el("span", "name", it.label);
   const drop = Blocks.el("button", "drop", "×");
   drop.type = "button";
@@ -457,15 +457,15 @@ function speakLive(text) {
 let sent = "";
 function handOver(text) {
   clearTimeout(musing);
-  sayEl.classList.add("sent");
-  if (sayEl.classList.contains("long")) return;
+  composerEl.classList.add("sent");
+  if (composerEl.classList.contains("long")) return;
   guessEl.className = "sent";
   guessEl.replaceChildren(...letters(oneLine(text)));
   guessing = "";
   requestAnimationFrame(centre);
 }
 function takenBack() {
-  sayEl.classList.remove("sent");
+  composerEl.classList.remove("sent");
   guessEl.classList.remove("sent", "gone");
   if (!guessEl.classList.contains("echo")) guessEl.replaceChildren();
 }
@@ -476,7 +476,7 @@ function answered() {
   document.body.classList.add("answered");
   guessEl.classList.add("gone");
   setTimeout(() => {
-    if (line.value === was) { line.value = ""; centre(); }
+    if (composing.value === was) { composing.value = ""; centre(); }
     takenBack();
     document.body.classList.remove("answered");
   }, FADE + 500);
@@ -552,7 +552,7 @@ async function pickUp(it, el) {
   notice(el, 1600);
   await vow.hand(Number(String(it.key).slice(1)));
   keepHand();
-  line.focus({ preventScroll: true });
+  composing.focus({ preventScroll: true });
 }
 
 // secrets go to the keychain first; the turn only hears that they were kept
@@ -574,7 +574,7 @@ function clock() {
 
 // kin speaks unasked on two events: the page opening (one thing worth saying, or nothing) and the time coming
 // for something they asked for earlier (a reminder, a daily check). It never interrupts typing or work.
-const free = () => !document.body.classList.contains("busy") && !line.value;
+const free = () => !document.body.classList.contains("busy") && !composing.value;
 async function unasked(event) {
   let blocks = [];
   try {
@@ -597,7 +597,7 @@ async function unasked(event) {
   suggest();
   wake();
 }
-// What they might say next forms in the line, faint and soft: their habits for this hour when the screen is
+// What they might say next forms in the composer, faint and soft: their habits for this hour when the screen is
 // empty, guesses at a follow-up after an answer. One at a time, slowly; typing that still fits a guessing sees it
 // finish the sentence, and Tab takes it. Nothing is asked until they ask.
 const guessEl = document.getElementById("guess"), caretEl = document.getElementById("caret");
@@ -606,65 +606,53 @@ async function suggest(after = 0) {
   let got = [];
   try { got = JSON.parse((await vow.next(clock().now)) || "[]"); } catch (_) { got = []; }
   guesses = got; which = 0;
-  if (!line.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
+  if (!composing.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
 }
 // guesses go; words being handed over stay until the answer takes them
 function forget() { guesses = []; clearTimeout(musing); if (!guessEl.classList.contains("sent")) guessEl.replaceChildren(); guessing = ""; centre(); }
 function width(text, size) {
-  if (!lineFont) { const cs = getComputedStyle(line); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
-  measure.font = lineFont.replace("SIZE", size || getComputedStyle(line).fontSize);
+  if (!lineFont) { const cs = getComputedStyle(composing); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
+  measure.font = lineFont.replace("SIZE", size || getComputedStyle(composing).fontSize);
   return measure.measureText(text).width;
 }
 // what is typed and the guessing sit together as one centred line, with the person's caret under the next letter.
 // Words that outgrow one line become a page of their own: wider, left-aligned, wrapping, with no guess.
-const sayEl = document.getElementById("say");
+const composerEl = document.getElementById("composer");
 function fits(text) { return width(text, "22px"); }
-// what is said back on the line (an echo, a guess) stays on the line: cut at a word to fit, ending in an ellipsis
+// what is said back in the composer (an echo, a guess) stays on one line: cut at a word to fit, ending in an ellipsis
 function oneLine(text, used = 0) {
-  const room = Math.max(120, (line.clientWidth || innerWidth * 0.6) - used - 8);
+  const room = Math.max(120, (composing.clientWidth || innerWidth * 0.6) - used - 8);
   if (fits(text) <= room) return text;
   const words = text.split(" ");
   while (words.length > 1 && fits(`${words.join(" ")}…`) > room) words.pop();
   return `${words.join(" ").replace(/[\s,;:.\-–]+$/, "")}…`;
 }
 // at most once a frame, however many keys and events ask for it
-// where a one-line message sits, so a long one can be held there
-let lineTop = 0;
 function centre() { if (!centring) centring = requestAnimationFrame(() => { centring = 0; place(); }); }
 function place() {
-  const long = sayEl.classList.contains("long");
+  const long = composerEl.classList.contains("long");
   // a message becomes long only when it reaches the edge, where centred and left-aligned are the same place, so
   // nothing moves as it starts to wrap; it stays the same size and in the same column
-  const wide = line.value.includes("\n") || fits(line.value) > (long ? 0.8 : 0.99) * line.clientWidth;
-  sayEl.classList.toggle("long", wide);
-  // only a long message grows, and it grows downward: the block it sits in is held where it was, never pulled up
-  const centreEl = document.getElementById("centre");
-  if (wide) {
-    line.style.height = "auto"; line.style.height = `${line.scrollHeight}px`;
-    // held so its first line stays exactly where the one-line message was, while that still fits the window
-    centreEl.style.transform = "";
-    const fitsWindow = centreEl.offsetHeight < document.querySelector("main").clientHeight - 72;
-    const shift = lineTop - line.getBoundingClientRect().top;
-    centreEl.style.transform = fitsWindow && lineTop && shift ? `translateY(${shift}px)` : "";
-  } else {
-    if (line.style.height) line.style.height = "";
-    if (centreEl.style.transform) centreEl.style.transform = "";
-    lineTop = line.getBoundingClientRect().top;
-  }
+  const wide = composing.value.includes("\n") || fits(composing.value) > (long ? 0.8 : 0.99) * composing.clientWidth;
+  composerEl.classList.toggle("long", wide);
+  // only a long message grows, and it grows up the page from the bottom, where the composer lives, its last line
+  // staying where the one-line message was
+  if (wide) { composing.style.height = "auto"; composing.style.height = `${composing.scrollHeight}px`; }
+  else if (composing.style.height) composing.style.height = "";
   if (wide) { guessEl.replaceChildren(); guessing = ""; return; }
-  const typed = line.value, rest = guessing.toLowerCase().startsWith(typed.toLowerCase()) ? guessing.slice(typed.length) : "";
-  const font = getComputedStyle(line).fontSize;
+  const typed = composing.value, rest = guessing.toLowerCase().startsWith(typed.toLowerCase()) ? guessing.slice(typed.length) : "";
+  const font = getComputedStyle(composing).fontSize;
   guessEl.style.fontSize = font;
   // their words and kin's guess are one line, starting at the left edge like kin's answer above it: what they
   // type lands exactly on the guess, and nothing ever moves sideways
   const typedWidth = width(typed, font);
   guessEl.style.left = guessEl.classList.contains("echo") || guessEl.classList.contains("sent") ? "0px" : `${typedWidth}px`;
-  caretEl.style.left = `${width(typed.slice(0, line.selectionStart ?? typed.length), font) + 4}px`;
+  caretEl.style.left = `${width(typed.slice(0, composing.selectionStart ?? typed.length), font) + 4}px`;
 }
-// their own words, still in their line after an answer, before they dissolve into what they might say next
+// their own words, still in the composer after an answer, before they dissolve into what they might say next
 function echo(text) {
   clearTimeout(musing);
-  if (line.value) return;   // they have started typing already: their new words, not their old ones
+  if (composing.value) return;   // they have started typing already: their new words, not their old ones
   guessEl.classList.remove("go");
   guessEl.classList.add("echo");
   guessEl.replaceChildren(...letters(oneLine(text)));
@@ -715,39 +703,39 @@ async function keepGist() {
 }
 function spell(text) {
   guessEl.classList.remove("echo");
-  const rest = text.slice(line.value.length);
+  const rest = text.slice(composing.value.length);
   guessEl.classList.remove("go");
-  guessEl.replaceChildren(...letters(oneLine(rest, fits(line.value))));
+  guessEl.replaceChildren(...letters(oneLine(rest, fits(composing.value))));
   guessing = text;
   centre();
 }
 async function muse() {
   clearTimeout(musing);
-  if (line.value || !guesses.length || document.body.classList.contains("busy") || document.body.classList.contains("asking")) return;
+  if (composing.value || !guesses.length || document.body.classList.contains("busy") || document.body.classList.contains("asking")) return;
   if (guessEl.childElementCount) { guessEl.classList.add("go"); await wait(700); }
-  if (line.value || !guesses.length) return;
+  if (composing.value || !guesses.length) return;
   spell(guesses[which++ % guesses.length]);
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
 }
-line.addEventListener("input", () => {
+composing.addEventListener("input", () => {
   clearTimeout(musing);
-  const typed = line.value;
+  const typed = composing.value;
   const fit = typed && guesses.find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
   if (fit && fit === guessing) centre();
   else if (fit) spell(fit);
   else { guessEl.replaceChildren(); guessEl.classList.remove("echo"); guessing = ""; centre(); if (!typed) musing = setTimeout(muse, 900); }
 });
-line.addEventListener("keydown", (ev) => {
+composing.addEventListener("keydown", (ev) => {
   // Return sends; Shift-Return starts a new line
-  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); sayEl.requestSubmit(); return; }
-  if (ev.key === "Tab" && guessing && guessing.length > line.value.length) {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); composerEl.requestSubmit(); return; }
+  if (ev.key === "Tab" && guessing && guessing.length > composing.value.length) {
     ev.preventDefault();
-    line.value = guessing;
+    composing.value = guessing;
     guessEl.replaceChildren(); guessing = "";
-    line.dispatchEvent(new Event("input"));
+    composing.dispatchEvent(new Event("input"));
   }
 });
-for (const e of ["keyup", "click", "focus", "blur"]) line.addEventListener(e, centre);
+for (const e of ["keyup", "click", "focus", "blur"]) composing.addEventListener(e, centre);
 addEventListener("resize", () => { centre(); aside(); });
 // while the settings are open kin gathers into a small turning cog in the top left, out of their way, and flows
 // back out to open space when they close
@@ -758,14 +746,14 @@ addEventListener("settings", () => {
   aside();
 });
 
-// where kin rests: well clear of any words (the answer, the thread, the line, the settings) and of the pointer,
+// where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
 let pointer = { x: -999, y: -999, at: 0 };
 function aside(drift = false) {
   if (kin.attending()) return;   // it is showing something; it goes back to resting when it lets go
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #say, #cog, #voice, #held, #gist, #note, #settings.on .group, #hand .at.on, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #cog, #voice, #held, #gist, #note, #settings.on .group, #hand .at.on, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [nx, ny] = kin.at(), m = 60;
@@ -805,10 +793,10 @@ if (typeof vow !== "undefined") {
 // opened as a plain page, there are no doors to call
 if (typeof vow === "undefined") {
   stage.replaceChildren(Blocks.say({ text: "Open kin as an app: vowc run main.vow --app" }));
-  line.disabled = true;
+  composing.disabled = true;
 }
 
-// the past recedes: Esc, or a few quiet minutes, fades the answer away and leaves the line. Nothing is
+// the past recedes: Esc, or a few quiet minutes, fades the answer away and leaves the composer. Nothing is
 // lost; what was made stays in the store and can be asked for again.
 const RECEDE = 4 * 60 * 1000;
 let idle = 0;
@@ -820,7 +808,7 @@ async function recede() {
   stage.classList.remove("out");
   document.body.classList.remove("asking");
   gistEl.classList.add("faded");
-  line.focus({ preventScroll: true });
+  composing.focus({ preventScroll: true });
   aside();
   suggest();
 }
@@ -848,36 +836,36 @@ document.addEventListener("keydown", (ev) => {
 document.getElementById("note").addEventListener("click", giveUp);
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && holding) return release();
-  if (ev.key === "Escape" && document.getElementById("settings").hidden && !line.value) recede();
+  if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) recede();
 });
 
-// typing anywhere goes to the line, unless something else is being typed into
+// typing anywhere goes to the composer, unless something else is being typed into
 document.addEventListener("keydown", (ev) => {
   const t = ev.target;
-  if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.key.length !== 1 || line.disabled) return;
+  if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.key.length !== 1 || composing.disabled) return;
   if (t && t.closest && t.closest("input, textarea, select, button, [contenteditable]")) return;
   if (!document.getElementById("settings").hidden) return;
-  line.focus();
+  composing.focus();
 });
 
 
-// a key or token typed into the line: one long word of letters and digits, or a known key prefix
+// a key or token typed into the composer: one long word of letters and digits, or a known key prefix
 const KEY_SHAPE = /^(sk-|sk_|pk_|ghp_|gho_|github_pat_|xox[abp]-|fmu1-|AKIA|AIza|ya29\.|eyJ)\S{8,}$|^(?=\S*\d)(?=\S*[a-zA-Z])[A-Za-z0-9_\-.]{32,}$/;
 
-document.getElementById("say").addEventListener("submit", (ev) => {
+document.getElementById("composer").addEventListener("submit", (ev) => {
   ev.preventDefault();
-  const text = line.value.trim();
+  const text = composing.value.trim();
   if (!text && !holding) return;
   // a key never travels as words: it goes into the key field on screen, or nowhere
   if (KEY_SHAPE.test(text)) {
-    line.value = "";
+    composing.value = "";
     centre();
     const field = stage.querySelector('input[type="password"]');
     if (field) { field.value = text; field.closest("form").requestSubmit(); }
     else stage.replaceChildren(Blocks.say({ text: "That looks like a key, so it stayed here. Say what it is for and I'll ask for it safely." }));
     return;
   }
-  sent = line.value;
+  sent = composing.value;
   handOver(text);
   const input = holding ? { text, given: holding.id } : { text };
   const thumb = holding && heldEl.querySelector("img");
@@ -886,7 +874,7 @@ document.getElementById("say").addEventListener("submit", (ev) => {
 });
 
 // Anything dropped or pasted on kin (ADR 0026): a photo, a file, a message from Mail, a card from Contacts, a link
-// or some words. It is kept as what it is and held beside the line, small and quiet, saying what it is, until the
+// or some words. It is kept as what it is and held beside the composer, small and quiet, saying what it is, until the
 // next words go with it; then it comes to hand, where the flock greets it. Photos are made smaller here, so what kin
 // keeps is light.
 const heldEl = document.getElementById("held");
@@ -904,7 +892,7 @@ function hold(id, label, thumb) {
   heldEl.getBoundingClientRect();
   heldEl.classList.add("on");
   document.body.classList.add("holding");
-  line.focus({ preventScroll: true });
+  composing.focus({ preventScroll: true });
 }
 const TEXTY = /^(text\/|application\/(json|xml|csv|x-yaml))/;
 async function take(file) {
@@ -941,8 +929,8 @@ document.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) { docume
 document.addEventListener("drop", (ev) => {
   document.body.classList.remove("dragging");
   kin.set("resting");
-  // words dropped into the line itself are typing, not something handed over
-  if (ev.target === line && ev.dataTransfer && !ev.dataTransfer.files.length) return;
+  // words dropped into the composer itself are typing, not something handed over
+  if (ev.target === composing && ev.dataTransfer && !ev.dataTransfer.files.length) return;
   ev.preventDefault();
   const dt = ev.dataTransfer;
   if (!dt) return;
@@ -956,7 +944,7 @@ document.addEventListener("paste", (ev) => {
   if (f) { ev.preventDefault(); take(f); }
 });
 
-// kin starts just above the line, and the line starts centred
+// kin starts in the middle, and the composer waits at the bottom
 centre();
 aside();
 
@@ -1060,7 +1048,7 @@ async function home(id) {
   if (!s || !s.blocks || document.body.classList.contains("busy")) return;
   offshoots.delete(id);
   document.body.classList.add("busy");
-  line.disabled = true;
+  composing.disabled = true;
   forget();
   await vow.come_home(id);
   s.label.classList.remove("on");

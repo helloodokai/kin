@@ -1,4 +1,4 @@
-// The cog: which provider, model, thinking and decision model kin runs on, web search, the Mac's stores kin may
+// The cog: which provider (with its address and key), model, thinking and decision model kin runs on, web search, the Mac's stores kin may
 // read, what kin can reach, keys, theme, and your memory: export, import, forgetting.
 "use strict";
 
@@ -18,7 +18,9 @@ const Settings = (() => {
   const KEYS = [["openai", "OpenAI", "for its models and the trail's embeddings"], ["anthropic", "Anthropic", "for Claude"],
     ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for classifying and deciding"],
     ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
-  let now = {}, want = {}, lists = null;
+  let now = {}, want = {}, lists = null, have = {}, addresses = {}, moved = false;
+  // the key each model provider's calls carry, by the keys' names above; Ollama on this Mac needs none
+  const MODEL_KEY = { openai: "openai", anthropic: "anthropic", "ollama-cloud": "ollama" };
   const $ = (id) => document.getElementById(id);
   const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v || b.dataset.p === v)); };
   const provider = (name) => name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama"
@@ -31,7 +33,8 @@ const Settings = (() => {
     want = { ...now };
     press("s-search", s.search); set("s-search-label", s.search_label);
     for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!(s.mac && s.mac[b.dataset.v])));
-    keys(s.keys);
+    have = s.keys; addresses = s.addresses || {};
+    keys();
     reach();
     applyTheme(s.theme);
     set("s-version", s.version || "");
@@ -79,8 +82,9 @@ const Settings = (() => {
     if (!all.length) { const o = document.createElement("option"); o.textContent = want.provider === "ollama" ? "Ollama isn't running, or has no models" : "Add its key below to see its models"; o.value = ""; sel.append(o); }
     sel.value = all.includes(want.model) ? want.model : (all[0] || "");
     want.model = sel.value;
+    provider_();
     const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
-    $("s-switch").hidden = !changed || !want.model;
+    $("s-switch").hidden = !((changed && want.model) || moved);
   }
 
   // the voices kin speaks in, by kin's names for them; the next voice call is in the one chosen
@@ -105,14 +109,35 @@ const Settings = (() => {
     }) : [empty]));
   }
 
-  function keys(have) {
-    $("s-keys").replaceChildren(...KEYS.map(([p, label, why]) => {
+  // under the provider: where it answers (its own address unless another is typed) and the key its calls carry
+  function provider_() {
+    const p = want.provider, e = addresses[p] || { url: "", own: "" };
+    const row = document.createElement("div"), b = document.createElement("b"), input = document.createElement("input");
+    row.className = "row"; b.textContent = "Address";
+    input.type = "url"; input.value = e.url; input.placeholder = e.own; input.spellcheck = false; input.autocomplete = "off";
+    input.setAttribute("aria-label", `Where ${want.provider === "ollama" ? "Ollama on this Mac" : document.querySelector(`#s-providers [data-p="${p}"]`).textContent} answers`); input.setAttribute("data-gramm", "false");
+    const said = document.createElement("span"); said.className = "note";
+    const save = async () => {
+      if (input.value.trim() === e.url) return;
+      if (!(await vow.set_address(p, input.value))) { said.textContent = "That isn't an http or https address."; return; }
+      e.url = input.value.trim().replace(/\/+$/, ""); moved = true; said.textContent = ""; show();
+    };
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); save(); } if (ev.key === "Escape") { ev.stopPropagation(); input.value = e.url; } });
+    input.addEventListener("change", save);
+    row.append(b, input);
+    const k = MODEL_KEY[p];
+    const key = k ? keyRow(k, "Key", have[k] ? "kept" : "needed for its models") : Object.assign(document.createElement("div"), { className: "row note", textContent: "No key: Ollama on this Mac needs none." });
+    $("s-provider").replaceChildren(row, said, key);
+  }
+
+  // a key's row: what it is for, and Add, Replace or Remove; the key itself goes straight to the keychain
+  function keyRow(p, label, why) {
       const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
-      row.className = "row"; b.textContent = label; note.textContent = have[p] ? `kept, ${why}` : why;
+      row.className = "row"; b.textContent = label; note.textContent = have[p] && why !== "kept" ? `kept, ${why}` : why;
       const act = document.createElement("button"); act.className = "quiet"; act.textContent = have[p] ? "Replace" : "Add";
       act.addEventListener("click", () => {
         const input = document.createElement("input");
-        input.type = "password"; input.placeholder = `Paste the ${label} key, then Return`; input.autocomplete = "off";
+        input.type = "password"; input.placeholder = `Paste the ${KEYS.find((x) => x[0] === p)[1]} key, then Return`; input.autocomplete = "off";
         input.spellcheck = false; input.setAttribute("data-gramm", "false");
         input.addEventListener("keydown", async (ev) => {
           if (ev.key === "Escape") { ev.stopPropagation(); load(); }
@@ -128,8 +153,8 @@ const Settings = (() => {
         row.append(drop);
       }
       return row;
-    }));
   }
+  function keys() { $("s-keys").replaceChildren(...KEYS.map(([p, label, why]) => keyRow(p, label, why))); }
 
   for (const b of $("s-providers").querySelectorAll("button")) b.addEventListener("click", () => {
     want.provider = b.dataset.p;
@@ -157,7 +182,9 @@ const Settings = (() => {
   async function switchModel() {
     if ($("s-switch").hidden || typeof vow === "undefined") return;
     $("s-switch").hidden = true;
-    if (await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide)) vow.restart();
+    const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
+    if (changed && want.model && !(await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide))) return;
+    vow.restart();
   }
   // everything kin has, as files in Downloads; and an export's kin.json taken back in
   const memoryNote = (text) => { $("s-memory-note").hidden = !text; set("s-memory-note", text); };

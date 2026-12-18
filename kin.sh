@@ -31,21 +31,31 @@ while :; do
     if [ "$decide" = "v" ]; then unset VOW_DECIDE_MODEL; export VOW_DECIDE_MODEL=""; elif [ -n "$decide" ]; then export VOW_DECIDE_MODEL="${decide#v}"; fi
     export VOW_MODEL="${VOW_MODEL:-openai:gpt-6.2-sol}"
     export KIN_MODEL="$VOW_MODEL"
+    # a provider's address, as the settings set it ("" is its own)
+    at() { sqlite3 kin.db "SELECT json_extract(body, '$.url') FROM docs WHERE kind = 'address' AND json_extract(body, '$.provider') = '$1' ORDER BY id DESC LIMIT 1" 2>/dev/null; }
+    # an OpenAI address elsewhere means the OpenAI key is for that service, so kin keeps OpenAI's own uses off and
+    # the trail's embeddings on this Mac
+    case "$(at openai)" in ""|https://api.openai.com*) ;;
+      *) export KIN_OPENAI_ELSEWHERE=1 VOW_EMBED_MODEL="${VOW_EMBED_MODEL:-ollama:nomic-embed-text}" ;; esac
     case "$VOW_MODEL" in
       # Ollama's cloud: an OpenAI-shaped server at ollama.com, so the runtime is given the Ollama key as its one key
       # (never the OpenAI key, which would go to ollama.com); kin itself then keeps OpenAI's own uses off (openai_own).
       # Without an Ollama key a placeholder goes, so ollama.com says no rather than seeing another key. The trail's
       # embeddings stay on this Mac, as they would otherwise go to OpenAI with that key.
-      ollama-cloud:*) export VOW_MODEL="${VOW_MODEL#ollama-cloud:}" VOW_MODEL_URL="https://ollama.com/v1/chat/completions"
-                export OPENAI_API_KEY="$(security find-generic-password -s vow -a OLLAMA_API_KEY -w 2>/dev/null || echo no-ollama-key)"
-                [ -n "$OPENAI_API_KEY" ] || export OPENAI_API_KEY=no-ollama-key
+      ollama-cloud:*) ep=$(at ollama-cloud); export VOW_MODEL="${VOW_MODEL#ollama-cloud:}" VOW_MODEL_URL="${ep:-https://ollama.com/v1/chat/completions}"
+                # the key the settings kept, else one this was started with (as kin itself reads it)
+                k=$(security find-generic-password -s vow -a OLLAMA_API_KEY -w 2>/dev/null)
+                export OPENAI_API_KEY="${k:-${OLLAMA_API_KEY:-no-ollama-key}}"
                 export VOW_EMBED_MODEL="${VOW_EMBED_MODEL:-ollama:nomic-embed-text}"
                 [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"low"}' ;;
       # (a default with braces in it is set apart: "${X:-{...}}" adds a stray brace whenever X is set)
-      ollama:*) [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"none","max_tokens":1500}'
+      ollama:*) ep=$(at ollama); [ -n "$ep" ] && export OLLAMA_HOST="$ep"
+                [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"none","max_tokens":1500}'
                 export VOW_EMBED_MODEL="${VOW_EMBED_MODEL:-ollama:nomic-embed-text}" ;;
+      anthropic:*|claude*) ep=$(at anthropic); [ -n "$ep" ] && export VOW_MODEL_URL="$ep" ;;
       # OpenAI's newer models refuse none: a choice of off saved before kin knew that thinks at low instead
-      openai:*) [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"low"}'
+      openai:*) ep=$(at openai); [ -n "$ep" ] && export VOW_MODEL_URL="$ep"
+                [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"low"}'
                 case "$VOW_MODEL_EXTRA" in *'"none"'*) export VOW_MODEL_EXTRA='{"reasoning_effort": "low"}' ;; esac ;;
     esac
     export VOW_MODEL_TIMEOUT="${VOW_MODEL_TIMEOUT:-60}"

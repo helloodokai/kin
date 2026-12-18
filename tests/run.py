@@ -9,6 +9,7 @@ A case is JSON:
   {"name": "...", "turns": [{"text": "...", "now": "2026-12-17T09:00"} ...],
    "screen": ["words the last screen must contain", ...],
    "not_screen": ["words it must not contain", ...],
+   "formation": true,   # the last answer came with a line drawing of its subject for the flock to form ("held": held large)
    "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...]}
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
 to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread, or {"drop": {"name":
@@ -36,7 +37,10 @@ def play(case, record):
         cassette.unlink(missing_ok=True)
     elif not cassette.exists():
         return [f"no cassette: record it once with RECORD=1 python3 tests/run.py {case['name']}"]
-    env = {"VOW_MODEL_CASSETTE": str(cassette)}
+    # kin under test never sees this Mac's keychain (a HOME of its own hides it), so a case plays the same here as on a
+    # machine with no keychain at all; recording, only the keys given in the environment are there
+    import tempfile
+    env = {"VOW_MODEL_CASSETTE": str(cassette), "HOME": tempfile.mkdtemp(prefix="kin-home-")}
     if record:
         env["VOW_MODEL_MODE"] = "record"
     d = Doors(env)
@@ -74,6 +78,10 @@ def play(case, record):
         for w in case.get("screen", []):
             if w.lower() not in screen.lower():
                 problems.append(f"the screen does not say {w!r}")
+        if case.get("formation") and not any(str(b.get("formation", "")).startswith("<svg") for b in blocks):
+            problems.append("kin drew no formation for the answer's subject")
+        if case.get("formation") == "held" and not any(b.get("held") for b in blocks):
+            problems.append("kin did not hold the formation they asked to see")
         for w in case.get("not_screen", []):
             if w.lower() in screen.lower():
                 problems.append(f"the screen says {w!r}")

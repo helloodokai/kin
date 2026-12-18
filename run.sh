@@ -28,7 +28,8 @@ printf '%s' "$V" > "$home/.vowc"
 # the Vow program, built from a copy in kin's home so its page is read from there; only when its code changed
 changed=$(find . keeper -maxdepth 1 \( -name '*.vow' -o -name vow.policy -o -name icon.png -o -name launcher.c -o -name printer.m -o -name film.m \) \
   -newer "$app/Contents/MacOS/Kin-vow" 2>/dev/null)
-if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ]; then
+# a page left inside the app means its last build stopped part way; the app would read that old page, so build again
+if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Contents/Resources/ui" ]; then
   cp -p ./*.vow vow.policy icon.png "$src/"
   mkdir -p "$src/keeper" && cp -p keeper/keeper.vow keeper/vow.policy "$src/keeper/"
   "$V" build "$src/main.vow" --app -o "$app" || exit 1

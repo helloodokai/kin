@@ -106,7 +106,7 @@ and 3D.
 - A pin has a **picture** the model draws as an SVG when it pins it, and draws again when how it looks changes on a
   fresh look (sun to rain, a new score). This is the one place the model writes markup for the screen, so it is
   kept narrow: the picture is kept only if it is a whole SVG with no script, handler, embedded page, image or outside
-  address (`pin_svg`), and the page shows it as an image, where nothing runs and nothing is fetched. It may animate
+  address (`safe_svg`), and the page shows it as an image, where nothing runs and nothing is fetched. It may animate
   (a stopwatch's hand). It is a line icon in thin strokes of `currentColor`, which the page draws in kin's ink; it
   is never in colour, and the page shows it without colour even if the model gives some.
 - A pin may keep the web page it comes from (`link`), opened when tapped, and a timer or countdown keeps `until`,

@@ -13,7 +13,7 @@
   K.saved = K.saved || {};            // conversations let go of, by gist, to come back to
   K.pins = K.pins || [];              // down the right: [{id, what, on, ask, value, line, size, svg, link, until, stale}]
   K.fresh = K.fresh || {};            // what a pin from the world reads when looked up again: {what: {value, line}}
-  const HAND_MAX = 5, KEPT_MAX = 3, PIN_MAX = 4;
+  const HAND_MAX = 5, KEPT_MAX = 3, PIN_PLACES = 8, PLACES = { small: 1, medium: 2, large: 4 };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // as handed() in main.vow: a thing already at hand keeps its place and is refreshed; past 5 the least recent goes
@@ -39,7 +39,7 @@
     return [...kept, ...K.hand.filter((e) => !seen.has(e.key)).map((e) => item(e.key, { why: e.why, kept: false, at: e.at, since: "" }))];
   }
 
-  // as pins_from() in main.vow: a pin given again by its word is that pin, freshened; past 4 the oldest goes
+  // as pins_from() in main.vow: a pin given again by its word is that pin, freshened; past the room the oldest go
   let pinId = 900;
   function pinned(p) {
     const what = p.what.trim().toLowerCase();
@@ -47,7 +47,9 @@
     const kept = i >= 0 ? K.pins[i] : { id: ++pinId, what, on: "", ask: "", value: "", line: "" };
     const next = { ...kept, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)), what, stale: false };
     if (i >= 0) K.pins[i] = next; else K.pins.push(next);
-    while (K.pins.length > PIN_MAX) K.pins.shift();
+    // as pins_over(): past the room on the right edge, the oldest go, never the newest
+    const room = () => K.pins.reduce((n, e) => n + (PLACES[e.size] || 2), 0);
+    while (room() > PIN_PLACES && K.pins.length > 1) K.pins.shift();
   }
   // as pin_now(): one on their own thing reads from it (an event its time over its name, a list how many are left)
   function pinFace(p) {
@@ -108,7 +110,7 @@
 
   const answers = {
     at_hand: () => JSON.stringify(atHand()),
-    pins: () => JSON.stringify(K.pins.map((p) => { const [value, line] = pinFace(p); return { id: p.id, what: p.what, value, line, ask: p.ask, size: p.size || "medium", svg: p.svg || "", link: p.link || "", until: p.until || "", stale: !!p.stale }; })),
+    pins: () => JSON.stringify(K.pins.map((p) => { const [value, line] = pinFace(p); return { id: p.id, what: p.what, on: p.on || "", value, line, ask: p.ask, size: p.size || "medium", svg: p.svg || "", link: p.link || "", until: p.until || "", stale: !!p.stale }; })),
     unpin: (id) => { K.pins = K.pins.filter((p) => p.id !== Number(id)); return true; },
     pin_fresh: (id) => (K.pins.some((p) => p.id === Number(id) && p.ask) ? 1 : 0),
     pin_done: () => true,

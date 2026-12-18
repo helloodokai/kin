@@ -1594,8 +1594,9 @@ pub fn at_hand() -> str uses Db, Clock {
 
 // ---- pins (ADR 0029) ----
 
-// a step's pin and unpin, kept: a pin given again by its word is that pin, freshened; one more than PIN_MAX and
-// the oldest goes. A pin on one of their things must name a thing still in the store
+// a step's pin and unpin, kept: a pin given again by its word is that pin, freshened; past the room on the right
+// edge the oldest go. A pin on one of their things must name a thing still in the store. A timer keeps a reminder
+// at its end, so kin tells them it is up even when closed
 fn pins_from(d: i64, a: str, at: str) uses Db {
     for i in 0..json_len(a, "pin") {
         let given = json_raw(a, f"pin.{i}");
@@ -1604,17 +1605,40 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
         let on = hand_named(d, hand_key(json_str(given, "on", f"{json_i64(given, "on", 0)}")));
         let fixed = if on.starts_with("#") and hand_real(d, on) { set_field(given, "on", json_quote(on)) } else { set_field(given, "on", "\"\"") };
         let id = pin_id(d, word);
-        if id > 0 { replace_doc(d, id, pin_merged(json_str(get_doc(d, id), "body", "{}"), fixed, at)); }
-        else {
-            put_doc(d, "pin", pin_merged("", fixed, at));
-            let all = docs_of_kind(d, "pin", 50);
-            for j in PIN_MAX..json_len(all, "") { drop_doc(d, json_i64(all, f"{j}.id", 0)); }
+        let kept = if id > 0 { json_str(get_doc(d, id), "body", "{}") } else { "" };
+        var tell = json_i64(kept, "tell", 0);
+        let alarm = pin_alarm(word, json_str(given, "until", "").trim());
+        if alarm != "" {
+            pin_untell(d, tell);
+            tell = put_doc(d, "event", alarm);
         }
+        let body = set_field(pin_merged(kept, fixed, at), "tell", f"{tell}");
+        if id > 0 { replace_doc(d, id, body); } else { put_doc(d, "pin", body); }
     }
     for i in 0..json_len(a, "unpin") {
         let id = pin_id(d, pin_word(json_str(a, f"unpin.{i}", "")));
-        if id > 0 { drop_doc(d, id); }
+        if id > 0 { pin_gone(d, id); }
     }
+    let all = docs_of_kind(d, "pin", 50);
+    var sizes = list(str);
+    var ids = list(i64);
+    for j in 0..json_len(all, "") {
+        let id = json_i64(all, f"{json_len(all, "") - 1 - j}.id", 0);
+        ids.push(id);
+        sizes.push(json_str(json_str(get_doc(d, id), "body", "{}"), "size", ""));
+    }
+    for j in 0..pins_over(sizes) { pin_gone(d, ids[j]); }
+}
+
+// a pin taken down, and the reminder its timer kept with it
+fn pin_gone(d: i64, id: i64) uses Db {
+    pin_untell(d, json_i64(json_str(get_doc(d, id), "body", "{}"), "tell", 0));
+    drop_doc(d, id);
+}
+
+// a timer's reminder dropped, when it is still one
+fn pin_untell(d: i64, tell: i64) uses Db {
+    if tell > 0 and json_str(get_doc(d, tell), "kind", "") == "event" and json_bool(json_str(get_doc(d, tell), "body", "{}"), "pin", false) { drop_doc(d, tell); }
 }
 
 // the id of the pin with this word, or 0
@@ -1652,7 +1676,7 @@ fn pin_lines(d: i64, today: str) -> str uses Db(read), Alloc {
     return join(out, "\n");
 }
 
-// the pins, oldest first, as the page draws them: [{id, what, value, line, ask, size, svg, link, until, stale}]; stale ones want looking up
+// the pins, oldest first, as the page draws them: [{id, what, on, value, line, ask, size, svg, link, until, stale}]; stale ones want looking up
 // again (`now` is the person's time, "2026-12-18T08:05")
 pub fn pins(now: str) -> str uses Db, Clock {
     let d = open();
@@ -1664,7 +1688,7 @@ pub fn pins(now: str) -> str uses Db, Clock {
         let body = json_str(get_doc(d, id), "body", "{}");
         let face = pin_now(d, body, today);
         let stale = json_str(body, "on", "") == "" and pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now);
-        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
+        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -1673,7 +1697,8 @@ pub fn pins(now: str) -> str uses Db, Clock {
 // a pin taken down from the screen; whatever it showed stays in the store
 pub fn unpin(id: i64) -> bool uses Db {
     let d = open();
-    let ok = json_str(get_doc(d, id), "kind", "") == "pin" and drop_doc(d, id);
+    let ok = json_str(get_doc(d, id), "kind", "") == "pin";
+    if ok { pin_gone(d, id); }
     db_close(d);
     return ok;
 }
@@ -2017,6 +2042,26 @@ fn glance_habit(d: i64, at: str) -> str uses Db(read) {
     return best;
 }
 
+// a habit worth offering as a pin now: one that reads from the world, asked for at least PIN_OFFER_USES times at
+// about this hour, not pinned and never offered before. Marked offered as it is found, so it is offered once. Its
+// outcome, or ""
+fn pin_offer(d: i64, at: str) -> str uses Db {
+    let r = glance_habit(d, at);
+    let o = json_str(r, "outcome", "");
+    if o == "" or json_i64(r, "uses", 1) < PIN_OFFER_USES or json_bool(r, "pin_offered", false) { return ""; }
+    let pins = docs_of_kind(d, "pin", 50);
+    for i in 0..json_len(pins, "") {
+        if same_outcome(json_str(json_str(get_doc(d, json_i64(pins, f"{i}.id", 0)), "body", "{}"), "ask", ""), o) { return ""; }
+    }
+    let rows = docs_of_kind(d, "recipe", 200);
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let b = json_str(get_doc(d, id), "body", "{}");
+        if json_str(b, "outcome", "") == o { replace_doc(d, id, set_field(b, "pin_offered", "true")); }
+    }
+    return o;
+}
+
 // marks: habits offered on opening as quiet things to tap, at most three, not the one already looked at;
 // {"type": "marks", "marks": [{"label": ..., "says": ...}]}, or "" when there are none. A habit not used
 // for two weeks is no longer offered.
@@ -2262,6 +2307,16 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Env, 
         move_on(d, due, json_str(input, "now", ""));
         begin(d, t, f"{{\"text\": {json_quote(f"(asked earlier, due now) {ask}")}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}");
     } else if json_str(input, "event", "") == "opened" {
+        // what they keep asking for at this hour is offered as a pin, once; their yes pins it
+        let offer = pin_offer(d, json_str(input, "now", ""));
+        if offer != "" {
+            begin(d, t, f"{{\"text\": {json_quote(offer)}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}");
+            let line = pin_offer_line(offer);
+            heard(t, f"(kin offered, unasked) {line}");
+            t.screen = f"said: {line}";
+            put_state(d, thread_json(t));
+            return f"[{say_block(line)}]";
+        }
         let habit = json_str(glance_habit(d, json_str(input, "now", "")), "outcome", "");
         if habit == "" { return "[]"; }
         begin(d, t, f"{{\"text\": {json_quote(habit)}, \"blank\": true, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}");

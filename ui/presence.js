@@ -31,14 +31,20 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   Object.assign(soft.style, { position: "fixed", left: "0", top: "0", pointerEvents: "none", zIndex: getComputedStyle(canvas).zIndex });
   canvas.before(soft);
   let blurNow = "";
+  // the canvas fills the window, so where it sits is read once and on a resize, never each frame (a read of the
+  // page's layout each frame stalls while an answer is forming); its opacity is read each frame only while it fades
+  let place = canvas.getBoundingClientRect(), alpha = getComputedStyle(canvas).opacity, fading = 0;
+  canvas.addEventListener("transitionrun", () => { fading++; });
+  const faded = () => { fading = Math.max(0, fading - 1); alpha = getComputedStyle(canvas).opacity; };
+  canvas.addEventListener("transitionend", faded); canvas.addEventListener("transitioncancel", faded);
   function soften(src, r, x, y) {
     if (soft.width !== src.width) {
       soft.width = soft.height = src.width;
       soft.style.width = soft.style.height = `${src.width / dpr}px`;
     }
-    const at = canvas.getBoundingClientRect();
-    soft.style.transform = `translate(${at.left + x / dpr}px, ${at.top + y / dpr}px)`;
-    soft.style.opacity = getComputedStyle(canvas).opacity;
+    if (fading) alpha = getComputedStyle(canvas).opacity;
+    soft.style.transform = `translate(${place.left + x / dpr}px, ${place.top + y / dpr}px)`;
+    if (soft.style.opacity !== alpha) soft.style.opacity = alpha;
     const blur = `blur(${(Math.round(r / dpr * 4) / 4).toFixed(2)}px)`;
     if (blur !== blurNow) { soft.style.filter = blur; blurNow = blur; }
     sctx.clearRect(0, 0, soft.width, soft.height);
@@ -92,7 +98,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   let want = WANT.resting, k = 0, o = 0, d = 0, a = 0, ring = null;
   // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the Shoal has parted
   let fields = null, filling = -1, f = 0;
-  let hx = at ? at[0] : innerWidth / 2, hy = at ? at[1] : innerHeight / 2, homeX = hx, homeY = hy, alive = true;
+  let hx = at ? at[0] : innerWidth / 2, hy = at ? at[1] : innerHeight / 2, homeX = hx, homeY = hy, gx0 = hx, gy0 = hy, alive = true;
 
   // the ink colour is read now and then, not every frame (reading styles each frame stalls typing), and at once when
   // the theme or the Mac's appearance changes. It is read from the page's root: WebKit does not always restyle a
@@ -112,7 +118,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   let ink = inkNow(), frame = 0, last = null;
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { ink = inkNow(); });
   new MutationObserver(() => { ink = inkNow(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  function fit() { canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; last = null; }
+  function fit() { canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; last = null; place = canvas.getBoundingClientRect(); alpha = getComputedStyle(canvas).opacity; }
   fit();
   addEventListener("resize", fit);
 
@@ -123,24 +129,37 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   let lean = [0.48, 0.26, 0.12, 1], leant = [0.48, 0.26, 0.12, 1], turn = 0;
   // how the whole flock is fitted inside the window: eased, so where it would cross an edge it is drawn in gently
   const held = { s: 1, dx: 0, dy: 0, mx: 0, my: 0, m: 0 };
+  // everything eases in and out: each value glides toward what it wants as a critically damped spring, starting
+  // gently, never overshooting and slowing into place, so no move starts at full speed or stops dead. T is
+  // about how many seconds it takes; sp holds each value's speed, by name
+  const sp = {};
+  const glide = (name, x, want, T, dt) => {
+    const w = 2 / T, e = w * dt, f = 1 / (1 + e + 0.48 * e * e + 0.235 * e * e * e), v = sp[name] || 0, c = x - want;
+    const tmp = (v + w * c) * dt;
+    sp[name] = (v - w * tmp) * f;
+    return want + (c + tmp) * f;
+  };
   function draw(now) {
     const t = now / 1000;
     const step = (then === null ? 16.7 : Math.min(50, Math.max(4, now - then))) / 16.7;
     then = now;
-    const ease = (c) => 1 - Math.pow(1 - c, step);
+    const ease = (c) => 1 - Math.pow(1 - c, step), dt = step / 60;
     if (++frame % 60 === 0) ink = inkNow();
-    k += (want[0] - k) * ease(0.035);
-    o += (want[1] - o) * ease(0.05);
-    d += (want[2] - d) * ease(want[2] > d ? 0.004 : 0.03);   // loosening is slow, gathering is quick
-    a += ((ring ? 1 : 0) - a) * ease(0.03);
-    f += ((fields ? 1 : 0) - f) * ease(0.03);
-    for (let i = 0; i < 6; i++) work[i] += ((want[3 + i] || 0) - work[i]) * ease(0.03);
+    k = glide("k", k, want[0], 0.7, dt);
+    o = glide("o", o, want[1], 0.5, dt);
+    d = glide("d", d, want[2], want[2] > d ? 6 : 0.8, dt);   // loosening is slow, gathering is quick
+    a = glide("a", a, ring ? 1 : 0, 0.8, dt);
+    f = glide("f", f, fields ? 1 : 0, 0.8, dt);
+    for (let i = 0; i < 6; i++) work[i] = glide("w" + i, work[i], want[3 + i] || 0, 0.8, dt);
     const reach = t * 0.22 + 0.9 * Math.sin(t * 0.37), scan = loop(t * 0.12);
-    for (let i = 0; i < 4; i++) leant[i] += (lean[i] - leant[i]) * ease(0.01);
+    for (let i = 0; i < 4; i++) leant[i] = glide("l" + i, leant[i], lean[i], 2.5, dt);
     turn += leant[3] * step / 60;   // how far the thinking body has turned, so a change of way slows it and turns it back
-    hx += (homeX - hx) * ease(0.025); hy += (homeY - hy) * ease(0.025);
-    bendMood += (bendWant - bendMood) * ease(0.004); wideMood += (wideWant - wideMood) * ease(0.004);
-    tempo += (pace * (1 + 0.8 * k + 0.4 * o) * (1 - 0.5 * d) - tempo) * ease(0.01);
+    // a move across the screen glides twice over, so even its start and end are soft: the way there eases, and the
+    // flock eases after it
+    gx0 = glide("gx", gx0, homeX, 0.55, dt); gy0 = glide("gy", gy0, homeY, 0.55, dt);
+    hx = glide("hx", hx, gx0, 0.55, dt); hy = glide("hy", hy, gy0, 0.55, dt);
+    bendMood = glide("bm", bendMood, bendWant, 5, dt); wideMood = glide("wm", wideMood, wideWant, 5, dt);
+    tempo = glide("tp", tempo, pace * (1 + 0.8 * k + 0.4 * o) * (1 - 0.5 * d), 2, dt);
     lt += tempo * step / 60;
     const busy = Math.min(1, Math.max(k, o, a, f, ...work));
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -241,7 +260,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
         p.vx = (p.vx + (gx - p.x) * pull * h) * Math.pow(0.9, h);
         p.vy = (p.vy + (gy - p.y) * pull * h) * Math.pow(0.9, h);
         const v = Math.hypot(p.vx, p.vy), cap = U * 2.2;
-        if (v > 0.5 * cap) { const sc = cap * Math.tanh(v / cap) / v; p.vx *= sc; p.vy *= sc; }   // eases up to the limit, never hits it
+        if (v > 0) { const sc = cap * Math.tanh(v / cap) / v; p.vx *= sc; p.vy *= sc; }   // eases up to the limit, never hits it, with no step on the way
         p.x += p.vx * h; p.y += p.vy * h;
       }
       p.al = Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
@@ -254,11 +273,10 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
       const sc = Math.min(1, (W - 2 * m) / Math.max(1, x1 - x0), (H - 2 * m) / Math.max(1, y1 - y0));
       const nx0 = mx + (x0 - mx) * sc, nx1 = mx + (x1 - mx) * sc, ny0 = my + (y0 - my) * sc, ny1 = my + (y1 - my) * sc;
       const dx = nx0 < m ? m - nx0 : nx1 > W - m ? W - m - nx1 : 0, dy = ny0 < m ? m - ny0 : ny1 > H - m ? H - m - ny1 : 0;
-      const e = ease(0.08);
-      held.s += (sc - held.s) * e; held.dx += (dx - held.dx) * e; held.dy += (dy - held.dy) * e;
+      held.s = glide("hs", held.s, sc, 0.5, dt); held.dx = glide("hdx", held.dx, dx, 0.5, dt); held.dy = glide("hdy", held.dy, dy, 0.5, dt);
       held.mx = mx; held.my = my;
     }
-    keepInside(blurPx);   // and should a mote still stray (a spring's overshoot), it is held inside
+    keepInside(blurPx, ease(0.2));   // and should a mote still stray (a spring's overshoot), it is held inside
     // the motes are drawn where they are, not where they are going: on a move they trail behind their new home,
     // so the square they are drawn in is placed (and grown) round the motes themselves, with room for the blur,
     // and none is ever cut off at its edge
@@ -269,11 +287,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     }
     const pad = blurPx * 3 + R * D * 3 + 8 * dpr;
     const need = Math.max(qx1 - qx0, qy1 - qy0) + 2 * pad;
-    if (Number.isFinite(need) && need > layer.width) {
-      BOX = Math.ceil(need / dpr) + 60;
-      layer.width = layer.height = BOX * dpr;
-      lctx.fillStyle = ink;
-    }
+    if (Number.isFinite(need) && need > layer.width) grown(Math.ceil(need / dpr) + 120);
     const L = layer.width;
     const dox = Number.isFinite(qx0) ? (qx0 + qx1) / 2 - L / 2 : ox, doy = Number.isFinite(qy0) ? (qy0 + qy1) / 2 - L / 2 : oy;
     lctx.clearRect(0, 0, L, L);
@@ -298,8 +312,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
 
   // kin never leaves the window, not a mote of it, soft edge and all: where the flock would cross an edge it is
   // moved back in (its home with it, so it does not lean out again), and where it is wider or taller than the
-  // window it gathers in. Each frame's correction is tiny, so it reads as the flock keeping to the window.
-  function keepInside(blurPx) {
+  // window it gathers in. Only part of the way each frame (g), and the margin has room for that, so it reads as the
+  // flock keeping to the window, never as a jolt.
+  function keepInside(blurPx, g) {
     const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const p of motes) {
@@ -307,17 +322,23 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
       if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
     }
     if (!Number.isFinite(x0)) return;
-    const gx = Math.min(1, (W - 2 * m) / Math.max(1, x1 - x0)), gy = Math.min(1, (H - 2 * m) / Math.max(1, y1 - y0));
+    const gx = 1 - g * (1 - Math.min(1, (W - 2 * m) / Math.max(1, x1 - x0))), gy = 1 - g * (1 - Math.min(1, (H - 2 * m) / Math.max(1, y1 - y0)));
     if (gx < 1 || gy < 1) {
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
       for (const p of motes) { p.x = mx + (p.x - mx) * gx; p.y = my + (p.y - my) * gy; }
       x0 = mx + (x0 - mx) * gx; x1 = mx + (x1 - mx) * gx; y0 = my + (y0 - my) * gy; y1 = my + (y1 - my) * gy;
     }
-    const dx = x0 < m ? m - x0 : x1 > W - m ? W - m - x1 : 0;
-    const dy = y0 < m ? m - y0 : y1 > H - m ? H - m - y1 : 0;
+    const dx = g * (x0 < m ? m - x0 : x1 > W - m ? W - m - x1 : 0);
+    const dy = g * (y0 < m ? m - y0 : y1 > H - m ? H - m - y1 : 0);
     if (!dx && !dy) return;
     for (const p of motes) { p.x += dx; p.y += dy; }
-    hx += dx / dpr; hy += dy / dpr; homeX += dx / dpr; homeY += dy / dpr;
+    hx += dx / dpr; hy += dy / dpr; gx0 += dx / dpr; gy0 += dy / dpr; homeX += dx / dpr; homeY += dy / dpr;
+  }
+
+  // the layer kin is drawn on is made larger when it must be, never smaller: remaking it costs a frame
+  function grown(size) {
+    if (size <= BOX) return;
+    BOX = size; layer.width = layer.height = BOX * dpr; lctx.fillStyle = ink;
   }
 
   // a point on a rounded rectangle's edge, q from 0 to 1 going round, half-width w and half-height h
@@ -335,8 +356,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     attend(box) {
       ring = box ? { w: box.width, h: box.height, t: performance.now() / 1000 } : null;
       if (box) {
-        BOX = Math.max(Math.round(900 * scale), Math.ceil(Math.max(box.width, box.height)) + 140);
-        layer.width = layer.height = BOX * dpr;
+        grown(Math.ceil(Math.max(box.width, box.height)) + 140);
         homeX = box.left + box.width / 2; homeY = box.top + box.height / 2;
       }
     },
@@ -361,7 +381,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
       const l = Math.min(...fields.map((r) => r.left)), r = Math.max(...fields.map((r) => r.left + r.width));
       const tp = Math.min(...fields.map((r) => r.top)), bt = Math.max(...fields.map((r) => r.top + r.height)) + 20;
       const size = Math.max(Math.round(900 * scale), Math.ceil(Math.max(r - l, bt - tp)) + 160);
-      if (size !== BOX) { BOX = size; layer.width = layer.height = BOX * dpr; }
+      grown(size);
       homeX = (l + r) / 2; homeY = (tp + bt) / 2;
     },
     tending() { return !!fields; },

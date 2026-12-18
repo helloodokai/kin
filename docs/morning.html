@@ -7,8 +7,8 @@
      spread, the whole screen, and back to blank. The flock is the real one (ui/presence.js); the rest is
      drawn here by hand to show the idea. Arrows or the dots to move; it plays on its own. ?theme=light|dark -->
 <style>
-:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; --card: rgba(0,0,0,.025); }
-:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --card: rgba(255,255,255,.025); }
+:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; --surface: #fcfbf9; --rim: rgba(0,0,0,.05); }
+:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --surface: #1c1c1a; --rim: rgba(255,255,255,.04); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 300 18px/1.6 system-ui, -apple-system, sans-serif; }
 canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5; }
@@ -25,7 +25,7 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
 #gist { top: 46px; left: 0; right: 0; text-align: center; font-size: 16px; color: var(--soft); }
 
 /* pins: small, live, faint until a hand comes near */
-.pin { width: 190px; padding: 14px 16px; border-radius: 10px; background: var(--card); }
+.pin { width: 190px; padding: 14px 16px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rim); }
 .pin.on { opacity: .62; }
 .pin.on:hover { opacity: 1; }
 .pin.on.dim { opacity: .2; }
@@ -41,7 +41,7 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
 #hand { left: 28px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 14px; }
 #hand.on { transform: translateY(-50%); }
 #hand .face { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: var(--soft);
-  background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--rim); }
 #hand .face.doc { border-radius: 6px; }
 
 /* the person's line, at the foot */
@@ -62,7 +62,7 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
 /* a spread: a few things side by side for one task */
 #space { left: 50%; top: 52%; width: min(980px, 86vw); transform: translate(-50%, -48%); display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 22px; }
 #space.on { transform: translate(-50%, -50%); }
-.pane { border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); padding: 18px 20px; min-height: 300px; }
+.pane { border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rim); padding: 18px 20px; min-height: 300px; }
 .pane h4 { margin: 0 0 12px; font-weight: 400; font-size: 13px; letter-spacing: .06em; color: var(--soft); }
 .pane ul { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 2; }
 .pane li::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--soft); margin-right: 10px; vertical-align: -1px; }
@@ -74,6 +74,10 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
 .map { position: relative; height: 240px; }
 .map svg { width: 100%; height: 100%; }
 
+/* the surface: where an app is, a sheet a step lighter laid on kin's room. The thread, the line and the flock
+   stay on the room around it, so it is always plain where kin ends and the app begins */
+#surface { inset: 84px 6vw 104px 6vw; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rim), 0 1px 30px rgba(0,0,0,.04); transform: scale(.98); }
+#surface.on { transform: none; }
 /* the whole screen: kin becomes the thing for as long as the work needs it */
 #app { inset: 96px 8vw 120px 8vw; transform: scale(.985); display: flex; flex-direction: column; }
 #app.on { transform: none; }
@@ -88,7 +92,7 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
 @keyframes row { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 #app .bars { display: flex; gap: 6px; align-items: flex-end; height: 70px; margin-top: 18px; }
 #app .bars i { flex: 1; background: var(--soft); opacity: .35; border-radius: 2px 2px 0 0; }
-#note { left: 50%; bottom: 96px; transform: translateX(-50%); font-size: 13px; color: var(--soft); white-space: nowrap; }
+#note { left: 50%; bottom: 70px; transform: translateX(-50%); font-size: 13px; color: var(--soft); white-space: nowrap; }
 #note.on { transform: translateX(-50%); }
 #said { left: 50%; top: 50%; transform: translate(-50%, 30px); font-size: 16px; color: var(--soft); white-space: nowrap; }
 #said.on { transform: translate(-50%, 46px); }
@@ -147,6 +151,7 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
   </svg></div></div>
 </div>
 
+<div class="part" id="surface"></div>
 <div class="part" id="app">
   <div class="bar"><b>Trip budget</b><span>4 nights</span><span>sorted by amount</span></div>
   <table><thead><tr><th>what</th><th>when</th><th class="n">paid</th><th class="n">to pay</th></tr></thead>
@@ -187,11 +192,11 @@ const MOMENTS = [
   { at: "7:40", title: "A spread", why: "A task that needs a few things at once gets a spread, side by side: the packing list you kept, the bookings, a map. Made from what is in the store.",
     on: ["hand", "space", "line", "gist"], gist: "the trip in March", type: "let's get the trip sorted", kin: () => [W() / 2 + 190, 58, "reading"] },
   { at: "8:10", title: "The whole screen", why: "kin takes the whole screen for as long as the work needs: here a budget, made from kin's own parts. When you sort it by amount, it learns that.",
-    on: ["app", "note", "gist"], gist: "the trip budget", type: "", kin: () => [W() - 70, 70, "making"], note: 3200 },
+    on: ["surface", "app", "note", "gist"], gist: "the trip budget", type: "", kin: () => [W() - 70, 70, "making"], note: 3200 },
   { at: "8:40", title: "Back to nothing", why: "Done. Everything dissolves; nothing is lost. Next time you ask about the budget it opens straight to this, sorted the way you like.",
     on: ["said"], kin: () => [W() / 2, H() / 2 - 60, "resting"] },
 ];
-const PARTS = ["gist", "w1", "w2", "w3", "learned", "hand", "answer", "space", "app", "note", "said", "line"];
+const PARTS = ["surface", "gist", "w1", "w2", "w3", "learned", "hand", "answer", "space", "app", "note", "said", "line"];
 
 let now = -1, timers = [];
 const later = (ms, f) => timers.push(setTimeout(f, ms));

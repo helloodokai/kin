@@ -26,11 +26,13 @@ const Settings = (() => {
   const provider = (name) => name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama"
     : name.startsWith("ollama-cloud:") ? "ollama-cloud" : "openai";
 
-  async function load() {
+  // stay: keep the provider and model they are looking at (after a key is saved or removed), rather than going back
+  // to the one kin runs on now
+  async function load(stay = false) {
     if (typeof vow === "undefined") return;
     const s = JSON.parse(await vow.settings());
     now = { provider: provider(s.name || "openai:"), model: s.model, thinking: s.thinking, decide: s.decide };
-    want = { ...now };
+    if (!stay) want = { ...now };
     press("s-search", s.search); set("s-search-label", s.search_label);
     for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!(s.mac && s.mac[b.dataset.v])));
     have = s.keys; addresses = s.addresses || {};
@@ -130,26 +132,39 @@ const Settings = (() => {
     $("s-provider").replaceChildren(row, said, key);
   }
 
-  // a key's row: what it is for, and Add, Replace or Remove; the key itself goes straight to the keychain
+  // a key's row: what it is for, and Add, Replace or Remove; the key itself goes straight to the keychain. Pasted,
+  // it is kept with Save or Return, says so, and the settings stay where they were
+  let saved = "";
   function keyRow(p, label, why) {
       const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
-      row.className = "row"; b.textContent = label; note.textContent = have[p] && why !== "kept" ? `kept, ${why}` : why;
+      row.className = "row"; b.textContent = label;
+      note.textContent = saved === p ? "Saved" : have[p] && why !== "kept" ? `kept, ${why}` : why;
       const act = document.createElement("button"); act.className = "quiet"; act.textContent = have[p] ? "Replace" : "Add";
       act.addEventListener("click", () => {
-        const input = document.createElement("input");
-        input.type = "password"; input.placeholder = `Paste the ${KEYS.find((x) => x[0] === p)[1]} key, then Return`; input.autocomplete = "off";
+        if (row.nextElementSibling && row.nextElementSibling.classList.contains("paste")) return;
+        const paste = document.createElement("div"), input = document.createElement("input"), keep = document.createElement("button");
+        paste.className = "row paste";
+        input.type = "password"; input.placeholder = `Paste the ${KEYS.find((x) => x[0] === p)[1]} key`; input.autocomplete = "off";
         input.spellcheck = false; input.setAttribute("data-gramm", "false");
-        input.addEventListener("keydown", async (ev) => {
-          if (ev.key === "Escape") { ev.stopPropagation(); load(); }
-          if (ev.key !== "Enter" || !input.value.trim()) return;
-          if (await vow.set_model_key(p, input.value)) load();
+        keep.className = "quiet"; keep.textContent = "Save";
+        const save = async () => {
+          if (!input.value.trim()) return;
+          keep.disabled = true;
+          if (await vow.set_model_key(p, input.value)) { saved = p; await load(true); return; }
+          keep.disabled = false; note.textContent = "Couldn't save that key; try again";
+        };
+        input.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape") { ev.stopPropagation(); paste.remove(); }
+          if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); save(); }
         });
-        row.after(input); input.focus();
+        keep.addEventListener("click", save);
+        paste.append(input, keep);
+        row.after(paste); input.focus();
       });
       row.append(b, note, act);
       if (have[p]) {
         const drop = document.createElement("button"); drop.className = "quiet"; drop.textContent = "Remove";
-        drop.addEventListener("click", async () => { if (await vow.drop_model_key(p)) load(); });
+        drop.addEventListener("click", async () => { if (await vow.drop_model_key(p)) { saved = ""; load(true); } });
         row.append(drop);
       }
       return row;

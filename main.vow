@@ -1645,12 +1645,14 @@ fn pin_lines(d: i64, today: str) -> str uses Db(read), Alloc {
         let body = json_str(get_doc(d, json_i64(all, f"{i}.id", 0)), "body", "{}");
         let face = pin_now(d, body, today);
         let from = if json_str(body, "on", "") != "" { f"their {json_str(body, "on", "")}" } else { f"looked up: {json_str(body, "ask", "")}" };
-        out.push(f"- {json_str(body, "what", "")}: {face[0]}{if face[1] == "" { "" } else { f", {face[1]}" }} ({from})");
+        let until = json_str(body, "until", "");
+        let extra = f"{pin_size(json_str(body, "size", ""))}{if json_str(body, "svg", "") != "" { ", with a picture" } else { "" }}{if until != "" { f", counting down to {until}" } else { "" }}";
+        out.push(f"- {json_str(body, "what", "")}: {face[0]}{if face[1] == "" { "" } else { f", {face[1]}" }} ({from}; {extra})");
     }
     return join(out, "\n");
 }
 
-// the pins, oldest first, as the page draws them: [{id, what, value, line, ask, stale}]; stale ones want looking up
+// the pins, oldest first, as the page draws them: [{id, what, value, line, ask, size, svg, link, until, stale}]; stale ones want looking up
 // again (`now` is the person's time, "2026-12-18T08:05")
 pub fn pins(now: str) -> str uses Db, Clock {
     let d = open();
@@ -1662,7 +1664,7 @@ pub fn pins(now: str) -> str uses Db, Clock {
         let body = json_str(get_doc(d, id), "body", "{}");
         let face = pin_now(d, body, today);
         let stale = json_str(body, "on", "") == "" and pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now);
-        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
+        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -2442,7 +2444,7 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Env, R
     // unasked, the request is what they often ask, and the bar for speaking is high
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
-    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now; never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
+    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and a new svg only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
     let p = step_prompt(Step { outcome: asked, talk: talk_lines(t.began, t.summary, t.turns), facts: join(t.facts, "\n"), recent: last_lines(t.recent, RECENT_STEPS), screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), pins: pin_lines(d, day_of(t.now, now_local())), });
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.

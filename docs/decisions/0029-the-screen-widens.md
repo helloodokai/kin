@@ -1,6 +1,6 @@
 # 0029 The screen widens
 
-Status: accepted; pins you ask for built (2026-12-18), learned pins, spreads and the whole screen not yet (docs/morning.html shows them)
+Status: accepted; pins you ask for built, as widgets (2026-12-18), learned pins, spreads and the whole screen not yet (docs/morning.html shows them)
 
 ## Context
 
@@ -91,3 +91,16 @@ and 3D.
 - Pins are in every step's prompt (listed Pinned), so "is it still raining" can use one and "take the weather down"
   knows which.
 - Learned pins (offered when a read-only habit keeps coming at an hour) come next, then spots.
+
+### Pins like widgets (2026-12-18)
+
+- A pin has a **size**, small, medium or large, like a widget: one place, a row, or two rows of a two-place column
+  down the right edge. Rule 9 holds: no box, fill or rim; space does the work.
+- A pin has a **picture** the model draws as an SVG when it pins it, and draws again when how it looks changes on a
+  fresh look (sun to rain, a new score). This is the one place the model writes markup for the screen, so it is
+  kept narrow: the picture is kept only if it is a whole SVG with no script, handler, embedded page, image or outside
+  address (`pin_svg`), and the page shows it as an image, where nothing runs and nothing is fetched. It may animate
+  (a stopwatch's hand). It is a line icon in thin strokes of `currentColor`, which the page draws in kin's ink; it
+  is never in colour, and the page shows it without colour even if the model gives some.
+- A pin may keep the web page it comes from (`link`), opened when tapped, and a timer or countdown keeps `until`,
+  which the page counts down to each second with no model call.

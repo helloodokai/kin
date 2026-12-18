@@ -498,10 +498,28 @@ body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
 /* pins (ADR 0029): small live things kept in view down the right edge. A word in the soft voice, what it is now in
    ink, a line under it; faint at rest, clear under the hand, stepping further back while an answer is read. They
    form out of blur and dissolve back; a change re-forms in place; a pin being looked up again breathes softly. */
-#pins { position: fixed; right: 28px; top: 50%; transform: translateY(-50%); width: 190px; display: flex; flex-direction: column;
-  gap: 22px; z-index: 4; pointer-events: none; }
-#pins .pin { display: flex; flex-direction: column; align-items: flex-end; text-align: right; opacity: 0; filter: blur(6px);
-  transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
+/* pins sit like widgets with no box: two columns down the right edge, small taking one place, medium a row, large
+   two rows; margins and space do the work a frame would */
+#pins { position: fixed; right: 28px; top: 50%; transform: translateY(-50%); width: 236px; display: grid;
+  grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(84px, auto); grid-auto-flow: row dense; gap: 26px 20px;
+  z-index: 4; pointer-events: none; }
+#pins .pin { grid-column: span 2; display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; text-align: right;
+  opacity: 0; filter: blur(6px); transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
+#pins .pin[data-size="small"] { grid-column: span 1; flex-direction: column; align-items: flex-end; gap: 6px; }
+#pins .pin[data-size="large"] { grid-row: span 2; flex-direction: column; align-items: flex-end; gap: 10px; }
+#pins .pin[data-link]:not([data-link=""]) { cursor: pointer; }
+#pins .words { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+/* a pin's picture is a line icon in the ink, never in colour, at rest or under the hand */
+#pins .pic { display: none; flex: none; width: 52px; height: 52px; object-fit: contain;
+  filter: grayscale(1); opacity: .8; transition: filter .6s ease, opacity .6s ease; }
+#pins .pin.pictured .pic { display: block; }
+#pins .pin[data-size="small"] .pic { width: 30px; height: 30px; }
+#pins .pin[data-size="large"] .pic { width: 100%; height: 64px; object-position: right center; }
+#pins .pin:hover .pic { opacity: 1; }
+#pins .pin[data-size="small"] .v { font-size: 17px; }
+#pins .pin[data-size="large"] .v { font-size: 28px; }
+#pins .pin[data-until]:not([data-until=""]) .v { font-variant-numeric: tabular-nums; }
+#pins .pin.done .v { color: var(--soft); }
 #pins .pin.on { opacity: .55; filter: blur(0); }
 #pins .pin.on:hover { opacity: 1; }
 body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover) { opacity: .22; }
@@ -510,8 +528,8 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover) { opacity: .22;
 #pins .v { font-size: 22px; font-weight: 300; line-height: 1.25; margin-top: 2px; color: var(--ink); }
 #pins .s { font-size: 13px; color: var(--soft); }
 #pins .s:empty { display: none; }
-#pins .v, #pins .s { transition: filter .3s ease, opacity .3s ease; }
-#pins .pin.changing .v, #pins .pin.changing .s { filter: blur(5px); opacity: 0; }
+#pins .v, #pins .s, #pins .pin.pictured .pic { transition: filter .3s ease, opacity .3s ease; }
+#pins .pin.changing .v, #pins .pin.changing .s, #pins .pin.changing .pic { filter: blur(5px); opacity: 0; }
 #pins .pin.looking .v { animation: pin-looking 2.4s ease-in-out infinite; }
 @keyframes pin-looking { 50% { opacity: .45; } }
 #pins .drop { margin-top: 4px; border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--soft);

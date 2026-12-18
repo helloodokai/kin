@@ -1255,6 +1255,8 @@ fn looks_back(a: Ask) -> bool {
 // ---- at hand (ADR 0025): the few things the person keeps in view, on the edge and in every step ----
 
 const HAND_MAX: i64 = 7;
+// how much of a thing comes to mind when the person rests on it at the edge
+const HAND_RECALL: i64 = 600;
 
 // keeps a thing ("#12") or a subject (a few words) at hand; past HAND_MAX the oldest goes
 fn keep_at_hand(d: i64, what: str) uses Db {
@@ -1303,16 +1305,21 @@ fn hand_from(d: i64, a: str) uses Db {
     for i in 0..json_len(a, "unhand") { let_go_at_hand(d, json_str(a, f"unhand.{i}", f"{json_i64(a, f"unhand.{i}", 0)}")); }
 }
 
-// what something at hand is called and what kind it is: a thing's name, a photo, a file's name, a subject's words
-fn hand_item(d: i64, key: str) -> List[str] uses Db(read), Alloc {
-    if not key.starts_with("#") { return list_of([key, "subject", "0"]); }
+// something at hand as it comes to mind: what it is called, its kind, its photo's id (or 0), and what it holds
+// (a thing as its text, a file's first lines; a photo is its picture, a subject its own words)
+fn hand_item(d: i64, key: str, year: str) -> List[str] uses Db(read), Alloc {
+    if not key.starts_with("#") { return list_of([key, "subject", "0", ""]); }
     let id = parse_i64(key[1..key.len], 0);
     let doc = get_doc(d, id);
     let k = json_str(doc, "kind", "");
     let body = json_str(doc, "body", "");
-    if k == "photo" { return list_of(["the photo", "photo", f"{id}"]); }
-    if k == "file" { let first = body.split("\n"); return list_of([if first.len > 0 { first[0] } else { "a file" }, "file", "0"]); }
-    return list_of([thing_name(k, body), k, "0"]);
+    if k == "photo" { return list_of(["the photo", "photo", f"{id}", ""]); }
+    if k == "file" {
+        let lines = body.split("\n");
+        let name = if lines.len > 0 { lines[0] } else { "a file" };
+        return list_of([name, "file", "0", clip(body[name.len..body.len].trim(), HAND_RECALL)]);
+    }
+    return list_of([thing_name(k, body), k, "0", clip(thing_text(k, body, year), HAND_RECALL)]);
 }
 
 // at hand, one line each for the model: "#12 Anna (person)", "the house move (a subject)"
@@ -1321,23 +1328,23 @@ fn hand_lines(d: i64) -> str uses Db(read), Alloc {
     var out = list(str);
     for i in 0..json_len(rows, "") {
         let key = json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "");
-        let it = hand_item(d, key);
+        let it = hand_item(d, key, "");
         out.push(if key.starts_with("#") { f"{key} {it[0]} ({it[1]})" } else { f"{it[0]} (a subject)" });
     }
     return join(out, "\n");
 }
 
-// at_hand: what is at hand, oldest first, for the edge of the screen: [{key, label, kind, photo}]
-pub fn at_hand() -> str uses Db {
+// at_hand: what is at hand, oldest first, for the edge of the screen: [{key, label, kind, photo, recall, since}]
+pub fn at_hand() -> str uses Db, Clock {
     let d = open();
-    let rows = docs_of_kind(d, "hand", HAND_MAX);
+    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'hand' ORDER BY id DESC LIMIT ?", list_of([f"{HAND_MAX}"]));
+    let year = today_utc()[0..4];
     var out = list(str);
     var i = json_len(rows, "") - 1;
     while i >= 0 {
-        let id = json_i64(rows, f"{i}.id", 0);
-        let key = json_str(json_str(get_doc(d, id), "body", "{}"), "key", "");
-        let it = hand_item(d, key);
-        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}}}");
+        let key = json_str(json_str(rows, f"{i}.body", "{}"), "key", "");
+        let it = hand_item(d, key, year);
+        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"since\": {json_quote(json_str(rows, f"{i}.at", ""))}}}");
         i -= 1;
     }
     db_close(d);

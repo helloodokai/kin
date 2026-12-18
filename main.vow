@@ -375,11 +375,11 @@ pub fn settings() -> str uses Env, Secret, Db {
 
 // settings, with the store already open
 fn settings_in(d: i64) -> str uses Env, Secret, Db {
-    let m = model_info(env("VOW_MODEL", ""), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
+    let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
     var theme = json_str(latest_doc(d, "theme"), "body", "system");
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
-    return f"{{\"name\": {json_quote(env("VOW_MODEL", ""))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(env("VOW_MODEL_EXTRA", "")))}, \"search\": {json_quote(search)}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(env("VOW_DECIDE_MODEL", ""))}, \"keys\": {{\"openai\": {has_secret("OPENAI_API_KEY")}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}}}";
+    return f"{{\"name\": {json_quote(chosen_model())}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(env("VOW_MODEL_EXTRA", "")))}, \"search\": {json_quote(search)}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(env("VOW_DECIDE_MODEL", ""))}, \"keys\": {{\"openai\": {openai_own()}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}}}";
 }
 
 fn mac_json(d: i64) -> str uses Db(read), Alloc {
@@ -411,10 +411,22 @@ pub fn set_voice(name: str) -> bool uses Db {
     return true;
 }
 
+// the model as the settings chose it: kin.sh hands an Ollama cloud model to the runtime as a plain name and an
+// address, and says which it was in KIN_MODEL
+fn chosen_model() -> str uses Env {
+    return env("KIN_MODEL", env("VOW_MODEL", ""));
+}
+
+// whether the OpenAI key is the person's own: on an Ollama cloud model kin.sh gives the runtime the Ollama key in
+// OPENAI_API_KEY (the runtime's one key for an OpenAI-shaped server), and that must never go to OpenAI
+fn openai_own() -> bool uses Env, Secret {
+    return has_secret("OPENAI_API_KEY") and not chosen_model().starts_with("ollama-cloud:");
+}
+
 // a short-lived key for one live voice call (voice.vow): the page starts the call with it, and the person's own
 // OpenAI key never leaves the keychain. It lasts a minute, long enough to start the call and no longer.
-pub fn voice_key() -> str uses Net("api.openai.com"), Secret, Alloc, Db {
-    if not has_secret("OPENAI_API_KEY") { return "{\"error\": \"no_key\"}"; }
+pub fn voice_key() -> str uses Net("api.openai.com"), Env, Secret, Alloc, Db {
+    if not openai_own() { return "{\"error\": \"no_key\"}"; }
     let d = open();
     let voice = json_str(latest_doc(d, "voice"), "body", "kin");
     db_close(d);
@@ -422,12 +434,13 @@ pub fn voice_key() -> str uses Net("api.openai.com"), Secret, Alloc, Db {
     return voice_answer(r.status, r.body);
 }
 
-// the models each provider offers: Ollama's from this Mac, OpenAI's and Anthropic's from their own lists when
-// their key is kept (each key goes only to its own host)
-pub fn models() -> str uses Net, Secret {
+// the models each provider offers: Ollama's from this Mac, its cloud's from ollama.com's public list, OpenAI's and
+// Anthropic's from their own lists when their key is kept (each key goes only to its own host)
+pub fn models() -> str uses Net, Env, Secret {
     let tags = http_get("http://127.0.0.1:11434/api/tags");
+    let cloud = cloud_models(http_get("https://ollama.com/v1/models"));
     var oa = list(str);
-    if has_secret("OPENAI_API_KEY") {
+    if openai_own() {
         let r = http_request("GET", "https://api.openai.com/v1/models", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}"]), "");
         oa = openai_models(r.body);
     }
@@ -436,7 +449,7 @@ pub fn models() -> str uses Net, Secret {
         let r = http_request("GET", "https://api.anthropic.com/v1/models?limit=100", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01"]), "");
         an = anthropic_models(r.body);
     }
-    return f"{{\"ollama\": [{join(ollama_models(tags), ", ")}], \"openai\": [{join(oa, ", ")}], \"anthropic\": [{join(an, ", ")}]}}";
+    return f"{{\"ollama\": [{join(ollama_models(tags), ", ")}], \"ollama-cloud\": [{join(cloud, ", ")}], \"openai\": [{join(oa, ", ")}], \"anthropic\": [{join(an, ", ")}]}}";
 }
 
 // the model, how much it thinks, and the model for classify and decide, all from kin's next start (run.sh
@@ -990,7 +1003,7 @@ fn search_start(d: i64, query: str) -> Out uses Net, Secret, Model, Env, Db {
         let hs = list_of([f"Authorization: Bearer {secret("OLLAMA_API_KEY", "ollama.com")}", "Content-Type: application/json"]);
         jobs.push(http_start("POST", "https://ollama.com/api/web_search", hs, f"{{\"query\": {json_quote(query)}, \"max_results\": 5}}"));
     } else {
-        let m = model_info(env("VOW_MODEL", ""), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
+        let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
         if m.provider != "Anthropic" and m.provider != "OpenAI" { return Out { problem: "web search needs an Ollama key in the settings, or an OpenAI or Anthropic model", jobs: jobs, }; }
         jobs.push(chat_stream(chat_search(chat_add(chat_new(search_ask()), "user", query), true)));
     }
@@ -1074,7 +1087,7 @@ fn web_pages(query: str) -> Sent uses Net, Secret, Model, Env, Db {
         if r.status != 200 { return Sent { problem: f"ollama.com answered {r.status} {r.error}".trim(), status: r.status, body: "", }; }
         return Sent { problem: "", status: 200, body: search_lines(r.body, 8000), };
     }
-    let m = model_info(env("VOW_MODEL", ""), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
+    let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
     if m.provider == "Anthropic" or m.provider == "OpenAI" {
         let c = chat_search(chat_add(chat_new(search_ask()), "user", query), true);
         let t = chat_turn(c, list(str));

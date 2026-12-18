@@ -30,7 +30,17 @@ while :; do
     if [ -n "$extra" ] && [ "$extra" != "v" ]; then export VOW_MODEL_EXTRA="${extra#v}"; fi
     if [ "$decide" = "v" ]; then unset VOW_DECIDE_MODEL; export VOW_DECIDE_MODEL=""; elif [ -n "$decide" ]; then export VOW_DECIDE_MODEL="${decide#v}"; fi
     export VOW_MODEL="${VOW_MODEL:-openai:gpt-6.2-sol}"
+    export KIN_MODEL="$VOW_MODEL"
     case "$VOW_MODEL" in
+      # Ollama's cloud: an OpenAI-shaped server at ollama.com, so the runtime is given the Ollama key as its one key
+      # (never the OpenAI key, which would go to ollama.com); kin itself then keeps OpenAI's own uses off (openai_own).
+      # Without an Ollama key a placeholder goes, so ollama.com says no rather than seeing another key. The trail's
+      # embeddings stay on this Mac, as they would otherwise go to OpenAI with that key.
+      ollama-cloud:*) export VOW_MODEL="${VOW_MODEL#ollama-cloud:}" VOW_MODEL_URL="https://ollama.com/v1/chat/completions"
+                export OPENAI_API_KEY="$(security find-generic-password -s vow -a OLLAMA_API_KEY -w 2>/dev/null || echo no-ollama-key)"
+                [ -n "$OPENAI_API_KEY" ] || export OPENAI_API_KEY=no-ollama-key
+                export VOW_EMBED_MODEL="${VOW_EMBED_MODEL:-ollama:nomic-embed-text}"
+                [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"low"}' ;;
       # (a default with braces in it is set apart: "${X:-{...}}" adds a stray brace whenever X is set)
       ollama:*) [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"none","max_tokens":1500}'
                 export VOW_EMBED_MODEL="${VOW_EMBED_MODEL:-ollama:nomic-embed-text}" ;;

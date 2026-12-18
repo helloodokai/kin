@@ -14,14 +14,15 @@ const Settings = (() => {
   }
 
   // what kin runs on, and what the settings would change it to; a change to these restarts kin
-  const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5" };
+  const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash" };
   const KEYS = [["openai", "OpenAI", "for its models and the trail's embeddings"], ["anthropic", "Anthropic", "for Claude"],
     ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for classifying and deciding"],
     ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
   let now = {}, want = {}, lists = null;
   const $ = (id) => document.getElementById(id);
   const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v || b.dataset.p === v)); };
-  const provider = (name) => name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama" : "openai";
+  const provider = (name) => name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama"
+    : name.startsWith("ollama-cloud:") ? "ollama-cloud" : "openai";
 
   async function load() {
     if (typeof vow === "undefined") return;

@@ -328,25 +328,28 @@ pub fn provider_name(provider: str) -> str
     return "OpenAI";
 }
 
-// where a provider answers when the settings give it no other address; "" for one kin does not know
+// where a provider answers when the settings give it no other address: its base, to which kin.sh adds the call's
+// own path (/chat/completions, /messages); "" for one kin does not know
 pub fn own_address(provider: str) -> str
-  example own_address("openai") == "https://api.openai.com/v1/chat/completions"
-  example own_address("anthropic") == "https://api.anthropic.com/v1/messages"
+  example own_address("openai") == "https://api.openai.com/v1"
+  example own_address("anthropic") == "https://api.anthropic.com/v1"
   example own_address("ollama") == "http://127.0.0.1:11434"
-  example own_address("ollama-cloud") == "https://ollama.com/v1/chat/completions"
+  example own_address("ollama-cloud") == "https://ollama.com/v1"
   example own_address("subq") == ""
 {
-    if provider == "openai" { return "https://api.openai.com/v1/chat/completions"; }
-    if provider == "anthropic" { return "https://api.anthropic.com/v1/messages"; }
+    if provider == "openai" { return "https://api.openai.com/v1"; }
+    if provider == "anthropic" { return "https://api.anthropic.com/v1"; }
     if provider == "ollama" { return "http://127.0.0.1:11434"; }
-    if provider == "ollama-cloud" { return ollama_cloud(); }
+    if provider == "ollama-cloud" { return "https://ollama.com/v1"; }
     return "";
 }
 
-// an address as typed into the settings: trimmed, without a trailing slash; "" when it is not an http or https
-// address, or has a space or a quote in it
+// an address as typed into the settings, as a base: trimmed, without a trailing slash or a call's own path (pasted
+// from a provider's docs); "" when it is not an http or https address, or has a space or a quote in it
 pub fn address_ok(url: str) -> str
-  example address_ok(" https://api.groq.com/openai/v1/chat/completions/ ") == "https://api.groq.com/openai/v1/chat/completions"
+  example address_ok(" https://api.groq.com/openai/v1/chat/completions/ ") == "https://api.groq.com/openai/v1"
+  example address_ok("https://api.anthropic.com/v1/messages") == "https://api.anthropic.com/v1"
+  example address_ok("https://openrouter.ai/api/v1/") == "https://openrouter.ai/api/v1"
   example address_ok("http://192.168.1.20:11434") == "http://192.168.1.20:11434"
   example address_ok("ftp://x") == ""
   example address_ok("https://") == ""
@@ -356,6 +359,8 @@ pub fn address_ok(url: str) -> str
 {
     var u = url.trim();
     while u.ends_with("/") { u = u[0..u.len - 1]; }
+    if u.ends_with("/chat/completions") { u = u[0..u.len - 17]; }
+    if u.ends_with("/messages") { u = u[0..u.len - 9]; }
     let scheme = if u.starts_with("https://") { 8 } else if u.starts_with("http://") { 7 } else { 0 };
     if scheme == 0 or u.len <= scheme or u.contains(" ") or u.contains("\"") { return ""; }
     return u;
@@ -379,10 +384,11 @@ pub fn unanswered(provider: str, key_missing: bool, address: str) -> str
   example unanswered("ollama", false, "http://127.0.0.1:11434") == "Ollama on this Mac did not answer. Check that it is running, then say go on."
   example unanswered("openai", false, "https://api.groq.com/openai/v1/chat/completions") == "The model at api.groq.com did not answer. Check its address and key in the settings, then say go on."
   example unanswered("ollama-cloud", false, "https://ollama.com/v1/chat/completions") == "Ollama cloud did not answer. Check its key in the settings, then say go on."
+  example unanswered("openai", false, "https://api.openai.com") == "OpenAI did not answer. Check its key in the settings, then say go on."
 {
     if key_missing { return f"{provider_name(provider)} needs its key. Add it in the settings, under the provider, then say go on."; }
     let at = host_label(address);
     if at == "this Mac" { return f"{provider_name(provider)} on this Mac did not answer. Check that it is running, then say go on."; }
-    if address == own_address(provider) { return f"{provider_name(provider)} did not answer. Check its key in the settings, then say go on."; }
+    if at == host_label(own_address(provider)) { return f"{provider_name(provider)} did not answer. Check its key in the settings, then say go on."; }
     return f"The model at {at} did not answer. Check its address and key in the settings, then say go on.";
 }

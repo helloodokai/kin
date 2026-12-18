@@ -193,7 +193,7 @@ body.asking #say:focus-within, body.asking #say:hover { opacity: 1; }
 #cog[aria-expanded="true"] { transform: rotate(60deg); color: var(--ink); }
 #cog svg { width: 100%; height: 100%; display: block; }
 #settings {
-  position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg);
+  position: fixed; inset: 0; display: grid; background: var(--bg);
   opacity: 0; pointer-events: none; transition: opacity var(--fade) ease;
 }
 #settings.on { opacity: 1; pointer-events: auto; }
@@ -205,10 +205,11 @@ body.asking #say:focus-within, body.asking #say:hover { opacity: 1; }
 #settings .made svg { width: 10px; height: 10px; overflow: visible; fill: none; stroke-width: 8.57; }
 #settings .made .ink { stroke: currentColor; }
 #settings .made .arc { stroke: var(--accent); }
-/* the groups sit side by side as the window allows (thinking, what kin reaches, you), one under another when narrow */
+/* the settings take the whole window, as an app does: the groups (thinking, what kin reaches, you) share its width
+   side by side, one under another when narrow, and the window scrolls only when they are taller than it */
 #settings dl {
-  width: min(1120px, 88vw); margin: 0; font-size: 15px;
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 88vw), 1fr)); gap: 0 clamp(32px, 5vw, 72px); align-items: start;
+  margin: 0; padding: clamp(56px, 9vh, 112px) clamp(28px, 6vw, 112px) clamp(64px, 9vh, 112px); box-sizing: border-box; font-size: 15px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 0 clamp(32px, 5vw, 96px); align-content: start; align-items: start;
 }
 #settings .group > dt:first-child { margin-top: 0; }
 #settings dt { color: var(--soft); font-size: 13px; margin-top: 1.1em; }
@@ -247,7 +248,7 @@ body.asking #say:focus-within, body.asking #say:hover { opacity: 1; }
 #s-reach .row span { grid-column: 1; color: var(--soft); font-size: 13px; }
 #s-reach .row button { grid-column: 2; grid-row: 1; align-self: baseline; }
 #s-forget { display: flex; flex-wrap: wrap; gap: .3em .9em; }
-#settings dl { max-height: 92vh; overflow-y: auto; scrollbar-width: none; }
+#settings dl { max-height: 100vh; overflow-y: auto; scrollbar-width: none; }
 .themes { display: flex; gap: .4em; margin-top: .4em; }
 .themes button {
   font: inherit; font-size: 14px; color: var(--soft); background: none; cursor: pointer;

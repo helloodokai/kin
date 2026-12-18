@@ -21,7 +21,7 @@ How it evolves:
 | **the cog** | kin while the settings are open: the Shoal gathers into a small turning cog in the top left, out of the way, and flows back out when they close; the settings button turns dark while they are open | `gear` state in ui/presence.js, `settingsOpen()` in ui/kin.js, `#cog[aria-expanded]` | gear |
 | **voice** | a live spoken conversation with kin; the Realtime model hears and speaks, kin answers through `ask_kin` | voice.vow, ui/voice.js, `voice_key` | |
 | **kin's voices** | the voices kin can speak in, each with a name of kin's own: kin (its own), mist, moss, fern, wren, heath, brook, fell, flint, rook. Chosen in the settings; the next call speaks in it | `voices()`, `voice_of()` in voice.vow, `set_voice`, `#s-voice` | OpenAI's names (marin, alloy...) |
-| **thread** | the top line, kin's one place to speak about the work: the gist, then the note | `#thread` | header, status bar |
+| **thread** | the line in the top left, kin's one place to speak about the work: the gist, then the note | `#thread` | header, status bar |
 | **gist** | a few words on what this is about and how it is going; written by the model, kept until it changes | `#gist`, `gist` field and door, `Thread.gist` | context, title, summary |
 | **note** | what kin is doing now, after the gist, only while it works | `#note`, `note()`, `doing()` in turn.vow | busy message, status, working text |
 | **answer** | the one thing in the middle: words, a table, a form, a page | `#stage` | result, response, output |

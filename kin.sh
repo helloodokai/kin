@@ -31,10 +31,11 @@ while :; do
     if [ "$decide" = "v" ]; then unset VOW_DECIDE_MODEL; export VOW_DECIDE_MODEL=""; elif [ -n "$decide" ]; then export VOW_DECIDE_MODEL="${decide#v}"; fi
     export VOW_MODEL="${VOW_MODEL:-openai:gpt-6.2-sol}"
     case "$VOW_MODEL" in
-      ollama:*) export VOW_MODEL_EXTRA="${VOW_MODEL_EXTRA:-{\"reasoning_effort\":\"none\",\"max_tokens\":1500}}"
+      # (a default with braces in it is set apart: "${X:-{...}}" adds a stray brace whenever X is set)
+      ollama:*) [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"none","max_tokens":1500}'
                 export VOW_EMBED_MODEL="${VOW_EMBED_MODEL:-ollama:nomic-embed-text}" ;;
       # OpenAI's newer models refuse none: a choice of off saved before kin knew that thinks at low instead
-      openai:*) export VOW_MODEL_EXTRA="${VOW_MODEL_EXTRA:-{\"reasoning_effort\":\"low\"}}"
+      openai:*) [ -n "$VOW_MODEL_EXTRA" ] || export VOW_MODEL_EXTRA='{"reasoning_effort":"low"}'
                 case "$VOW_MODEL_EXTRA" in *'"none"'*) export VOW_MODEL_EXTRA='{"reasoning_effort": "low"}' ;; esac ;;
     esac
     export VOW_MODEL_TIMEOUT="${VOW_MODEL_TIMEOUT:-60}"

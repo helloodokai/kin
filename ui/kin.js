@@ -180,13 +180,13 @@ async function keepHand(said = "") {
   let items = [];
   try { items = JSON.parse((await vow.at_hand()) || "[]"); } catch (_) { return; }
   const keys = new Set(items.map((i) => String(i.key)));
-  for (const el of [...handEl.children]) {
+  for (const el of handEl.querySelectorAll(".at")) {
     if (keys.has(el.dataset.key)) continue;
     el.classList.remove("on");
     setTimeout(() => el.remove(), FADE);
   }
   for (const it of items) {
-    if ([...handEl.children].some((el) => el.dataset.key === String(it.key))) continue;
+    if ([...handEl.querySelectorAll(".at")].some((el) => el.dataset.key === String(it.key))) continue;
     const el = Blocks.el("div", "at");
     el.dataset.key = String(it.key);
     const face = Blocks.el("button", `face ${it.kind}`);
@@ -213,12 +213,27 @@ async function keepHand(said = "") {
     el.addEventListener("pointerenter", () => { resting = setTimeout(() => bringToMind(el, it), 450); });
     el.addEventListener("pointerleave", () => { clearTimeout(resting); outOfMind(); });
     el.append(face, name, drop);
-    handEl.append(el);
+    handEl.insertBefore(el, handEl.querySelector(".all"));
     el.getBoundingClientRect();
     el.classList.add("on");
     if (greet) setTimeout(() => notice(el, 2400), FADE);
   }
-  const used = [...handEl.children].find((el) => said && said.toLowerCase().includes(el.querySelector(".name").textContent.toLowerCase()));
+  // two or more at hand: a soft line at the foot lets them all go, seen off together by the flock
+  const all = handEl.querySelector(".all");
+  const many = items.length > 1;
+  if (many && !all) {
+    const b = Blocks.el("button", "all", "let go of them all");
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      notice(handEl, 1800);
+      for (const el of handEl.querySelectorAll(".at")) el.classList.remove("on");
+      await wait(900);
+      await vow.let_go_of_all();
+      keepHand();
+    });
+    handEl.append(b);
+  } else if (!many && all) all.remove();
+  const used = [...handEl.querySelectorAll(".at")].find((el) => said && said.toLowerCase().includes(el.querySelector(".name").textContent.toLowerCase()));
   if (used) setTimeout(() => notice(used, 2600), 1800);
 }
 keepHand();

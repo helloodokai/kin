@@ -1359,6 +1359,14 @@ pub fn let_go_of(key: str) -> bool uses Db {
     return r;
 }
 
+// let_go_of_all: the person let go of everything at hand at once (the things themselves stay in the store)
+pub fn let_go_of_all() -> bool uses Db {
+    let d = open();
+    let r = db_exec(d, "DELETE FROM docs WHERE kind = 'hand'", list(str));
+    db_close(d);
+    return r;
+}
+
 // a habit kin got wrong: the second time it is corrected it is dropped
 fn doubt(d: i64, outcome: str) uses Db {
     let rows = docs_of_kind(d, "recipe", 200);

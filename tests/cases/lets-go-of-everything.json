@@ -1,0 +1,5 @@
+{"name": "lets-go-of-everything",
+ "turns": [{"text": "Keep the house move in mind.", "now": "2026-12-17T09:00"},
+           {"text": "Also keep the Lisbon trip in mind.", "now": "2026-12-17T09:01"},
+           {"text": "Let go of everything you're keeping in mind.", "now": "2026-12-17T09:05"}],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'hand'", "is": "0"}]}

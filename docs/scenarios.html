@@ -55,6 +55,16 @@ const THINGS = {
 
 // each scenario: what it shows, where it starts, and its steps. A step is the person asking (typed into the
 // composer, with kin's answer), resting on something, letting go, or dropping something on kin.
+// pictures as kin draws them for pins: line icons in thin strokes of the ink, with no text, script, links or colour
+const PIC = {
+  rain: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M15 30a7 7 0 0 1 .8-14 9.5 9.5 0 0 1 18.4 2.2A6 6 0 0 1 34 30z"/><g><line x1="18" y1="35" x2="16" y2="40"/><line x1="25" y1="35" x2="23" y2="40"/><line x1="32" y1="35" x2="30" y2="40"/><animate attributeName="opacity" values="1;.35;1" dur="1.8s" repeatCount="indefinite"/></g></svg>`,
+  sun: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="19" cy="19" r="6"/><g><line x1="19" y1="6" x2="19" y2="9"/><line x1="6" y1="19" x2="9" y2="19"/><line x1="9.8" y1="9.8" x2="12" y2="12"/><line x1="28.2" y1="9.8" x2="26" y2="12"/><line x1="9.8" y1="28.2" x2="12" y2="26"/></g><path d="M22 38a5.5 5.5 0 0 1 .6-11 7.5 7.5 0 0 1 14.4 1.8A4.6 4.6 0 0 1 36.5 38z"/></svg>`,
+  match: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 48" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M14 9h20v12c0 9-5 13-10 16-5-3-10-7-10-16z"/><path d="M14 17h20"/><path d="M24 22l1.6 3.2 3.4.4-2.5 2.3.7 3.4-3.2-1.8-3.2 1.8.7-3.4-2.5-2.3 3.4-.4z"/><path d="M62 9h20v12c0 9-5 13-10 16-5-3-10-7-10-16z"/><circle cx="72" cy="22" r="5"/><path d="M68.5 18.5l7 7"/><circle cx="48" cy="23" r="1.2"><animate attributeName="opacity" values="1;.2;1" dur="2s" repeatCount="indefinite"/></circle></svg>`,
+  leaf: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="9" y="11" width="30" height="28" rx="4"/><line x1="9" y1="19" x2="39" y2="19"/><line x1="17" y1="7" x2="17" y2="14"/><line x1="31" y1="7" x2="31" y2="14"/></svg>`,
+  // drawn by the model when asked for a 25 minute focus timer (tests/cases/pins-a-focus-timer)
+  watch: `<svg xmlns="http://www.w3.org/2000/svg" viewBox='0 0 48 48' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><circle cx='24' cy='27' r='15'/><path d='M24 12V6m-5 0h10m6 10 4-4'/><path d='M24 27V17'><animateTransform attributeName='transform' type='rotate' from='0 24 27' to='360 24 27' dur='60s' repeatCount='indefinite'/></path></svg>`,
+};
+
 const SCENARIOS = [
   { title: "Something comes to hand", why: "One ask about one of their things: the event comes to hand by itself, the flock greets it, and resting on it brings it to mind.",
     steps: [
@@ -128,6 +138,18 @@ const SCENARIOS = [
       { now: "the weather grows old", stale: "weather", ms: 4200 },
       { ask: "What should I watch tonight?", answer: { work: [["read", "reading your To watch list", 1200]], say: "Dune: you added it first and it's the longest, so a free evening suits it.", hand: [["#1831", "Your list to watch."]], gist: "tonight's film" } },
       { now: "taking the weather down", takeDown: "weather", ms: 2600 },
+    ] },
+  { title: "Pins like widgets", why: "Pins come in three sizes, like widgets, with no box: space does the work. Each has a line icon kin drew for it as it pinned it, in the ink like everything else: weather as cloud and rain, a match as two badges, a meeting as a calendar leaf, a focus timer as a stopwatch that turns while it counts down. Tapped, a pin opens the page it comes from. When the weather changes, so does its picture.",
+    start: { pins: [
+      { what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10", size: "medium", link: "https://www.bbc.co.uk/weather", svg: PIC.rain },
+      { what: "match", ask: "the score in the north london derby", value: "2–1", line: "78′ · Arsenal lead Spurs", size: "large", link: "https://www.bbc.co.uk/sport/football", svg: PIC.match },
+      { what: "next", on: "#12", size: "small", svg: PIC.leaf },
+      { what: "focus", value: "", line: "writing the report", size: "small", until: new Date(Date.now() + 25 * 60000 + 4000).toISOString(), svg: PIC.watch },
+    ], fresh: { weather: { value: "9° sunny spells", line: "dry till evening", svg: PIC.sun } } },
+    steps: [
+      { now: "four pins, three sizes", ms: 3200 },
+      { now: "a hand near the match", pinHover: "match", ms: 2600 },
+      { now: "the weather grows old", stale: "weather", ms: 4200 },
     ] },
 ];
 
@@ -219,7 +241,13 @@ async function play(i) {
     if (step.pinHover) {
       const e = [...w.document.querySelectorAll("#pins .pin")].find((p) => p.querySelector(".k").textContent === step.pinHover);
       // a script cannot hover: the pin is shown as a hand near it would show it
-      if (e) { e.style.opacity = "1"; e.querySelector(".drop").style.opacity = "1"; await wait(step.ms || 2500); e.style.opacity = ""; e.querySelector(".drop").style.opacity = ""; await wait(600); }
+      if (e) {
+        const pic = e.querySelector(".pic");
+        e.style.opacity = "1"; e.querySelector(".drop").style.opacity = "1"; pic.style.filter = "none"; pic.style.opacity = "1";
+        await wait(step.ms || 2500);
+        e.style.opacity = ""; e.querySelector(".drop").style.opacity = ""; pic.style.filter = ""; pic.style.opacity = "";
+        await wait(600);
+      }
     }
     if (step.stale) {
       const p = w.KIN.pins.find((x) => x.what === step.stale);

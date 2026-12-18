@@ -6,6 +6,8 @@ import "things";
 pub const PIN_MAX: i64 = 4;
 // how old, in minutes, a pin from the world may get before it is looked up again
 pub const PIN_FRESH: i64 = 15;
+// the most of a picture a pin keeps; a bigger one is left out
+pub const PIN_SVG_MAX: i64 = 20000;
 
 // a pin's word, as it is matched: "Weather " and "weather" are one pin
 pub fn pin_word(s: str) -> str uses Alloc
@@ -29,9 +31,97 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_str(pin_merged(pin_body("weather", "", "the weather today", "6°", "rain", "08:00"), "{\"what\": \"Weather\", \"value\": \"9°\"}", "09:00"), "ask", "") == "the weather today"
   example json_str(pin_merged(pin_body("weather", "", "the weather today", "6°", "rain", "08:00"), "{\"what\": \"Weather\", \"value\": \"9°\"}", "09:00"), "at", "") == "09:00"
   example json_str(pin_merged("", "{\"what\": \"next\", \"on\": \"#12\"}", "09:00"), "on", "") == "#12"
+  example json_str(pin_merged("", "{\"what\": \"next\", \"on\": \"#12\"}", "09:00"), "size", "") == "medium"
+  example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"size\": \"large\", \"svg\": \"<svg></svg>\"}", "08:00"), "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "svg", "").contains("</svg>")
+  example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"size\": \"large\"}", "08:00"), "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "size", "") == "large"
+  example json_str(pin_merged("", "{\"what\": \"focus\", \"until\": \"2026-12-18T10:25:00\"}", "10:00"), "until", "") == "2026-12-18T10:25:00"
 {
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
-    return pin_body(picked(kept, given, "what"), picked(kept, given, "on"), picked(kept, given, "ask"), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
+    let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), picked(kept, given, "ask"), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
+    let svg = pin_svg(json_str(given, "svg", ""));
+    let link = pin_link(json_str(given, "link", ""));
+    let until = json_str(given, "until", "").trim();
+    let size = pin_size(picked(kept, given, "size"));
+    let with_size = with_field(body, "size", json_quote(size));
+    let with_svg = with_field(with_size, "svg", json_quote(if svg != "" { svg } else { json_str(kept, "svg", "") }));
+    let with_link = with_field(with_svg, "link", json_quote(if link != "" { link } else { json_str(kept, "link", "") }));
+    return with_field(with_link, "until", json_quote(if until != "" { until } else { json_str(kept, "until", "") }));
+}
+
+// a pin body with one more field at its end; value is raw JSON
+fn with_field(obj: str, key: str, value: str) -> str uses Alloc
+  example with_field("{\"a\": 1}", "b", "2") == "{\"a\": 1, \"b\": 2}"
+{
+    return f"{obj[0..obj.len - 1]}, {json_quote(key)}: {value}}}";
+}
+
+// how big a pin is, like a widget: small (a glance: its word and what it is), medium (with a line and a picture
+// beside it), large (a picture that matters, above them); medium when not said
+pub fn pin_size(s: str) -> str uses Alloc
+  example pin_size("small") == "small"
+  example pin_size("Large") == "large"
+  example pin_size("") == "medium"
+  example pin_size("huge") == "medium"
+{
+    let w = s.trim().to_lower();
+    if w == "small" or w == "large" { return w; }
+    return "medium";
+}
+
+// a pin's picture as it may be kept: an SVG the model drew, whole, with nothing in it that runs or reaches out (no
+// script, no embedded page, no outside address), or "". The page shows it as an image, so even what slips through
+// cannot run
+pub fn pin_svg(s: str) -> str uses Alloc
+  example pin_svg("<svg viewBox=\"0 0 48 48\"><circle cx=\"24\" cy=\"24\" r=\"10\"/></svg>").starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox")
+  example pin_svg("<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>") == "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>"
+  example pin_svg("") == ""
+  example pin_svg("a sun") == ""
+  example pin_svg("<svg><script>alert(1)</script></svg>") == ""
+  example pin_svg("<svg><circle onload=\"x()\"/></svg>") == ""
+  example pin_svg("<svg><image href=\"https://example.com/a.png\"/></svg>") == ""
+  example pin_svg("<svg><foreignObject><div/></foreignObject></svg>") == ""
+{
+    let t = s.trim();
+    // the SVG namespaces are names, not addresses anything is fetched from
+    let low = t.to_lower().replace("http://www.w3.org/2000/svg", "").replace("http://www.w3.org/1999/xlink", "");
+    if not low.starts_with("<svg") or not low.ends_with("</svg>") or t.len > PIN_SVG_MAX { return ""; }
+    for bad in list_of(["<script", "foreignobject", "javascript:", "http:", "https:", "<iframe", "<image", "<use", " on"]) {
+        if bad == " on" {
+            // an event handler is " on" then letters then "=": onload=, onclick=
+            if has_handler(low) { return ""; }
+        } else if low.contains(bad) { return ""; }
+    }
+    if low.contains("xmlns=") { return t; }
+    return f"<svg xmlns=\"http://www.w3.org/2000/svg\"{t[4..t.len]}";
+}
+
+// whether some tag in an SVG has an event handler (onload=, onclick=)
+fn has_handler(low: str) -> bool uses Alloc
+  example has_handler("<circle onload=\"x\"/>")
+  example not has_handler("<text>on time</text>")
+  example not has_handler("<g font=\"x\"/>")
+{
+    var i = 0;
+    while i + 3 < low.len {
+        if low[i] == 32u8 and low[i + 1] == 111u8 and low[i + 2] == 110u8 {
+            var j = i + 3;
+            while j < low.len and low[j] >= 97u8 and low[j] <= 122u8 { j += 1; }
+            if j > i + 3 and j < low.len and low[j] == 61u8 { return true; }
+        }
+        i += 1;
+    }
+    return false;
+}
+
+// a pin's link, the page it comes from: a web address, or ""
+pub fn pin_link(s: str) -> str uses Alloc
+  example pin_link("https://www.bbc.co.uk/weather") == "https://www.bbc.co.uk/weather"
+  example pin_link("javascript:alert(1)") == ""
+  example pin_link("bbc.co.uk") == ""
+{
+    let t = s.trim();
+    if (t.starts_with("https://") or t.starts_with("http://")) and not t.contains(" ") { return t; }
+    return "";
 }
 
 // one field of a pin given again: the new words, else the kept ones

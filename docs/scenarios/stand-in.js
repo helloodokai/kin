@@ -11,7 +11,7 @@
   K.gist = K.gist || "";
   K.at = K.at || 0;
   K.saved = K.saved || {};            // conversations let go of, by gist, to come back to
-  K.pins = K.pins || [];              // down the right: [{id, what, on, ask, value, line, stale}]
+  K.pins = K.pins || [];              // down the right: [{id, what, on, ask, value, line, size, svg, link, until, stale}]
   K.fresh = K.fresh || {};            // what a pin from the world reads when looked up again: {what: {value, line}}
   const HAND_MAX = 5, KEPT_MAX = 3, PIN_MAX = 4;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -67,7 +67,7 @@
     if (input.pin) {
       await wait(1600);
       const f = K.fresh[input.pin] || {};
-      pinned({ what: input.pin, value: f.value, line: f.line });
+      pinned({ what: input.pin, value: f.value, line: f.line, svg: f.svg });
       return "[]";
     }
     if (!input.next) {
@@ -108,7 +108,7 @@
 
   const answers = {
     at_hand: () => JSON.stringify(atHand()),
-    pins: () => JSON.stringify(K.pins.map((p) => { const [value, line] = pinFace(p); return { id: p.id, what: p.what, value, line, ask: p.ask, stale: !!p.stale }; })),
+    pins: () => JSON.stringify(K.pins.map((p) => { const [value, line] = pinFace(p); return { id: p.id, what: p.what, value, line, ask: p.ask, size: p.size || "medium", svg: p.svg || "", link: p.link || "", until: p.until || "", stale: !!p.stale }; })),
     unpin: (id) => { K.pins = K.pins.filter((p) => p.id !== Number(id)); return true; },
     pin_fresh: (id) => (K.pins.some((p) => p.id === Number(id) && p.ask) ? 1 : 0),
     pin_done: () => true,

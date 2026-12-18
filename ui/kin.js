@@ -334,28 +334,68 @@ async function keepPins() {
     if (p.stale) freshen(p);
   }
 }
-// one pin: its word, what it is now, the line under it; under the hand, a soft way to take it down
+// one pin, a widget with no box: a small, medium or large place on the right edge holding its word, what it is now,
+// the line under it and the picture kin drew for it (an image, so nothing in it runs). Tapped, it opens the page it
+// comes from; under the hand, a soft way to take it down
 function pinThing(p) {
   const el = Blocks.el("div", "pin");
   el.dataset.id = String(p.id);
+  const pic = Blocks.el("img", "pic");
+  pic.alt = "";
+  const words = Blocks.el("div", "words");
+  words.append(Blocks.el("span", "k", p.what), Blocks.el("span", "v", ""), Blocks.el("span", "s", ""));
   const drop = Blocks.el("button", "drop", "take down");
   drop.type = "button";
-  drop.addEventListener("click", async () => {
+  drop.addEventListener("click", async (e) => {
+    e.stopPropagation();
     el.classList.remove("on");
     await wait(700);
     await vow.unpin(p.id);
     keepPins();
   });
-  el.append(Blocks.el("span", "k", p.what), Blocks.el("span", "v", p.value), Blocks.el("span", "s", p.line), drop);
+  el.addEventListener("click", () => { if (el.dataset.link) window.open(el.dataset.link); });
+  words.append(drop);
+  el.append(pic, words);
+  pinDressed(el, p);
   return el;
+}
+// a pin's size, picture, link and countdown, and its words
+function pinDressed(el, p) {
+  el.dataset.size = p.size || "medium";
+  el.dataset.link = p.link || "";
+  el.dataset.until = p.until || "";
+  el.dataset.svg = p.svg || "";
+  const pic = el.querySelector(".pic");
+  // inside an image currentColor is black: it is drawn in kin's own ink instead, so it reads in either theme
+  const ink = getComputedStyle(document.body).getPropertyValue("--ink").trim() || "#e8e8e8";
+  if (p.svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(p.svg.replace(/currentColor/gi, ink));
+  else pic.removeAttribute("src");
+  el.classList.toggle("pictured", !!p.svg);
+  el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
+  el.querySelector(".s").textContent = p.line;
 }
 // a pin as it is now: what changed dissolves and forms again in place
 function pinNow(el, p) {
   const v = el.querySelector(".v"), s = el.querySelector(".s");
-  if (v.textContent === p.value && s.textContent === p.line) return;
+  const same = (p.until ? el.dataset.until === p.until : v.textContent === p.value) && s.textContent === p.line;
+  if (same && el.dataset.svg === (p.svg || "") && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
   el.classList.add("changing");
-  setTimeout(() => { v.textContent = p.value; s.textContent = p.line; el.classList.remove("changing"); }, 320);
+  setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); }, 320);
 }
+// how long is left until a time, as a clock reads it: 24:13, or 1:02:09; 0:00 once it has passed
+function left(until) {
+  const s = Math.max(0, Math.round((new Date(until) - Date.now()) / 1000));
+  const two = (n) => String(n).padStart(2, "0");
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+// a countdown pin ticks each second, and rests once it is done
+setInterval(() => {
+  for (const el of pinsEl.querySelectorAll(".pin[data-until]:not([data-until=''])")) {
+    el.querySelector(".v").textContent = left(el.dataset.until);
+    el.classList.toggle("done", new Date(el.dataset.until) <= Date.now());
+  }
+}, 1000);
 // a pin from the world looked up again in a quiet lane of its own, steps taken one at a time like an offshoot's,
 // with nothing on screen but the pin catching its breath
 async function freshen(p) {

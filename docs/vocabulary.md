@@ -52,7 +52,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **request** | what the person says or does: typed words, a dropped file, a filled form | `input` | prompt, query, message |
 | **turn** | everything from a request to its answer | door `turn` | conversation turn, exchange |
 | **step** | one model call that picks one action | `step_prompt` | iteration, loop |
-| **action** | what a step does: say, ask, show, make, search, read, fetch, put, find, quiet | action.vow | tool call |
+| **action** | what a step does: say, ask, show, make, search, read, fetch, put, find, quiet. Any model's reply is **fitted** to the action's shape before it is read (an object where text goes becomes its text, "#28" where a number goes becomes 28, one thing where a list goes a list of one), so no model is asked twice for the form of its answer. A put that says what to tell them is the whole answer | action.vow, `action_fit()` | tool call |
 | **ask** | kin asking the person something only they know, as a form | `ask` action and block | question, prompt |
 | **make** | kin building something they can use: a tool, game, diagram; it becomes an **app** | `make` | generate |
 | **app** | something kin made; it can keep its own data | kind `app` | widget, artifact |

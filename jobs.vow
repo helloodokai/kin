@@ -75,7 +75,7 @@ pub fn action_of(reply: str) -> str uses Alloc
     while b > a and reply[b] != 125u8 { b -= 1; }
     if a < 0 or b <= a { return ""; }
     let o = reply[a..b + 1];
-    return if json_str(o, "action", "") != "" { o } else { "" };
+    return if json_str(o, "action", "") != "" { action_fit(o) } else { "" };
 }
 
 // the words of a say, as far as they have come: "" until the reply is known to be a say

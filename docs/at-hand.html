@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kin: at hand, from the conversation (mock-up)</title>
+<!-- A mock-up of at hand as the conversation's context: things come to hand from what is said, rest on the edge as
+     reminders, and bring to mind what matters here when rested on. One morning, step by step. The flock is the real
+     one (ui/presence.js); the rest is drawn by hand. Arrows or the dots to move; hover anything on the edge.
+     ?at=N to open on a step, ?theme=light|dark -->
+<style>
+:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; --surface: #fdfdfb; }
+:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --surface: #1d1d1b; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+  font: 300 18px/1.6 system-ui, -apple-system, sans-serif; transition: background-color 1.6s cubic-bezier(.4,0,.2,1); }
+body.surface { background: var(--surface); }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5; }
+.soft { color: var(--soft); }
+
+/* everything forms out of blur and dissolves back into it */
+.part { position: fixed; opacity: 0; filter: blur(8px); pointer-events: none;
+  transition: opacity 1s cubic-bezier(.2,.7,.2,1), filter 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
+.part.on { opacity: 1; filter: none; pointer-events: auto; }
+
+/* the thread */
+#gist { top: 46px; left: 0; right: 0; text-align: center; font-size: 16px; color: var(--soft); }
+
+/* the edge: each thing at hand as itself, placed by the page so a move between places glides */
+.at { position: fixed; left: 22px; display: flex; align-items: center; gap: 10px; opacity: 0; filter: blur(6px); cursor: default;
+  transition: opacity .9s ease, filter .9s ease, top .9s cubic-bezier(.4,0,.2,1); z-index: 4; }
+.at.on { opacity: .55; filter: none; }
+.at.on.lit, .at.on:hover { opacity: 1; }
+.at.on.faint { opacity: .16; }
+/* while one is brought to mind the others step back, so it reads on its own */
+body.minded .at.on:not(.minded) { opacity: .22; }
+.at.on.faint:hover { opacity: .8; }
+.mark { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; letter-spacing: .03em;
+  color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); flex: none; transition: filter .3s ease, opacity .3s ease; }
+.mark.swap { filter: blur(5px); opacity: 0; }
+.at.event .mark { font-size: 10px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.at.message .mark { border-radius: 8px; font-size: 10px; }
+.at.photo .mark { border-radius: 8px; box-shadow: none; background: linear-gradient(140deg, #9aa59a, #5d6b64 60%, #3b4541); }
+.at.subject .mark { width: 8px; height: 8px; margin: 0 13px; box-shadow: none; background: var(--soft); opacity: .7; }
+.at .name { font-size: 12px; color: var(--soft); max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* bring to mind: no box, a soft fall of the page's colour so the words stay clear */
+#recall { left: 214px; width: 320px; padding: 24px 30px; transform: translateX(-8px); z-index: 6;
+  background: radial-gradient(closest-side, var(--bg) 62%, transparent); }
+body.surface #recall { background: radial-gradient(closest-side, var(--surface) 62%, transparent); }
+#recall.on { transform: none; pointer-events: none; }
+#recall .why { font-size: 13px; color: var(--soft); letter-spacing: .01em; margin-bottom: 8px; }
+#recall .title { font-size: 18px; line-height: 1.35; }
+#recall .facts { margin-top: 6px; font-size: 13px; color: var(--soft); }
+#recall .said { margin-top: 10px; font-size: 14px; line-height: 1.5; opacity: .85; }
+#recall .pic { width: 100%; height: 150px; margin-bottom: 12px; background: linear-gradient(140deg, #9aa59a, #5d6b64 60%, #3b4541);
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent); mask-image: radial-gradient(closest-side, #000 62%, transparent); }
+
+/* the answer */
+#answer { left: 50%; top: 50%; width: min(520px, 70vw); transform: translate(-50%, -46%); }
+#answer.on { transform: translate(-50%, -50%); }
+#answer p { margin: 0; }
+#answer .ask { margin-top: 18px; font-size: 16px; }
+#answer .ask b { font-weight: 400; color: var(--accent); margin-right: 18px; }
+#answer .ask span { font-size: 13px; color: var(--soft); }
+
+/* the line, and what is held beside it */
+#line { left: 50%; bottom: 46px; transform: translateX(-50%); width: min(560px, 70vw); padding: 8px 2px; border-bottom: 1px solid var(--line); min-height: 1.6em; }
+#line.on { transform: translateX(-50%); }
+#line .caret { display: inline-block; width: 1px; height: 1.1em; background: var(--ink); vertical-align: -3px; margin-left: 1px; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#held { left: 50%; bottom: 52px; transform: translateX(calc(min(560px, 70vw) / 2 + 18px)); font-size: 13px; color: var(--soft); white-space: nowrap; }
+#held.on { transform: translateX(calc(min(560px, 70vw) / 2 + 18px)); }
+
+/* the whole screen, for the budget */
+#app { left: 50%; top: 96px; width: min(880px, 76vw); transform: translateX(-50%) scale(.99); }
+#app.on { transform: translateX(-50%); }
+#app .bar { font-size: 13px; color: var(--soft); margin-bottom: 12px; }
+#app .bar b { font-weight: 400; color: var(--ink); font-size: 16px; margin-right: 18px; }
+#app table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+#app th { text-align: left; font-weight: 400; font-size: 12px; letter-spacing: .06em; color: var(--soft); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+#app td { padding: 9px 10px; border-bottom: 1px solid var(--line); }
+#app .n { text-align: right; }
+
+/* the guide, outside kin */
+#guide { position: fixed; right: 28px; bottom: 54px; width: 320px; font-size: 13px; line-height: 1.55; color: var(--soft); z-index: 7; }
+#guide b { color: var(--ink); font-weight: 400; display: block; margin-bottom: 4px; }
+#guide i { font-style: normal; color: var(--ink); opacity: .8; }
+#dots { position: fixed; right: 28px; bottom: 26px; display: flex; gap: 8px; z-index: 7; }
+#dots button { width: 8px; height: 8px; border-radius: 50%; border: 0; padding: 0; background: var(--line); cursor: pointer; }
+#dots button[aria-current="true"] { background: var(--soft); }
+#mock { position: fixed; right: 24px; top: 18px; font-size: 11px; letter-spacing: .08em; color: var(--soft); opacity: .6; z-index: 7; }
+</style>
+</head>
+<body>
+<div id="mock">MOCK-UP · AT HAND</div>
+<div class="part" id="gist"></div>
+<div class="part" id="recall"></div>
+<div class="part" id="answer"></div>
+<div class="part" id="app">
+  <div class="bar"><b>Trip budget</b>4 nights</div>
+  <table><thead><tr><th>what</th><th class="n">paid</th><th class="n">to pay</th></tr></thead><tbody>
+    <tr><td>Flat</td><td class="n">£180</td><td class="n">£360</td></tr>
+    <tr><td>Flights</td><td class="n">£214</td><td class="n">£0</td></tr>
+    <tr><td>Food</td><td class="n">£0</td><td class="n">£200</td></tr>
+  </tbody></table>
+</div>
+<div class="part" id="line"><span id="typed"></span><span class="caret"></span></div>
+<div class="part" id="held">a photo</div>
+<div id="guide"></div>
+<nav id="dots" aria-label="Steps"></nav>
+
+<script src="../ui/presence.js"></script>
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = q.get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const $ = (id) => document.getElementById(id);
+const kin = Presence(document.body.appendChild(document.createElement("canvas")), { at: [innerWidth / 2, innerHeight / 2] });
+const W = () => innerWidth, H = () => innerHeight;
+
+// the things that can be at hand this morning: what each shows on the edge, and what it brings to mind here.
+// `why` is the one line kin wrote when it put the thing at hand: what it is to this conversation
+const THINGS = {
+  review: { kind: "event", mark: "10:00", name: "Design review", title: "Design review",
+    facts: "Today, 10:00 to 10:45 · with Sam and Ana · the big room", why: "You asked me to check it, at 9:12." },
+  review11: { kind: "event", mark: "11:00", name: "Design review", title: "Design review",
+    facts: "Today, 11:00 to 11:45, moved from 10 · with Sam and Ana", why: "You moved it to 11, at 9:14. Sam and Ana have been told." },
+  mum: { kind: "person", mark: "M", name: "Mum", title: "Mum",
+    facts: "Mobile ending 482 · from your contacts", why: "You asked if she called yesterday. I can't see your calls, so I couldn't say." },
+  mumKept: { kind: "person", mark: "M", name: "Mum", title: "Mum",
+    facts: "Mobile ending 482 · from your contacts", why: "You asked me to keep her in mind. I'll remind you at 6 to ring her." },
+  ffa: { kind: "message", mark: "FFA", name: "FFA: Saturday's fixture", title: "Saturday's kick-off moved",
+    facts: "From FFA fixtures · came in at 9:20", said: "“Kick-off is now 9:30, not 10. Please confirm your team can make it.”",
+    why: "You asked me to check it. It changes Saturday's match." },
+  match: { kind: "event", mark: "Sat", name: "Match, Saturday", title: "Under 11s match",
+    facts: "Saturday, kick-off 9:30 (was 10) · away", why: "The FFA email moves it. I haven't changed it yet." },
+  budget: { kind: "subject", mark: "", name: "the trip budget", title: "The trip budget",
+    facts: "£394 paid, £560 to pay · kept since Monday", why: "You asked how it's looking." },
+  kit: { kind: "photo", mark: "", name: "Kit photo", title: "A photo", pic: true,
+    facts: "Dropped on kin at 9:31", why: "You handed it to me. It looks like the new away kit." },
+  sam: { kind: "person", mark: "S", name: "Sam", title: "Sam",
+    facts: "Works with you · in the design review", why: "You asked who Sam is. They're in your 11:00." },
+};
+
+// each step: what the person says (typed, then kin thinks and answers), what is at hand (kept first, then this
+// conversation's, oldest at the top), what is brought to mind, where the flock is, and why
+const STEPS = [
+  { title: "Nothing at hand", gist: "", kept: [], thread: [],
+    why: "A new morning. The edge is empty: nothing has been talked about yet, and nothing is kept." },
+
+  { title: "Something comes to hand", say: "can you check my 10am meeting?", gist: "your 10am",
+    answer: "The design review at 10, with Sam and Ana in the big room. Nothing has changed since yesterday.",
+    kept: [], thread: ["review"], greet: "review",
+    why: "kin found the meeting to answer, so it comes to hand by itself: the flock greets it on the way. Nobody said “keep this”. It's a pointer, not a copy: the meeting is still in the calendar." },
+
+  { title: "Resting on it", gist: "your 10am", kept: [], thread: ["review"], recall: "review", lit: ["review"],
+    why: "Resting on it brings to mind what matters here, not the whole calendar entry. The soft line on top is why it's at hand, written by kin when it came." },
+
+  { title: "“it” means the thing at hand", say: "move it to 11", gist: "your 10am",
+    answer: "Move the design review to 11 and tell Sam and Ana?", ask: true,
+    kept: [], thread: ["review"], pass: "review",
+    why: "“it” needs no search: it means what's at hand first. The flock passes by the meeting so you see what kin took “it” to be, before anything is sent." },
+
+  { title: "It changes in place", gist: "your 11am", answer: "Done. It's at 11 now, and Sam and Ana have been told.",
+    kept: [], thread: ["review11"], lit: ["review11"],
+    why: "After the yes, the meeting's mark dissolves from 10:00 and forms again at 11:00, in the same place. At hand always shows the thing as it is now." },
+
+  { title: "A second thing joins", say: "did Mum call yesterday?", gist: "your morning",
+    answer: "I can't see your calls, so I can't tell. Want me to remind you to ring her this evening?",
+    kept: [], thread: ["review11", "mum"], greet: "mum",
+    why: "Mum comes to hand even though kin couldn't answer: she's who this is about. The newest joins at the foot. The gist widens to cover both." },
+
+  { title: "Resting on a person", gist: "your morning", kept: [], thread: ["review11", "mum"], recall: "mum", lit: ["mum"],
+    why: "What a person brings to mind depends on why they're here. Here it says kin couldn't see the call, so you know what it doesn't know." },
+
+  { title: "One ask, two things", say: "can you check the email from FFA that just came in?", gist: "your morning",
+    answer: "Saturday's kick-off has moved to 9:30. They want you to confirm the team can make it.",
+    kept: [], thread: ["review11", "mum", "ffa", "match"], greet: "ffa",
+    why: "The email comes to hand, and so does Saturday's match, because the email changes it. Things linked to what's being talked about come along when they matter to it." },
+
+  { title: "Resting on the email", gist: "your morning", kept: [], thread: ["review11", "mum", "ffa", "match"], recall: "ffa", lit: ["ffa"],
+    why: "Not the whole email: who it's from, when, and the one line that matters to you." },
+
+  { title: "Acting on the newest", say: "reply saying yes", gist: "Saturday's match",
+    answer: "Reply to FFA: “Yes, we can make 9:30.”", ask: true,
+    kept: [], thread: ["review11", "mum", "ffa", "match"], pass: "ffa",
+    why: "“reply” can only mean the email. When it's plain, kin just goes ahead; the flock passing by shows which one." },
+
+  { title: "When it isn't plain", say: "move it to 10:30", gist: "Saturday's match",
+    answer: "The design review, or Saturday's match?",
+    kept: [], thread: ["review11", "mum", "ffa", "match"], lit: ["review11", "match"],
+    why: "Two things at hand could move. kin doesn't guess: it asks in a few words, and both light up on the edge so you can see the choice." },
+
+  { title: "Keeping one beyond the conversation", say: "keep Mum in mind today", gist: "Saturday's match",
+    answer: "I will. I'll remind you at 6 to ring her.",
+    kept: ["mumKept"], thread: ["review11", "ffa", "match"], greet: "mumKept",
+    why: "Asked to keep something, it glides up to the top, with space between it and the conversation's things. Kept things stay after the conversation ends." },
+
+  { title: "Dropping something on kin", drop: true, say: "is this the new away kit?", gist: "Saturday's match",
+    answer: "Yes, that's the away kit: the green with the white band.",
+    kept: ["mumKept"], thread: ["review11", "ffa", "match", "kit"], greet: "kit",
+    why: "Something you hand kin is held beside your line until you say what it's for, then comes to hand like anything else talked about." },
+
+  { title: "The edge is full", say: "who's Sam?", gist: "Saturday's match",
+    answer: "Sam works with you. They're in your 11:00, the design review.",
+    kept: ["mumKept"], thread: ["review11", "ffa", "match", "kit", "sam"], greet: "sam",
+    why: "Five is enough for a glance. One more and the oldest the conversation has moved past dissolves (the review stays, since Sam brought it back into it). Nothing is lost: it's all still in the store." },
+
+  { title: "The oldest gives way", say: "and how's the trip budget looking?", gist: "the trip budget",
+    answer: "£394 paid and £560 to pay. Food is the biggest part still to come.",
+    kept: ["mumKept"], thread: ["review11", "match", "kit", "sam", "budget"], greet: "budget",
+    why: "The FFA email was the oldest no longer talked about, so it dissolves as the budget comes. The flock sees it off on the way." },
+
+  { title: "While an app has the screen", gist: "the trip budget", app: true,
+    kept: ["mumKept"], thread: ["review11", "match", "kit", "sam", "budget"], faint: true, lit: ["budget"],
+    why: "When an app takes over the screen, the edge goes very faint, all but the thing the app is about. A hand coming near brings it back." },
+
+  { title: "Letting go of the conversation", gist: "", kept: ["mumKept"], thread: [],
+    why: "Let go, and the conversation's things dissolve with it. Mum stays, because you asked to keep her." },
+
+  { title: "Going back to it", say: "back to what we said about the match", gist: "Saturday's match",
+    answer: "Kick-off moved to 9:30, and you told FFA you can make it. The match itself still says 10.",
+    kept: ["mumKept"], thread: ["match", "ffa", "kit"], greet: "match",
+    why: "Going back to a past conversation brings back what was at hand in it, as things are now: here the match and the email, and the kit photo." },
+
+  { title: "Nothing of yours, nothing at hand", say: "how tall is Everest?", gist: "Saturday's match",
+    answer: "8,849 metres.",
+    kept: ["mumKept"], thread: ["match", "ffa", "kit"],
+    why: "Facts about the world don't come to hand: only your things, the people in your life and the subjects you're working on. The edge stays as it was." },
+];
+
+// the edge: one element per thing, created when first needed, placed by the page so moves glide
+const els = {};
+function el(id) {
+  if (els[id]) return els[id];
+  const t = THINGS[id], e = document.createElement("div");
+  e.className = `at ${t.kind}`;
+  e.innerHTML = `<div class="mark">${t.mark}</div><div class="name">${t.name}</div>`;
+  e.addEventListener("mouseenter", () => bring(id));
+  e.addEventListener("mouseleave", () => bring(STEPS[now].recall || null));
+  document.body.append(e);
+  return (els[id] = e);
+}
+// the meeting moved: the same element, its mark dissolving and forming again
+const same = { review11: "review", mumKept: "mum" };
+function elFor(id) {
+  const base = same[id] || id;
+  const e = el(base), t = THINGS[id], mark = e.querySelector(".mark");
+  if (mark.textContent !== t.mark) {
+    mark.classList.add("swap");
+    setTimeout(() => { mark.textContent = t.mark; mark.classList.remove("swap"); }, 320);
+  }
+  e.dataset.now = id;
+  return e;
+}
+const GAP = 18, ITEM = 34, KEPT_GAP = 34;
+function lay(step) {
+  const kept = step.kept.map(elFor), thread = step.thread.map(elFor);
+  const all = [...kept, ...thread];
+  const h = all.length * ITEM + Math.max(0, all.length - 1) * GAP + (kept.length && thread.length ? KEPT_GAP - GAP : 0);
+  let y = H() / 2 - h / 2;
+  const shown = new Set(all);
+  for (const e of Object.values(els)) {
+    if (!shown.has(e)) { e.classList.remove("on", "lit", "faint"); continue; }
+  }
+  all.forEach((e, n) => {
+    if (n === kept.length && kept.length) y += KEPT_GAP - GAP;
+    if (!e.classList.contains("on")) { e.style.transition = "none"; e.style.top = `${y}px`; e.offsetHeight; e.style.transition = ""; }
+    e.style.top = `${y}px`;
+    y += ITEM + GAP;
+  });
+  return all;
+}
+function show(all, step) {
+  for (const e of all) {
+    e.classList.add("on");
+    const id = e.dataset.now;
+    e.classList.toggle("lit", !!(step.lit && step.lit.includes(id)));
+    e.classList.toggle("faint", !!step.faint && !(step.lit && step.lit.includes(id)));
+  }
+}
+
+// bring to mind: beside the thing, what it is to this conversation
+function bring(id) {
+  const r = $("recall");
+  document.body.classList.toggle("minded", !!id);
+  for (const e of Object.values(els)) e.classList.remove("minded");
+  if (!id) { r.classList.remove("on"); return; }
+  const t = THINGS[id], e = els[same[id] || id];
+  if (!e) return;
+  r.innerHTML = `${t.pic ? '<div class="pic"></div>' : ""}<div class="why">${t.why}</div><div class="title">${t.title}</div>` +
+    `<div class="facts">${t.facts}</div>${t.said ? `<div class="said">${t.said}</div>` : ""}`;
+  e.classList.add("minded");
+  r.style.top = `${Math.max(60, parseFloat(e.style.top) - 40)}px`;
+  r.classList.add("on");
+}
+
+let now = 0, timers = [];
+const later = (ms, f) => timers.push(setTimeout(f, ms));
+function box(e) { const b = e.getBoundingClientRect(); return { left: b.left - 6, top: b.top - 6, width: 46, height: 46 }; }
+function rest() { kin.attend(null); kin.to(W() / 2, H() / 2 - 150); kin.set("resting"); }
+
+function go(n) {
+  timers.forEach(clearTimeout); timers = [];
+  now = (n + STEPS.length) % STEPS.length;
+  const s = STEPS[now];
+  const parts = { gist: !!s.gist, answer: false, line: true, held: false, app: !!s.app };
+  document.body.classList.toggle("surface", !!s.app);
+  $("gist").textContent = s.gist || "";
+  for (const [id, on] of Object.entries(parts)) $(id).classList.toggle("on", on);
+  bring(null);
+  const typed = $("typed"); typed.textContent = "";
+  if (s.app) $("line").classList.remove("on");
+
+  // the answer's words, and the yes kin asks for before it sends
+  const answerHtml = s.answer ? `<p>${s.answer}</p>${s.ask ? '<div class="ask"><b>Yes, do it</b><span>not now</span></div>' : ""}` : "";
+  const arrive = () => {
+    const all = lay(s); show(all, s);
+    if (answerHtml) { $("answer").innerHTML = answerHtml; $("answer").classList.add("on"); }
+    if (s.greet) {
+      kin.set("resting"); kin.attend(box(elFor(s.greet)));
+      later(2200, () => { rest(); kin.set("speaking"); later(2600, () => kin.set("resting")); });
+    } else if (s.pass) {
+      kin.attend(box(elFor(s.pass)));
+      later(1600, () => { kin.attend(null); kin.to(W() / 2, H() / 2 - 130); kin.set(s.ask ? "waiting" : "resting"); });
+    } else if (s.recall) {
+      kin.attend(null); kin.to(620, parseFloat(elFor(s.recall).style.top) + 30); kin.set("resting");
+    } else if (s.app) {
+      kin.attend(null); kin.to(W() - 70, 70); kin.set("making");
+    } else rest();
+    if (s.recall) later(500, () => bring(s.recall));
+  };
+  if (s.say) {
+    // what was at hand before stays while they type; the new state comes with the answer
+    const prev = STEPS[now - 1];
+    if (prev && !s.drop) { const all = lay(prev); show(all, { ...prev, lit: [], faint: false }); }
+    if (s.drop) {
+      const prevAll = lay({ ...s, thread: s.thread.filter((id) => id !== "kit") }); show(prevAll, {});
+      $("held").classList.add("on");
+      kin.attend(null); kin.to(W() / 2 + 360, H() - 120); kin.set("resting");
+    } else rest();
+    $("answer").classList.remove("on");
+    const start = s.drop ? 1400 : 300;
+    [...s.say].forEach((c, i) => later(start + i * 50, () => { typed.textContent += c; }));
+    const done = start + s.say.length * 50 + 450;
+    later(done, () => { typed.textContent = ""; $("held").classList.remove("on"); kin.hear(s.say); kin.set("thinking"); kin.to(W() / 2, H() / 2 - 150); });
+    later(done + 1500, arrive);
+  } else {
+    $("answer").classList.toggle("on", !!answerHtml);
+    if (answerHtml) $("answer").innerHTML = answerHtml;
+    arrive();
+  }
+  $("guide").innerHTML = `<b>${now + 1}. ${s.title}</b>${s.say ? `<i>“${s.say}”</i><br>` : ""}${s.why}`;
+  [...$("dots").children].forEach((b, i) => b.setAttribute("aria-current", String(i === now)));
+}
+
+STEPS.forEach((s, n) => {
+  const b = document.createElement("button");
+  b.setAttribute("aria-label", `${n + 1}. ${s.title}`);
+  b.addEventListener("click", () => go(n));
+  $("dots").append(b);
+});
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") go(now + 1);
+  if (e.key === "ArrowLeft") go(now - 1);
+});
+go(Number(q.get("at") || 1) - 1);
+</script>
+</body>
+</html>

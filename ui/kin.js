@@ -165,9 +165,10 @@ async function present(blocks, asked = "", picture = "") {
   keepHand(stage.textContent);
 }
 
-// at hand (ADR 0025): the few things the person keeps in view rest small along the left edge, each as itself (a
-// face or initials, a picture, a sender, a word), quiet until used. They form and dissolve; a touch brings one
-// into the answer, the small cross lets it go. When an answer is about one, kin passes by it so it is noticed.
+// at hand (ADR 0025): what the conversation is about rests small along the left edge, each as itself (a face or
+// initials, a picture, a sender, a word), quiet until used, with the few things kept beyond it at the top. They form
+// and dissolve; a touch brings one into the answer, the small cross lets it go. When an answer is about one, kin
+// passes by it so it is noticed.
 const handEl = document.getElementById("hand");
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 // what is at hand is kin's company too: the flock comes to greet a thing as it is kept, gathers round one as it
@@ -182,12 +183,17 @@ async function keepHand(said = "") {
   try { items = JSON.parse((await vow.at_hand()) || "[]"); } catch (_) { return; }
   const keys = new Set(items.map((i) => String(i.key)));
   for (const el of handEl.querySelectorAll(".at")) {
-    if (keys.has(el.dataset.key)) continue;
+    if (keys.has(el.dataset.key) && !el.classList.contains("going")) continue;
+    el.classList.add("going");
     el.classList.remove("on");
     setTimeout(() => el.remove(), FADE);
   }
+  // where each was, so a thing that changes place (kept, or another let go above it) glides there
+  const was = new Map([...handEl.querySelectorAll(".at:not(.going)")].map((el) => [el.dataset.key, el.getBoundingClientRect().top]));
+  const fresh = [];
   for (const it of items) {
-    if ([...handEl.querySelectorAll(".at")].some((el) => el.dataset.key === String(it.key))) continue;
+    const there = [...handEl.querySelectorAll(".at:not(.going)")].find((el) => el.dataset.key === String(it.key));
+    if (there) { handNow(there, it); continue; }
     const el = Blocks.el("div", "at");
     el.dataset.key = String(it.key);
     const face = Blocks.el("button", `face ${it.kind}`);
@@ -211,10 +217,29 @@ async function keepHand(said = "") {
       keepHand();
     });
     let resting = 0;
-    el.addEventListener("pointerenter", () => { resting = setTimeout(() => bringToMind(el, it), 450); });
+    el.addEventListener("pointerenter", () => { resting = setTimeout(() => bringToMind(el, el.it || it), 450); });
     el.addEventListener("pointerleave", () => { clearTimeout(resting); outOfMind(); });
     el.append(face, name, drop);
+    el.it = it;
+    el.classList.toggle("kept", !!it.kept);
     handEl.insertBefore(el, handEl.querySelector(".all"));
+    fresh.push(el);
+  }
+  // kept things first, then the conversation's in their places; what moved glides from where it was
+  const order = items.map((it) => [...handEl.querySelectorAll(".at:not(.going)")].find((el) => el.dataset.key === String(it.key)));
+  for (const el of order) handEl.insertBefore(el, handEl.querySelector(".all"));
+  for (const el of order) {
+    const from = was.get(el.dataset.key);
+    if (from === undefined) continue;
+    const by = from - el.getBoundingClientRect().top;
+    if (!by) continue;
+    el.style.transition = "none";
+    el.style.transform = `translateY(${by}px)`;
+    el.getBoundingClientRect();
+    el.style.transition = "";
+    el.style.transform = "";
+  }
+  for (const el of fresh) {
     el.getBoundingClientRect();
     el.classList.add("on");
     if (greet) setTimeout(() => notice(el, 2400), FADE);
@@ -237,6 +262,21 @@ async function keepHand(said = "") {
   const used = [...handEl.querySelectorAll(".at")].find((el) => said && said.toLowerCase().includes(el.querySelector(".name").textContent.toLowerCase()));
   if (used) setTimeout(() => notice(used, 2600), 1800);
 }
+// a thing already at hand, as it is now: a new name or mark (a meeting moved to 11) dissolves and forms again in
+// place, and a thing kept beyond the conversation moves up among the kept
+function handNow(el, it) {
+  el.it = it;
+  el.classList.toggle("kept", !!it.kept);
+  const name = el.querySelector(".name"), face = el.querySelector(".face");
+  const mark = it.kind === "person" && !it.photo ? initials(it.label) : face.textContent;
+  if (name.textContent === it.label && face.textContent === mark) return;
+  el.classList.add("changing");
+  setTimeout(() => {
+    name.textContent = it.label;
+    if (!it.photo) face.textContent = mark;
+    el.classList.remove("changing");
+  }, 320);
+}
 keepHand();
 
 // resting on something at hand brings it to mind beside it, the way it would come back to you: the picture with
@@ -246,26 +286,31 @@ const recallEl = document.getElementById("recall");
 let recalling = null;
 function bringToMind(at, it) {
   recalling = at;
+  handEl.classList.add("minding");
+  for (const el of handEl.querySelectorAll(".at")) el.classList.toggle("minded", el === at);
+  // first, in kin's soft voice, why it is here: what kin wrote when it came to hand, or that it is kept
   const parts = [];
+  const why = it.kept ? (sinceWords(it.since) || "Kept in mind").replace(/^in mind/, "Kept in mind") : it.why || "";
+  if (why) parts.push(Blocks.el("p", "why", why));
   // a page (an app, an HTML file) comes to mind as itself; a file's words as words, set as kin sets them
   recallEl.className = it.page ? "page" : it.kind === "file" ? "doc" : it.photo ? "photo" : "";
   if (it.page) {
     const view = Blocks.el("div", "view");
     view.append(Blocks.glimpse(it.page));
-    parts.push(view, Blocks.el("p", "title", it.label), Blocks.el("p", "since", sinceWords(it.since)));
+    parts.push(view, Blocks.el("p", "title", it.label));
     return showRecall(at, parts);
   }
   if (it.kind === "file") {
     const words = Blocks.say({ text: it.recall || "" });
     words.classList.add("words");
-    parts.push(Blocks.el("p", "title", it.label), words, Blocks.el("p", "since", sinceWords(it.since)));
+    parts.push(Blocks.el("p", "title", it.label), words);
     return showRecall(at, parts);
   }
   if (it.photo) {
     const img = document.createElement("img");
     img.alt = "";
     Blocks.source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; });
-    parts.push(img);
+    parts.unshift(img);
   }
   const lines = String(it.recall || "").split("\n").map((l) => l.trim()).filter(Boolean);
   const title = lines[0] && lines[0].startsWith("# ") ? lines.shift().slice(2) : it.photo ? "" : it.label;
@@ -281,7 +326,6 @@ function bringToMind(at, it) {
     if (items.length > 5) ul.append(Blocks.el("li", "more", `and ${items.length - 5} more`));
     parts.push(ul);
   }
-  parts.push(Blocks.el("p", "since", sinceWords(it.since)));
   showRecall(at, parts);
 }
 function showRecall(at, parts) {
@@ -297,6 +341,8 @@ function showRecall(at, parts) {
 function outOfMind() {
   if (!recalling) return;
   recalling = null;
+  handEl.classList.remove("minding");
+  for (const el of handEl.querySelectorAll(".minded")) el.classList.remove("minded");
   recallEl.classList.remove("on");
   setTimeout(() => { if (!recalling) recallEl.hidden = true; }, FADE + 200);
   if (kin.attending()) { clearTimeout(noticing); kin.attend(null); aside(); }
@@ -783,8 +829,8 @@ document.getElementById("say").addEventListener("submit", (ev) => {
 });
 
 // Anything dropped or pasted on kin (ADR 0026): a photo, a file, a message from Mail, a card from Contacts, a link
-// or some words. It is kept as what it is and put at hand, where the flock greets it, and held beside the line,
-// small and quiet, saying what it is, until the next words go with it. Photos are made smaller here, so what kin
+// or some words. It is kept as what it is and held beside the line, small and quiet, saying what it is, until the
+// next words go with it; then it comes to hand, where the flock greets it. Photos are made smaller here, so what kin
 // keeps is light.
 const heldEl = document.getElementById("held");
 let holding = null;
@@ -815,8 +861,6 @@ async function take(file) {
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     const b64 = c.toDataURL("image/jpeg", 0.85).split(",")[1];
     const id = Number(await vow.put("photo", b64));
-    await vow.hand(id);
-    keepHand();
     const thumb = document.createElement("img");
     thumb.src = url; thumb.alt = "";
     return hold(id, file.name || "a photo", thumb);
@@ -832,7 +876,6 @@ async function take(file) {
 async function takeWords(name, text) {
   if (!text.trim()) return;
   const got = JSON.parse(await vow.take(name, text));
-  keepHand();
   return hold(got.id, got.label, Blocks.el("span", "doc", ""));
 }
 // something held over the window stirs the point, as if it leans in

@@ -1111,6 +1111,7 @@ struct Thread {
     restyle: bool, // this request asks to see the last answer another way; the habit it came from keeps that way
     jobs: List[i64], // what the step waits on, running in the background: its own model call, or its web work
     held: str,       // the action whose web work is out; "" while the jobs are the step's own model call
+    hand: List[str], // what this conversation is about, at hand on the edge (ADR 0025): hand_entry()s, oldest first
 }
 
 // the trail: how much of an answer each line keeps, how far back it looks, how many lines a request gets
@@ -1269,9 +1270,11 @@ fn looks_back(a: Ask) -> bool {
     }
 }
 
-// ---- at hand (ADR 0025): the few things the person keeps in view, on the edge and in every step ----
+// ---- at hand (ADR 0025): what this conversation is about, and the few things kept beyond it ----
 
-const HAND_MAX: i64 = 7;
+// how many of this conversation's things are at hand at once, and how many are kept beyond it
+const HAND_MAX: i64 = 5;
+const KEPT_MAX: i64 = 3;
 // how much of a thing comes to mind when the person rests on it at the edge
 const HAND_RECALL: i64 = 1500;
 // the most of a page (an app, an HTML file) that comes to mind as the page itself
@@ -1279,22 +1282,27 @@ const HAND_PAGE: i64 = 400000;
 // how much of each thing at hand kin itself has in mind at every step: enough to work on it, not just its name
 const HAND_HELD: i64 = 3000;
 
-// keeps a thing ("#12") or a subject (a few words) at hand; past HAND_MAX the oldest goes
+// keeps a thing ("#12") or a subject (a few words) at hand beyond the conversation; past KEPT_MAX the oldest goes
 fn keep_at_hand(d: i64, what: str) uses Db {
     let key = hand_key(what);
-    if key == "" { return; }
-    let id = if key.starts_with("#") { parse_i64(key[1..key.len], 0) } else { 0 };
-    if id > 0 and get_doc(d, id) == "" { return; }
+    if not hand_real(d, key) { return; }
     let rows = docs_of_kind(d, "hand", 50);
     for i in 0..json_len(rows, "") {
         if json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "") == key { return; }
     }
     put_doc(d, "hand", f"{{\"key\": {json_quote(key)}}}");
     let now = docs_of_kind(d, "hand", 50);
-    for i in HAND_MAX..json_len(now, "") { drop_doc(d, json_i64(now, f"{i}.id", 0)); }
+    for i in KEPT_MAX..json_len(now, "") { drop_doc(d, json_i64(now, f"{i}.id", 0)); }
 }
 
-// lets go of something at hand, by its key ("#12", or a subject's words) or the id of its own entry
+// what can be at hand: a subject's words, or a thing still in the store
+fn hand_real(d: i64, key: str) -> bool uses Db(read), Alloc {
+    if key == "" { return false; }
+    if not key.starts_with("#") { return true; }
+    return get_doc(d, parse_i64(key[1..key.len], 0)) != "";
+}
+
+// lets go of something kept, by its key ("#12", or a subject's words) or the id of its own entry
 fn let_go_at_hand(d: i64, what: str) -> bool uses Db {
     let key = hand_key(what);
     let rows = docs_of_kind(d, "hand", 50);
@@ -1311,19 +1319,103 @@ fn hand_key(what: str) -> str uses Alloc
   example hand_key("12") == "#12"
   example hand_key("The house move.") == "the house move"
   example hand_key("") == ""
+  example hand_key("0") == ""
 {
     var w = what.trim();
     while w.ends_with(".") { w = w[0..w.len - 1].trim(); }
-    if w == "" { return ""; }
+    if w == "" or w == "0" { return ""; }
     if w.starts_with("#") { return w; }
     if parse_i64(w, -1) > 0 { return f"#{w}"; }
     return w.to_lower();
 }
 
-// the model's hand and unhand
-fn hand_from(d: i64, a: str) uses Db {
-    for i in 0..json_len(a, "hand") { keep_at_hand(d, json_str(a, f"hand.{i}", f"{json_i64(a, f"hand.{i}", 0)}")); }
-    for i in 0..json_len(a, "unhand") { let_go_at_hand(d, json_str(a, f"unhand.{i}", f"{json_i64(a, f"unhand.{i}", 0)}")); }
+// one of the conversation's things at hand: its key, why it is here (kin's words to the person), and when it was
+// last part of the conversation, counted in the list's own turns
+fn hand_entry(key: str, why: str, at: i64) -> str uses Alloc
+  example hand_entry("#12", "You asked me to check it.", 3) == "{\"key\": \"#12\", \"why\": \"You asked me to check it.\", \"at\": 3}"
+{
+    return f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(why)}, \"at\": {at}}}";
+}
+
+// the conversation's things with one more come to hand, or one already there brought up to now: it keeps its place
+// on the edge and takes the newer why. Past HAND_MAX, the one least lately talked about goes
+fn handed(hand: List[str], key: str, why: str) -> List[str] uses Alloc
+  example handed(list(str), "#1", "a").len == 1
+  example handed(list(str), "", "a").len == 0
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "")[0] == hand_entry("#1", "a", 3)
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "c")[0] == hand_entry("#1", "c", 3)
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f")[0] == hand_entry("#2", "b", 2)
+  example handed(list_of([hand_entry("#1", "a", 7), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f")[1] == hand_entry("#3", "c", 3)
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f").len == 5
+{
+    if key == "" { return hand; }
+    var next = 1;
+    for e in hand { if json_i64(e, "at", 0) >= next { next = json_i64(e, "at", 0) + 1; } }
+    var out = list(str);
+    var found = false;
+    for e in hand {
+        if json_str(e, "key", "") == key {
+            found = true;
+            out.push(hand_entry(key, if why == "" { json_str(e, "why", "") } else { why }, next));
+        } else { out.push(e); }
+    }
+    if not found { out.push(hand_entry(key, why, next)); }
+    if out.len <= HAND_MAX { return out; }
+    var least = 0;
+    for i in 0..out.len { if json_i64(out[i], "at", 0) < json_i64(out[least], "at", 0) { least = i; } }
+    var kept = list(str);
+    for i in 0..out.len { if i != least { kept.push(out[i]); } }
+    return kept;
+}
+
+// the conversation's things without one
+fn unhanded(hand: List[str], key: str) -> List[str] uses Alloc
+  example unhanded(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1").len == 1
+  example unhanded(list_of([hand_entry("#1", "a", 1)]), "#9").len == 1
+{
+    var out = list(str);
+    for e in hand { if json_str(e, "key", "") != key { out.push(e); } }
+    return out;
+}
+
+// what the model said of the conversation's things (hand: each {what, why}, or just the #id), what to keep beyond
+// it (keep) and what to let go (unhand); the conversation's things as they are now
+fn hand_from(d: i64, a: str, hand: List[str]) -> List[str] uses Db {
+    var out = hand;
+    for i in 0..json_len(a, "hand") {
+        let p = f"hand.{i}";
+        let what = if json_has(a, f"{p}.what") { json_str(a, f"{p}.what", f"{json_i64(a, f"{p}.what", 0)}") } else { json_str(a, p, f"{json_i64(a, p, 0)}") };
+        let key = hand_key(what);
+        if hand_real(d, key) { out = handed(out, key, json_str(a, f"{p}.why", "")); }
+    }
+    for i in 0..json_len(a, "keep") { keep_at_hand(d, json_str(a, f"keep.{i}", f"{json_i64(a, f"keep.{i}", 0)}")); }
+    for i in 0..json_len(a, "unhand") {
+        let w = json_str(a, f"unhand.{i}", f"{json_i64(a, f"unhand.{i}", 0)}");
+        let_go_at_hand(d, w);
+        out = unhanded(out, hand_key(w));
+    }
+    return out;
+}
+
+// everything at hand, kept things first (oldest first), then the conversation's in their places:
+// [{key, why, kept, since}]; a thing kept is not shown twice, and a thing gone from the store is not shown
+fn hand_all(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'hand' ORDER BY id LIMIT ?", list_of([f"{KEPT_MAX}"]));
+    var out = list(str);
+    var seen = "\n";
+    for i in 0..json_len(rows, "") {
+        let body = json_str(rows, f"{i}.body", "{}");
+        let key = json_str(body, "key", "");
+        if not hand_real(d, key) { continue; }
+        seen = f"{seen}{key}\n";
+        out.push(f"{{\"key\": {json_quote(key)}, \"why\": \"\", \"kept\": true, \"since\": {json_quote(json_str(rows, f"{i}.at", ""))}}}");
+    }
+    for e in hand {
+        let key = json_str(e, "key", "");
+        if seen.contains(f"\n{key}\n") or not hand_real(d, key) { continue; }
+        out.push(f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": false, \"since\": \"\"}}");
+    }
+    return out;
 }
 
 // something at hand as it comes to mind: what it is called, its kind, its photo's id (or 0), and what it holds
@@ -1350,17 +1442,19 @@ fn hand_item(d: i64, key: str, year: str, size: i64) -> List[str] uses Db(read),
     return list_of([thing_name(k, body), k, "0", clip(thing_text(k, body, year), size)]);
 }
 
-// at hand, for the model: each thing by its #id, name and kind, then what it holds, so kin has it in mind as the
-// person does ("#12 notes.md (file):" and its words; a photo is seen as a picture; a subject is its own words)
-fn hand_lines(d: i64) -> str uses Db(read), Alloc {
-    let rows = docs_of_kind(d, "hand", HAND_MAX);
+// at hand, for the model: each thing by its #id, name and kind, why it is here (or that it is kept), then what it
+// holds, so kin has it in mind as the person does ("#12 notes.md (file), here because: ...:" and its words; a photo
+// is seen as a picture; a subject is its own words)
+fn hand_lines(d: i64, hand: List[str]) -> str uses Db(read), Alloc {
     var out = list(str);
-    for i in 0..json_len(rows, "") {
-        let key = json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "");
+    for e in hand_all(d, hand) {
+        let key = json_str(e, "key", "");
+        let why = json_str(e, "why", "");
+        let note = if json_bool(e, "kept", false) { ", kept beyond this conversation" } else if why != "" { f", here because: {why}" } else { "" };
         let it = hand_item(d, key, "", HAND_HELD);
-        if not key.starts_with("#") { out.push(f"- {it[0]} (a subject)"); continue; }
-        if it[1] == "photo" { out.push(f"- {key} a photo (you can see it)"); continue; }
-        out.push(if it[3] == "" { f"- {key} {it[0]} ({it[1]})" } else { f"- {key} {it[0]} ({it[1]}):\n{indent(it[3])}" });
+        if not key.starts_with("#") { out.push(f"- {it[0]} (a subject{note})"); continue; }
+        if it[1] == "photo" { out.push(f"- {key} a photo (you can see it{note})"); continue; }
+        out.push(if it[3] == "" { f"- {key} {it[0]} ({it[1]}{note})" } else { f"- {key} {it[0]} ({it[1]}{note}):\n{indent(it[3])}" });
     }
     return join(out, "\n");
 }
@@ -1389,29 +1483,28 @@ fn hand_page(d: i64, key: str) -> str uses Db(read), Alloc {
 }
 
 // the newest photo at hand, so kin keeps seeing it; 0 when none
-fn hand_photo(d: i64) -> i64 uses Db(read), Alloc {
-    let rows = docs_of_kind(d, "hand", HAND_MAX);
-    for i in 0..json_len(rows, "") {
-        let key = json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "");
+fn hand_photo(d: i64, hand: List[str]) -> i64 uses Db(read), Alloc {
+    var photo = 0;
+    for e in hand_all(d, hand) {
+        let key = json_str(e, "key", "");
         if not key.starts_with("#") { continue; }
         let id = parse_i64(key[1..key.len], 0);
-        if json_str(get_doc(d, id), "kind", "") == "photo" { return id; }
+        if json_str(get_doc(d, id), "kind", "") == "photo" { photo = id; }
     }
-    return 0;
+    return photo;
 }
 
-// at_hand: what is at hand, oldest first, for the edge of the screen: [{key, label, kind, photo, recall, since}]
+// at_hand: what is at hand, for the edge of the screen, kept things first and then the conversation's:
+// [{key, label, kind, photo, recall, page, why, kept, since}]
 pub fn at_hand() -> str uses Db, Clock {
     let d = open();
-    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'hand' ORDER BY id DESC LIMIT ?", list_of([f"{HAND_MAX}"]));
+    let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     let year = today_utc()[0..4];
     var out = list(str);
-    var i = json_len(rows, "") - 1;
-    while i >= 0 {
-        let key = json_str(json_str(rows, f"{i}.body", "{}"), "key", "");
+    for e in hand_all(d, t.hand) {
+        let key = json_str(e, "key", "");
         let it = hand_item(d, key, year, HAND_RECALL);
-        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(hand_page(d, key))}, \"since\": {json_quote(json_str(rows, f"{i}.at", ""))}}}");
-        i -= 1;
+        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(hand_page(d, key))}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": {if json_bool(e, "kept", false) { "true" } else { "false" }}, \"since\": {json_quote(json_str(e, "since", ""))}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -1502,24 +1595,35 @@ pub fn watched(url: str, title: str) -> bool uses Db {
     return true;
 }
 
-// take: something dropped on kin (ADR 0026), kept as what it is and put at hand: {id, label}, the label being
-// what kin says it is holding. A card for someone kin knows already is that person, not a second one.
+// take: something dropped on kin (ADR 0026), kept as what it is: {id, label}, the label being what kin says it is
+// holding beside the line. It comes to hand with the words it is given with. A card for someone kin knows already is that person, not a second one.
 pub fn take(name: str, text: str) -> str uses Db {
     let d = open();
     let it = dropped(name, text);
     var id = if it[0] == "person" { known_person(d, it[1]) } else { 0 };
     if id == 0 { id = put_doc(d, it[0], it[1]); }
-    keep_at_hand(d, f"#{id}");
     db_close(d);
     return f"{{\"id\": {id}, \"label\": {json_quote(it[2])}}}";
 }
 
-// hand: put a thing already kept (a dropped photo) at hand
+// hand: the person picked a thing up (from what kin gathered): it comes to hand in the conversation, or is kept
+// when there is none
 pub fn hand(id: i64) -> bool uses Db {
     let d = open();
-    keep_at_hand(d, f"#{id}");
+    let key = f"#{id}";
+    var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    if t.outcome == "" { keep_at_hand(d, key); }
+    else if hand_real(d, key) { t.hand = handed(t.hand, key, "You picked it up."); put_state(d, thread_json(t)); }
     db_close(d);
     return true;
+}
+
+// the conversation's things as the person changed them from the edge, saved only when there is a conversation
+fn rehand(d: i64, hand: List[str]) uses Db {
+    var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    if t.outcome == "" or t.hand.len == hand.len { return; }
+    t.hand = hand;
+    put_state(d, thread_json(t));
 }
 
 // the person kin already keeps with this card's email, or failing that its name; 0 when none
@@ -1541,6 +1645,7 @@ fn known_person(d: i64, card: str) -> i64 uses Db(read), Alloc {
 pub fn let_go_of(key: str) -> bool uses Db {
     let d = open();
     let r = let_go_at_hand(d, key);
+    rehand(d, unhanded(load_thread(json_str(latest_doc(d, "state"), "body", "{}")).hand, hand_key(key)));
     db_close(d);
     return r;
 }
@@ -1549,6 +1654,7 @@ pub fn let_go_of(key: str) -> bool uses Db {
 pub fn let_go_of_all() -> bool uses Db {
     let d = open();
     let r = db_exec(d, "DELETE FROM docs WHERE kind = 'hand'", list(str));
+    rehand(d, list(str));
     db_close(d);
     return r;
 }
@@ -2039,8 +2145,8 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Env, Cl
     }
     // something given with no words still starts work: the model reads what it is and what fits
     if given > 0 and typed == "" and not json_has(input, "form") { typed = "Here is something for you."; }
-    // what they hand kin is at hand (ADR 0026)
-    if given > 0 { keep_at_hand(d, f"#{given}"); }
+    // what they hand kin comes to hand in the conversation (ADR 0026)
+    if given > 0 and hand_real(d, f"#{given}") { t.hand = handed(t.hand, f"#{given}", "You handed it to me."); }
     if typed != "" and not carry_on(typed) {
         let f = if t.outcome != "" and t.screen != "" and t.screen != "nothing" { follow(typed, t.outcome) } else { Follow.NewAsk };
         t.restyle = restyles(f);
@@ -2135,10 +2241,10 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Env, R
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let p = step_prompt(Step { outcome: asked, earlier: join(t.earlier, "\n"), facts: join(t.facts, "\n"), recent: last_lines(t.recent, RECENT_STEPS), screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d), });
+    let p = step_prompt(Step { outcome: asked, earlier: join(t.earlier, "\n"), facts: join(t.facts, "\n"), recent: last_lines(t.recent, RECENT_STEPS), screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), });
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.
-    let seen = if t.image > 0 { t.image } else { hand_photo(d) };
+    let seen = if t.image > 0 { t.image } else { hand_photo(d, t.hand) };
     if seen > 0 {
         return act(d, t, try_ask_json_image(system_prompt(), p, action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), ""));
     }
@@ -2161,12 +2267,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     }
     // what the model found out is kept even when its action is refused; what it learned about the person, at once
     // letting go: they want to talk about something else, so this thread's earlier asks, facts and screen go
-    if json_bool(a, "let_go", false) { put_away(d, t); t.earlier = list(str); t.facts = list(str); t.screen = ""; t.docs = ""; t.gist = ""; }
+    if json_bool(a, "let_go", false) { put_away(d, t); t.earlier = list(str); t.facts = list(str); t.screen = ""; t.docs = ""; t.gist = ""; t.hand = list(str); }
     t.facts = keep_facts(t.facts, facts_at(a, "facts"));
     let gist = json_str(a, "gist", "");
     if not t.unasked and gist != "" and gist != "null" { t.gist = gist; }
     forget_ids(d, a);
-    hand_from(d, a);
+    t.hand = hand_from(d, a, t.hand);
     learn_about(d, a, t.outcome, day_of(t.now, now_local()));
     // learned notes wait for the work to succeed: a turn that failed must not teach the next one
     for n in facts_at(a, "learned") { t.pending.push(n); }
@@ -2464,7 +2570,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"earlier\": {facts_json(t.earlier)}, \"facts\": {facts_json(t.facts)}, \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {facts_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"earlier\": {facts_json(t.earlier)}, \"facts\": {facts_json(t.facts)}, \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {facts_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"hand\": [{join(t.hand, ", ")}]}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -2482,11 +2588,13 @@ fn ids_at(s: str, path: str) -> List[i64] uses Alloc {
 fn load_thread(s: str) -> Thread {
     var steps = list(str);
     for i in 0..json_len(s, "steps") { steps.push(json_raw(s, f"steps.{i}")); }
+    var hand = list(str);
+    for i in 0..json_len(s, "hand") { hand.push(json_raw(s, f"hand.{i}")); }
     return Thread { outcome: json_str(s, "outcome", ""), earlier: facts_at(s, "earlier"), facts: facts_at(s, "facts"),
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: facts_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), hand: hand, };
 }
 
 // the state is one document, replaced each step

@@ -41,9 +41,8 @@ Rules:
 7. **Data first.** A pin, spread or whole screen only shows what is in the store, so closing it loses nothing and it
    comes back as it was left.
 8. **Quiet.** Pins stay faint until looked at. No badges, counts or nudges unless asked for.
-9. **A surface for apps.** Pins, a spread's panes and the whole screen sit on a **surface**, a step lighter than kin's
-   room, which forms as the screen widens and sinks back as it narrows. The thread, the line and the flock stay on the
-   room outside it, so it is always plain where kin ends and the app begins.
+9. **The surface.** The app that has kin's attention takes over the whole screen, edge to edge: the room itself eases
+   into the app's shade, and back as the screen narrows. Never a window, frame or box, for an app, a pin or a spread.
 10. **Always one way back.** Esc, or "put it away", narrows to blank.
 11. **Instant when known.** A learned shape draws straight from the store with no model call; the model is only
     needed for something new.
@@ -61,7 +60,7 @@ Pictures, films, maps and 3D objects are parts like any other, and follow the sa
 - **Colour is earned.** At rest a medium is muted, as the strip's pictures are now; colour comes back under the
   pointer or when it is the thing now.
 - **The size it is given.** A medium takes the size of where it sits: a thumbnail in the strip or on the edge, one of
-  the four ways in an answer, a pane in a spread, the whole screen. The same thing moves between them without being
+  the four ways in an answer, one of a spread's parts, the whole screen. The same thing moves between them without being
   fetched again.
 - **Maps** are drawn by the page from places in the store (a place has where it is), over plain muted tiles kept
   through a door. Only the places that matter are marked; no controls but a drag and a pinch.

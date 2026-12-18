@@ -354,12 +354,20 @@ body.watching main, body.watching #strip { opacity: 0; transition: opacity var(-
 .offshoot { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5;
   opacity: 0; transition: opacity 1.2s ease; }
 .offshoot.on { opacity: .9; }
-.offshoot-word { position: fixed; transform: translateX(-50%); font: inherit; font-size: 12px; letter-spacing: .04em;
-  color: var(--soft); background: none; border: 0; padding: 4px 6px; white-space: nowrap; pointer-events: none; opacity: 0;
-  filter: blur(4px); transition: opacity 1s ease, filter 1s ease, color .6s ease; z-index: 6; }
-.offshoot-word.on { opacity: 1; filter: blur(0); }
-/* done: it waits, breathing, and its word is a quiet way to bring it home */
-.offshoot-word.ready { color: var(--ink); pointer-events: auto; cursor: pointer; }
+/* its line is set as the thread is: what it is off doing firm in ink, what it is doing now under it */
+.offshoot-word { position: fixed; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font: inherit; color: var(--ink); background: none; border: 0; padding: 4px 6px; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 1s ease; z-index: 6; }
+.offshoot-word.on { opacity: 1; }
+.offshoot-word .about { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+.offshoot-word .doing { font-size: 13px; font-weight: 500; opacity: .5; transition: opacity .6s ease; }
+.offshoot-word span span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -4px));
+  animation: gist-in 1200ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
+.offshoot-word .go span { animation: gist-out 600ms ease-in both; animation-delay: calc(var(--i) * 8ms); }
+/* done: it waits, breathing, and its line is a quiet way to bring it home */
+.offshoot-word.ready { pointer-events: auto; cursor: pointer; }
+.offshoot-word.ready .doing { opacity: .8; }
+.offshoot-word.ready:hover .doing { text-decoration: underline; text-decoration-color: var(--soft); text-underline-offset: 4px; }
 
 /* the voice: a quiet mic, bottom right, across from the cog; steady while kin is listening, breathing slowly while
    it hears or speaks. Esc or a second click ends the call. */

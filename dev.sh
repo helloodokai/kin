@@ -14,6 +14,7 @@ while sleep 1; do
   # wait for the saving to settle: nothing new for two seconds
   while touch "$stamp" && sleep 2 && changed; do :; done
   echo "-- changed: reinstalling kin"
-  kill $r 2>/dev/null; wait $r 2>/dev/null
+  # run.sh is waiting on kin (open -W) and would not stop until it quits, so its waiting goes too
+  kill $r 2>/dev/null; pkill -P $r 2>/dev/null; wait $r 2>/dev/null
   ./run.sh & r=$!
 done

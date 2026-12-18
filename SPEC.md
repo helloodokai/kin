@@ -36,7 +36,7 @@ Every reply is a list of blocks. Each block is exactly one of:
 | `show` | the model has something for the user | a kind and a reference to stored data |
 
 Field kinds for `ask`: `text`, `long`, `number`, `choice`, `date`, `file`, `secret`.
-Show kinds for v0: `text`, `image`, `table`, `chart`, `file`, `link`. Later: `video`, `map`, `audio`.
+Show kinds for v0: `text`, `image`, `table`, `chart`, `file`, `link`. Later: `video`, `map`, `3d`, `audio` (ADR 0029: kept, then shown, a still first).
 
 `show` points at a document in the store, never at a URL or raw bytes, so what is shown was
 first fetched through a door. The page cannot reach the network or the disk itself.
@@ -119,18 +119,21 @@ Reference: the film *Her*. Almost no interface: simple, minimal, only what the m
 - **One focus.** At any moment there is one obvious thing to look at or do.
 - **Calm while working.** Between answers the old one fades out, a quiet thinking state takes its
   place, and the new one fades in. Never a spinner.
+- **Never a fixed interface.** The screen widens only as far as the moment needs (a line, an answer, pins, a spread,
+  the whole screen) and narrows back to nothing, learning how this person likes to work (ADR 0029).
 
 ### Where things live
 
 Names for all of this are in docs/vocabulary.md; use those words everywhere.
 
-The screen has four places and a presence, and nothing else. kin's prompt describes them too, so it
+The screen has five places and a presence, and nothing else; the middle can widen into a spread or the whole screen (ADR 0029). kin's prompt describes them too, so it
 answers for the place its words will land.
 
 | Place | Holds | Voice |
 |---|---|---|
 | Top: the thread | the gist (what this is about and how it is going, kept by the model); while kin works, what it is doing now, after a dot | kin's, soft |
 | Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
+| Right: pins | small live things kin keeps in view because the person keeps wanting them, faint until looked at (ADR 0029) | none: they are your things |
 | Left: the edge | what is at hand (ADR 0025): a few things kept in view, each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
 | Bottom: your line | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |
 | kin itself | a cloud of motes that works under the thread and rests in empty space, clear of anything you need | none |

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kin: a morning (mock-up)</title>
+<!-- A mock-up of kin's interface that is never fixed: one morning, from a blank screen to pins, an answer, a
+     spread, the whole screen, and back to blank. The flock is the real one (ui/presence.js); the rest is
+     drawn here by hand to show the idea. Arrows or the dots to move; it plays on its own. ?theme=light|dark -->
+<style>
+:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; --card: rgba(0,0,0,.025); }
+:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --card: rgba(255,255,255,.025); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 300 18px/1.6 system-ui, -apple-system, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5; }
+
+/* everything forms and dissolves: in from a soft blur, out into one, never a pop */
+.part { position: fixed; opacity: 0; filter: blur(8px); transform: translateY(6px); pointer-events: none;
+  transition: opacity 1.1s cubic-bezier(.2,.7,.2,1), filter 1.1s cubic-bezier(.2,.7,.2,1), transform 1.1s cubic-bezier(.2,.7,.2,1); }
+.part.on { opacity: 1; filter: none; transform: none; pointer-events: auto; transition-delay: var(--d, 0s); }
+.part.dim { opacity: .28; }
+.soft { color: var(--soft); }
+.small { font-size: 13px; letter-spacing: .02em; }
+
+/* the thread: what this is about, soft, at the top */
+#gist { top: 46px; left: 0; right: 0; text-align: center; font-size: 16px; color: var(--soft); }
+
+/* pins: small, live, faint until a hand comes near */
+.pin { width: 190px; padding: 14px 16px; border-radius: 10px; background: var(--card); }
+.pin.on { opacity: .62; }
+.pin.on:hover { opacity: 1; }
+.pin.on.dim { opacity: .2; }
+.pin .k { font-size: 12px; letter-spacing: .06em; color: var(--soft); text-transform: lowercase; }
+.pin .v { font-size: 22px; font-weight: 300; margin-top: 2px; }
+.pin .s { font-size: 13px; color: var(--soft); }
+#rail { position: fixed; top: 96px; right: 40px; width: 210px; display: flex; flex-direction: column; gap: 12px; z-index: 1; }
+#rail .part { position: relative; }
+.pin { width: 100%; }
+#learned { font-size: 12px; line-height: 1.5; color: var(--soft); padding: 0 4px; }
+
+/* at hand: kept things down the left edge, each as itself */
+#hand { left: 28px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 14px; }
+#hand.on { transform: translateY(-50%); }
+#hand .face { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: var(--soft);
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+#hand .face.doc { border-radius: 6px; }
+
+/* the person's line, at the foot */
+#line { left: 50%; bottom: 46px; transform: translateX(-50%); width: min(560px, 80vw); font-size: 18px; padding: 8px 2px;
+  border-bottom: 1px solid var(--line); min-height: 1.6em; }
+#line.on { transform: translateX(-50%); }
+#line .caret { display: inline-block; width: 1px; height: 1.1em; background: var(--ink); vertical-align: -3px; margin-left: 1px; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* an answer: a say and a show, in the middle */
+#answer { left: 50%; top: 50%; width: min(560px, 80vw); transform: translate(-50%, -46%); }
+#answer.on { transform: translate(-50%, -50%); }
+#answer p { margin: 0 0 18px; }
+.day { display: grid; grid-template-columns: 64px 1fr; gap: 10px 18px; font-size: 16px; }
+.day .t { color: var(--soft); font-variant-numeric: tabular-nums; }
+.day .free { color: var(--soft); font-style: italic; }
+
+/* a spread: a few things side by side for one task */
+#space { left: 50%; top: 52%; width: min(980px, 86vw); transform: translate(-50%, -48%); display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 22px; }
+#space.on { transform: translate(-50%, -50%); }
+.pane { border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); padding: 18px 20px; min-height: 300px; }
+.pane h4 { margin: 0 0 12px; font-weight: 400; font-size: 13px; letter-spacing: .06em; color: var(--soft); }
+.pane ul { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 2; }
+.pane li::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--soft); margin-right: 10px; vertical-align: -1px; }
+.pane li.done { color: var(--soft); text-decoration: line-through; text-decoration-thickness: 1px; }
+.pane li.done::before { background: var(--soft); }
+.booking { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.booking:last-child { border: 0; }
+.booking b { font-weight: 400; display: block; }
+.map { position: relative; height: 240px; }
+.map svg { width: 100%; height: 100%; }
+
+/* the whole screen: kin becomes the thing for as long as the work needs it */
+#app { inset: 96px 8vw 120px 8vw; transform: scale(.985); display: flex; flex-direction: column; }
+#app.on { transform: none; }
+#app .bar { display: flex; align-items: baseline; gap: 22px; font-size: 13px; color: var(--soft); letter-spacing: .03em; margin-bottom: 14px; }
+#app .bar b { font-weight: 400; color: var(--ink); font-size: 16px; letter-spacing: 0; }
+#app table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+#app th { text-align: left; font-weight: 400; font-size: 12px; letter-spacing: .06em; color: var(--soft); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+#app td { padding: 9px 10px; border-bottom: 1px solid var(--line); }
+#app td.n, #app th.n { text-align: right; }
+#app tr.sum td { border: 0; padding-top: 16px; font-weight: 400; }
+#app tr.new td { animation: row 1.4s ease both; }
+@keyframes row { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+#app .bars { display: flex; gap: 6px; align-items: flex-end; height: 70px; margin-top: 18px; }
+#app .bars i { flex: 1; background: var(--soft); opacity: .35; border-radius: 2px 2px 0 0; }
+#note { left: 50%; bottom: 96px; transform: translateX(-50%); font-size: 13px; color: var(--soft); white-space: nowrap; }
+#note.on { transform: translateX(-50%); }
+#said { left: 50%; top: 50%; transform: translate(-50%, 30px); font-size: 16px; color: var(--soft); white-space: nowrap; }
+#said.on { transform: translate(-50%, 46px); }
+
+/* the guide: outside kin, where we are in the morning and why */
+#guide { position: fixed; left: 24px; bottom: 20px; width: 300px; font-size: 13px; line-height: 1.55; color: var(--soft); z-index: 6;
+  transition: opacity .6s ease; }
+#guide b { color: var(--ink); font-weight: 400; display: block; margin-bottom: 4px; letter-spacing: .02em; }
+#dots { position: fixed; right: 24px; bottom: 24px; display: flex; gap: 10px; z-index: 6; }
+#dots button { width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; background: var(--line); cursor: pointer; transition: background .4s ease; }
+#dots button[aria-current="true"] { background: var(--soft); }
+#dots button:focus-visible { outline: 1px solid var(--soft); outline-offset: 3px; }
+#mock { position: fixed; right: 24px; top: 18px; font-size: 11px; letter-spacing: .08em; color: var(--soft); opacity: .6; z-index: 6; }
+</style>
+</head>
+<body>
+<div id="mock">MOCK-UP</div>
+
+<div class="part" id="gist"></div>
+
+<div id="rail">
+<div class="part pin" id="w1" style="--d:.0s"><div class="k">weather</div><div class="v">6° light rain</div><div class="s">clearing by 10</div></div>
+<div class="part pin" id="w2" style="--d:.25s"><div class="k">next</div><div class="v">9:30 design review</div><div class="s">in 28 minutes</div></div>
+<div class="part pin" id="w3" style="--d:.5s"><div class="k">train</div><div class="v">08:14</div><div class="s">on time, platform 2</div></div>
+<div class="part" id="learned" style="--d:1.1s">Here because you look at these most mornings. Say "not in the mornings" and they stop.</div>
+</div>
+
+<div class="part" id="hand" style="--d:.3s">
+  <div class="face doc" title="Packing list">list</div>
+  <div class="face" title="Sam">S</div>
+  <div class="face doc" title="Budget">£</div>
+</div>
+
+<div class="part" id="answer">
+  <p>A light day. The review is the only thing that can't move, and you're free after three.</p>
+  <div class="day">
+    <span class="t">9:30</span><span>Design review</span>
+    <span class="t">12:00</span><span>Lunch with Sam</span>
+    <span class="t">14:00</span><span>Budget for the trip</span>
+    <span class="t">15:00</span><span class="free">free</span>
+  </div>
+</div>
+
+<div class="part" id="space">
+  <div class="pane"><h4>packing</h4><ul>
+    <li class="done">Passport</li><li class="done">Adapter</li><li>Sun cream</li><li>Charger</li><li>Walking shoes</li><li>Book for the flight</li></ul></div>
+  <div class="pane"><h4>bookings</h4>
+    <div class="booking"><b>Flight out</b><span class="soft">Thu 12 Mar, 07:40</span></div>
+    <div class="booking"><b>Flat, four nights</b><span class="soft">check in from 15:00</span></div>
+    <div class="booking"><b>Flight home</b><span class="soft">Mon 16 Mar, 18:05</span></div>
+  </div>
+  <div class="pane"><h4>where</h4><div class="map"><svg viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width=".6" opacity=".45">
+    <path d="M10 150 C 50 120, 70 160, 110 120 S 170 60, 190 70"/><path d="M30 20 C 60 60, 40 100, 90 110 S 150 170, 180 190"/>
+    <path d="M0 90 H 200" stroke-dasharray="2 4"/><path d="M120 0 V 200" stroke-dasharray="2 4"/>
+    <circle cx="110" cy="120" r="5" fill="currentColor" stroke="none" opacity=".9"/><circle cx="62" cy="62" r="3" fill="currentColor" stroke="none"/>
+  </svg></div></div>
+</div>
+
+<div class="part" id="app">
+  <div class="bar"><b>Trip budget</b><span>4 nights</span><span>sorted by amount</span></div>
+  <table><thead><tr><th>what</th><th>when</th><th class="n">paid</th><th class="n">to pay</th></tr></thead>
+  <tbody id="rows">
+    <tr><td>Flat</td><td>booked</td><td class="n">£180</td><td class="n">£360</td></tr>
+    <tr><td>Flights</td><td>booked</td><td class="n">£214</td><td class="n">£0</td></tr>
+    <tr><td>Food</td><td>each day</td><td class="n">£0</td><td class="n">£200</td></tr>
+    <tr><td>Trains and taxis</td><td>there</td><td class="n">£0</td><td class="n">£60</td></tr>
+  </tbody>
+  <tfoot><tr class="sum"><td>Total</td><td></td><td class="n">£394</td><td class="n" id="topay">£620</td></tr></tfoot></table>
+  <div class="bars"><i style="height:90%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:22%"></i><i style="height:14%"></i></div>
+</div>
+<div class="part" id="note">I'll keep it sorted by amount, as you just did.</div>
+<div class="part" id="said">Budget kept. It comes back as you left it.</div>
+
+<div class="part" id="line"><span id="typed"></span><span class="caret"></span></div>
+
+<div id="guide"></div>
+<nav id="dots" aria-label="Moments"></nav>
+
+<script src="../ui/presence.js"></script>
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = q.get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const $ = (id) => document.getElementById(id);
+const kin = Presence(document.body.appendChild(document.createElement("canvas")), { at: [innerWidth / 2, innerHeight / 2] });
+const W = () => innerWidth, H = () => innerHeight;
+
+// each moment of the morning: what is on screen, where the flock is and what it does, and the guide's words
+const MOMENTS = [
+  { at: "7:02", title: "Nothing", why: "kin is there and the screen is yours. A blank screen is where it starts, and where it comes back to.",
+    on: [], kin: () => [W() / 2, H() / 2, "resting"] },
+  { at: "7:03", title: "Pins it learned", why: "You look at the weather, your first meeting and the train most mornings, so now they are simply there: small, faint until you look, always in the same place.",
+    on: ["w1", "w2", "w3", "learned", "hand"], kin: () => [W() / 2, H() / 2, "resting"] },
+  { at: "7:20", title: "An answer", why: "You ask. kin answers with the least that does it: a line and your day as a list. The pins step back while you read.",
+    on: ["w1", "w2", "w3", "hand", "answer", "line"], dim: ["w1", "w2", "w3"], type: "what's on today?", kin: () => [W() / 2, H() / 2 - 170, "speaking"] },
+  { at: "7:40", title: "A spread", why: "A task that needs a few things at once gets a spread, side by side: the packing list you kept, the bookings, a map. Made from what is in the store.",
+    on: ["hand", "space", "line", "gist"], gist: "the trip in March", type: "let's get the trip sorted", kin: () => [W() / 2 + 190, 58, "reading"] },
+  { at: "8:10", title: "The whole screen", why: "kin takes the whole screen for as long as the work needs: here a budget, made from kin's own parts. When you sort it by amount, it learns that.",
+    on: ["app", "note", "gist"], gist: "the trip budget", type: "", kin: () => [W() - 70, 70, "making"], note: 3200 },
+  { at: "8:40", title: "Back to nothing", why: "Done. Everything dissolves; nothing is lost. Next time you ask about the budget it opens straight to this, sorted the way you like.",
+    on: ["said"], kin: () => [W() / 2, H() / 2 - 60, "resting"] },
+];
+const PARTS = ["gist", "w1", "w2", "w3", "learned", "hand", "answer", "space", "app", "note", "said", "line"];
+
+let now = -1, timers = [];
+const later = (ms, f) => timers.push(setTimeout(f, ms));
+function show(i) {
+  timers.forEach(clearTimeout); timers = [];
+  now = (i + MOMENTS.length) % MOMENTS.length;
+  const m = MOMENTS[now];
+  for (const id of PARTS) {
+    const el = $(id), on = m.on.includes(id) && !(id === "note" && m.note);
+    el.classList.toggle("on", on);
+    el.classList.toggle("dim", !!(m.dim && m.dim.includes(id)));
+  }
+  if (m.note) later(m.note, () => $("note").classList.add("on"));
+  if (m.gist) { $("gist").textContent = m.gist; }
+  // the person types, then kin answers: the answer waits for the words
+  const typed = $("typed"); typed.textContent = "";
+  const answers = ["answer", "space"].filter((id) => m.on.includes(id));
+  if (m.type) {
+    answers.forEach((id) => $(id).classList.remove("on"));
+    [...m.type].forEach((c, n) => later(300 + n * 55, () => { typed.textContent += c; }));
+    const done = 300 + m.type.length * 55 + 500;
+    later(done, () => { kin.set("thinking"); typed.textContent = ""; });
+    later(done + 1600, () => { const [x, y, s] = m.kin(); kin.to(x, y); kin.set(s); answers.forEach((id) => $(id).classList.add("on")); });
+    if (m.kin()[2] === "speaking") later(done + 4200, () => kin.set("resting"));
+  } else {
+    const [x, y, s] = m.kin(); kin.to(x, y); kin.set(s);
+  }
+  $("guide").innerHTML = `<b>${m.at} · ${m.title}</b>${m.why}`;
+  [...$("dots").children].forEach((b, n) => b.setAttribute("aria-current", String(n === now)));
+}
+MOMENTS.forEach((m, n) => {
+  const b = document.createElement("button");
+  b.setAttribute("aria-label", `${m.at} ${m.title}`);
+  b.addEventListener("click", () => { auto = false; show(n); });
+  $("dots").append(b);
+});
+let auto = !q.has("still");
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") { auto = false; show(now + 1); }
+  if (e.key === "ArrowLeft") { auto = false; show(now - 1); }
+});
+show(Number(q.get("at") || 0));
+setInterval(() => { if (auto) show(now + 1); }, 9000);
+</script>
+</body>
+</html>

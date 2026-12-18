@@ -12,7 +12,7 @@
 // the motes drift towards it, each with its own lag; a new home is a place they flow to, the far ones last.
 "use strict";
 
-const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
+const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   const ctx = canvas.getContext("2d");
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   // the largest mote's radius, in units
@@ -59,7 +59,30 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     x: NaN, y: 0, vx: 0, vy: 0, a: Math.random() * Math.PI * 2,
     r: Math.min(R, Math.abs(gauss()) * 0.7), u: Math.max(-1, Math.min(1, gauss() * 0.42)),
     s: Math.random(), size: 0.4 + Math.random() * 0.6,
+    // its place in the murmuration: along the ribbon (thinner toward the tips) and across it (crowding to its middle)
+    mu: Math.sign(Math.random() - 0.5) * Math.pow(Math.random(), 0.85), mv: Math.max(-1.2, Math.min(1.2, gauss() * 0.5)),
   }));
+  // the murmuration's own clock: it runs faster when kin is stirred and slower when calm, so the flock never keeps
+  // one tempo; pace is where it is heading, tempo where it is
+  let lt = Math.random() * 1000, tempo = 1, pace = 1;
+  // a feeling's shape: how much the ribbon bends and how wide it is, eased toward what the feeling wants
+  let bendMood = 1, wideMood = 1, bendWant = 1, wideWant = 1;
+  // a murmuration: a ribbon of birds that bends, stretches and wheels, the bend travelling along it; the sheet twists,
+  // and where it turns edge-on the birds crowd into a dark band that rolls along the body. e is its energy: 0 a
+  // calm drift, 1 a busy, folding flock. Gives a place relative to the flock's middle.
+  function murm(p, e) {
+    const L = U * (48 + 16 * e) * (1 + 0.5 * d), Wd = U * (19 + 7 * e) * (1 + 0.3 * d) * wideMood;
+    const u = p.mu;
+    const bend = bendMood * L * ((0.2 + 0.14 * e + 0.12 * leant[0] * e) * Math.sin(2.2 * u + lt * 0.31) + (0.07 + 0.05 * e) * Math.sin(4.1 * u - lt * 0.53 + 1.3));
+    const along = u * L * 0.5 * (1 - 0.14 * Math.sin(lt * 0.17 + u * 1.3)) + U * 1.4 * Math.sin(lt * 0.9 + p.s * 40);
+    const taper = Math.pow(Math.max(0, 1 - u * u), 0.55);
+    const pinch = 1 - 0.4 * Math.pow(0.5 + 0.5 * Math.sin(3.1 * u - lt * 0.29 + 0.7), 6);
+    const twist = Math.cos((2.2 + 1.2 * e) * u - lt * (0.42 + 0.45 * e) + 0.4 * leant[1] * Math.sin(lt * 0.2));
+    const across = p.mv * Wd * taper * pinch * (0.16 + 0.84 * Math.abs(twist)) + U * 0.8 * Math.sin(lt * 1.1 + p.s * 70);
+    const y = bend + across;
+    const head = 0.4 * Math.sin(lt * 0.043) + 0.25 * Math.sin(lt * 0.11 + 1) + 0.5 * turn * e;
+    return [along * Math.cos(head) - y * Math.sin(head), along * Math.sin(head) + y * Math.cos(head)];
+  }
   const WANT = { resting: [0, 0, 0], idle: [0, 0, 1], stirring: [0.35, 0, 0], thinking: [1, 0, 0], speaking: [0, 1, 0],
     reaching: [0.3, 0, 0, 1], reading: [0.2, 0, 0, 0, 1], making: [0.2, 0, 0, 0, 0, 1], waiting: [0, 0, 0, 0, 0, 0, 1],
     gear: [0, 0, 0, 0, 0, 0, 0, 1], remembering: [0.25, 0, 0, 0, 0, 0, 0, 0, 1] };
@@ -74,7 +97,18 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
   // the ink colour is read now and then, not every frame (reading styles each frame stalls typing), and at once when
   // the theme or the Mac's appearance changes. It is read from the page's root: WebKit does not always restyle a
   // canvas when the Mac turns dark, so the canvas's own colour can stay the old ink
-  const inkNow = () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || getComputedStyle(canvas).color;
+  // the ink carries a little of the mood's colour, mixed here as plain rgb: a canvas takes rgb in every WebKit
+  const probe = document.createElement("i");
+  probe.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;color:var(--ink)";
+  document.documentElement.append(probe);
+  const rgb = (c) => (String(c).match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  let moodRgb = null;
+  const inkNow = () => {
+    const i = rgb(getComputedStyle(probe).color);
+    if (i.length < 3) return getComputedStyle(canvas).color;
+    const m = moodRgb || i, f = 0.16;
+    return `rgb(${i.map((v, n) => Math.round(v * (1 - f) + m[n] * f)).join(",")})`;
+  };
   let ink = inkNow(), frame = 0, last = null;
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { ink = inkNow(); });
   new MutationObserver(() => { ink = inkNow(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -105,6 +139,9 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     for (let i = 0; i < 4; i++) leant[i] += (lean[i] - leant[i]) * ease(0.01);
     turn += leant[3] * step / 60;   // how far the thinking body has turned, so a change of way slows it and turns it back
     hx += (homeX - hx) * ease(0.025); hy += (homeY - hy) * ease(0.025);
+    bendMood += (bendWant - bendMood) * ease(0.004); wideMood += (wideWant - wideMood) * ease(0.004);
+    tempo += (pace * (1 + 0.8 * k + 0.4 * o) * (1 - 0.5 * d) - tempo) * ease(0.01);
+    lt += tempo * step / 60;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const B = BOX * dpr, cx = B / 2, cy = B / 2, ox = hx * dpr - cx, oy = hy * dpr - cy;
     const b = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 5.5);
@@ -115,20 +152,11 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
       let lit = 0;
       // resting: a loose, breathing flock with air between its birds, its edge slowly swelling and passing round
       // it, each bird drifting a little on its own; left alone it loosens a little, still plainly there and clear of the words
-      const ra = p.a + t * (0.05 + 0.04 * d * (p.s - 0.5));
-      const swirl = 1 + 0.2 * Math.sin(2 * ra - t * 0.3) + 0.1 * Math.sin(3 * ra + t * 0.21 + 1.7);
-      const rr = U * 20 * (0.85 + 0.3 * b) * (0.3 + p.r) * swirl * (1 + 0.7 * d);
-      const rx = cx + Math.cos(ra) * rr * 1.25 + U * 1.6 * Math.sin(t * 0.7 + p.s * 40) + d * U * 7 * Math.sin(t * 0.21 + p.s * 17);
-      const ry = cy + Math.sin(ra) * rr * 0.85 * (1 - 0.35 * d) + U * 1.3 * Math.cos(t * 0.6 + p.s * 30) + d * U * 5 * Math.cos(t * 0.17 + p.s * 23);
-      // thinking: the body slowly folds and reshapes itself, as a murmuration does: lobes swelling and passing
-      // round it, the inside turning faster than the edge, the whole drifting a little
-      const th = p.a + turn * (0.5 - 0.14 * p.r) + 0.3 * Math.sin(t * 0.8 + p.s * 6), sh = t * 0.35;
-      const lobe = 1 + leant[0] * Math.sin(2 * th - t * 0.5) + leant[1] * Math.sin(3 * th + t * 0.37 + 1.1) + leant[2] * Math.sin(5 * th - t * 0.8);
-      const tr = U * 26 * (0.35 + 0.65 * p.r / R) * lobe;
-      const bx = Math.cos(th) * tr * (1.1 + 0.15 * Math.sin(sh)), by = Math.sin(th) * tr * (0.95 - 0.12 * Math.sin(sh));
-      // the whole body bends a little, so it never sits as a plain oval
-      const bend = U * 8 * Math.sin(bx / (U * 14) + t * 0.55);
-      const tx = fx + bx, ty = fy + by + bend;
+      const [mx, my] = murm(p, 0.15 + 0.15 * b);
+      const rx = cx + mx, ry = cy + my;
+      // thinking: the murmuration busier, folding and wheeling harder, the way the question leans
+      const [nx, ny] = murm(p, 1);
+      const tx = fx + nx, ty = fy + ny;
       // speaking: a line that moves like a voice, fraying at its ends
       const u = p.u, edge = Math.sin(Math.PI * (u + 1) / 2), fray = Math.pow(Math.abs(u), 3), drift = loop(t * 0.2 + p.s);
       const wave = U * 9 * edge * swell * (0.7 + 0.3 * Math.sin(u * 23 + t * 3)) * Math.sin(u * 9 - t * 4.2);
@@ -213,7 +241,7 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
       }
       p.al = Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
     }
-    const blurPx = (5 + 9 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
+    const blurPx = (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
     // where the flock's shape would reach past the window, it is drawn in: scaled about its middle and moved, both eased
     if (Number.isFinite(x0)) {
       const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
@@ -247,7 +275,7 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     for (const p of motes) {
       lctx.globalAlpha = p.al;
       lctx.beginPath();
-      lctx.arc(p.x - dox, p.y - doy, p.size * D * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
+      lctx.arc(p.x - dox, p.y - doy, p.size * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
     }
     // a soft body under faint sharp motes: more blur while thinking, clearer while speaking
@@ -257,7 +285,7 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     last = [dox, doy, L];
     soften(layer, blurPx, dox, doy);
     // in the lattice each mote shows clearly: a full sheet of soft points
-    ctx.globalAlpha = (0.26 + 0.28 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4]) * (1 - 0.35 * d);
+    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4]) * (1 - 0.35 * d);
     ctx.drawImage(layer, dox, doy);
     if (alive) requestAnimationFrame(draw);
   }
@@ -308,6 +336,17 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
       }
     },
     attending() { return !!ring; },
+    // a feeling (ADR 0028): the flock's tempo and shape, eased in over many seconds, never a switch
+    feel({ pace: p = 1, bend = 1, wide = 1, hue = null } = {}) { pace = p; bendWant = bend; wideWant = wide; moodRgb = hue ? rgb(hue) : null; ink = inkNow(); },
+    // over time the flock grows: more birds join, at the edge of the body, one by one
+    grow(n) {
+      for (let i = 0; i < n; i++) {
+        const near = motes[Math.floor(Math.random() * motes.length)];
+        motes.push({ x: near.x, y: near.y, vx: 0, vy: 0, a: Math.random() * Math.PI * 2,
+          r: Math.min(R, Math.abs(gauss()) * 0.7), u: Math.max(-1, Math.min(1, gauss() * 0.42)), s: Math.random(), size: 0.4 + Math.random() * 0.6,
+          mu: Math.sign(Math.random() - 0.5) * Math.pow(Math.random(), 0.85), mv: Math.max(-1.2, Math.min(1.2, gauss() * 0.5)) });
+      }
+    },
     // part round a form's fields ([{left, top, width, height}], the index of the one being filled or -1), or
     // gather again (null)
     tend(boxes, focus = -1) {

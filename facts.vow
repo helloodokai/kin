@@ -75,19 +75,3 @@ fn cut_at(s: str, n: i64) -> i64
     return k;
 }
 
-// a list with one more item at the end, keeping only the last n
-pub fn keep_last(items: List[str], item: str, n: i64) -> List[str]
-  requires n >= 0
-  ensures result.len == (if items.len + 1 > n { n } else { items.len + 1 })
-  ensures n == 0 or result[result.len - 1] == item
-  example keep_last(list_of(["a", "b", "c"]), "d", 3) == list_of(["b", "c", "d"])
-  example keep_last(list(str), "a", 3) == list_of(["a"])
-{
-    var all = list(str);
-    for x in items { all.push(x); }
-    all.push(item);
-    var out = list(str);
-    let start = if all.len > n { all.len - n } else { 0 };
-    for i in start..all.len { out.push(all[i]); }
-    return out;
-}

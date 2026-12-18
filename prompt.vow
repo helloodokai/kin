@@ -1,14 +1,16 @@
 import "things";
 // Each model call gets a small prompt built fresh from the store (ADR 0003), never the whole history.
 
-pub const PROMPT_MAX: i64 = 13000;
+pub const PROMPT_MAX: i64 = 24000;
+// how much of the conversation so far a step sees, newest kept (ADR 0030)
+const TALK_SHOWN: i64 = 7000;
 const DOCS_MAX: i64 = 7500;
 // what is at hand: what is kept (at most 3) and what this conversation is about (at most 5), with what each holds
 const HAND_SHOWN: i64 = 30000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what one step knows: the outcome, where things stand, and the few documents that matter
-pub struct Step { outcome: str, earlier: str, facts: str, recent: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, hand: str, pins: str, }
+pub struct Step { outcome: str, talk: str, facts: str, recent: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, hand: str, pins: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -178,7 +180,7 @@ pub fn system_prompt() -> str {
          + "  for the token host), with numbered steps and links to register a desktop app; then signin. After that,\n"
          + "  fetch with Authorization: Bearer {{KEY}}; kin renews it.\n"
          + "- If a step failed or was refused, try another way; do not give up after one failure.\n"
-         + "- Read what they say now together with what they asked earlier and the facts: a short reply\n"
+         + "- Read what they say now together with the conversation so far and the facts: a short reply\n"
          + "  usually continues the same task. Never ask the person for something you could search for.\n"
          + "- Any action may carry facts: what you just found out that later steps need, one short line each\n"
          + "  (names, numbers, addresses, document ids). Facts so far are kept for you; do not repeat them.\n"
@@ -194,14 +196,14 @@ pub fn system_prompt() -> str {
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { earlier: "", outcome: "weather in Lisbon", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Now they say: weather in Lisbon")
-  example step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys:")
-  example step_prompt(Step { earlier: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { earlier: "", outcome: "o", facts: "Bath is 51.38, -2.36", recent: "searched 'Bath', stored as #1", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Facts so far: Bath is 51.38, -2.36\nLast steps:\nsearched")
+  example step_prompt(Step { talk: "", outcome: "weather in Lisbon", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Now they say: weather in Lisbon")
+  example step_prompt(Step { talk: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { talk: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys:")
+  example step_prompt(Step { talk: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { talk: "", outcome: "o", facts: "Bath is 51.38, -2.36", recent: "searched 'Bath', stored as #1", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Facts so far: Bath is 51.38, -2.36\nLast steps:\nsearched")
 {
     var p = "";
-    if s.earlier != "" { p += f"Earlier the person asked (oldest first):\n{clip(s.earlier, 600)}\n"; }
+    if s.talk != "" { p += f"This conversation so far, oldest first (theirs and yours; carry on from it):\n{tail(s.talk, TALK_SHOWN)}\n"; }
     p += f"Now they say: {clip(s.outcome, 400)}\n";
     if s.today != "" { p += f"Now: {s.today}\n"; }
     if s.hand != "" { p += f"At hand (on their screen; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, and when two could be meant, ask which in a few words):\n{clip(s.hand, HAND_SHOWN)}\n"; }
@@ -214,7 +216,7 @@ pub fn step_prompt(s: Step) -> str
     if s.abilities != "" { p += f"Abilities you grew (call with use, its name and input):\n{clip(s.abilities, 1200)}\n"; }
     if s.keys != "" { p += f"Keys: {clip(s.keys, 400)}\n"; }
     if s.known != "" { p += f"Known (learned before):\n{clip(s.known, 1200)}\n"; }
-    if s.before != "" { p += f"Said before, on other days (use it when it bears on this; it is what you and they said then):\n{clip(s.before, 1200)}\n"; }
+    if s.before != "" { p += f"Said before, earlier in this conversation or on other days (use it when it bears on this; it is what you and they said then):\n{clip(s.before, 2000)}\n"; }
     if s.docs != "" { p += f"Documents:\n{clip(s.docs, DOCS_MAX)}\n"; }
     p += "Next action?";
     return clip(p, PROMPT_MAX);
@@ -264,14 +266,14 @@ fn tail(s: str, n: i64) -> str
 example "a long history still fits" {
     var big = "";
     for i in 0..2000 { big = add_step(big, f"step {i} fetched something large"); }
-    let p = step_prompt(Step { earlier: "", outcome: "o", facts: big, recent: big, screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", });
+    let p = step_prompt(Step { talk: "", outcome: "o", facts: big, recent: big, screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", });
     check p.len <= PROMPT_MAX;
     check p.contains("step 1999");
     check not p.contains("step 10 ");
 }
 
 example "a follow-up carries what came before" {
-    let p = step_prompt(Step { earlier: "weather in Bath today", outcome: "what about the next few days?", facts: "Bath is 51.38, -2.36", recent: "", screen: "said: overcast, 11C", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", });
-    check p.contains("Earlier the person asked (oldest first):\nweather in Bath today\nNow they say: what about the next few days?");
+    let p = step_prompt(Step { talk: "They: weather in Bath today\nYou: Overcast, 11C.", outcome: "what about the next few days?", facts: "Bath is 51.38, -2.36", recent: "", screen: "said: overcast, 11C", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", });
+    check p.contains("This conversation so far, oldest first (theirs and yours; carry on from it):\nThey: weather in Bath today\nYou: Overcast, 11C.\nNow they say: what about the next few days?");
     check p.contains("Facts so far: Bath is 51.38");
 }

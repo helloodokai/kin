@@ -1322,7 +1322,7 @@ const HAND_HELD: i64 = 3000;
 
 // keeps a thing ("#12") or a subject (a few words) at hand beyond the conversation; past KEPT_MAX the oldest goes
 fn keep_at_hand(d: i64, what: str) uses Db {
-    let key = hand_key(what);
+    let key = hand_named(d, hand_key(what));
     if not hand_real(d, key) { return; }
     let rows = docs_of_kind(d, "hand", 50);
     for i in 0..json_len(rows, "") {
@@ -1418,12 +1418,35 @@ fn unhanded(hand: List[str], key: str) -> List[str] uses Alloc
 
 // what the model said of the conversation's things (hand: each {what, why}, or just the #id), what to keep beyond
 // it (keep) and what to let go (unhand); the conversation's things as they are now
+// the names a few words might give one of their things by: "the to watch list" is the list called To watch
+fn hand_names(words: str) -> List[str] uses Alloc
+  example hand_names("the to watch list") == list_of(["the to watch list", "to watch list", "to watch"])
+  example hand_names("mum") == list_of(["mum"])
+  example hand_names("my reminders") == list_of(["my reminders", "reminders"])
+{
+    var out = list_of([words]);
+    var w = words;
+    if w.starts_with("the ") or w.starts_with("my ") { w = w[w.find(" ") + 1..w.len]; out.push(w); }
+    if w.ends_with(" list") { out.push(w[0..w.len - 5]); }
+    return out;
+}
+
+// a few words that name one of their own things exactly are that thing, so it shows as itself; else the words
+fn hand_named(d: i64, key: str) -> str uses Db(read), Alloc {
+    if key == "" or key.starts_with("#") { return key; }
+    for n in hand_names(key) {
+        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND (lower(json_extract(body, '$.title')) = ? OR lower(json_extract(body, '$.name')) = ?) ORDER BY id DESC LIMIT 1", list_of([n, n]));
+        if json_len(rows, "") > 0 { return f"#{json_i64(rows, "0.id", 0)}"; }
+    }
+    return key;
+}
+
 fn hand_from(d: i64, a: str, hand: List[str]) -> List[str] uses Db {
     var out = hand;
     for i in 0..json_len(a, "hand") {
         let p = f"hand.{i}";
         let what = if json_has(a, f"{p}.what") { json_str(a, f"{p}.what", f"{json_i64(a, f"{p}.what", 0)}") } else { json_str(a, p, f"{json_i64(a, p, 0)}") };
-        let key = hand_key(what);
+        let key = hand_named(d, hand_key(what));
         if hand_real(d, key) { out = handed(out, key, json_str(a, f"{p}.why", "")); }
     }
     for i in 0..json_len(a, "keep") { keep_at_hand(d, json_str(a, f"keep.{i}", f"{json_i64(a, f"keep.{i}", 0)}")); }
@@ -1436,7 +1459,7 @@ fn hand_from(d: i64, a: str, hand: List[str]) -> List[str] uses Db {
 }
 
 // everything at hand, kept things first (oldest first), then the conversation's in their places:
-// [{key, why, kept, since}]; a thing kept is not shown twice, and a thing gone from the store is not shown
+// [{key, why, kept, at, since}]; a thing kept is not shown twice, and a thing gone from the store is not shown
 fn hand_all(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
     let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'hand' ORDER BY id LIMIT ?", list_of([f"{KEPT_MAX}"]));
     var out = list(str);
@@ -1451,7 +1474,7 @@ fn hand_all(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
     for e in hand {
         let key = json_str(e, "key", "");
         if seen.contains(f"\n{key}\n") or not hand_real(d, key) { continue; }
-        out.push(f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": false, \"since\": \"\"}}");
+        out.push(f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": false, \"at\": {json_i64(e, "at", 0)}, \"since\": \"\"}}");
     }
     return out;
 }
@@ -1533,16 +1556,19 @@ fn hand_photo(d: i64, hand: List[str]) -> i64 uses Db(read), Alloc {
 }
 
 // at_hand: what is at hand, for the edge of the screen, kept things first and then the conversation's:
-// [{key, label, kind, photo, recall, page, why, kept, since}]
+// [{key, label, kind, mark, photo, recall, page, why, kept, at, since}]; `at` says when a thing of the conversation was
+// last part of it, so the page can light what the newest answer touched
 pub fn at_hand() -> str uses Db, Clock {
     let d = open();
     let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     let year = today_utc()[0..4];
+    let today = day_of(t.now, now_local());
     var out = list(str);
     for e in hand_all(d, t.hand) {
         let key = json_str(e, "key", "");
         let it = hand_item(d, key, year, HAND_RECALL);
-        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(hand_page(d, key))}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": {if json_bool(e, "kept", false) { "true" } else { "false" }}, \"since\": {json_quote(json_str(e, "since", ""))}}}");
+        let body = if key.starts_with("#") { json_str(get_doc(d, parse_i64(key[1..key.len], 0)), "body", "") } else { "" };
+        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"mark\": {json_quote(hand_mark(it[1], body, today))}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(hand_page(d, key))}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": {if json_bool(e, "kept", false) { "true" } else { "false" }}, \"at\": {json_i64(e, "at", 0)}, \"since\": {json_quote(json_str(e, "since", ""))}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";

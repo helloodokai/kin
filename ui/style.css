@@ -178,6 +178,20 @@ body.asking #caret { top: calc(50% + 13px); }
 body.busy #caret, body.busy #guess { opacity: 0; }
 body.answered #say { opacity: 0; }
 #line:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
+/* handed over: the letters lift one after another as kin takes them and settle softer, then a slow light passes
+   through them while kin works; as the answer begins they rise and dissolve toward the flock */
+#say.sent:not(.long) #line { -webkit-text-fill-color: transparent; }
+body.busy #guess.sent, body.answered #say.sent { opacity: 1; }
+#guess.sent { text-shadow: none; }
+#guess.sent span { opacity: 1; filter: none; transform: none;
+  animation: taken 900ms cubic-bezier(.3, .7, .2, 1) forwards, mulling 2.8s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 18ms), calc(900ms + var(--i) * 55ms); }
+#guess.sent.gone span { animation: rise 650ms ease-in forwards; animation-delay: calc(var(--i) * 10ms); }
+@keyframes taken { 0% { opacity: 1; transform: none; } 35% { opacity: 1; transform: translateY(-6px); } 100% { opacity: .4; transform: none; } }
+@keyframes mulling { 0%, 100% { opacity: .4; transform: none; } 50% { opacity: .8; transform: translateY(-1.5px); } }
+@keyframes rise { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), calc(var(--dy) * 2.5)); } }
+#say.sent.long #line { -webkit-text-fill-color: var(--ink); animation: mulling-whole 2.8s ease-in-out infinite; }
+@keyframes mulling-whole { 0%, 100% { opacity: .45; } 50% { opacity: .75; } }
 body.asking #line, body.asking #guess { font-size: 16px; }
 body.asking #say { opacity: .5; }
 body.asking #say:focus-within, body.asking #say:hover { opacity: 1; }
@@ -367,51 +381,67 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 /* at hand (ADR 0025): the edge, along the left side. Each thing is itself, small and quiet until touched; it forms
    out of blur and dissolves back. The cross to let it go shows only on hover. */
 #hand { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 18px;
-  z-index: 4; pointer-events: none; }
-#hand .at { display: flex; align-items: center; gap: 10px; opacity: 0; filter: blur(6px);
+  align-items: flex-start; z-index: 4; pointer-events: none; }
+#hand .at { display: flex; align-items: center; gap: 12px; min-height: 42px; opacity: 0; filter: blur(6px);
   transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
 #hand .at.on { opacity: .55; filter: blur(0); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
-/* the few things kept beyond the conversation sit at the top, with a little more space before the conversation's */
-#hand .at.kept + .at:not(.kept) { margin-top: 14px; }
+/* what the newest answer was about stands out until the next */
+#hand .at.on.lit, #hand .at.on:hover { opacity: 1; }
+/* under the hand a thing comes forward: its name in kin's ink, its ring a little firmer */
+#hand .at.on:hover .name, #hand .at.minded .name { color: var(--ink); }
+#hand .at.on:hover .face.marked:not(.photo), #hand .at.minded .face.marked:not(.photo) { box-shadow: inset 0 0 0 1px var(--soft); }
+/* one let go leaves the column at once and dissolves where it was, so the others close up smoothly */
+#hand .at.going { position: absolute; left: 0; pointer-events: none; }
+/* the few things kept beyond the conversation sit at the top, a little apart from the conversation's */
+#hand .at.kept + .at:not(.kept) { margin-top: 16px; }
 /* a new name or mark dissolves and forms again in place */
 #hand .at .face, #hand .at .name { transition: filter .3s ease, opacity .3s ease; }
 #hand .at.changing .face, #hand .at.changing .name { filter: blur(5px); opacity: 0; }
 /* while one is brought to mind the others step back, so it reads on its own */
-#hand.minding .at.on:not(.minded) { opacity: .2; }
-#hand .at:hover { opacity: 1; }
-#hand .face { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; overflow: hidden; cursor: pointer;
-  display: grid; place-items: center; font: inherit; font-size: 12px; letter-spacing: .04em; color: var(--ink);
-  background: none; box-shadow: inset 0 0 0 1px var(--line); }
+#hand.minding .at.on:not(.minded) { opacity: .22; }
+/* each as itself: initials or a face in a ring, a time or a day for an event, a sender for a message in a softer
+   square, a picture for a photo, and a soft dot for the rest */
+#hand .face { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; padding: 0; overflow: hidden; cursor: pointer;
+  display: grid; place-items: center; font: inherit; font-size: 14px; letter-spacing: .03em; color: var(--ink);
+  background: none; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .3s ease, filter .3s ease, opacity .3s ease; }
 #hand .face img { width: 100%; height: 100%; object-fit: cover; }
-#hand .face.photo { border-radius: 8px; }
-#hand .face:not(.person):not(.photo) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 13px; }
-#hand .name { font-size: 12px; color: var(--soft); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#hand .drop { border: 0; background: none; color: var(--soft); font: inherit; font-size: 13px; cursor: pointer; opacity: 0;
+#hand .face.event { font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#hand .face.message { border-radius: 10px; font-size: 12px; }
+#hand .face.photo { border-radius: 10px; box-shadow: none; }
+#hand .face:not(.marked) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 17px; }
+#hand .name { font-size: 14px; color: var(--soft); max-width: 180px; transition: color .3s ease, filter .3s ease, opacity .3s ease; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hand .drop { border: 0; background: none; color: var(--soft); font: inherit; font-size: 15px; cursor: pointer; opacity: 0;
   transition: opacity .3s ease; padding: 2px 4px; }
 #hand .at:hover .drop { opacity: .8; }
 @media (max-width: 900px) { #hand .name { opacity: 0; transition: opacity var(--fade) ease; } #hand .at:hover .name { opacity: 1; } }
-#hand .all { align-self: flex-start; margin: 4px 0 0 2px; border: 0; padding: 2px 0; background: none; font: inherit;
-  font-size: 12px; color: var(--soft); cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity var(--fade) ease; }
+/* letting them all go sits under the column, out of it, so its coming and going never moves the things */
+#hand .all { position: absolute; top: 100%; left: 2px; margin-top: 14px; border: 0; padding: 2px 0; background: none; font: inherit;
+  white-space: nowrap; font-size: 12px; color: var(--soft); cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity var(--fade) ease; }
 #hand:hover .all { opacity: .7; }
 #hand .all:hover { opacity: 1; }
 body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
-/* a thing at hand, brought to mind: no box, a soft fall of the page's colour so the words stay clear of the flock */
-#recall { position: fixed; left: 76px; width: 280px; z-index: 5; padding: 26px 30px; pointer-events: none;
-  background: radial-gradient(closest-side, var(--bg) 62%, transparent); opacity: 0; filter: blur(8px);
+/* a thing at hand, brought to mind: its words on the room itself, no box and no veil; the flock keeps clear of them */
+#recall { position: fixed; left: 214px; width: 360px; z-index: 5; padding: 28px 34px; pointer-events: none;
+  opacity: 0; filter: blur(8px);
   transform: translateX(-8px); transition: opacity .6s ease, filter .6s ease, transform .6s ease; }
 #recall.on { opacity: 1; filter: blur(0); transform: none; }
 #recall img { display: block; width: 100%; max-height: 220px; object-fit: cover; margin-bottom: 14px;
   -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent); mask-image: radial-gradient(closest-side, #000 62%, transparent); }
 #recall p { margin: 0; }
-#recall .title { font-size: 18px; line-height: 1.35; color: var(--ink); }
+#recall .title { font-size: 21px; line-height: 1.3; color: var(--ink); letter-spacing: -.005em; }
 /* why it is at hand, in kin's soft voice, above the thing itself */
-#recall .why { margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--soft); letter-spacing: .01em; }
-#recall .facts { margin-top: 6px; font-size: 13px; color: var(--soft); letter-spacing: .01em; }
-#recall .said { margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ink); opacity: .8; }
-#recall ul { margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.6; color: var(--ink); opacity: .8; }
-#recall li.more { color: var(--soft); font-size: 13px; letter-spacing: .01em; }
+#recall .why { margin-bottom: 10px; font-size: 14px; line-height: 1.45; color: var(--soft); letter-spacing: .01em; }
+#recall .facts { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--soft); letter-spacing: .01em; }
+#recall .said { margin-top: 12px; font-size: 16px; line-height: 1.55; color: var(--ink); opacity: .85; }
+/* a list as its items, each set off by a soft dot rather than a bullet */
+#recall ul { margin: 12px 0 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.7; color: var(--ink); opacity: .85; }
+#recall li { position: relative; padding-left: 16px; }
+#recall li::before { content: ""; position: absolute; left: 2px; top: .8em; width: 4px; height: 4px; border-radius: 50%; background: var(--soft); }
+#recall li.done { color: var(--soft); text-decoration: line-through; text-decoration-color: var(--line); }
+#recall li.more { padding-left: 0; color: var(--soft); font-size: 14px; letter-spacing: .01em; }
+#recall li.more::before { content: none; }
 /* a page comes to mind as itself, half size, its edges melting into the dark; a file as its own words, fading out;
-   a photo larger. Never framed: the veil behind is the same soft dark as for everything else. */
+   a photo larger. Never framed, and nothing behind it. */
 #recall.page { width: 470px; padding: 30px; }
 #recall.doc, #recall.photo { width: 380px; }
 #recall.photo img { max-height: 340px; }

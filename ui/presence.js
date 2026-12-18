@@ -110,7 +110,6 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
     const b = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 5.5);
     const fx = cx + U * 8 * Math.sin(t * 0.31) * k, fy = cy + U * 5 * Math.sin(t * 0.43 + 0.6) * k;
       const swell = 0.55 + 0.45 * Math.sin(t * 2.1) * Math.sin(t * 0.83 + 1.3);
-    lctx.clearRect(0, 0, B, B);
     lctx.fillStyle = ink;
     for (const p of motes) {
       let lit = 0;
@@ -227,21 +226,39 @@ const Presence = (canvas, { count = 420, scale = 1, at = null } = {}) => {
       held.mx = mx; held.my = my;
     }
     keepInside(blurPx);   // and should a mote still stray (a spring's overshoot), it is held inside
+    // the motes are drawn where they are, not where they are going: on a move they trail behind their new home,
+    // so the square they are drawn in is placed (and grown) round the motes themselves, with room for the blur,
+    // and none is ever cut off at its edge
+    let qx0 = Infinity, qx1 = -Infinity, qy0 = Infinity, qy1 = -Infinity;
+    for (const p of motes) {
+      if (p.x < qx0) qx0 = p.x; if (p.x > qx1) qx1 = p.x;
+      if (p.y < qy0) qy0 = p.y; if (p.y > qy1) qy1 = p.y;
+    }
+    const pad = blurPx * 3 + R * D * 3 + 8 * dpr;
+    const need = Math.max(qx1 - qx0, qy1 - qy0) + 2 * pad;
+    if (Number.isFinite(need) && need > layer.width) {
+      BOX = Math.ceil(need / dpr) + 60;
+      layer.width = layer.height = BOX * dpr;
+      lctx.fillStyle = ink;
+    }
+    const L = layer.width;
+    const dox = Number.isFinite(qx0) ? (qx0 + qx1) / 2 - L / 2 : ox, doy = Number.isFinite(qy0) ? (qy0 + qy1) / 2 - L / 2 : oy;
+    lctx.clearRect(0, 0, L, L);
     for (const p of motes) {
       lctx.globalAlpha = p.al;
       lctx.beginPath();
-      lctx.arc(p.x - ox, p.y - oy, p.size * D * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
+      lctx.arc(p.x - dox, p.y - doy, p.size * D * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
     }
     // a soft body under faint sharp motes: more blur while thinking, clearer while speaking
     // only where kin was last drawn is cleared, not the whole window
     if (last) ctx.clearRect(last[0] - 40, last[1] - 40, last[2] + 80, last[2] + 80);
     else ctx.clearRect(0, 0, canvas.width, canvas.height);
-    last = [ox, oy, B];
-    soften(layer, blurPx, ox, oy);
+    last = [dox, doy, L];
+    soften(layer, blurPx, dox, doy);
     // in the lattice each mote shows clearly: a full sheet of soft points
     ctx.globalAlpha = (0.26 + 0.28 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4]) * (1 - 0.35 * d);
-    ctx.drawImage(layer, ox, oy);
+    ctx.drawImage(layer, dox, doy);
     if (alive) requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);

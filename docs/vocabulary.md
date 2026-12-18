@@ -130,7 +130,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **pin** | a small live thing kin keeps in view down the right edge because the person keeps wanting it (the 8am weather, the next train, a timer); faint until looked at, dropped with a word | | widget, tile, card |
 | **spread** | a few things side by side for one task (the packing list, the bookings, a map), centred as one | | workspace, dashboard, split view |
 | **the whole screen** | an app or thing given the full window for as long as the work needs it, then given back | | full screen mode, fullscreen app |
-| **surface** | where an app is: a sheet a step lighter than kin's room (a step lifted in the dark), forming under a spread's panes, a pin or the whole screen and sinking back as the screen narrows. The thread, the line and the flock stay on the room around it, so it is plain where kin ends and the app begins | `--surface`, `#surface` | panel, card, window |
+| **surface** | the app that has kin's attention taking over the whole screen, edge to edge: the room itself eases into the app's shade, and back as the screen narrows. Never a window, frame or box | `--surface`, `body.surface` | window, panel, card, frame |
 | **parts** | what the page knows how to draw, in kin's look: words, list, table, chart, form, picture, film, map, 3D object, timeline, editor, pin. The model picks and fills them; it never writes HTML | | components, widgets, elements |
 | **spot** | where a pin or part has learned to sit for this person; kept, so adapting never shuffles | | position, slot |
 | **map** | places from the store drawn on plain muted tiles kept through a door; a still until looked at | | |

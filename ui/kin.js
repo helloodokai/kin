@@ -1005,7 +1005,8 @@ function sprout(id, word, state) {
   p.to(x, y);
   p.set(state);
   label.style.left = `${x}px`; label.style.top = `${y + 34}px`;
-  label.textContent = word;
+  label.append(Blocks.el("span", "about", ""), Blocks.el("span", "doing", ""));
+  offshootSays(label, "", word);
   label.addEventListener("click", () => home(id));
   c.getBoundingClientRect();          // let the start state apply before it fades in
   c.classList.add("on");
@@ -1015,6 +1016,19 @@ function sprout(id, word, state) {
   return s;
 }
 const said = (l) => (l.type === "signin" ? "waiting for you to sign in" : l.text || "thinking it through").toLowerCase();
+// an offshoot's line, set as the thread is: what it is off doing, firm in ink, and under it what it is doing now;
+// each part's words dissolve and form again as they change, as the gist's do
+function offshootSays(label, about, doing) {
+  for (const [el, words] of [[label.querySelector(".about"), about], [label.querySelector(".doing"), doing]]) {
+    if (el.dataset.words === words) continue;
+    el.dataset.words = words;
+    const next = () => { el.classList.remove("go"); el.replaceChildren(...letters(words)); };
+    if (el.childElementCount) { el.classList.add("go"); setTimeout(next, 600); } else next();
+  }
+}
+async function awayAbout(id) {
+  try { return (await vow.away_gist(id)) || ""; } catch (_) { return ""; }
+}
 async function away(id, last) {
   const s = sprout(id, said(last), moving(last.doing));
   let blocks = [last];
@@ -1022,7 +1036,7 @@ async function away(id, last) {
     while (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type)) {
       const l = blocks[blocks.length - 1];
       // kin's own thinking has no words of its own: the offshoot keeps saying what it is about
-      if (l.text || l.type === "signin") s.label.textContent = said(l);
+      if (l.text || l.type === "signin") offshootSays(s.label, await awayAbout(id), said(l));
       s.p.set(l.type === "signin" ? "waiting" : moving(l.doing));
       if (l.type === "signin") window.open(l.url);
       if (l.jobs && l.jobs.length) await hear(l.jobs);
@@ -1033,10 +1047,9 @@ async function away(id, last) {
   }
   s.blocks = blocks;
   s.p.set("waiting");
-  // done, it says what it was about, in ink: a quiet way to bring it home
-  let about = "";
-  try { about = (await vow.away_gist(id)) || ""; } catch (_) { about = ""; }
-  s.label.textContent = about || "ready";
+  // done, it says what it was about, and under it that it is ready: a quiet way to bring it home
+  const about = await awayAbout(id);
+  offshootSays(s.label, about, about ? "ready to come back" : "ready");
   s.label.classList.add("ready");
   homeWhenFree();
 }

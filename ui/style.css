@@ -370,6 +370,10 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
   transition: opacity .3s ease; padding: 2px 4px; }
 #hand .at:hover .drop { opacity: .8; }
 @media (max-width: 900px) { #hand .name { opacity: 0; transition: opacity var(--fade) ease; } #hand .at:hover .name { opacity: 1; } }
+#hand .all { align-self: flex-start; margin: 4px 0 0 2px; border: 0; padding: 2px 0; background: none; font: inherit;
+  font-size: 12px; color: var(--soft); cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity var(--fade) ease; }
+#hand:hover .all { opacity: .7; }
+#hand .all:hover { opacity: 1; }
 body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
 /* a thing at hand, brought to mind: no box, a soft fall of the page's colour so the words stay clear of the flock */
 #recall { position: fixed; left: 76px; width: 280px; z-index: 5; padding: 26px 30px; pointer-events: none;

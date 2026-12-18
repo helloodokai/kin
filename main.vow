@@ -2510,6 +2510,16 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
         t.unshown = "";
         return show_block(d, t, put_kind, id, "");
     }
+    // a put that says what to tell them once it is kept is the whole answer: said at once, with no second model call
+    let told = json_str(a, "text", "").trim();
+    if k == "put" and w.ok and told != "" and t.unshown == "" and not t.unasked {
+        t.restyle = false;
+        answered(d, t, 0, told);
+        let b = say_block(told);
+        t.screen = block_line(b);
+        t.active = false;
+        return f"[{b}]";
+    }
     // what was read (search results, pages) is what later fetch addresses must come from
     if w.full != "" { t.read = tail_of(f"{t.read}\n{w.full}", READ_MAX); }
     if not w.ok { t.failed = true; t.misses += 1; }
@@ -2617,7 +2627,7 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model {
 }
 
 fn out_of_steps() -> str {
-    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as the facts allow, in at most 120 words: the plan, the pick, the figure, with anything you could not check given as a rough estimate and marked so. Never describe your own steps or quote your own refusals. Only if the facts hold nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
+    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as the facts allow, in at most 120 words: the plan, the pick, the figure, with anything you could not check given as a rough estimate and marked so. Write to them in plain sentences, with no headings or labels such as Plan:. Never describe your own steps or quote your own refusals. Only if the facts hold nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
 }
 
 fn show_block(d: i64, mut t: Thread, kind: str, id: i64, line: str) -> str {

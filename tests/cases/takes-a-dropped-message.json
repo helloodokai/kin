@@ -1,0 +1,5 @@
+{"name": "takes-a-dropped-message",
+ "turns": [{"drop": {"name": "Supper on Friday.eml", "text": "From: Rosa Delgado <rosa@example.com>\nTo: me@example.com\nDate: Thu, 17 Dec 2026 18:20:00 +0000\nSubject: Supper on Friday\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\nShall we say 7:30 at the Lantern? I'll bring the caf=C3=A9 beans."}},
+           {"text": "What time does she suggest?", "now": "2026-12-18T10:00"}],
+ "screen": ["7:30"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'message'", "is": "1"}]}

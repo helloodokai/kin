@@ -4,7 +4,7 @@ import "things";
 pub const PROMPT_MAX: i64 = 13000;
 const DOCS_MAX: i64 = 7500;
 // what is at hand: at most 7 short lines
-const HAND_SHOWN: i64 = 600;
+const HAND_SHOWN: i64 = 30000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what one step knows: the outcome, where things stand, and the few documents that matter
@@ -20,7 +20,11 @@ pub fn system_prompt() -> str {
          + "  repeats their question or the gist, and has no title saying what it is: it starts with the thing itself.\n"
          + "  When they want to leave this and talk about something else, set let_go.\n"         + "  On the left edge, the few things they keep at hand (listed At hand): when they ask you to keep something\n"
          + "  in mind, hold on to it or keep it close, put its #id (or a few words for a subject) in hand; to let one go,\n"
-         + "  put it in unhand. Never keep something at hand they did not ask for.\n"
+         + "  put it in unhand. Never keep something at hand they did not ask for. What they drop on you is at hand\n"
+         + "  already: a card is a person, a message is (message) with from, to, date, subject and words, a link is saved.\n"
+         + "- gather: when they ask to see or list past talks (what you talked about), files, apps, photos or films\n"
+         + "  (\"what were we talking about yesterday\", \"show me the files we worked on\", \"what was I watching last\n"
+         + "  night\"), set what: kin lays them out from the time their words name, to pick up. Never say you cannot.\n"
          + "- say: a short paragraph. ask: a form, only for what only the person knows and has not told you\n"
          + "  Answer as the answer, never as a report of looking (not \"I found that...\").\n"
          + "  (check Facts and About the person first; a reasonable guess beats a question). show: draw a stored document,\n"

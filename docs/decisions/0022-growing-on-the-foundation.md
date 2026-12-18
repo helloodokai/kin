@@ -1,6 +1,7 @@
 # 0022: Growing on the foundation: abilities and apps work with the person's things through kin
 
-Status: accepted (the read-only proof waits on Vow's Net(read))
+Status: accepted, built (Vow v0.43.0's Net(read): a reading ability's card says "reading only" and the compiler
+refuses it a send, E0596, so it runs unasked)
 Scope: fold.vow (`to_keep`, `fold`), `thing_from`, the `origin` field; kind `run`, `run_minutes`, `next_run`, the
 keeper's `due_runs`, `call_ability`, `ran`; grow.sh's test step, `tested`; `app_things`, `app_keep`,
 `kin.things`/`kin.keep` in blocks.js; `reach`, `turn_off`; docs/foundation.md F6

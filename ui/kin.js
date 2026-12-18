@@ -143,6 +143,7 @@ async function present(blocks, asked = "", picture = "") {
   if (nodes.length && !live) { kin.set("speaking"); await wait(1100); }
   thinking.classList.remove("on");
   kin.set("resting");
+  feelNow();
   if (!live) await wait(FADE / 2);
   stage.classList.remove("out");
   if (!live) stage.classList.add("in");
@@ -246,6 +247,20 @@ let recalling = null;
 function bringToMind(at, it) {
   recalling = at;
   const parts = [];
+  // a page (an app, an HTML file) comes to mind as itself; a file's words as words, set as kin sets them
+  recallEl.className = it.page ? "page" : it.kind === "file" ? "doc" : it.photo ? "photo" : "";
+  if (it.page) {
+    const view = Blocks.el("div", "view");
+    view.append(Blocks.glimpse(it.page));
+    parts.push(view, Blocks.el("p", "title", it.label), Blocks.el("p", "since", sinceWords(it.since)));
+    return showRecall(at, parts);
+  }
+  if (it.kind === "file") {
+    const words = Blocks.say({ text: it.recall || "" });
+    words.classList.add("words");
+    parts.push(Blocks.el("p", "title", it.label), words, Blocks.el("p", "since", sinceWords(it.since)));
+    return showRecall(at, parts);
+  }
   if (it.photo) {
     const img = document.createElement("img");
     img.alt = "";
@@ -267,6 +282,9 @@ function bringToMind(at, it) {
     parts.push(ul);
   }
   parts.push(Blocks.el("p", "since", sinceWords(it.since)));
+  showRecall(at, parts);
+}
+function showRecall(at, parts) {
   recallEl.replaceChildren(...parts);
   recallEl.hidden = false;
   const a = at.getBoundingClientRect(), h = recallEl.offsetHeight;
@@ -393,7 +411,47 @@ async function draw(b) {
     both.append(Blocks.say({ type: "say", text: b.text }), shown);
     return both;
   }
+  if (b.type === "gathered") return Blocks.gathered(b, pickUp);
   return Blocks.say(b);
+}
+
+// a feeling (ADR 0028): how this moment feels to kin moves the flock (its tempo and shape) and tints the light, a
+// little and slowly; with nothing fresh, kin's temperament, which is what it has felt most with this person. A flock
+// that has known them longer has more birds in it.
+const FEELS = {
+  calm: { pace: 0.65, bend: 0.8, wide: 1.1, hue: "rgb(96 140 200)", amt: 3 },
+  warm: { pace: 0.85, bend: 1, wide: 1.1, hue: "rgb(222 150 80)", amt: 4 },
+  bright: { pace: 1.25, bend: 1.15, wide: 1, hue: "rgb(236 200 90)", amt: 4 },
+  playful: { pace: 1.55, bend: 1.45, wide: 0.95, hue: "rgb(206 110 190)", amt: 3 },
+  curious: { pace: 1.15, bend: 1.2, wide: 0.9, hue: "rgb(80 180 170)", amt: 3 },
+  focused: { pace: 1, bend: 0.65, wide: 0.75, hue: "rgb(120 130 220)", amt: 2 },
+  tender: { pace: 0.7, bend: 0.9, wide: 1.15, hue: "rgb(222 130 150)", amt: 3 },
+  concerned: { pace: 0.8, bend: 0.75, wide: 0.85, hue: "rgb(130 120 170)", amt: 2 },
+};
+let grown = 0;
+async function feelNow() {
+  let f = null;
+  try { f = JSON.parse(await vow.feeling()); } catch (_) { return; }
+  const word = f.now || f.often, m = FEELS[word] || FEELS.calm;
+  const root = document.documentElement.style;
+  root.setProperty("--mood", m.hue);
+  root.setProperty("--mood-amt", `${f.now ? m.amt : m.amt / 2}%`);
+  kin.feel(m);
+  const want = Math.min(360, Math.round((f.days || 0) * 6));
+  if (want > grown) { kin.grow(want - grown); grown = want; }
+}
+feelNow();
+
+// picking something up from a gathering: a talk is gone back to; anything else is put at hand, where the flock
+// greets it, and stays marked as in mind here
+async function pickUp(it, el) {
+  if (it.kind === "talk") return go({ text: `Back to ${it.label}` });
+  if (el.classList.contains("picked")) return;
+  el.classList.add("picked");
+  notice(el, 1600);
+  await vow.hand(Number(String(it.key).slice(1)));
+  keepHand();
+  line.focus({ preventScroll: true });
 }
 
 // secrets go to the keychain first; the turn only hears that they were kept
@@ -724,8 +782,10 @@ document.getElementById("say").addEventListener("submit", (ev) => {
   go(input, thumb ? thumb.src : "");
 });
 
-// A photo or a file dropped or pasted anywhere is held beside the line, small and quiet, until the next words
-// go with it (or none: kin works out what it is for). Photos are made smaller here, so what kin keeps is light.
+// Anything dropped or pasted on kin (ADR 0026): a photo, a file, a message from Mail, a card from Contacts, a link
+// or some words. It is kept as what it is and put at hand, where the flock greets it, and held beside the line,
+// small and quiet, saying what it is, until the next words go with it. Photos are made smaller here, so what kin
+// keeps is light.
 const heldEl = document.getElementById("held");
 let holding = null;
 function release() {
@@ -755,27 +815,41 @@ async function take(file) {
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     const b64 = c.toDataURL("image/jpeg", 0.85).split(",")[1];
     const id = Number(await vow.put("photo", b64));
+    await vow.hand(id);
+    keepHand();
     const thumb = document.createElement("img");
     thumb.src = url; thumb.alt = "";
     return hold(id, file.name || "a photo", thumb);
   }
-  if (TEXTY.test(file.type) || /\.(txt|md|csv|json|tsv|log|html?|ics|vcf|eml)$/i.test(file.name)) {
+  if (TEXTY.test(file.type) || /\.(txt|md|csv|json|tsv|log|html?|ics|vcf|eml|emlx)$/i.test(file.name)) {
     if (file.size > 2e6) return note("That file is too big for me to read yet."), setTimeout(() => note(""), 2600);
-    const id = Number(await vow.put("file", `${file.name}\n${await file.text()}`));
-    return hold(id, file.name, Blocks.el("span", "doc", ""));
+    return takeWords(file.name, await file.text());
   }
-  note("I can take photos and text files for now.");
+  note("I can take photos, messages, cards, links and text for now.");
   setTimeout(() => note(""), 2600);
+}
+// words that arrive without a file (a link, a dragged passage) or a file kin can read: kept as what they are
+async function takeWords(name, text) {
+  if (!text.trim()) return;
+  const got = JSON.parse(await vow.take(name, text));
+  keepHand();
+  return hold(got.id, got.label, Blocks.el("span", "doc", ""));
 }
 // something held over the window stirs the point, as if it leans in
 document.addEventListener("dragover", (ev) => { ev.preventDefault(); document.body.classList.add("dragging"); kin.set("stirring"); });
 document.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) { document.body.classList.remove("dragging"); kin.set("resting"); } });
 document.addEventListener("drop", (ev) => {
-  ev.preventDefault();
   document.body.classList.remove("dragging");
   kin.set("resting");
-  const f = ev.dataTransfer && ev.dataTransfer.files[0];
-  if (f) take(f);
+  // words dropped into the line itself are typing, not something handed over
+  if (ev.target === line && ev.dataTransfer && !ev.dataTransfer.files.length) return;
+  ev.preventDefault();
+  const dt = ev.dataTransfer;
+  if (!dt) return;
+  const f = dt.files[0];
+  if (f) return take(f);
+  const link = (dt.getData("text/uri-list") || "").split("\n").find((l) => l && !l.startsWith("#"));
+  takeWords("", (link || dt.getData("text/plain") || "").trim());
 });
 document.addEventListener("paste", (ev) => {
   const f = [...(ev.clipboardData ? ev.clipboardData.files : [])][0];

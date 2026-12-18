@@ -313,6 +313,8 @@ const Blocks = (() => {
     requestAnimationFrame(() => view.classList.add("on"));
     // the player is asked for once the page has stepped back, so it forms over the still, not over the answer
     setTimeout(() => { if (watching === url && typeof vow !== "undefined") vow.film_play(url, AT.top, AT.side, AT.bottom); }, 450);
+    // kept as watched, so "what was I watching last night" has an answer (ADR 0027)
+    if (typeof vow !== "undefined" && vow.watched) vow.watched(url, alt || site(url));
   }
   function unwatch() {
     if (!watching) return;
@@ -571,6 +573,86 @@ const Blocks = (() => {
     return f;
   }
 
+  // a glimpse of a page as it comes to mind: drawn at full width and shown small, untouchable, in the same closed
+  // frame an app runs in but with nothing of kin's to reach (its kin calls answer emptily), so it looks as it is
+  function glimpse(html, width = 820) {
+    const f = el("iframe", "glimpse");
+    f.setAttribute("sandbox", "allow-scripts");
+    f.setAttribute("aria-hidden", "true");
+    f.tabIndex = -1;
+    const css = getComputedStyle(document.documentElement);
+    const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}`).join(";");
+    f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">`
+      + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
+      + `font:300 17px/1.55 system-ui,-apple-system,sans-serif;width:${width}px;overflow:hidden}</style>`
+      + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),file(){}};`
+      + `addEventListener("DOMContentLoaded",()=>new ResizeObserver(()=>parent.postMessage({glimpse:Math.ceil(document.body.getBoundingClientRect().height)},"*")).observe(document.body))<\/script>`
+      + `</head><body>${String(html)}</body></html>`;
+    // it says how tall it is, so it takes only the room it needs
+    const sized = (ev) => {
+      if (!f.isConnected && f.dataset.seen) return removeEventListener("message", sized);
+      if (ev.source !== f.contentWindow || typeof (ev.data && ev.data.glimpse) !== "number") return;
+      f.dataset.seen = "1";
+      f.style.height = `${Math.min(Math.max(ev.data.glimpse, 80), 1200)}px`;
+    };
+    addEventListener("message", sized);
+    return f;
+  }
+
+  // a gathering (ADR 0027): the past laid out to pick up, newest first. Talks are lines, pages are glimpses, files
+  // their words, photos and films their pictures. Each forms in turn; a touch on one is pick(item, its element).
+  function gathered(b, pick) {
+    const box = el("div", "gathered");
+    const items = b.items || [];
+    if (!items.length) {
+      box.append(el("p", "none", b.what === "talks" ? "Nothing we talked about then." : `No ${b.what} from then.`));
+      return box;
+    }
+    const talks = el("div", "talks"), things = el("div", "things");
+    items.forEach((it, i) => {
+      const one = el("div", `got ${it.kind}`);
+      one.tabIndex = 0;
+      one.setAttribute("role", "button");
+      one.style.transitionDelay = `${Math.min(i, 12) * 70}ms`;
+      if (it.kind === "talk") {
+        one.append(el("p", "label", it.label), el("p", "when", whenWords(it.at)));
+        if (it.said) one.append(el("p", "said", it.said));
+        talks.append(one);
+      } else {
+        const face = el("div", "face");
+        if (it.page) face.append(glimpse(it.page));
+        else if (it.photo) { const img = el("img"); img.alt = ""; source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; }); face.append(img); }
+        else if (it.url) {
+          const img = el("img"); img.alt = "";
+          if (typeof vow !== "undefined") vow.film_poster(it.url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; });
+          face.append(img);
+          face.insertAdjacentHTML("beforeend", PLAY);
+          face.querySelector("svg")?.addEventListener("click", (ev) => { ev.stopPropagation(); watch(it.label, it.url, img.src); });
+        } else face.append(say({ text: it.text || "" }));
+        one.append(face, el("p", "label", it.label), el("p", "when", whenWords(it.at)));
+        things.append(one);
+      }
+      const go = () => pick(it, one);
+      one.addEventListener("click", go);
+      one.addEventListener("keydown", (ev) => { if (ev.key === "Enter") go(); });
+    });
+    if (talks.children.length) box.append(talks);
+    if (things.children.length) box.append(things);
+    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
+    return box;
+  }
+  // when something was, as a person says it: "9:40", "yesterday at 21:10", "Tuesday 15 December"
+  function whenWords(at) {
+    const t = at ? new Date(String(at).replace(" ", "T") + (String(at).length > 16 ? "Z" : "")) : null;
+    if (!t || isNaN(t)) return "";
+    const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((day(new Date()) - day(t)) / 864e5);
+    const time = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (days === 0) return time;
+    if (days === 1) return `yesterday at ${time}`;
+    return t.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  }
+
   // {columns, rows} or a list of objects
   function table(data) {
     let columns = data.columns, rows = data.rows;
@@ -661,5 +743,5 @@ const Blocks = (() => {
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text) => shortened(String(text || "").trim(), LONG);
-  return { say, ask, show, table, chart, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
+  return { say, ask, show, table, chart, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
 })();

@@ -1,6 +1,6 @@
 # 0026: Beyond the window: anything dropped on kin, kin within reach, pointing and speaking together
 
-Status: proposed
+Status: accepted (drops built; kin within reach and point and speak to come)
 Scope: drops in ui/kin.js and `request`; a small window of kin's own outside the main one; the presence;
 docs/foundation.md F7.3
 

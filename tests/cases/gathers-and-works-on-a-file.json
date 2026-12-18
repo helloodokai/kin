@@ -1,0 +1,6 @@
+{"name": "gathers-and-works-on-a-file",
+ "turns": [{"drop": {"name": "packing.md", "text": "# Packing for Lisbon\n\n- passport\n- adapter\n- sun cream"}},
+           {"text": "Keep this in mind.", "now": "2026-12-17T10:00"},
+           {"let_go": true},
+           {"text": "What's on the packing list I gave you? Just the items.", "now": "2026-12-18T09:00"}],
+ "screen": ["adapter", "sun cream"]}

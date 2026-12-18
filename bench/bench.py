@@ -49,6 +49,8 @@ def screen_text(doors, blocks):
                 out.append(f"SHOWS an interactive page ({len(body)} chars of HTML), with its kept data {data[:500]}. Its source begins:\n{body[:2500]}")
             else:
                 out.append(f"SHOWS a {kind}:\n{body[:2500]}")
+        elif t == "gathered":
+            out.append(f"GATHERED {b.get('what')}: " + "; ".join(f"{i.get('label')} ({i.get('at')})" for i in b.get("items") or []))
         elif t != "working":
             out.append(f"OTHER BLOCK: {json.dumps(b)[:500]}")
     return "\n".join(out) or "(nothing)"

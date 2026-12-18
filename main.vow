@@ -23,6 +23,9 @@ import "mac";
 import "person";
 import "export";
 import "fold";
+import "drops";
+import "gather";
+import "feel";
 
 const MAX_STEPS: i64 = 7;
 const UNASKED_STEPS: i64 = 2;
@@ -1135,7 +1138,7 @@ fn wanted(context: str) -> f64 uses Model, Alloc
 union Ask {
     Recall 'they ask what kin knows, remembers or keeps about them (never about the world), their habits, how it does things, or what kin itself has done for them',
     Change 'they tell kin to forget, stop, drop or correct something it keeps about them or does for them by habit',
-    LookBack 'they ask what was said or talked about with kin at some time before, to hear it, not to carry on with it: what kin just said, what they talked about yesterday or this morning',
+    LookBack 'they ask what was said or talked about with kin at some time before, to hear it, not to carry on with it: what kin just said, what they talked about yesterday or this morning. Not a question about a thing they gave or showed kin, which is a task',
     Revisit 'they want to go back to something they talked about with kin before and carry on with it',
     Task 'they want something done, found or answered: anything else, including questions about the world',
 }
@@ -1151,6 +1154,7 @@ fn asks(said: str) -> Ask uses Model, Alloc
   example asks("back to what we were saying at lunchtime") == Ask.Revisit
   example asks("what did you just say?") == Ask.LookBack
   example asks("what were we talking about yesterday?") == Ask.LookBack
+  example asks("what's on the packing list I gave you?") == Ask.Task
   example asks("what's the weather in Lisbon this weekend") == Ask.Task
   example asks("what do you know about the Manchester Compact?") == Ask.Task
 {
@@ -1256,7 +1260,11 @@ fn looks_back(a: Ask) -> bool {
 
 const HAND_MAX: i64 = 7;
 // how much of a thing comes to mind when the person rests on it at the edge
-const HAND_RECALL: i64 = 600;
+const HAND_RECALL: i64 = 1500;
+// the most of a page (an app, an HTML file) that comes to mind as the page itself
+const HAND_PAGE: i64 = 400000;
+// how much of each thing at hand kin itself has in mind at every step: enough to work on it, not just its name
+const HAND_HELD: i64 = 3000;
 
 // keeps a thing ("#12") or a subject (a few words) at hand; past HAND_MAX the oldest goes
 fn keep_at_hand(d: i64, what: str) uses Db {
@@ -1307,31 +1315,76 @@ fn hand_from(d: i64, a: str) uses Db {
 
 // something at hand as it comes to mind: what it is called, its kind, its photo's id (or 0), and what it holds
 // (a thing as its text, a file's first lines; a photo is its picture, a subject its own words)
-fn hand_item(d: i64, key: str, year: str) -> List[str] uses Db(read), Alloc {
+fn hand_item(d: i64, key: str, year: str, size: i64) -> List[str] uses Db(read), Alloc {
     if not key.starts_with("#") { return list_of([key, "subject", "0", ""]); }
     let id = parse_i64(key[1..key.len], 0);
     let doc = get_doc(d, id);
     let k = json_str(doc, "kind", "");
     let body = json_str(doc, "body", "");
     if k == "photo" { return list_of(["the photo", "photo", f"{id}", ""]); }
+    if k == "message" {
+        let from = json_str(body, "from", "");
+        let who = if from.contains("<") { from[0..from.find("<")].trim().replace("\"", "") } else { from };
+        return list_of([json_str(body, "subject", "a message"), "message", "0", clip(f"from {who}, {json_str(body, "date", "")}\n\n{json_str(body, "words", "")}", size)]);
+    }
     if k == "file" {
         let lines = body.split("\n");
         let name = if lines.len > 0 { lines[0] } else { "a file" };
-        return list_of([name, "file", "0", clip(body[name.len..body.len].trim(), HAND_RECALL)]);
+        return list_of([name, "file", "0", clip(body[name.len..body.len].trim(), size)]);
     }
-    return list_of([thing_name(k, body), k, "0", clip(thing_text(k, body, year), HAND_RECALL)]);
+    // an app is worked on whole, so more of it is held: its page as kin made it
+    if k == "app" { return list_of([json_str(body, "title", "an app"), "app", "0", clip(json_str(body, "html", ""), size * 5)]); }
+    return list_of([thing_name(k, body), k, "0", clip(thing_text(k, body, year), size)]);
 }
 
-// at hand, one line each for the model: "#12 Anna (person)", "the house move (a subject)"
+// at hand, for the model: each thing by its #id, name and kind, then what it holds, so kin has it in mind as the
+// person does ("#12 notes.md (file):" and its words; a photo is seen as a picture; a subject is its own words)
 fn hand_lines(d: i64) -> str uses Db(read), Alloc {
     let rows = docs_of_kind(d, "hand", HAND_MAX);
     var out = list(str);
     for i in 0..json_len(rows, "") {
         let key = json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "");
-        let it = hand_item(d, key, "");
-        out.push(if key.starts_with("#") { f"{key} {it[0]} ({it[1]})" } else { f"{it[0]} (a subject)" });
+        let it = hand_item(d, key, "", HAND_HELD);
+        if not key.starts_with("#") { out.push(f"- {it[0]} (a subject)"); continue; }
+        if it[1] == "photo" { out.push(f"- {key} a photo (you can see it)"); continue; }
+        out.push(if it[3] == "" { f"- {key} {it[0]} ({it[1]})" } else { f"- {key} {it[0]} ({it[1]}):\n{indent(it[3])}" });
     }
     return join(out, "\n");
+}
+
+// a block of text set in under a line of the at-hand list
+fn indent(s: str) -> str uses Alloc
+  example indent("a\nb") == "  a\n  b"
+{
+    var out = list(str);
+    for l in s.lines() { out.push(f"  {l}"); }
+    return join(out, "\n");
+}
+
+// a thing at hand that is a page (an app kin made, an HTML file): its HTML, so it comes to mind as itself; "" else
+fn hand_page(d: i64, key: str) -> str uses Db(read), Alloc {
+    if not key.starts_with("#") { return ""; }
+    let doc = get_doc(d, parse_i64(key[1..key.len], 0));
+    let body = json_str(doc, "body", "");
+    let k = json_str(doc, "kind", "");
+    if k == "app" { return clip(json_str(body, "html", ""), HAND_PAGE); }
+    if k != "file" { return ""; }
+    let name = body.lines()[0];
+    let low = name.to_lower();
+    if low.ends_with(".html") or low.ends_with(".htm") or low.ends_with(".svg") { return clip(body[name.len..body.len].trim(), HAND_PAGE); }
+    return "";
+}
+
+// the newest photo at hand, so kin keeps seeing it; 0 when none
+fn hand_photo(d: i64) -> i64 uses Db(read), Alloc {
+    let rows = docs_of_kind(d, "hand", HAND_MAX);
+    for i in 0..json_len(rows, "") {
+        let key = json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "");
+        if not key.starts_with("#") { continue; }
+        let id = parse_i64(key[1..key.len], 0);
+        if json_str(get_doc(d, id), "kind", "") == "photo" { return id; }
+    }
+    return 0;
 }
 
 // at_hand: what is at hand, oldest first, for the edge of the screen: [{key, label, kind, photo, recall, since}]
@@ -1343,12 +1396,132 @@ pub fn at_hand() -> str uses Db, Clock {
     var i = json_len(rows, "") - 1;
     while i >= 0 {
         let key = json_str(json_str(rows, f"{i}.body", "{}"), "key", "");
-        let it = hand_item(d, key, year);
-        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"since\": {json_quote(json_str(rows, f"{i}.at", ""))}}}");
+        let it = hand_item(d, key, year, HAND_RECALL);
+        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(hand_page(d, key))}, \"since\": {json_quote(json_str(rows, f"{i}.at", ""))}}}");
         i -= 1;
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
+}
+
+// ---- gathered (ADR 0027) ----
+
+const GATHER_MAX: i64 = 24;
+// a glimpse of a page in a gathering is drawn from this much of it
+const GATHER_PAGE: i64 = 60000;
+
+// the past laid out to pick up: {type: "gathered", what, items: [...]}, newest first, in the window their words name
+fn gathered(d: i64, what: str, said: str, now: str) -> str uses Db(read), Alloc {
+    let win = gather_window(said, now);
+    var items = list(str);
+    if what == "talks" {
+        var seen = map(str, bool);
+        let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'trail' ORDER BY id DESC LIMIT 600", list(str));
+        for i in 0..json_len(rows, "") {
+            let b = json_str(rows, f"{i}.body", "{}");
+            let gist = json_str(b, "gist", "").trim();
+            if gist == "" or seen.has(gist.to_lower()) or not within_window(json_str(b, "at", ""), win[0], win[1]) { continue; }
+            seen.set(gist.to_lower(), true);
+            items.push(f"{{\"kind\": \"talk\", \"label\": {json_quote(gist)}, \"at\": {json_quote(json_str(b, "at", ""))}, \"said\": {json_quote(clip(json_str(b, "said", ""), 180))}}}");
+            if items.len >= GATHER_MAX { break; }
+        }
+    } else {
+        let kinds = gather_kinds(what);
+        var marks = list(str);
+        for k in kinds { marks.push("?"); }
+        let rows = db_query(d, f"SELECT id, kind, body, at FROM docs WHERE kind IN ({join(marks, ", ")}) ORDER BY id DESC LIMIT 400", kinds);
+        for i in 0..json_len(rows, "") {
+            if not within_window(json_str(rows, f"{i}.at", ""), win[0], win[1]) { continue; }
+            items.push(gathered_item(json_i64(rows, f"{i}.id", 0), json_str(rows, f"{i}.kind", ""), json_str(rows, f"{i}.body", ""), json_str(rows, f"{i}.at", "")));
+            if items.len >= GATHER_MAX { break; }
+        }
+    }
+    return f"{{\"type\": \"gathered\", \"what\": {json_quote(what)}, \"items\": [{join(items, ", ")}]}}";
+}
+
+// one thing in a gathering, as the page draws it: a page as a glimpse, a file as its words, a photo, a film
+fn gathered_item(id: i64, k: str, body: str, at: str) -> str uses Alloc {
+    var label = thing_name(k, body);
+    var page = "";
+    var text = "";
+    var url = "";
+    if k == "app" { label = json_str(body, "title", "an app"); page = clip(json_str(body, "html", ""), GATHER_PAGE); }
+    if k == "file" {
+        label = body.lines()[0];
+        let rest = body[label.len..body.len].trim();
+        let low = label.to_lower();
+        if low.ends_with(".html") or low.ends_with(".htm") or low.ends_with(".svg") { page = clip(rest, GATHER_PAGE); } else { text = clip(rest, 700); }
+    }
+    if k == "note" { text = clip(json_str(body, "text", ""), 700); }
+    if k == "photo" { label = "a photo"; }
+    if k == "watched" { label = json_str(body, "title", "a film"); url = json_str(body, "url", ""); }
+    return f"{{\"key\": \"#{id}\", \"kind\": {json_quote(k)}, \"label\": {json_quote(label)}, \"at\": {json_quote(at)}, \"page\": {json_quote(page)}, \"text\": {json_quote(text)}, \"url\": {json_quote(url)}, \"photo\": {if k == "photo" { id } else { 0 }}}}";
+}
+
+// a gathering in a line for the next steps: "3 talks: A; B; C"
+fn gathered_line(b: str) -> str uses Alloc {
+    let n = json_len(b, "items");
+    var names = list(str);
+    for i in 0..n { names.push(f"{json_str(b, f"items.{i}.key", "")} {json_str(b, f"items.{i}.label", "")}".trim()); }
+    return f"{n} {json_str(b, "what", "")}: {join(names, "; ")}";
+}
+
+// feeling: how kin feels now and its temperament over time, for the flock and the light: {now, often, days, since}
+// (now is "" when the last feeling is more than a few hours old: the moment has passed)
+pub fn feeling() -> str uses Db {
+    let d = open();
+    let rows = db_query(d, "SELECT body, at, (julianday('now') - julianday(at)) * 24 AS hours FROM docs WHERE kind = 'feel' ORDER BY id DESC LIMIT 300", list(str));
+    var words = list(str);
+    for i in 0..json_len(rows, "") { words.push(json_str(rows, f"{i}.body", "\"\"").replace("\"", "")); }
+    let fresh = json_len(rows, "") > 0 and json_f64(rows, "0.hours", 99.0) < 3.0;
+    let days = db_query(d, "SELECT count(DISTINCT substr(at, 1, 10)) AS n FROM docs WHERE kind = 'trail'", list(str));
+    db_close(d);
+    return f"{{\"now\": {json_quote(if fresh { words[0] } else { "" })}, \"often\": {json_quote(temperament(words))}, \"days\": {json_i64(days, "0.n", 0)}}}";
+}
+
+// watched: a film kin played, kept so "what was I watching last night" has an answer
+pub fn watched(url: str, title: str) -> bool uses Db {
+    let d = open();
+    let last = latest_doc(d, "watched");
+    // the same film played again straight after is one watching
+    if json_str(json_str(last, "body", "{}"), "url", "") != url { put_doc(d, "watched", f"{{\"url\": {json_quote(url)}, \"title\": {json_quote(title)}}}"); }
+    db_close(d);
+    return true;
+}
+
+// take: something dropped on kin (ADR 0026), kept as what it is and put at hand: {id, label}, the label being
+// what kin says it is holding. A card for someone kin knows already is that person, not a second one.
+pub fn take(name: str, text: str) -> str uses Db {
+    let d = open();
+    let it = dropped(name, text);
+    var id = if it[0] == "person" { known_person(d, it[1]) } else { 0 };
+    if id == 0 { id = put_doc(d, it[0], it[1]); }
+    keep_at_hand(d, f"#{id}");
+    db_close(d);
+    return f"{{\"id\": {id}, \"label\": {json_quote(it[2])}}}";
+}
+
+// hand: put a thing already kept (a dropped photo) at hand
+pub fn hand(id: i64) -> bool uses Db {
+    let d = open();
+    keep_at_hand(d, f"#{id}");
+    db_close(d);
+    return true;
+}
+
+// the person kin already keeps with this card's email, or failing that its name; 0 when none
+fn known_person(d: i64, card: str) -> i64 uses Db(read), Alloc {
+    let email = json_str(card, "email", "").to_lower();
+    let name = json_str(card, "name", "").to_lower();
+    let rows = docs_of_kind(d, "person", 1000);
+    var by_name = 0;
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let body = json_str(get_doc(d, id), "body", "{}");
+        if email != "" and json_str(body, "email", "").to_lower() == email { return id; }
+        if by_name == 0 and name != "" and json_str(body, "name", "").to_lower() == name { by_name = id; }
+    }
+    return by_name;
 }
 
 // let_go_of: the person let something at hand go (the thing itself stays in the store)
@@ -1797,7 +1970,7 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Env, 
                     let last = last_words(d);
                     if last != "" { return f"[{back_block(last)}]"; }
                 }
-                told = "They ask what was said or talked about before. Answer from the trail lines in Documents alone, in a few short lines, newest first: what it was about and what came of it, not a transcript. If none fits, say so in one line.";
+                told = "They ask what was said or talked about before. If they ask to list, see or show the talks, gather talks. Otherwise answer from the trail lines in Documents alone, in a few short lines, newest first: what it was about and what came of it, not a transcript. If none fits, say so in one line.";
             }
             Revisit => {
                 let past = past_thread(d, typed, back_when(typed, json_str(input, "now", "")));
@@ -1950,9 +2123,11 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Env, R
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
     let p = step_prompt(Step { outcome: asked, earlier: join(t.earlier, "\n"), facts: join(t.facts, "\n"), recent: last_lines(t.recent, RECENT_STEPS), screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d), });
-    // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile
-    if t.image > 0 {
-        return act(d, t, try_ask_json_image(system_prompt(), p, action_shape(), base64_decode(json_str(get_doc(d, t.image), "body", "")), ""));
+    // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
+    // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.
+    let seen = if t.image > 0 { t.image } else { hand_photo(d) };
+    if seen > 0 {
+        return act(d, t, try_ask_json_image(system_prompt(), p, action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), ""));
     }
     t.jobs = list_of([start_step(d, p)]);
     return waiting_on("", "think", t.jobs);
@@ -1996,6 +2171,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     }
     t.misses = 0;
     let k = json_str(a, "action", "");
+    // how this moment feels to kin, kept for the flock and the light (never said)
+    let feel = json_str(a, "feel", "");
+    if feel_word(feel) { put_doc(d, "feel", json_quote(feel)); }
     if k == "quiet" {
         t.active = false;
         return "[]";
@@ -2016,6 +2194,14 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     if k == "make" {
         let id = put_doc(d, "app", f"{{\"title\": {json_quote(json_str(a, "title", ""))}, \"html\": {json_quote(json_str(a, "html", ""))}}}");
         return show_block(d, t, "html", id, f"made #{id} {json_str(a, "title", "")}");
+    }
+    // asked to see the past, kin lays it out as things to pick up (ADR 0027)
+    if k == "gather" {
+        let what = json_str(a, "what", "talks");
+        let b = gathered(d, what, t.outcome, if t.at == "" { as_local(today_utc()) } else { t.at });
+        t.screen = f"showing them {gathered_line(b)}: a touch on a talk goes back to it, on anything else puts it at hand";
+        t.active = false;
+        return f"[{b}]";
     }
     // one of the person's things is shown as itself, drawn from its shape
     if k == "show" and thing_kind(json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "")) {

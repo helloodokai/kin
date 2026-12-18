@@ -1,6 +1,7 @@
 # 0023: Voice: a live conversation, with kin as the memory and the hands
 
-Status: accepted (Vow v0.43.0: `page uses`, and no WebRTC in an app's page)
+Status: accepted, built (on Vow v0.43.0: `page uses Net("api.openai.com/v1/realtime"), Microphone`, one WebSocket, no
+WebRTC in an app's page)
 Scope: voice.vow (`voice_instructions`, `voice_session`, `voice_answer`), main.vow `voice_key`, ui/voice.js, ui/mic.js,
 the mic bottom right
 

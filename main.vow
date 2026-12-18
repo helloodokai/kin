@@ -62,6 +62,7 @@ struct Request { problem: str, url: str, headers: List[str], }
 // (a step's model call, a fetch, a search) is heard here as it arrives, kept in its job, and the page is told.
 fn main() uses Ui, Screen, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io, Calendar(read), Contacts(read), Reminders(read), Fs(read, "abilities"), Fs(write, "abilities"), Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "print"), Fs(write, "print"), Open {
     let d = open();
+    use_settings(d);
     recard(d);
     while true {
         arena {
@@ -367,7 +368,7 @@ fn margin(n: i64) -> bool
 
 // what the settings screen shows: the model, where it runs, its thinking, web search, the decision model,
 // which keys are kept, and the theme. Never a key itself.
-pub fn settings() -> str uses Env, Secret, Db {
+pub fn settings() -> str uses Model, Secret, Db {
     let d = open();
     let r = settings_in(d);
     db_close(d);
@@ -375,12 +376,12 @@ pub fn settings() -> str uses Env, Secret, Db {
 }
 
 // settings, with the store already open
-fn settings_in(d: i64) -> str uses Env, Secret, Db {
-    let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
+fn settings_in(d: i64) -> str uses Model, Secret, Db {
+    let m = model_now();
     var theme = json_str(latest_doc(d, "theme"), "body", "system");
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
-    return f"{{\"name\": {json_quote(chosen_model())}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(env("VOW_MODEL_EXTRA", "")))}, \"search\": {json_quote(search)}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(env("VOW_DECIDE_MODEL", ""))}, \"keys\": {{\"openai\": {openai_own()}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(model_setting("decide_model"))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 fn mac_json(d: i64) -> str uses Db(read), Alloc {
@@ -389,9 +390,15 @@ fn mac_json(d: i64) -> str uses Db(read), Alloc {
     return f"{{\"calendar\": {words[if p[0] { 1 } else { 0 }]}, \"contacts\": {words[if p[1] { 1 } else { 0 }]}, \"reminders\": {words[if p[2] { 1 } else { 0 }]}}}";
 }
 
-fn search_choice(d: i64) -> str uses Db(read) {
-    let c = json_str(latest_doc(d, "search"), "body", "auto");
-    return if search_ok(c) { c } else { "auto" };
+// the web search chosen in the settings, kept as its own kind: "search" is also what each web search's results are
+// kept as, so the newest of those must never be read as the choice. A choice kept before it had its own kind is
+// still found among them
+fn search_choice(d: i64) -> str uses Db(read), Alloc {
+    let c = json_str(latest_doc(d, "search_choice"), "body", "");
+    if search_ok(c) { return c; }
+    let old = db_query(d, "SELECT body FROM docs WHERE kind = 'search' AND body IN ('auto', 'firecrawl', 'ollama', 'model', 'off') ORDER BY id DESC LIMIT 1", list(str));
+    let o = json_str(old, "0.body", "auto");
+    return if search_ok(o) { o } else { "auto" };
 }
 
 // system, light or dark; anything else is refused
@@ -412,26 +419,46 @@ pub fn set_voice(name: str) -> bool uses Db {
     return true;
 }
 
-// the model as the settings chose it: kin.sh hands an Ollama cloud model to the runtime as a plain name and an
-// address, and says which it was in KIN_MODEL
-fn chosen_model() -> str uses Env {
-    return env("KIN_MODEL", env("VOW_MODEL", ""));
+// kin's model settings, given to the runtime as kin starts, from what the settings chose (model_settings says how).
+// A run that sets one in its environment (the tests, the bench) keeps its own
+fn use_settings(d: i64) uses Db(read), Env, Model, Alloc {
+    let model = latest_doc(d, "model");
+    let name = json_str(model, "body", "");
+    let decide = latest_doc(d, "decide");
+    let s = model_settings(name, json_str(latest_doc(d, "extra"), "body", ""), decide != "", json_str(decide, "body", ""), address_of(d, model_provider(if name == "" { "openai:" } else { name })));
+    give("model", "VOW_MODEL", s.model);
+    give("url", "VOW_MODEL_URL", s.url);
+    give("extra", "VOW_MODEL_EXTRA", s.extra);
+    give("decide_model", "VOW_DECIDE_MODEL", s.decide);
+    give("embed_model", "VOW_EMBED_MODEL", s.embed);
+    give("ollama_host", "OLLAMA_HOST", s.ollama_host);
+    give("ollama_cloud_url", "OLLAMA_CLOUD_URL", s.ollama_cloud_url);
+    give("timeout", "VOW_MODEL_TIMEOUT", "60");
 }
 
-// whether the OpenAI key is the person's own: on an Ollama cloud model kin.sh gives the runtime the Ollama key in
-// OPENAI_API_KEY (the runtime's one key for an OpenAI-shaped server), and that must never go to OpenAI; nor must
-// a key typed for an OpenAI-shaped service elsewhere (the OpenAI provider given another address), which kin.sh
-// says with KIN_OPENAI_ELSEWHERE
-fn openai_own() -> bool uses Env, Secret {
-    return has_secret("OPENAI_API_KEY") and not chosen_model().starts_with("ollama-cloud:") and env("KIN_OPENAI_ELSEWHERE", "") == "";
+// one model setting, unless the environment already has it
+fn give(setting: str, env_name: str, value: str) uses Env, Model {
+    if env(env_name, "<unset>") == "<unset>" { let ok = model_set(setting, value); }
+}
+
+// the model kin runs on, as the runtime has it now
+fn model_now() -> ModelInfo uses Model, Secret, Alloc {
+    return model_info(model_setting("model"), model_setting("url"), model_setting("extra"), has_secret("ANTHROPIC_API_KEY"));
+}
+
+// whether the OpenAI key is the person's own, for OpenAI's own uses (its model list, voice): not when the OpenAI
+// provider was given another address, as the key is then that service's
+fn openai_own(d: i64) -> bool uses Secret, Db(read), Alloc {
+    let at = address_of(d, "openai");
+    return has_secret("OPENAI_API_KEY") and (at == "" or at.starts_with("https://api.openai.com"));
 }
 
 // what kin says when its model gave no answer, from what the settings chose
-fn unanswered_now() -> str uses Env, Secret {
-    let p = model_provider(chosen_model());
+fn unanswered_now() -> str uses Model, Secret, Alloc {
+    let p = model_provider(model_setting("model"));
     let k = model_key(p);
-    let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
-    let at = if p == "ollama" and env("OLLAMA_HOST", "") != "" { env("OLLAMA_HOST", "") } else if env("VOW_MODEL_URL", "") != "" { env("VOW_MODEL_URL", "") } else { m.endpoint };
+    let m = model_now();
+    let at = if p == "ollama" and model_setting("ollama_host") != "" { model_setting("ollama_host") } else if p == "ollama-cloud" and model_setting("ollama_cloud_url") != "" { model_setting("ollama_cloud_url") } else { m.endpoint };
     return unanswered(p, k != "" and not has_secret(key_name(k)), at);
 }
 
@@ -464,9 +491,9 @@ pub fn set_address(provider: str, url: str) -> bool uses Db {
 
 // a short-lived key for one live voice call (voice.vow): the page starts the call with it, and the person's own
 // OpenAI key never leaves the keychain. It lasts a minute, long enough to start the call and no longer.
-pub fn voice_key() -> str uses Net("api.openai.com"), Env, Secret, Alloc, Db {
-    if not openai_own() { return "{\"error\": \"no_key\"}"; }
+pub fn voice_key() -> str uses Net("api.openai.com"), Secret, Alloc, Db {
     let d = open();
+    if not openai_own(d) { db_close(d); return "{\"error\": \"no_key\"}"; }
     let voice = json_str(latest_doc(d, "voice"), "body", "kin");
     db_close(d);
     let r = http_request("POST", "https://api.openai.com/v1/realtime/client_secrets", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]), voice_session(voice_instructions(), voice));
@@ -475,11 +502,14 @@ pub fn voice_key() -> str uses Net("api.openai.com"), Env, Secret, Alloc, Db {
 
 // the models each provider offers: Ollama's from this Mac, its cloud's from ollama.com's public list, OpenAI's and
 // Anthropic's from their own lists when their key is kept (each key goes only to its own host)
-pub fn models() -> str uses Net, Env, Secret {
+pub fn models() -> str uses Net, Secret, Db {
     let tags = http_get("http://127.0.0.1:11434/api/tags");
     let cloud = cloud_models(http_get("https://ollama.com/v1/models"));
     var oa = list(str);
-    if openai_own() {
+    let d = open();
+    let own = openai_own(d);
+    db_close(d);
+    if own {
         let r = http_request("GET", "https://api.openai.com/v1/models", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}"]), "");
         oa = openai_models(r.body);
     }
@@ -513,7 +543,7 @@ fn set_model_in(d: i64, name: str, thinking: str, decide: str) -> bool uses Db {
 pub fn set_search(choice: str) -> bool uses Db {
     if not search_ok(choice) { return false; }
     let d = open();
-    put_doc(d, "search", choice);
+    put_doc(d, "search_choice", choice);
     db_close(d);
     return true;
 }
@@ -998,7 +1028,7 @@ fn renew(d: i64, name: str) -> bool uses Db, Net, Secret {
 // Ollama's search API when there is an ollama.com key: it answers in under a second, whichever model is
 // thinking. Otherwise Claude's or OpenAI's own search, inside a model call (several seconds, and it reads
 // thousands of tokens). The answer is short lines of title, address and text.
-fn web_search(query: str) -> Sent uses Net, Secret, Model, Env, Db {
+fn web_search(query: str) -> Sent uses Net, Secret, Model, Db {
     let found = web_pages(query);
     if found.problem != "" or not wants_pictures(query) { return found; }
     // asked for pictures: Wikimedia Commons' own, freely usable, as addresses kin can show
@@ -1030,7 +1060,7 @@ fn commons_lines(body: str) -> str uses Alloc {
 
 // start looking query up on the web in the background (with Commons' pictures when it asks for pictures):
 // its jobs, or why it cannot be looked up. search_found reads what they bring back.
-fn search_start(d: i64, query: str) -> Out uses Net, Secret, Model, Env, Db {
+fn search_start(d: i64, query: str) -> Out uses Net, Secret, Model, Db {
     var jobs = list(i64);
     let choice = search_choice(d);
     if choice == "off" { return Out { problem: "web search is off in the settings", jobs: jobs, }; }
@@ -1042,7 +1072,7 @@ fn search_start(d: i64, query: str) -> Out uses Net, Secret, Model, Env, Db {
         let hs = list_of([f"Authorization: Bearer {secret("OLLAMA_API_KEY", "ollama.com")}", "Content-Type: application/json"]);
         jobs.push(http_start("POST", "https://ollama.com/api/web_search", hs, f"{{\"query\": {json_quote(query)}, \"max_results\": 5}}"));
     } else {
-        let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
+        let m = model_now();
         if m.provider != "Anthropic" and m.provider != "OpenAI" { return Out { problem: "web search needs an Ollama key in the settings, or an OpenAI or Anthropic model", jobs: jobs, }; }
         jobs.push(chat_stream(chat_search(chat_add(chat_new(search_ask()), "user", query), true)));
     }
@@ -1108,7 +1138,7 @@ fn may_scrape(a: str, s: Sent) -> bool uses Secret, Alloc {
     return s.problem == "" and thin_page(s.status, s.body, json_str(a, "url", ""));
 }
 
-fn web_pages(query: str) -> Sent uses Net, Secret, Model, Env, Db {
+fn web_pages(query: str) -> Sent uses Net, Secret, Model, Db {
     let d = open();
     let choice = search_choice(d);
     db_close(d);
@@ -1126,7 +1156,7 @@ fn web_pages(query: str) -> Sent uses Net, Secret, Model, Env, Db {
         if r.status != 200 { return Sent { problem: f"ollama.com answered {r.status} {r.error}".trim(), status: r.status, body: "", }; }
         return Sent { problem: "", status: 200, body: search_lines(r.body, 8000), };
     }
-    let m = model_info(chosen_model(), env("VOW_MODEL_URL", ""), env("VOW_MODEL_EXTRA", ""), has_secret("ANTHROPIC_API_KEY"));
+    let m = model_now();
     if m.provider == "Anthropic" or m.provider == "OpenAI" {
         let c = chat_search(chat_add(chat_new(search_ask()), "user", query), true);
         let t = chat_turn(c, list(str));
@@ -2259,7 +2289,7 @@ fn come_home_in(d: i64, id: i64) -> bool uses Db {
 // or {"next": true} to take the next step of the work in hand; with "away": an offshoot's id, the step is
 // that offshoot's. The answer is a list of blocks; a last block {"type": "working", "text": ...} means the
 // work goes on and the page should call again.
-pub fn turn(input: str) -> str uses Screen, Model, Net, Secret, Db, Clock, Env, Rand, Fs(read, "abilities"), Fs(write, "abilities") {
+pub fn turn(input: str) -> str uses Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities") {
     let d = open();
     let r = turn_in(d, input);
     db_close(d);
@@ -2267,7 +2297,7 @@ pub fn turn(input: str) -> str uses Screen, Model, Net, Secret, Db, Clock, Env, 
 }
 
 // turn, with the store already open
-fn turn_in(d: i64, input: str) -> str uses Screen, Model, Net, Secret, Db, Clock, Env, Rand, Fs(read, "abilities"), Fs(write, "abilities") {
+fn turn_in(d: i64, input: str) -> str uses Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities") {
     let id = json_i64(input, "away", 0);
     if id == 0 { return own_turn(d, input); }
     let away = get_doc(d, id);
@@ -2281,7 +2311,7 @@ fn turn_in(d: i64, input: str) -> str uses Screen, Model, Net, Secret, Db, Clock
     return out;
 }
 
-fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Env, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen {
+fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     // they kept an ability kin grew for this work: it can use it now, and carry on
     if json_has(input, "keep") {
@@ -2385,7 +2415,7 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Env, 
 }
 
 // a new message or form starts work: what was asked before, the facts and the screen carry over
-fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Env, Clock, Fs(read,"abilities"), Fs(write,"abilities") {
+fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities") {
     var typed = json_str(input, "text", "").trim();
     let given = json_i64(input, "given", 0);
     let was_unasked = t.unasked;
@@ -2466,7 +2496,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Env, Cl
 }
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
-fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Env, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
+fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
     // what the step waited on is back: its own model call's reply is the action, and the step goes on from there;
     // the web work of an action that was held is finished, and the action goes on
     if t.jobs.len > 0 {
@@ -2512,12 +2542,12 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Env, R
 }
 
 // the model's chosen action for this step, checked and carried out
-fn act(d: i64, mut t: Thread, a: str) -> str uses Model, Net, Secret, Db, Clock, Env, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
+fn act(d: i64, mut t: Thread, a: str) -> str uses Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
     return carry_out(d, t, a, false);
 }
 
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)
-fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, Secret, Db, Clock, Env, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
+fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     if a == "" {
@@ -2887,7 +2917,7 @@ fn put_state(d: i64, body: str) uses Db {
 }
 
 // run one work action and say what happened
-fn work(d: i64, a: str, keys: Map[str, str]) -> Done uses Net, Secret, Db, Model, Env, Clock, Fs(read,"abilities"), Fs(write,"abilities") {
+fn work(d: i64, a: str, keys: Map[str, str]) -> Done uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities") {
     if json_str(a, "action", "") == "search" {
         // one model call may look up several things at once: research takes fewer, faster steps
         let qs = search_queries(a);
@@ -2918,7 +2948,7 @@ fn search_queries(a: str) -> List[str] uses Alloc {
 }
 
 // start an action's web work in the background: a job per page or query
-fn start_work(d: i64, a: str, keys: Map[str, str]) -> Out uses Net, Secret, Model, Env, Db {
+fn start_work(d: i64, a: str, keys: Map[str, str]) -> Out uses Net, Secret, Model, Db {
     if json_str(a, "action", "") == "fetch" {
         return send_start(d, json_str(a, "method", "GET"), json_str(a, "url", ""), fetch_headers(a), json_str(a, "body", ""), keys);
     }

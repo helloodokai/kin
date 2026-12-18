@@ -1,4 +1,4 @@
-// Which model kin talks to, read the way the Vow runtime reads it (VOW_MODEL, VOW_MODEL_URL, VOW_MODEL_EXTRA).
+// Which model kin talks to, from the settings the runtime has (model_setting: model, url, extra).
 // Pure, so the settings screen can show it without touching a key.
 
 pub struct ModelInfo { model: str, provider: str, endpoint: str, thinking: str, }
@@ -60,7 +60,7 @@ fn host_label(u: str) -> str
     return h;
 }
 
-// what VOW_MODEL_EXTRA says about thinking, in words
+// what the extra setting says about thinking, in words
 fn thinking(extra: str) -> str
   example thinking("") == "model default"
   example thinking("{\"reasoning_effort\":\"none\"}") == "off"
@@ -134,7 +134,7 @@ pub fn ollama_models(tags: str) -> List[str] uses Alloc
     return out;
 }
 
-// what VOW_MODEL_EXTRA becomes for a model and how much it thinks (off, low, medium, high). Anthropic's
+// what the extra setting becomes for a model and how much it thinks (off, low, medium, high). Anthropic's
 // models are left to their default; a local Ollama model is capped, as a thinking one can run the GPU for minutes.
 // OpenAI's newer models refuse "none" (their least is low, which thinks little or not at all), so off is low there
 pub fn thinking_extra(name: str, level: str) -> str uses Alloc
@@ -157,7 +157,7 @@ pub fn thinking_extra(name: str, level: str) -> str uses Alloc
     return f"{{\"reasoning_effort\": \"{effort}\"}}";
 }
 
-// how much a model thinks, from its VOW_MODEL_EXTRA, as the settings' choice (off, low, medium, high)
+// how much a model thinks, from its extra setting, as the settings' choice (off, low, medium, high)
 pub fn thinking_level(extra: str) -> str
   example thinking_level("{\"reasoning_effort\": \"none\"}") == "off"
   example thinking_level("{\"reasoning_effort\": \"high\"}") == "high"
@@ -167,6 +167,45 @@ pub fn thinking_level(extra: str) -> str
     if e == "none" { return "off"; }
     if e == "medium" or e == "high" { return e; }
     return "low";
+}
+
+// the model settings kin gives the runtime, from what the settings chose: the model ("" for none, which is
+// gpt-6.2-sol), its thinking ("" for none, which is low), the decision model (when one was chosen at all; "" is
+// kin's own model; none is SubQ Snap) and the address set for the model's provider ("" for its own). An Ollama
+// model, or OpenAI's at another address, keeps the trail's embeddings on this Mac
+pub struct ModelSettings { model: str, url: str, extra: str, decide: str, embed: str, ollama_host: str, ollama_cloud_url: str, }
+
+pub fn model_settings(chosen: str, extra: str, decided: bool, decide: str, at: str) -> ModelSettings uses Alloc
+  example model_settings("", "", false, "", "").model == "openai:gpt-6.2-sol"
+  example model_settings("", "", false, "", "").extra == "{\"reasoning_effort\": \"low\"}"
+  example model_settings("", "", false, "", "").decide == "subq-snap-1.3"
+  example model_settings("", "", true, "", "").decide == ""
+  example model_settings("openai:gpt-6.2-sol", "{\"reasoning_effort\": \"none\"}", false, "", "").extra == "{\"reasoning_effort\": \"low\"}"
+  example model_settings("openai:gpt-6.2-sol", "", false, "", "https://llm.example.org/v1").url == "https://llm.example.org/v1/chat/completions"
+  example model_settings("openai:gpt-6.2-sol", "", false, "", "https://llm.example.org/v1").embed == "ollama:nomic-embed-text"
+  example model_settings("openai:gpt-6.2-sol", "", false, "", "").embed == ""
+  example model_settings("anthropic:claude-sonnet-5-5", "", false, "", "https://proxy.example.org/v1").url == "https://proxy.example.org/v1/messages"
+  example model_settings("anthropic:claude-sonnet-5-5", "", false, "", "").extra == ""
+  example model_settings("ollama:gemma4", "", false, "", "http://10.0.0.2:11434").ollama_host == "http://10.0.0.2:11434"
+  example model_settings("ollama:gemma4", "", false, "", "").extra == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
+  example model_settings("ollama-cloud:glm-5.3-flash", "", false, "", "").model == "ollama-cloud:glm-5.3-flash"
+  example model_settings("ollama-cloud:glm-5.3-flash", "", false, "", "").url == ""
+  example model_settings("ollama-cloud:glm-5.3-flash", "", false, "", "https://ollama.example.org/v1").ollama_cloud_url == "https://ollama.example.org/v1"
+  example model_settings("ollama-cloud:glm-5.3-flash", "", false, "", "").embed == "ollama:nomic-embed-text"
+{
+    let model = if chosen == "" { "openai:gpt-6.2-sol" } else { chosen };
+    let p = model_provider(model);
+    var x = extra;
+    if x == "" {
+        x = if p == "anthropic" { "" } else if p == "ollama" { "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}" } else { "{\"reasoning_effort\": \"low\"}" };
+    }
+    // OpenAI's newer models refuse none: a choice of off saved before kin knew that thinks at low instead
+    if p == "openai" and x.find("\"none\"") >= 0 { x = "{\"reasoning_effort\": \"low\"}"; }
+    let url = if at == "" { "" } else if p == "openai" { f"{at}/chat/completions" } else if p == "anthropic" { f"{at}/messages" } else { "" };
+    let local = p == "ollama" or p == "ollama-cloud" or (p == "openai" and at != "" and not at.starts_with("https://api.openai.com"));
+    return ModelSettings { model: model, url: url, extra: x, decide: if decided { decide } else { "subq-snap-1.3" },
+        embed: if local { "ollama:nomic-embed-text" } else { "" },
+        ollama_host: if p == "ollama" { at } else { "" }, ollama_cloud_url: if p == "ollama-cloud" { at } else { "" }, };
 }
 
 // Ollama's cloud models from ollama.com's /v1/models answer (a public list), as quoted JSON strings
@@ -328,7 +367,7 @@ pub fn provider_name(provider: str) -> str
     return "OpenAI";
 }
 
-// where a provider answers when the settings give it no other address: its base, to which kin.sh adds the call's
+// where a provider answers when the settings give it no other address: its base, to which model_settings adds the call's
 // own path (/chat/completions, /messages); "" for one kin does not know
 pub fn own_address(provider: str) -> str
   example own_address("openai") == "https://api.openai.com/v1"

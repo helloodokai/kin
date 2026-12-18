@@ -27,6 +27,7 @@ the page, `kin.sh` and `grow.sh` every time, the Vow program only when its code 
 macOS, so Screen Recording must be allowed again). Its output is in `~/Library/Logs/kin.log`.
 
     VOWC=path/to/vowc.sh      # Vow v0.43.0 or later (now_local, local_time, Net(read), --mcp runs main as the loop, page uses, no page WebRTC)
+    VOWC=... ./dev.sh         # while working: reinstalls and reopens Kin.app on every save (page: seconds; Vow: under a minute)
     ./test.sh                 # everything: check, every example, every conversation case; must pass
     RECORD=1 python3 tests/run.py NAME   # record a new case's model answers once (tests/run.py says how)
     cd bench && VOWC=$VOWC python3 bench.py [groups]     # task bench; BENCH_SUBQ=1 runs it on SubQ

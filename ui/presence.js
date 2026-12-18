@@ -229,9 +229,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
         const rad = U * (10 + 22 * p.r / R) * (0.5 + 0.5 * pull);
         gx += (cx + Math.cos(ra) * rad - gx) * work[5]; gy += (cy + Math.sin(ra) * rad * 0.85 - gy) * work[5];
       }
-      // attending: a full, soft flock flowing round the edge of the thing, a little way out, deepest in its middle
+      // attending: a full, soft flock flowing round the edge of the thing, far enough out that it never covers it, deepest in its middle
       if (a > 0.001 && ring) {
-        const q = ((t - ring.t) * 0.16 + 0.09 * p.u + 0.02 * p.s) % 1 + 1, off = 8 + 24 * (p.r / R) * (0.55 + 0.45 * (1 - Math.abs(p.u)));
+        const q = ((t - ring.t) * 0.16 + 0.09 * p.u + 0.02 * p.s) % 1 + 1, off = 18 + 22 * (p.r / R) * (0.55 + 0.45 * (1 - Math.abs(p.u)));
         const [px, py] = edgeAt(q % 1, ring.w / 2 + off, ring.h / 2 + off);
         const out = U * 5 * (0.5 + 0.5 * Math.sin(t * 0.9 + p.s * 31)) / (Math.hypot(px, py) || 1);
         const ax = cx + px * (dpr + out), ay = cy + py * (dpr + out);

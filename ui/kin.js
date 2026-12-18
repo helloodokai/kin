@@ -154,6 +154,7 @@ async function present(blocks, asked = "", picture = "") {
   stage.classList.remove("in");
   document.body.classList.remove("busy");
   line.disabled = false;
+  if (sent) takenBack();
   // while kin asks something, the line steps back: the form is the question
   const asking = !!stage.querySelector("form");
   document.body.classList.toggle("asking", asking);
@@ -162,7 +163,7 @@ async function present(blocks, asked = "", picture = "") {
   aside();
   if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
   keepGist();
-  keepHand(stage.textContent);
+  keepHand(true);
 }
 
 // at hand (ADR 0025): what the conversation is about rests small along the left edge, each as itself (a face or
@@ -171,67 +172,56 @@ async function present(blocks, asked = "", picture = "") {
 // passes by it so it is noticed.
 const handEl = document.getElementById("hand");
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-// what is at hand is kin's company too: the flock comes to greet a thing as it is kept, gathers round one as it
-// is let go, comes over to one the pointer rests on, and passes by one the answer used. Nothing is greeted as kin
-// opens: what was already at hand is simply there
+// what is at hand is kin's company too: the flock comes to greet a thing as it comes to hand, circling round the whole
+// of it, its mark and its name, and passes round the ones the newest answer was about, which stand out until the next.
+// It flies round them, never over them, and never settles on the edge.
+// Nothing is greeted as kin opens: what was already at hand is simply there
 let handSeen = false;
-async function keepHand(said = "") {
+const handAt = new Map();   // each thing's place in the conversation when last seen, so what the answer touched is lit
+async function keepHand(answered = false) {
   if (typeof vow === "undefined") return;
   const greet = handSeen;
   handSeen = true;
   let items = [];
   try { items = JSON.parse((await vow.at_hand()) || "[]"); } catch (_) { return; }
   const keys = new Set(items.map((i) => String(i.key)));
-  for (const el of handEl.querySelectorAll(".at")) {
-    if (keys.has(el.dataset.key) && !el.classList.contains("going")) continue;
+  const live = () => [...handEl.querySelectorAll(".at:not(.going)")];
+  // where each was, so whatever changes place (one let go above it, one kept) glides there rather than jumping
+  const was = new Map(live().map((el) => [el.dataset.key, el.getBoundingClientRect().top]));
+  for (const el of live()) {
+    if (keys.has(el.dataset.key)) continue;
+    // one let go leaves the column at once, dissolving where it was, so the rest close up smoothly
+    if (recalling === el) outOfMind();
+    el.style.top = `${el.offsetTop}px`;
     el.classList.add("going");
-    el.classList.remove("on");
+    el.classList.remove("on", "lit");
     setTimeout(() => el.remove(), FADE);
   }
-  // where each was, so a thing that changes place (kept, or another let go above it) glides there
-  const was = new Map([...handEl.querySelectorAll(".at:not(.going)")].map((el) => [el.dataset.key, el.getBoundingClientRect().top]));
-  const fresh = [];
-  for (const it of items) {
-    const there = [...handEl.querySelectorAll(".at:not(.going)")].find((el) => el.dataset.key === String(it.key));
-    if (there) { handNow(there, it); continue; }
-    const el = Blocks.el("div", "at");
-    el.dataset.key = String(it.key);
-    const face = Blocks.el("button", `face ${it.kind}`);
-    face.type = "button";
-    face.title = `${it.label}: bring it in`;
-    if (it.photo) {
-      const img = document.createElement("img");
-      img.alt = "";
-      Blocks.source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; });
-      face.append(img);
-    } else face.textContent = it.kind === "person" ? initials(it.label) : "";
-    face.addEventListener("click", () => { if (!line.disabled) go({ text: `Show me ${it.label}` }); });
-    const name = Blocks.el("span", "name", it.label);
-    const drop = Blocks.el("button", "drop", "×");
-    drop.type = "button";
-    drop.title = `Let go of ${it.label}`;
-    drop.addEventListener("click", async () => {
-      notice(el, 1500);
-      await wait(700);
-      await vow.let_go_of(String(it.key));
-      keepHand();
-    });
-    let resting = 0;
-    el.addEventListener("pointerenter", () => { resting = setTimeout(() => bringToMind(el, el.it || it), 450); });
-    el.addEventListener("pointerleave", () => { clearTimeout(resting); outOfMind(); });
-    el.append(face, name, drop);
-    el.it = it;
-    el.classList.toggle("kept", !!it.kept);
-    handEl.insertBefore(el, handEl.querySelector(".all"));
-    fresh.push(el);
+  // the column, a little shorter, centres again; what is going stays exactly where it was on the screen
+  for (const el of handEl.querySelectorAll(".at.going")) {
+    const from = was.get(el.dataset.key);
+    if (from !== undefined) el.style.top = `${parseFloat(el.style.top) + from - el.getBoundingClientRect().top}px`;
   }
+  const fresh = [], lit = [];
+  for (const it of items) {
+    const key = String(it.key);
+    const before = handAt.get(key);
+    handAt.set(key, it.at || 0);
+    const touched = greet && !it.kept && (before === undefined || (it.at || 0) > before);
+    let el = live().find((e) => e.dataset.key === key);
+    if (el) handNow(el, it);
+    else { el = handThing(it); handEl.insertBefore(el, handEl.querySelector(".all")); fresh.push(el); }
+    // lit until the next answer: one let go beside it changes nothing here
+    if (answered || before === undefined || it.kept) el.classList.toggle("lit", touched);
+    if (touched && !fresh.includes(el)) lit.push(el);
+  }
+  for (const k of [...handAt.keys()]) if (!keys.has(k)) handAt.delete(k);
   // kept things first, then the conversation's in their places; what moved glides from where it was
-  const order = items.map((it) => [...handEl.querySelectorAll(".at:not(.going)")].find((el) => el.dataset.key === String(it.key)));
+  const order = items.map((it) => live().find((el) => el.dataset.key === String(it.key)));
   for (const el of order) handEl.insertBefore(el, handEl.querySelector(".all"));
   for (const el of order) {
     const from = was.get(el.dataset.key);
-    if (from === undefined) continue;
-    const by = from - el.getBoundingClientRect().top;
+    const by = from === undefined ? 0 : from - el.getBoundingClientRect().top;
     if (!by) continue;
     el.style.transition = "none";
     el.style.transform = `translateY(${by}px)`;
@@ -239,41 +229,79 @@ async function keepHand(said = "") {
     el.style.transition = "";
     el.style.transform = "";
   }
-  for (const el of fresh) {
-    el.getBoundingClientRect();
-    el.classList.add("on");
-    if (greet) setTimeout(() => notice(el, 2400), FADE);
-  }
-  // two or more at hand: a soft line at the foot lets them all go, seen off together by the flock
+  for (const el of fresh) { el.getBoundingClientRect(); el.classList.add("on"); }
+  // the flock greets what came, then passes round what the answer was about
+  const round = [...(greet ? fresh : []), ...lit];
+  round.forEach((el, n) => setTimeout(() => { if (!recalling) notice(el, 2200); }, FADE + n * 2400));
+  // two or more at hand: a soft line under them lets them all go, seen off together by the flock
   const all = handEl.querySelector(".all");
   const many = items.length > 1;
   if (many && !all) {
     const b = Blocks.el("button", "all", "let go of them all");
     b.type = "button";
     b.addEventListener("click", async () => {
+      outOfMind();
       notice(handEl, 1800);
-      for (const el of handEl.querySelectorAll(".at")) el.classList.remove("on");
+      for (const el of handEl.querySelectorAll(".at")) el.classList.remove("on", "lit");
       await wait(900);
       await vow.let_go_of_all();
       keepHand();
     });
     handEl.append(b);
   } else if (!many && all) all.remove();
-  const used = [...handEl.querySelectorAll(".at")].find((el) => said && said.toLowerCase().includes(el.querySelector(".name").textContent.toLowerCase()));
-  if (used) setTimeout(() => notice(used, 2600), 1800);
 }
+
+// one thing on the edge, as itself: a face or initials for a person, a picture for a photo, a time or a day for an
+// event, a sender for a message, a soft dot for the rest; its name beside it; the small cross lets it go
+function handThing(it) {
+  const el = Blocks.el("div", `at ${it.kind}`);
+  el.dataset.key = String(it.key);
+  el.it = it;
+  el.classList.toggle("kept", !!it.kept);
+  const face = Blocks.el("button", `face ${it.kind}`);
+  face.type = "button";
+  face.title = `${it.label}: bring it in`;
+  if (it.photo) {
+    const img = document.createElement("img");
+    img.alt = "";
+    Blocks.source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; });
+    face.append(img);
+  } else face.textContent = handMark(it);
+  face.classList.toggle("marked", !!face.textContent || !!it.photo);
+  face.addEventListener("click", () => { outOfMind(); if (!line.disabled) go({ text: `Show me ${el.it.label}` }); });
+  const name = Blocks.el("span", "name", it.label);
+  const drop = Blocks.el("button", "drop", "×");
+  drop.type = "button";
+  drop.title = `Let go of ${it.label}`;
+  drop.addEventListener("click", async () => {
+    outOfMind();
+    notice(el, 1500);
+    el.classList.remove("lit");
+    await wait(700);
+    await vow.let_go_of(String(el.dataset.key));
+    keepHand();
+  });
+  let resting = 0;
+  el.addEventListener("pointerenter", () => { resting = setTimeout(() => bringToMind(el, el.it), 450); });
+  el.addEventListener("pointerleave", () => { clearTimeout(resting); outOfMind(); });
+  el.append(face, name, drop);
+  return el;
+}
+const handMark = (it) => it.kind === "person" ? initials(it.label) : it.mark || "";
+
 // a thing already at hand, as it is now: a new name or mark (a meeting moved to 11) dissolves and forms again in
 // place, and a thing kept beyond the conversation moves up among the kept
 function handNow(el, it) {
   el.it = it;
   el.classList.toggle("kept", !!it.kept);
   const name = el.querySelector(".name"), face = el.querySelector(".face");
-  const mark = it.kind === "person" && !it.photo ? initials(it.label) : face.textContent;
+  const mark = it.photo ? face.textContent : handMark(it);
   if (name.textContent === it.label && face.textContent === mark) return;
   el.classList.add("changing");
   setTimeout(() => {
     name.textContent = it.label;
     if (!it.photo) face.textContent = mark;
+    face.classList.toggle("marked", !!mark || !!it.photo);
     el.classList.remove("changing");
   }, 320);
 }
@@ -317,12 +345,15 @@ function bringToMind(at, it) {
   if (title) parts.push(Blocks.el("p", "title", title));
   const items = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
   const rest = lines.filter((l) => !l.startsWith("- "));
-  // a thing's text is its name, then what it is (soft, "sister · birthday 3 May"), then what is known of it
-  if (rest.length > 1) parts.push(Blocks.el("p", "facts", rest.shift()));
+  // a thing's text is its name, then what it is (soft, "sister · birthday 3 May"), then what is known of it; a
+  // note is all its own words. A first line that only says the name again is not said twice
+  if (rest.length && rest[0] === title) rest.shift();
+  if (rest.length && it.kind !== "note") parts.push(Blocks.el("p", "facts", rest.shift()));
   if (rest.length) parts.push(Blocks.el("p", "said", rest.slice(0, 3).join(" ")));
   if (items.length) {
     const ul = document.createElement("ul");
-    for (const x of items.slice(0, 5)) ul.append(Blocks.el("li", "", x));
+    // what is done stays on the list, softer
+    for (const x of items.slice(0, 5)) ul.append(x.endsWith(" (done)") ? Blocks.el("li", "done", x.slice(0, -7)) : Blocks.el("li", "", x));
     if (items.length > 5) ul.append(Blocks.el("li", "more", `and ${items.length - 5} more`));
     parts.push(ul);
   }
@@ -331,12 +362,18 @@ function bringToMind(at, it) {
 function showRecall(at, parts) {
   recallEl.replaceChildren(...parts);
   recallEl.hidden = false;
+  // beside the names, its why level with the thing, so the eye goes straight across
   const a = at.getBoundingClientRect(), h = recallEl.offsetHeight;
-  recallEl.style.left = `${Math.round(a.right)}px`;
-  recallEl.style.top = `${Math.max(16, Math.min(innerHeight - h - 16, a.top + a.height / 2 - h / 2))}px`;
+  const names = Math.max(...[...handEl.querySelectorAll(".at.on .name")].map((n) => n.getBoundingClientRect().right));
+  recallEl.style.left = `${Math.round(Math.max(214, names + 24))}px`;
+  recallEl.style.top = `${Math.max(16, Math.min(innerHeight - h - 16, a.top - 24))}px`;
   recallEl.getBoundingClientRect();
   recallEl.classList.add("on");
-  setTimeout(() => { if (recalling === at) notice(recallEl, 60000); }, 250);
+  // the flock draws near and rests just beyond the words, never over them or the edge
+  clearTimeout(noticing);
+  kin.attend(null);
+  const r = recallEl.getBoundingClientRect();
+  kin.to(Math.min(innerWidth - 80, r.right + 90), r.top + r.height / 2);
 }
 function outOfMind() {
   if (!recalling) return;
@@ -345,7 +382,7 @@ function outOfMind() {
   for (const el of handEl.querySelectorAll(".minded")) el.classList.remove("minded");
   recallEl.classList.remove("on");
   setTimeout(() => { if (!recalling) recallEl.hidden = true; }, FADE + 200);
-  if (kin.attending()) { clearTimeout(noticing); kin.attend(null); aside(); }
+  clearTimeout(noticing); kin.attend(null); aside();
 }
 // when they kept it, said as a person would: "in mind since 9:41", "since yesterday", "since Tuesday 15 December"
 function sinceWords(at) {
@@ -414,17 +451,35 @@ function speakLive(text) {
   else stage.replaceChildren(next);
   liveEl = next;
 }
-// what they said stays on the line, still, while kin works on it, and dissolves only as the answer begins
+// what they said is handed over: its letters lift, one after another, as kin takes them, and settle softer; a slow
+// light passes through them while kin works, so it is plain the words are kin's now. As the answer begins they
+// rise and dissolve toward the flock. A long message is handed over whole, softer, with the same light
 let sent = "";
+function handOver(text) {
+  clearTimeout(musing);
+  sayEl.classList.add("sent");
+  if (sayEl.classList.contains("long")) return;
+  guessEl.className = "sent";
+  guessEl.replaceChildren(...letters(oneLine(text)));
+  guessing = "";
+  requestAnimationFrame(centre);
+}
+function takenBack() {
+  sayEl.classList.remove("sent");
+  guessEl.classList.remove("sent", "gone");
+  if (!guessEl.classList.contains("echo")) guessEl.replaceChildren();
+}
 function answered() {
   if (!sent) return;
   const was = sent;
   sent = "";
   document.body.classList.add("answered");
+  guessEl.classList.add("gone");
   setTimeout(() => {
     if (line.value === was) { line.value = ""; centre(); }
+    takenBack();
     document.body.classList.remove("answered");
-  }, FADE);
+  }, FADE + 500);
 }
 function clearLive() {
   if (liveEl) { liveEl.remove(); liveEl = null; }
@@ -553,7 +608,8 @@ async function suggest(after = 0) {
   guesses = got; which = 0;
   if (!line.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
 }
-function forget() { guesses = []; clearTimeout(musing); guessEl.replaceChildren(); guessing = ""; centre(); }
+// guesses go; words being handed over stay until the answer takes them
+function forget() { guesses = []; clearTimeout(musing); if (!guessEl.classList.contains("sent")) guessEl.replaceChildren(); guessing = ""; centre(); }
 function width(text, size) {
   if (!lineFont) { const cs = getComputedStyle(line); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
   measure.font = lineFont.replace("SIZE", size || getComputedStyle(line).fontSize);
@@ -602,7 +658,7 @@ function place() {
   // their words and kin's guess are one line, starting at the left edge like kin's answer above it: what they
   // type lands exactly on the guess, and nothing ever moves sideways
   const typedWidth = width(typed, font);
-  guessEl.style.left = guessEl.classList.contains("echo") ? "0px" : `${typedWidth}px`;
+  guessEl.style.left = guessEl.classList.contains("echo") || guessEl.classList.contains("sent") ? "0px" : `${typedWidth}px`;
   caretEl.style.left = `${width(typed.slice(0, line.selectionStart ?? typed.length), font) + 4}px`;
 }
 // their own words, still in their line after an answer, before they dissolve into what they might say next
@@ -709,7 +765,7 @@ function aside(drift = false) {
   if (kin.attending()) return;   // it is showing something; it goes back to resting when it lets go
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #say, #cog, #voice, #held, #gist, #note, #settings.on .group")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #say, #cog, #voice, #held, #gist, #note, #settings.on .group, #hand .at.on, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [nx, ny] = kin.at(), m = 60;
@@ -822,6 +878,7 @@ document.getElementById("say").addEventListener("submit", (ev) => {
     return;
   }
   sent = line.value;
+  handOver(text);
   const input = holding ? { text, given: holding.id } : { text };
   const thumb = holding && heldEl.querySelector("img");
   release();

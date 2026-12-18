@@ -43,10 +43,8 @@ body.minded .at.on:not(.minded) { opacity: .22; }
 .at.subject .mark { width: 8px; height: 8px; margin: 0 13px; box-shadow: none; background: var(--soft); opacity: .7; }
 .at .name { font-size: 12px; color: var(--soft); max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* bring to mind: no box, a soft fall of the page's colour so the words stay clear */
-#recall { left: 214px; width: 320px; padding: 24px 30px; transform: translateX(-8px); z-index: 6;
-  background: radial-gradient(closest-side, var(--bg) 62%, transparent); }
-body.surface #recall { background: radial-gradient(closest-side, var(--surface) 62%, transparent); }
+/* bring to mind: its words on the room itself, no box and no veil */
+#recall { left: 214px; width: 320px; padding: 24px 30px; transform: translateX(-8px); z-index: 6; }
 #recall.on { transform: none; pointer-events: none; }
 #recall .why { font-size: 13px; color: var(--soft); letter-spacing: .01em; margin-bottom: 8px; }
 #recall .title { font-size: 18px; line-height: 1.35; }

@@ -436,3 +436,41 @@ pub fn fact_how(body: str) -> str uses Alloc
     if from == "guessed" { return f"A guess, from when you said{when}{words}"; }
     return f"You told me{when}{words}";
 }
+
+// a thing's small mark on the edge: an event by when it is (its time today, its day this week, else its date), a
+// message by who sent it (a short name in capitals such as FFA, else their initials); "" for the rest, which show as
+// themselves (a face, a picture) or a dot
+pub fn hand_mark(kind: str, body: str, today: str) -> str uses Alloc
+  example hand_mark("event", "{\"at\": \"2026-12-18T10:00\"}", "2026-12-18") == "10:00"
+  example hand_mark("event", "{\"at\": \"2026-12-18\"}", "2026-12-18") == "today"
+  example hand_mark("event", "{\"at\": \"2026-12-19T09:30\"}", "2026-12-18") == "Sat"
+  example hand_mark("event", "{\"at\": \"2026-12-24T09:30\"}", "2026-12-18") == "Thu"
+  example hand_mark("event", "{\"at\": \"2026-12-25T09:30\"}", "2026-12-18") == "25 Dec"
+  example hand_mark("event", "{\"at\": \"2026-06-30\"}", "2026-12-18") == "30 Jun"
+  example hand_mark("event", "{}", "2026-12-18") == ""
+  example hand_mark("message", "{\"from\": \"FFA fixtures <fixtures@example.org>\"}", "") == "FFA"
+  example hand_mark("message", "{\"from\": \"\\\"Rosa Delgado\\\" <rosa@example.com>\"}", "") == "RD"
+  example hand_mark("message", "{\"from\": \"rosa@example.com\"}", "") == "R"
+  example hand_mark("list", "{}", "") == ""
+{
+    if kind == "event" {
+        let at = json_str(body, "at", "");
+        if at.len < 10 or not when_text(at) { return ""; }
+        let day = at[0..10];
+        if day == today { return if at.len >= 16 { at[11..16] } else { "today" }; }
+        let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        for k in 1..7 { if date_add_days(today, k) == day { return days[date_weekday(day)]; } }
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        return f"{parse_i64(day[8..10], 1)} {months[parse_i64(day[5..7], 1) - 1]}";
+    }
+    if kind == "message" {
+        let from = json_str(body, "from", "");
+        let who = if from.contains("<") { from[0..from.find("<")].replace("\"", "").trim() } else { from.trim() };
+        let words = who.split(" ");
+        for w in words { if w.len >= 2 and w.len <= 4 and w == w.to_upper() and w != w.to_lower() { return w; } }
+        var out = "";
+        for w in words { if w != "" and out.len < 2 { out = out + w[0..1].to_upper(); } }
+        return out;
+    }
+    return "";
+}

@@ -405,7 +405,8 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
   display: grid; place-items: center; font: inherit; font-size: 14px; letter-spacing: .03em; color: var(--ink);
   background: none; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .3s ease, filter .3s ease, opacity .3s ease; }
 #hand .face img { width: 100%; height: 100%; object-fit: cover; }
-#hand .face.event { font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#hand .face.event, #hand .face.list { font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#hand .face.list { border-radius: 10px; }
 #hand .face.message { border-radius: 10px; font-size: 12px; }
 #hand .face.photo { border-radius: 10px; box-shadow: none; }
 #hand .face:not(.marked) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 17px; }

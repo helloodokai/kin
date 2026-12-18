@@ -142,6 +142,9 @@ Words form out of blur and dissolve back; nothing pops in. When the answer reced
 fainter: where you were. Later, sight and video join the same places (what kin sees is context in the
 thread, what it shows is the answer); kin does not drive other apps.
 
+The thread is a conversation (ADR 0030). kin holds all of it, however long it runs, and the screen never shows it
+back; letting go starts a new one, and kin can be asked about, or taken back into, any it has had.
+
 Nothing past stays on screen, but nothing is lost: every answer leaves a trail line kin can be asked back for by when
 as well as what ("what did you just say?", "back to what we were saying at lunchtime"; ADR 0024). Anything
 dropped on kin is understood and kept at hand, and a small presence of kin's own stays within reach outside its

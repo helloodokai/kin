@@ -1,0 +1,105 @@
+import "prompt";
+// A thread is a conversation (ADR 0030): every turn kept, what the person said and what kin said back, given to
+// each step as context within a budget. These are the pure parts: a turn, how the turns read in a prompt, and which
+// turns are old enough to be folded into the summary.
+
+// the last few turns go to the model whole, older ones a line each. Once the kept turns pass TALK_BUDGET characters
+// the oldest are folded into the summary, leaving TALK_KEEP; every turn is also on the trail, so nothing folded is
+// lost: it comes back by meaning when it bears on what they say (ADR 0030)
+pub const TURNS_WHOLE: i64 = 6;
+pub const TALK_BUDGET: i64 = 12000;
+pub const TALK_KEEP: i64 = 6000;
+// how much of kin's words a turn keeps, and how much an older turn's line shows
+pub const TURN_SAID: i64 = 1500;
+pub const TURN_LINE: i64 = 160;
+// the summary of a long conversation's start, at most
+pub const TALK_SUMMARY: i64 = 2400;
+
+// one turn, as kept: when, what they said, what kin said back
+pub fn turn_entry(at: str, asked: str, said: str) -> str uses Alloc
+  example turn_entry("2026-12-18T09:00", "Hi", "Hello!") == "{\"at\": \"2026-12-18T09:00\", \"asked\": \"Hi\", \"said\": \"Hello!\"}"
+{
+    return f"{{\"at\": {json_quote(at)}, \"asked\": {json_quote(asked.trim())}, \"said\": {json_quote(clip(said.trim(), TURN_SAID))}}}";
+}
+
+// what they asked in each turn, oldest first
+pub fn turn_asks(turns: List[str]) -> List[str] uses Alloc
+  example turn_asks(list_of([turn_entry("", "a", "x"), turn_entry("", "b", "y")])) == list_of(["a", "b"])
+{
+    var out = list(str);
+    for t in turns { out.push(json_str(t, "asked", "")); }
+    return out;
+}
+
+// the conversation as the model reads it: how it began (kept word for word once folded, so summaries never drift
+// from it), the summary of what came after, older turns a line each, the last few whole
+pub fn talk_lines(began: str, summary: str, turns: List[str]) -> str uses Alloc
+  example talk_lines("", "", list(str)) == ""
+  example talk_lines("Plan my trip to Porto", "They chose a guesthouse.", list_of([turn_entry("", "Flights?", "From Bristol.")])).starts_with("(They began: Plan my trip to Porto)\n(Since then, summed up: They chose a guesthouse.)")
+  example talk_lines("", "", list_of([turn_entry("2026-12-18T09:00", "When is my review?", "Friday at 10.")])) == "They: When is my review?\nYou: Friday at 10."
+  example talk_lines("", "They planned a trip to Porto.", list_of([turn_entry("", "And hotels?", "Two near the river.")])) == "(Since then, summed up: They planned a trip to Porto.)\nThey: And hotels?\nYou: Two near the river."
+  example talk_lines("", "", list_of([turn_entry("", "a", "one"), turn_entry("", "b", "two"), turn_entry("", "c", "three"), turn_entry("", "d", "four"), turn_entry("", "e", "five"), turn_entry("", "f", "six"), turn_entry("", "g", "seven")])).starts_with("- They: a / You: one\nThey: b\nYou: two")
+{
+    var out = list(str);
+    if began.trim() != "" and summary.trim() != "" { out.push(f"(They began: {began.trim()})"); }
+    if summary.trim() != "" { out.push(f"(Since then, summed up: {summary.trim()})"); }
+    for i in 0..turns.len {
+        let t = turns[i];
+        let asked = json_str(t, "asked", "");
+        let said = json_str(t, "said", "");
+        if i < turns.len - TURNS_WHOLE { out.push(f"- They: {clip(asked, TURN_LINE)} / You: {clip(said.replace("\n", " "), TURN_LINE)}"); }
+        else { out.push(f"They: {asked}\nYou: {said}"); }
+    }
+    return join(out, "\n");
+}
+
+// how many of the oldest turns to fold into the summary now: none while the kept turns are within TALK_BUDGET
+// characters; past it, enough that what is left is within TALK_KEEP, always leaving the last TURNS_WHOLE whole.
+// Folding is rare and makes room for many turns at once, before the prompt is crowded, not when it is full
+pub fn turns_to_fold(turns: List[str]) -> i64 uses Alloc
+  example turns_to_fold(list_of(["a", "b"])) == 0
+  example turns_to_fold(list_of([" ".repeat(7000), " ".repeat(7000), "c", "d", "e", "f", "g", "h"])) == 2
+  example turns_to_fold(list_of([" ".repeat(7000), " ".repeat(7000), "c"])) == 0
+  example turns_to_fold(list_of([" ".repeat(13000), "b", "c", "d", "e", "f", "g"])) == 1
+  example turns_to_fold(list_of([" ".repeat(13000), "b", "c", "d", "e", "f"])) == 0
+{
+    var total = 0;
+    for t in turns { total += t.len; }
+    if total <= TALK_BUDGET { return 0; }
+    var n = 0;
+    while n < turns.len - TURNS_WHOLE and total > TALK_KEEP {
+        total -= turns[n].len;
+        n += 1;
+    }
+    return n;
+}
+
+// the words for the model that folds turns into the summary, anchored on how the conversation began
+pub fn fold_prompt(began: str, summary: str, old: List[str]) -> str uses Alloc
+  example fold_prompt("", "", list_of([turn_entry("", "a", "b")])).contains("They: a\nYou: b")
+  example fold_prompt("Plan Porto", "", list(str)).starts_with("They began: Plan Porto")
+{
+    var lines = list(str);
+    for t in old { lines.push(f"They: {json_str(t, "asked", "")}\nYou: {json_str(t, "said", "")}"); }
+    let start = if began.trim() == "" { "" } else { f"They began: {began.trim()}\n\n" };
+    let before = if summary.trim() == "" { "" } else { f"The summary so far:\n{summary.trim()}\n\n" };
+    return f"{start}{before}The turns to fold in, oldest first:\n{join(lines, "\n")}";
+}
+
+// what the summarising model is told
+pub fn fold_system() -> str {
+    return "You keep the summary of a long conversation between a person and kin, their assistant, so it can go on for ever. Rewrite the summary so far with the turns given folded in, at most 250 words, under these five labels, each on its own line, leaving out a label with nothing under it:\nWant: what they are after now, and how it changed.\nDecided: what was chosen or agreed, with the reason when one was given.\nKnown: names, numbers, dates, places, links and ids (#12) exactly as said, that may matter later.\nRuled out: what was tried or turned down, and why, so it is not tried again.\nOpen: what is still to do or answer.\nKeep what still matters from the summary so far, drop what was settled and no longer matters. Facts word for word, never rounded or guessed.";
+}
+
+// the turns with this one heard: a request that answers twice (a step shows, then says) is one turn, its last words
+pub fn turns_heard(turns: List[str], entry: str) -> List[str] uses Alloc
+  example turns_heard(list_of([turn_entry("09:00", "a", "x")]), turn_entry("09:01", "b", "y")).len == 2
+  example json_str(turns_heard(list_of([turn_entry("09:00", "a", "x")]), turn_entry("09:00", "a", "z"))[0], "said", "") == "z"
+{
+    var out = list(str);
+    for t in turns { out.push(t); }
+    let last = if out.len > 0 { out[out.len - 1] } else { "" };
+    if last != "" and json_str(last, "asked", "") == json_str(entry, "asked", "") and json_str(last, "at", "") == json_str(entry, "at", "") { out[out.len - 1] = entry; }
+    else { out.push(entry); }
+    return out;
+}

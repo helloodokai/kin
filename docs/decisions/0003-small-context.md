@@ -1,6 +1,6 @@
 # 0003: Each step gets a small prompt built from the store
 
-Status: accepted
+Status: accepted; revised by ADR 0030 (the conversation comes in every prompt, within a budget)
 Scope: the `turn` door and the code that builds prompts
 
 ## Context

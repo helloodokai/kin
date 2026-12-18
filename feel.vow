@@ -1,0 +1,33 @@
+// Feeling: how a moment feels to kin, in one word the model gives with its answer. It is never said; it shows only
+// in the flock (its pace and shape) and in the light of the page, a little, and only to help: calm when they are
+// stressed, bright when something good happened. Kept over time, the feelings become the flock's temperament.
+
+// the words a feeling can be
+pub fn feel_word(w: str) -> bool
+  example feel_word("calm")
+  example feel_word("playful")
+  example not feel_word("angry")
+  example not feel_word("")
+{
+    for f in ["calm", "warm", "bright", "playful", "curious", "focused", "tender", "concerned"] {
+        if w == f { return true; }
+    }
+    return false;
+}
+
+// the feeling most often felt, from the newest first ("calm\nwarm\ncalm"), or "calm" when there is none
+pub fn temperament(words: List[str]) -> str uses Alloc
+  example temperament(list_of(["warm", "calm", "warm"])) == "warm"
+  example temperament(list_of(["focused", "calm"])) == "focused"
+  example temperament(list(str)) == "calm"
+{
+    var counts = map(str, i64);
+    var best = "calm";
+    var most = 0;
+    for w in words {
+        if not feel_word(w) { continue; }
+        counts.set(w, counts.get_or(w, 0) + 1);
+        if counts.get(w) > most { most = counts.get(w); best = w; }
+    }
+    return best;
+}

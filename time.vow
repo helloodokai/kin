@@ -334,6 +334,8 @@ pub fn clock_shaped(t: str) -> bool
 pub fn back_when(said: str, at: str) -> str uses Alloc
   example back_when("what did you just say?", "2026-12-17T16:05") == "just"
   example back_when("say that again", "2026-12-17T16:05") == "just"
+  example back_when("sorry, what was that you just said", "2026-12-17T16:05") == "just"
+  example back_when("what's on the list I gave you? just the items", "2026-12-17T16:05") == ""
   example back_when("back to what we were saying at lunchtime", "2026-12-17T16:05") == "2026-12-17T11:30 2026-12-17T14:30"
   example back_when("what were we talking about yesterday?", "2026-12-17T16:05") == "2026-12-16T00:00 2026-12-16T23:59"
   example back_when("what did we say yesterday afternoon", "2026-12-17T16:05") == "2026-12-16T12:00 2026-12-16T18:00"
@@ -348,7 +350,8 @@ pub fn back_when(said: str, at: str) -> str uses Alloc
 {
     let w = plain_words(said);
     let text = f" {join(w, " ")} ";
-    if text.contains(" just ") or text.contains(" again ") or text.contains(" a moment ago ") or text.contains(" a minute ago ") { return "just"; }
+    // "just" only when it is what kin just said or did ("just said", "just say"), never "just the items"
+    if text.contains(" just said ") or text.contains(" just say ") or text.contains(" again ") or text.contains(" a moment ago ") or text.contains(" a minute ago ") { return "just"; }
     let today = at[0..10];
     var day = "";
     if text.contains(" yesterday ") or text.contains(" last night ") { day = date_add_days(today, -1); }

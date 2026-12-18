@@ -1,0 +1,42 @@
+import "time";
+// Gathered (ADR 0027): the past laid out as things to pick up, when the person asks to see it. These are the pure
+// parts: which kinds a gathering holds, and which times it covers.
+
+// the kinds of kept documents a gathering of `what` holds; [] for talks, which come from the trail
+pub fn gather_kinds(what: str) -> List[str] uses Alloc
+  example gather_kinds("files") == list_of(["file", "app", "note"])
+  example gather_kinds("photos") == list_of(["photo"])
+  example gather_kinds("films") == list_of(["watched"])
+  example gather_kinds("talks").len == 0
+  example gather_kinds("anything") == list_of(["file", "app", "note"])
+{
+    if what == "talks" { return list(str); }
+    if what == "apps" { return list_of(["app"]); }
+    if what == "photos" { return list_of(["photo"]); }
+    if what == "films" { return list_of(["watched"]); }
+    return list_of(["file", "app", "note"]);
+}
+
+// the window a gathering covers, "FROM TO" on the person's clock: the time their words name, or the last week
+pub fn gather_window(said: str, now: str) -> List[str] uses Alloc
+  example gather_window("show me the files from yesterday", "2026-12-17T16:05") == list_of(["2026-12-16T00:00", "2026-12-16T23:59"])
+  example gather_window("what was I watching last night", "2026-12-17T08:00") == list_of(["2026-12-16T17:00", "2026-12-16T23:59"])
+  example gather_window("show me my photos", "2026-12-17T16:05") == list_of(["2026-12-10T16:05", "2026-12-17T16:05"])
+{
+    let w = back_when(said, now);
+    let parts = w.split(" ");
+    if parts.len == 2 { return list_of([parts[0], parts[1]]); }
+    return list_of([minus_minutes(now, 7 * 24 * 60), now]);
+}
+
+// whether a time ("2026-12-16T21:10", or the store's "2026-12-16 21:10:33") is within a window, to the minute
+pub fn within_window(at: str, from: str, to: str) -> bool uses Alloc
+  example within_window("2026-12-16 21:10:33", "2026-12-16T17:00", "2026-12-16T23:59")
+  example within_window("2026-12-16T17:00", "2026-12-16T17:00", "2026-12-16T23:59")
+  example not within_window("2026-12-17T08:00", "2026-12-16T17:00", "2026-12-16T23:59")
+  example not within_window("", "2026-12-16T17:00", "2026-12-16T23:59")
+{
+    if at.len < 16 { return false; }
+    let t = at[0..16].replace(" ", "T");
+    return t.compare(from) >= 0 and t.compare(to) <= 0;
+}

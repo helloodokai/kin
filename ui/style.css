@@ -17,8 +17,14 @@
 body { transition: background-color var(--fade) ease, color var(--fade) ease; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* a feeling (ADR 0028) tints the light a few percent, eased over seconds: never a colour you notice changing, only a
+   room that feels a little warmer or cooler */
+@property --mood { syntax: "<color>"; inherits: true; initial-value: rgb(128 128 128); }
+@property --mood-amt { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+:root { transition: --mood 6s ease, --mood-amt 6s ease; }
 body {
-  background: var(--bg); color: var(--ink);
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) calc(100% - var(--mood-amt)), var(--mood)); color: var(--ink);
   font: 300 18px/1.6 system-ui, -apple-system, sans-serif;
   display: flex; flex-direction: column;
   padding-top: var(--vow-titlebar, 0px);
@@ -393,3 +399,47 @@ body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
 #recall ul { margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.6; color: var(--ink); opacity: .8; }
 #recall li.more, #recall .since { color: var(--soft); font-size: 13px; letter-spacing: .01em; }
 #recall .since { margin-top: 12px; }
+/* a page comes to mind as itself, half size, its edges melting into the dark; a file as its own words, fading out;
+   a photo larger. Never framed: the veil behind is the same soft dark as for everything else. */
+#recall.page { width: 470px; padding: 30px; }
+#recall.doc, #recall.photo { width: 380px; }
+#recall.photo img { max-height: 340px; }
+#recall .view { width: 410px; max-height: 300px; overflow: hidden; margin-bottom: 14px;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent), linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 70%, transparent), linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  mask-composite: intersect; }
+#recall iframe.glimpse { display: block; width: 820px; height: 600px; border: 0; zoom: .5; pointer-events: none; background: transparent; }
+#recall .words { margin-top: 10px; max-height: 260px; overflow: hidden; font-size: 14px; line-height: 1.55; opacity: .85;
+  -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
+#recall .words.long { font-size: 14px; }
+#recall .words p, #recall .words ul { margin: 0 0 .5em; }
+#recall .words ul { list-style: disc; padding-left: 1.2em; opacity: 1; font-size: inherit; }
+
+/* a gathering (ADR 0027): the past laid out to pick up. Never cards or a list in boxes: talks are lines in kin's
+   voice, things are themselves with a soft name under them. Each forms in turn, out of a blur, and a touch picks
+   it up: it brightens a little and stays so, being in mind. */
+.gathered { display: grid; gap: 34px; text-align: left; white-space: normal; }
+.gathered .none { margin: 0; color: var(--soft); font-size: 18px; }
+.gathered .got { cursor: pointer; opacity: 0; filter: blur(6px); transform: translateY(6px);
+  transition: opacity .9s ease, filter .9s ease, transform .9s ease; outline: none; }
+.gathered.in .got { opacity: .82; filter: none; transform: none; }
+.gathered.in .got:hover, .gathered.in .got:focus-visible { opacity: 1; }
+.gathered.in .got.picked { opacity: 1; }
+.gathered .got p { margin: 0; }
+.gathered .talks { display: grid; gap: 22px; }
+.gathered .talk .label { font-size: 21px; line-height: 1.35; color: var(--ink); }
+.gathered .talk .when { margin-top: 3px; font-size: 13px; color: var(--soft); letter-spacing: .02em; }
+.gathered .talk .said { margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--soft); }
+.gathered .things { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 30px 26px; }
+.gathered .face { position: relative; height: 150px; overflow: hidden; margin-bottom: 10px;
+  -webkit-mask-image: radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%); mask-image: radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%); }
+.gathered .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gathered .face iframe.glimpse { display: block; width: 820px; height: 600px; border: 0; zoom: .25; pointer-events: none; }
+.gathered .face .say { font-size: 13px; line-height: 1.5; margin: 0; color: var(--ink); opacity: .85; }
+.gathered .face .say p, .gathered .face .say ul { margin: 0 0 .4em; }
+.gathered .face .play { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.32); opacity: .85; }
+.gathered .face .play svg { width: 20px; height: 20px; display: block; }
+.gathered .things .label { font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gathered .things .when { margin-top: 2px; font-size: 12px; color: var(--soft); letter-spacing: .02em; }
+.gathered .got.picked .when::after { content: " · in mind"; }

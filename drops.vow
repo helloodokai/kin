@@ -1,0 +1,198 @@
+import "things";
+// Drops (ADR 0026): what is dropped on kin, understood as one of the person's things or a message, so it can be
+// at hand and the next words can follow ("who is this?", "reply to her saying yes"). A photo is kept by the page
+// as it always was; everything else that arrives as words comes through here.
+
+// what was dropped, as [kind, body, what kin says it is holding]; name is the file's name, or "" for a link or
+// words dragged in
+pub fn dropped(name: str, text: str) -> List[str] uses Alloc
+  example dropped("anna.vcf", "BEGIN:VCARD\nVERSION:3.0\nFN:Anna Price\nEMAIL:anna@example.com\nEND:VCARD")[0] == "person"
+  example dropped("anna.vcf", "BEGIN:VCARD\nFN:Anna Price\nEND:VCARD")[2] == "Anna Price's card"
+  example dropped("", "https://example.com/news/giant-cats")[0] == "saved"
+  example dropped("", "https://example.com/news/giant-cats")[2] == "a link: giant cats"
+  example dropped("", "Buy milk on the way home")[0] == "note"
+  example dropped("Dinner.eml", "From: Anna Price <anna@example.com>\nSubject: Dinner\n\nFriday?")[0] == "message"
+  example dropped("Dinner.eml", "From: Anna Price <anna@example.com>\nSubject: Dinner\n\nFriday?")[2] == "a message from Anna Price: Dinner"
+  example dropped("plan.txt", "Step one")[0] == "file"
+{
+    let low = name.to_lower();
+    let t = text.trim();
+    if low.ends_with(".vcf") or t.starts_with("BEGIN:VCARD") {
+        let body = card(t);
+        return list_of(["person", body, f"{json_str(body, "name", "someone")}'s card"]);
+    }
+    if low.ends_with(".eml") or (header(t, "From") != "" and header(t, "Subject") != "") {
+        let body = message(t);
+        let from = json_str(body, "from", "");
+        let who = if from.contains("<") { from[0..from.find("<")].trim().replace("\"", "") } else { from };
+        return list_of(["message", body, f"a message from {if who == "" { "someone" } else { who }}: {json_str(body, "subject", "")}"]);
+    }
+    if name == "" {
+        let link = as_thing("link", t);
+        if link.len == 2 { return list_of([link[0], link[1], f"a link: {json_str(link[1], "title", "")}"]); }
+        let note = as_thing("markdown", t);
+        return list_of([note[0], note[1], f"a note: {json_str(note[1], "title", "")}"]);
+    }
+    return list_of(["file", f"{name}\n{text}", name]);
+}
+
+// a vCard as a person: name, email, phone and birthday, as far as the card has them
+fn card(text: str) -> str uses Alloc
+  example card("BEGIN:VCARD\nFN:Anna Price\nEMAIL;type=INTERNET:anna@example.com\nTEL;type=CELL:+44 7700 900123\nBDAY:1990-05-03\nEND:VCARD") == "{\"name\": \"Anna Price\", \"email\": \"anna@example.com\", \"phone\": \"+44 7700 900123\", \"birthday\": \"1990-05-03\"}"
+  example card("BEGIN:VCARD\nN:Price;Anna;;;\nBDAY:19900503\nEND:VCARD") == "{\"name\": \"Anna Price\", \"birthday\": \"1990-05-03\"}"
+{
+    var name = card_field(text, "FN");
+    if name == "" {
+        let n = card_field(text, "N").split(";");
+        name = if n.len > 1 { f"{n[1]} {n[0]}".trim() } else { card_field(text, "N") };
+    }
+    var out = list(str);
+    out.push(f"\"name\": {json_quote(name)}");
+    for f in [["EMAIL", "email"], ["TEL", "phone"]] {
+        let v = card_field(text, f[0]);
+        if v != "" { out.push(f"{json_quote(f[1])}: {json_quote(v)}"); }
+    }
+    var b = card_field(text, "BDAY");
+    if b.len == 8 and is_i64(b) { b = f"{b[0..4]}-{b[4..6]}-{b[6..8]}"; }
+    if b != "" { out.push(f"\"birthday\": {json_quote(b)}"); }
+    return f"{{{join(out, ", ")}}}";
+}
+
+// the first value of a vCard field, whatever its parameters ("EMAIL;type=INTERNET:x" gives x)
+fn card_field(text: str, field: str) -> str uses Alloc
+  example card_field("FN:Anna\nEMAIL;type=WORK:a@b.c", "EMAIL") == "a@b.c"
+  example card_field("FN:Anna", "TEL") == ""
+{
+    for raw in text.lines() {
+        let l = raw.trim();
+        let colon = l.find(":");
+        if colon < 1 { continue; }
+        let key = l[0..colon].split(";")[0];
+        let bare = if key.contains(".") { key[key.find(".") + 1..key.len] } else { key };
+        if bare.to_upper() == field { return l[colon + 1..l.len].trim(); }
+    }
+    return "";
+}
+
+// a mail message (as Mail gives it when dragged out): from, to, date, subject and its words
+fn message(text: str) -> str uses Alloc
+  example message("From: Anna <a@b.c>\nTo: me@b.c\nSubject: Dinner\nDate: Fri, 18 Dec 2026 09:00:00 +0000\n\nFriday?") == "{\"from\": \"Anna <a@b.c>\", \"to\": \"me@b.c\", \"date\": \"Fri, 18 Dec 2026 09:00:00 +0000\", \"subject\": \"Dinner\", \"words\": \"Friday?\"}"
+{
+    var out = list(str);
+    for f in ["from", "to", "date", "subject"] {
+        out.push(f"{json_quote(f)}: {json_quote(mime_words(header(text, f)))}");
+    }
+    out.push(f"\"words\": {json_quote(clip_text(plain(text), 6000))}");
+    return f"{{{join(out, ", ")}}}";
+}
+
+// one header's value, its folded lines joined; "" when it has none
+fn header(text: str, name: str) -> str uses Alloc
+  example header("Subject: A long\n  subject\nFrom: x\n\nbody", "subject") == "A long subject"
+  example header("From: x\n\nSubject: in the body", "Subject") == ""
+{
+    let want = f"{name.to_lower()}:";
+    var found = false;
+    var out = "";
+    for raw in text.lines() {
+        let l = raw.replace("\r", "");
+        if l.trim() == "" { break; }
+        if found and (l.starts_with(" ") or l.starts_with("\t")) { out = f"{out} {l.trim()}"; continue; }
+        if found { break; }
+        if l.to_lower().starts_with(want) { found = true; out = l[want.len..l.len].trim(); }
+    }
+    return out;
+}
+
+// the readable words of a message: its plain-text part if it has parts, decoded
+fn plain(text: str) -> str uses Alloc
+  example plain("Subject: x\n\nHello there") == "Hello there"
+  example plain("Content-Transfer-Encoding: quoted-printable\n\nHello =\nthere=2E") == "Hello there."
+  example plain("Content-Type: multipart/alternative; boundary=\"b1\"\n\n--b1\nContent-Type: text/plain\n\nHi Anna\n--b1\nContent-Type: text/html\n\n<p>Hi</p>\n--b1--") == "Hi Anna"
+{
+    let t = text.replace("\r", "");
+    let gap = t.find("\n\n");
+    if gap < 0 { return ""; }
+    let head = t[0..gap];
+    let body = t[gap + 2..t.len];
+    let kind = header(head, "Content-Type").to_lower();
+    if kind.starts_with("multipart/") {
+        let at = kind.find("boundary=");
+        if at < 0 { return body.trim(); }
+        let b = header(head, "Content-Type")[at + 9..kind.len].split(";")[0].replace("\"", "").trim();
+        var first = "";
+        for part in body.split(f"--{b}") {
+            let p = part.trim();
+            if p == "" or p == "--" { continue; }
+            let inner = plain(p);
+            if header(p, "Content-Type").to_lower().starts_with("text/plain") or (header(p, "Content-Type") == "" and inner != "") { return inner; }
+            if first == "" and inner != "" { first = inner; }
+        }
+        return first;
+    }
+    let enc = header(head, "Content-Transfer-Encoding").to_lower();
+    if enc == "quoted-printable" { return quoted(body).trim(); }
+    if enc == "base64" { return base64_decode(body.replace("\n", "").trim()).trim(); }
+    return body.trim();
+}
+
+// quoted-printable undone: soft line breaks joined, =XX made the byte it stands for
+fn quoted(s: str) -> str uses Alloc
+  example quoted("caf=C3=A9 =\nnoir") == "café noir"
+  example quoted("a=3Db") == "a=b"
+{
+    var out = "";
+    var i = 0;
+    while i < s.len {
+        if s[i] == 61u8 and i + 1 < s.len and s[i + 1] == 10u8 { i += 2; continue; }
+        if s[i] == 61u8 and i + 2 < s.len and hex(s[i + 1]) >= 0 and hex(s[i + 2]) >= 0 {
+            out = f"{out}{byte_str((hex(s[i + 1]) * 16 + hex(s[i + 2])) as u8)}";
+            i += 3;
+            continue;
+        }
+        out = f"{out}{byte_str(s[i])}";
+        i += 1;
+    }
+    return out;
+}
+
+// a hex digit's value, or -1
+fn hex(c: u8) -> i64
+  example hex(65u8) == 10
+  example hex(57u8) == 9
+  example hex(103u8) == -1
+{
+    if c >= 48u8 and c <= 57u8 { return (c - 48u8) as i64; }
+    if c >= 65u8 and c <= 70u8 { return (c - 55u8) as i64; }
+    if c >= 97u8 and c <= 102u8 { return (c - 87u8) as i64; }
+    return -1;
+}
+
+// headers written as =?utf-8?Q?...?= or =?utf-8?B?...?= made plain
+fn mime_words(s: str) -> str uses Alloc
+  example mime_words("=?UTF-8?Q?Caf=C3=A9_tonight?=") == "Café tonight"
+  example mime_words("=?utf-8?B?SGVsbG8=?= Anna") == "Hello Anna"
+  example mime_words("Plain") == "Plain"
+{
+    var rest = s;
+    var out = "";
+    while rest.contains("=?") {
+        let a = rest.find("=?");
+        let tail = rest[a + 2..rest.len];
+        let parts = tail.split("?");
+        if parts.len < 4 { break; }
+        let enc = parts[1].to_upper();
+        let words = parts[2];
+        let used = parts[0].len + parts[1].len + words.len + 3;
+        if used + 1 > tail.len or tail[used] != 61u8 { break; }
+        out = f"{out}{rest[0..a]}{if enc == "B" { base64_decode(words) } else { quoted(words.replace("_", " ")) }}";
+        rest = tail[used + 1..tail.len];
+        if rest.starts_with(" =?") { rest = rest[1..rest.len]; }
+    }
+    return f"{out}{rest}";
+}
+
+fn clip_text(s: str, n: i64) -> str uses Alloc {
+    if s.len <= n { return s; }
+    return f"{s[0..n]}…";
+}

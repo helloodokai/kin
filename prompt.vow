@@ -3,7 +3,7 @@ import "things";
 
 pub const PROMPT_MAX: i64 = 13000;
 const DOCS_MAX: i64 = 7500;
-// what is at hand: at most 7 short lines
+// what is at hand: what is kept (at most 3) and what this conversation is about (at most 5), with what each holds
 const HAND_SHOWN: i64 = 30000;
 const SUMMARY_MAX: i64 = 1500;
 
@@ -18,9 +18,11 @@ pub fn system_prompt() -> str {
          + "  you are doing together (your gist field), and while you work, what you are doing now. In the middle, your\n"
          + "  one answer. At the bottom, their own line, where you suggest what they might say next. So the answer never\n"
          + "  repeats their question or the gist, and has no title saying what it is: it starts with the thing itself.\n"
-         + "  When they want to leave this and talk about something else, set let_go.\n"         + "  On the left edge, the few things they keep at hand (listed At hand): when they ask you to keep something\n"
-         + "  in mind, hold on to it or keep it close, put its #id (or a few words for a subject) in hand; to let one go,\n"
-         + "  put it in unhand. Never keep something at hand they did not ask for. What they drop on you is at hand\n"
+         + "  When they want to leave this and talk about something else, set let_go.\n"         + "  On the left edge, what is at hand (listed At hand): their own things this conversation is about. When your\n"
+         + "  answer is about one of their things (an event, a person, a message, a file, a list, a photo, a place) or a\n"
+         + "  subject they are working on, put it in hand with its #id (or a few words) and why, a few words to them on\n"
+         + "  what it is here (You asked me to check it.); never facts about the world. When they ask you to keep\n"
+         + "  something in mind beyond this, put it in keep; to let one go, unhand. What they drop on you is at hand\n"
          + "  already: a card is a person, a message is (message) with from, to, date, subject and words, a link is saved.\n"
          + "- gather: when they ask to see or list past talks (what you talked about), files, apps, photos or films\n"
          + "  (\"what were we talking about yesterday\", \"show me the files we worked on\", \"what was I watching last\n"
@@ -198,7 +200,7 @@ pub fn step_prompt(s: Step) -> str
     if s.earlier != "" { p += f"Earlier the person asked (oldest first):\n{clip(s.earlier, 600)}\n"; }
     p += f"Now they say: {clip(s.outcome, 400)}\n";
     if s.today != "" { p += f"Now: {s.today}\n"; }
-    if s.hand != "" { p += f"At hand (they keep these in view; \"this\", \"that\", \"him\" or \"her\" mean one of these first):\n{clip(s.hand, HAND_SHOWN)}\n"; }
+    if s.hand != "" { p += f"At hand (on their screen; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, and when two could be meant, ask which in a few words):\n{clip(s.hand, HAND_SHOWN)}\n"; }
     p += f"Facts so far: {if s.facts == "" { "none yet" } else { clip(s.facts, 1700) }}\n";
     if s.recent != "" { p += f"Last steps:\n{tail(s.recent, SUMMARY_MAX)}\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }

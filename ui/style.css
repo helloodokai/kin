@@ -367,7 +367,14 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
   z-index: 4; pointer-events: none; }
 #hand .at { display: flex; align-items: center; gap: 10px; opacity: 0; filter: blur(6px);
   transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
-#hand .at.on { opacity: .55; filter: blur(0); }
+#hand .at.on { opacity: .55; filter: blur(0); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
+/* the few things kept beyond the conversation sit at the top, with a little more space before the conversation's */
+#hand .at.kept + .at:not(.kept) { margin-top: 14px; }
+/* a new name or mark dissolves and forms again in place */
+#hand .at .face, #hand .at .name { transition: filter .3s ease, opacity .3s ease; }
+#hand .at.changing .face, #hand .at.changing .name { filter: blur(5px); opacity: 0; }
+/* while one is brought to mind the others step back, so it reads on its own */
+#hand.minding .at.on:not(.minded) { opacity: .2; }
 #hand .at:hover { opacity: 1; }
 #hand .face { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; overflow: hidden; cursor: pointer;
   display: grid; place-items: center; font: inherit; font-size: 12px; letter-spacing: .04em; color: var(--ink);
@@ -394,11 +401,12 @@ body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
   -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent); mask-image: radial-gradient(closest-side, #000 62%, transparent); }
 #recall p { margin: 0; }
 #recall .title { font-size: 18px; line-height: 1.35; color: var(--ink); }
+/* why it is at hand, in kin's soft voice, above the thing itself */
+#recall .why { margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--soft); letter-spacing: .01em; }
 #recall .facts { margin-top: 6px; font-size: 13px; color: var(--soft); letter-spacing: .01em; }
 #recall .said { margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ink); opacity: .8; }
 #recall ul { margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.6; color: var(--ink); opacity: .8; }
-#recall li.more, #recall .since { color: var(--soft); font-size: 13px; letter-spacing: .01em; }
-#recall .since { margin-top: 12px; }
+#recall li.more { color: var(--soft); font-size: 13px; letter-spacing: .01em; }
 /* a page comes to mind as itself, half size, its edges melting into the dark; a file as its own words, fading out;
    a photo larger. Never framed: the veil behind is the same soft dark as for everything else. */
 #recall.page { width: 470px; padding: 30px; }

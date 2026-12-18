@@ -1,6 +1,1 @@
-{"name": "takes-a-dropped-card",
- "turns": [{"drop": {"name": "Rosa Delgado.vcf", "text": "BEGIN:VCARD\nVERSION:3.0\nFN:Rosa Delgado\nEMAIL;type=INTERNET:rosa@example.com\nTEL;type=CELL:+44 7700 900456\nEND:VCARD"}},
-           {"text": "What's her email?", "now": "2026-12-18T10:00"}],
- "screen": ["rosa@example.com"],
- "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person' AND body LIKE '%Rosa Delgado%'", "is": "1"},
-           {"sql": "SELECT count(*) FROM docs WHERE kind = 'hand'", "is": "1"}]}
+{"name": "takes-a-dropped-card", "turns": [{"drop": {"name": "Rosa Delgado.vcf", "text": "BEGIN:VCARD\nVERSION:3.0\nFN:Rosa Delgado\nEMAIL;type=INTERNET:rosa@example.com\nTEL;type=CELL:+44 7700 900456\nEND:VCARD"}}, {"text": "What's her email?", "now": "2026-12-18T10:00"}], "screen": ["rosa@example.com"], "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person' AND body LIKE '%Rosa Delgado%'", "is": "1"}, {"sql": "SELECT json_array_length(json_extract(body, '$.hand')) FROM docs WHERE kind = 'state'", "is": "1"}]}

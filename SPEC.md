@@ -134,7 +134,7 @@ answers for the place its words will land.
 | Top: the thread | the gist (what this is about and how it is going, kept by the model); while kin works, what it is doing now, after a dot | kin's, soft |
 | Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
 | Right: pins | small live things kin keeps in view because the person keeps wanting them, faint until looked at (ADR 0029) | none: they are your things |
-| Left: the edge | what is at hand (ADR 0025): a few things kept in view, each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
+| Left: the edge | what is at hand (ADR 0025): what the conversation is about, and a few things kept beyond it, each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
 | Bottom: your line | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |
 | kin itself | a cloud of motes that works under the thread and rests in empty space, clear of anything you need | none |
 

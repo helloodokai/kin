@@ -1,6 +1,6 @@
-# 0025: At hand: things the person keeps in view, as context for every turn
+# 0025: At hand: what the conversation is about, as context for every turn
 
-Status: accepted
+Status: accepted; revised 2026-12-18 (things come to hand from the conversation)
 Scope: a new `hand` list in the store, the screen's fourth place (SPEC section 9), the action's `hand` and `unhand`
 fields, `hand_lines()` in the prompt, the doors `at_hand()` and `let_go_of()`; docs/foundation.md F7.2
 
@@ -12,26 +12,29 @@ mind" and have it stay, nor to see what kin is holding.
 
 ## Decision
 
-- **At hand.** The person can keep a few things at hand: a photo, a person, a place, an email, a document, a
-  subject (a few words, such as "the house move"). Each is a thing already in the store, or a subject kept as a
-  note. At most 7, so they stay at a glance and in the small context (ADR 0003).
-- **How they come.** By saying so ("keep this in mind", "hold on to Anna"); by dropping something on kin (ADR
-  0026); or from an answer, by a gesture on it. kin may offer once to keep something at hand when a
-  conversation keeps coming back to it, and never keeps it unasked.
-- **What it does.** Everything at hand is in every step's prompt as a short line each (what it is, and its id),
-  and "this", "her", "that one" resolve to it first. A request about something at hand needs no search to find it.
-- **How it looks.** A fourth place on the screen: the edge. Things at hand rest small along the left side,
-  each as itself: a face or initials for a person, a thumbnail for a photo, the sender and subject for an email,
-  a word for a subject. They are quiet (soft, still) until touched or used. When kin uses one in a turn, the
-  motes pass by it. A touch brings it into the answer. Pushed out of the edge, or "let go of it", it dissolves
-  and is no longer at hand (the thing itself stays in the store). They form and dissolve like everything else:
-  nothing pops in.
-- **They last.** Things at hand stay across threads and days until let go. Letting go of a thread does not
-  clear them.
+- **At hand is the conversation's context.** When an answer is about one of the person's own things (an event, a
+  person, a message, a file, a list, a photo, a place) or a subject of their life they are working on, it comes to
+  hand by itself: "can you check my 10am meeting?" puts the meeting there. Nobody has to say "keep this". Facts
+  about the world never come to hand.
+- **Pointers, not copies.** Each is a thing in the store (or a subject's few words). Everything at hand is in every
+  step's prompt, with what it holds, and "it", "this", "her" mean it first. When two could be meant, kin asks which
+  in a few words.
+- **Why it is here.** When kin puts a thing at hand it writes one short line to the person on what it is to this
+  conversation ("You asked me to check it."). Resting on it brings that line to mind first, then the thing itself:
+  only what matters here. The others on the edge step back meanwhile.
+- **They belong to the conversation.** They are kept in the thread. Let it go and they dissolve with it; go back
+  to it and they come back as things are now. At most 5: one more and the one least lately talked about goes.
+- **Kept beyond it.** Asked to keep something in mind, kin keeps it beyond the conversation, at the top of the edge
+  with a little space before the conversation's things. At most 3; they stay until let go.
+- **Dropped things.** Something dropped on kin is held beside the line until the words it comes with, then comes
+  to hand like anything else talked about (ADR 0026).
+- **How it looks.** The edge, as before: each thing as itself, quiet until touched or used, forming and dissolving.
+  A thing that changes (a meeting moved to 11) dissolves and forms again in its place; one that moves (kept) glides.
 
 ## Consequences
 
 - The person can shape kin's context by hand, and see it, with no settings.
 - The screen gains a place. SPEC section 9 and docs/look.html change with the first build of it, and the edge
   is kept clear of the answer and the line.
-- Up to 7 short lines more in every prompt.
+- Up to 8 things more in every prompt (3 kept, 5 from the conversation), each with what it holds.
+- The model's `hand` field is now each thing with its why; `keep` holds one beyond the conversation.

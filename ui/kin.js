@@ -488,6 +488,32 @@ async function offered() {
 document.addEventListener("visibilitychange", offered);
 addEventListener("focus", offered);
 
+// watching (ADR 0032): while they work in other apps kin's screen is quieter and the thread says what kin sees them
+// doing; each look brings what in view is theirs to hand, greeted by the flock, and pins what they will want. Back
+// in kin, the room rises to meet them, ready
+let away = !document.hasFocus();
+function goneAway() {
+  if (away || document.body.classList.contains("busy")) return;
+  away = true;
+  document.body.classList.add("away");
+  kin.set("watching");
+}
+function cameBack() {
+  if (!away) return;
+  away = false;
+  document.body.classList.remove("away");
+  note("");
+  if (!document.body.classList.contains("busy")) { kin.set("speaking"); setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("resting"); }, 1400); }
+}
+addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) goneAway(); }, 400));
+addEventListener("focus", cameBack);
+function looked(m) {
+  if (!away) return;
+  if (m.watched) note(`watching · ${m.watched}${m.app ? `, in ${m.app}` : ""}`);
+  if (m.hand) keepHand(true);
+  if (m.pin) keepPins();
+}
+
 // resting on something at hand brings it to mind beside it, the way it would come back to you: the picture with
 // soft edges, a person's details, a list's first lines, a subject's words, and when they kept it. No box: it forms
 // out of blur on a soft fall of the page's own colour, and the flock gathers round it while it is in mind
@@ -582,6 +608,7 @@ const waiters = new Set();
 vow.on((text) => {
   let m;
   try { m = JSON.parse(text); } catch (_) { return; }
+  if (m.watched !== undefined) return looked(m);
   if (m.job === undefined) return;
   news.set(m.job, { ...news.get(m.job), ...m });
   for (const w of [...waiters]) w(m);

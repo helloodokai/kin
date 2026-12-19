@@ -112,7 +112,8 @@ pub fn watch_due(d: i64) -> str uses Screen, Db, Clock, Alloc {
 }
 
 // kin looks at that window, keeps a line when what they are doing has changed, and offers help when it can;
-// `known` is what kin knows that might bear on it. The offer, if any, to tell them
+// `known` is what kin knows that might bear on it. What came of it: {offer (to tell them, or ""), doing, app,
+// hand and pin, in an action's shape}
 pub fn watch_look(d: i64, w: str, known: str) -> str uses Screen, Model, Db, Clock, Alloc {
     let now = now_local();
     let st = watch_state(d);
@@ -121,11 +122,11 @@ pub fn watch_look(d: i64, w: str, known: str) -> str uses Screen, Model, Db, Clo
     let s = clock_secs(now);
     let shot = screen_shot(app, 1280);
     // Screen Recording not allowed: kin stops trying until it starts again, and the perch says why
-    if shot == "" { save_watch(d, set_field(st, "blind", "true")); return ""; }
+    if shot == "" { save_watch(d, set_field(st, "blind", "true")); return "{}"; }
     let before = json_str(st, "doing", "");
     let last_offer = json_str(st, "offer", "");
     let p = f"The app is {app}; its window is called \"{title}\".\nLast time you saw: {if before == "" { "nothing yet" } else { before }}\nYour last offer: {if last_offer == "" { "none" } else { last_offer }}\nWhat you know about them:\n{clip(known, 2500)}";
-    let o = try_ask_json_image(notice_system(), p, "doing: str 'one short line of what they are doing', same: bool 'true when it is still what you saw last time', offer: str 'one concrete thing you could do now, as a short question to them, or empty', ask: str 'the offer as they would ask kin for it, or empty'", shot, "");
+    let o = try_ask_json_image(notice_system(), p, "doing: str 'one short line of what they are doing', same: bool 'true when it is still what you saw last time', offer: str 'one concrete thing you could do now, as a short question to them, or empty', ask: str 'the offer as they would ask kin for it, or empty', hand: [{what: str 'the #id of one of their own things (from What you know), or a few words for a subject of their life this is about', why: str 'a few words to them on why, e.g. You are writing to her.'}]? 'what in view is one of their things, or a subject they will want to hand when they come back: only theirs, never the app or the web page itself; empty when nothing', pin: [{what: str 'one or two words, e.g. train or lunch', value: str 'what it is, a few words, e.g. 9:12 to Bath', line: str 'one short line under it'}]? 'rarely: a fact they looked up and will want in view, e.g. the train they chose; empty almost always'", shot, "");
     let doing = clip(json_str(o, "doing", "").trim(), 160);
     var next = set_field(set_field(st, "looked", json_quote(f"{app}\t{title}")), "looked_at", f"{s}");
     let same = json_bool(o, "same", false) and before != "";
@@ -139,7 +140,9 @@ pub fn watch_look(d: i64, w: str, known: str) -> str uses Screen, Model, Db, Clo
     let told = offer_ok(st, offer, ask, s);
     if told { next = set_field(set_field(set_field(set_field(next, "offer", json_quote(offer)), "offer_ask", json_quote(ask)), "offer_at", f"{s}"), "offer_taken", "false"); }
     save_watch(d, next);
-    return if told { offer } else { "" };
+    let hand = if json_has(o, "hand") { json_raw(o, "hand") } else { "[]" };
+    let pin = if json_has(o, "pin") { json_raw(o, "pin") } else { "[]" };
+    return f"{{\"offer\": {json_quote(if told { offer } else { "" })}, \"doing\": {json_quote(doing)}, \"app\": {json_quote(app)}, \"hand\": {hand}, \"pin\": {pin}}}";
 }
 
 // whether an offer is worth telling: something to offer and ask, not what was last offered, and not too soon

@@ -74,10 +74,7 @@ fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Cam
             if e.kind == "call" { run_call(e.id); }
             else if e.kind == "timer" {
                 let w = watch_due(d);
-                if w != "" {
-                    let offer = watch_look(d, w, watch_known(d));
-                    if offer != "" { notify("kin", offer); }
-                }
+                if w != "" { came_of_look(d, watch_look(d, w, watch_known(d))); }
             }
             else if e.kind == "model" { tell(job_piece(d, e.id, e.text)); }
             else if e.kind == "model_end" or e.kind == "http" { tell(job_end(d, e.id, e.ok, e.code, e.text)); }
@@ -134,9 +131,34 @@ pub fn decline_offer() -> str uses Db, Clock {
     return perch();
 }
 
+// their own things kin might see on screen, newest first, one a line: "#12 person: Ruth"
+fn things_named(d: i64) -> str uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT id, kind, coalesce(json_extract(body, '$.title'), json_extract(body, '$.name'), '') AS name FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) ORDER BY id DESC LIMIT 60", list(str));
+    var out = "";
+    for i in 0..json_len(rows, "") {
+        let name = clip(json_str(rows, f"{i}.name", ""), 60);
+        if name != "" { out += f"#{json_i64(rows, f"{i}.id", 0)} {json_str(rows, f"{i}.kind", "")}: {name}\n"; }
+    }
+    return out;
+}
+
+// what came of a look: what in view is theirs comes to hand, a fact they will want is pinned, a rare offer is told
+// as Kin, and kin's own screen hears it all, so it is ready when they come back
+fn came_of_look(d: i64, got: str) uses Db, Clock, Notify, Ui {
+    if json_len(got, "hand") > 0 {
+        var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+        t.hand = hand_from(d, set_field(got, "keep", "[]"), t.hand);
+        put_state(d, thread_json(t));
+    }
+    if json_len(got, "pin") > 0 { pins_from(d, set_field(got, "unpin", "[]"), now_local()); }
+    let offer = json_str(got, "offer", "");
+    if offer != "" { notify("kin", offer); }
+    if json_has(got, "doing") { page_send(f"{{\"watched\": {json_quote(json_str(got, "doing", ""))}, \"app\": {json_quote(json_str(got, "app", ""))}, \"hand\": {json_len(got, "hand")}, \"pin\": {json_len(got, "pin")}}}"); }
+}
+
 // what kin knows that might bear on what it sees: about the person, and what is pinned
 fn watch_known(d: i64) -> str uses Db(read), Clock, Alloc {
-    return f"{about_lines(d)}\nPinned:\n{pin_lines(d, day_of("", now_local()))}";
+    return f"{about_lines(d)}\nPinned:\n{pin_lines(d, day_of("", now_local()))}\nTheir things (#id kind: name):\n{things_named(d)}";
 }
 
 fn tell(news: str) uses Ui {

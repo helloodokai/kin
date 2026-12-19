@@ -543,3 +543,7 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover) { opacity: .22;
 /* a key being pasted: the field takes the room, Save stays on one line beside it */
 #s-provider .paste input, #s-keys .paste input { flex: 1; min-width: 0; }
 #s-provider .paste button, #s-keys .paste button { flex: none; white-space: nowrap; }
+
+/* watching (ADR 0032): while they work elsewhere the room is a little quieter, the thread saying what kin sees them
+   doing; it comes back to full as they return */
+body.away main, body.away #composer { opacity: .5; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }

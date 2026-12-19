@@ -501,6 +501,28 @@ async function offered() {
 document.addEventListener("visibilitychange", offered);
 addEventListener("focus", offered);
 
+// asked from the perch (ADR 0033): the ask is worked here, as kin's own, with the window they were in seen; what
+// kin says goes back to the perch, and the whole of it is here when they take it to kin
+let perchBusy = false;
+async function perchAsked() {
+  if (perchBusy || composing.disabled) return;
+  let asked = "";
+  try { asked = await vow.perch_asked(); } catch (_) { return; }
+  if (!asked) return;
+  perchBusy = true;
+  try {
+    const a = JSON.parse(asked);
+    const window = [a.app, a.title].filter(Boolean).join(", ");
+    const blocks = await go({ text: a.text, seen: a.seen, window });
+    const said = blocks.filter((b) => b.type === "say" && b.text).map((b) => b.text).join("\n\n");
+    await vow.perch_answered(said || "kin made you something; take it to kin to see it.");
+  } catch (e) {
+    await vow.perch_answered("Something went wrong; take it to kin to try again.");
+  }
+  perchBusy = false;
+}
+setInterval(perchAsked, 700);
+
 // watching (ADR 0032): while they work in other apps kin's screen is quieter and the thread says what kin sees them
 // doing; each look brings what in view is theirs to hand, greeted by the flock, and pins what they will want. Back
 // in kin, the room rises to meet them, ready

@@ -56,6 +56,7 @@ class Doors:
                                            stdout=subprocess.DEVNULL, stderr=open(self.dir / "grow.txt", "w"))
         # kin gives itself its model settings from its store, as in Kin.app; the environment only for SubQ
         e = dict(os.environ, **(env or {}), **kin_model())
+        e = {k: v for k, v in e.items() if v is not None}     # a None in env takes that variable away
         self.proc = subprocess.Popen([os.environ.get("VOWC", "vowc"), "run", "main.vow", "--mcp"], cwd=self.dir, env=e,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.dir / "stderr.txt", "w"),
                                      text=True, bufsize=1)

@@ -213,7 +213,7 @@ pub fn step_prompt(s: Step) -> str
     if s.talk != "" { p += f"This conversation so far, oldest first (theirs and yours; carry on from it):\n{tail(s.talk, TALK_SHOWN)}\n"; }
     p += f"Now they say: {clip(s.outcome, 400)}\n";
     if s.today != "" { p += f"Now: {s.today}\n"; }
-    if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head): {days_ahead(s.today)}\n"; }
+    if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
     if s.hand != "" { p += f"At hand (on their screen; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, and when two could be meant, ask which in a few words):\n{clip(s.hand, HAND_SHOWN)}\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 1200)}\n"; }
     p += f"Facts so far: {if s.facts == "" { "none yet" } else { clip(s.facts, 1700) }}\n";

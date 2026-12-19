@@ -1,2 +1,2 @@
-476358fc41c896d7	Revisit 0.700000
-5bf14eb904c3fbfb	{"action":"say","text":"She suggests 7:30, at the Lantern, and she's bringing the café beans.","feel":"warm","gist":" supper with Rosa on Friday","hand":[{"what":"#2","why":"Rosa's message with the time."}]}
+476358fc41c896d7	LookBack 0.600000
+0f51ee64ffaf3929	{"action": "say", "text": "She suggests 7:30 at the Lantern on Friday — that's tonight. She'll bring the café beans.", "feel": "warm", "hand": [{"what": "#2", "why": "Rosa's message about supper."}], "gist": "supper with Rosa, 7:30 at the Lantern"}

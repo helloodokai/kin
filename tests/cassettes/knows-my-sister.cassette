@@ -1,5 +1,5 @@
-58ba5ee80bcc3bc7	Task 0.950000
-7c8028599af3446e	{"action":"put","kind":"person","body":{"name":"Anna","relation":"sister","birthday":"--05-03"},"text":"Anna's birthday is kept: 3 May, 137 days from today. Should I set a reminder for it, or make a plan for a present?","facts":["Anna's birthday is 3 May, 137 days from today (17 Dec)"],"gist":"keeping Anna's birthday in mind"}
-d9fc773595b63ca4	Recall 0.700000
+58ba5ee80bcc3bc7	Task 0.700000
+7c55891f395f743f	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03"}, "text": "Kept Anna in — your sister, birthday 3 May. That's 137 days away, in early May.", "gist": "Keeping your sister Anna and her birthday", "hand": [{"what": "Anna", "why": "Your sister, just kept with her birthday"}], "feel": "warm"}
+d9fc773595b63ca4	Recall 0.600000
 9e2f3c77c36314e7	NewAsk 0.700000
-2fd5eee8aff6059f	{"action":"say","text":"Anna's birthday is 3 May — next time that's 3 May 2026, so 136 days off.","feel":"warm"}
+cafddf74503b52f9	{"action":"say","text":"3 May — that's 134 days away, in early May.","feel":"warm","hand":[{"what":"#6","why":"Your sister, whose birthday you asked about."}],"gist":"Anna's birthday, 3 May"}

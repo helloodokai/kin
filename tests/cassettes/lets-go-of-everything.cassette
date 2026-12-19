@@ -1,9 +1,9 @@
-60632227fac81fac	Task 0.600000
-b5136b56bf5bd7a9	{"keep":["house move"],"gist":"keeping the house move close","hand":[{"what":"house move","why":"kept in mind"}],"say":"I'll keep the house move close. When you want to plan anything for it — dates, costs, a to-do list — just start on it."}
-995d6032b0d182ed	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Kept. Your house move is in mind — I'll hold on to it and bring it in whenever it touches what we're doing. When you know dates or details, tell me and they'll stay with it.\\",\\"feel\\":\\"warm\\",\\"hand\\":[{\\"what\\":\\"house move\\",\\"why\\":\\"You asked me to keep it in mind.\\"}],\\"keep\\":[\\"house move\\"],\\"about\\":[{\\"fact\\":\\"Planning a house move\\",\\"from\\":\\"told\\",\\"replaces\\":null}],\\"gist\\":\\"keeping the house move in mind\\"}"}],"stop":"end_turn","in":8135,"out":124}
+60632227fac81fac	Change 0.700000
+6b31007f6db59d8f	{"action": "say", "text": "I'll keep the house move at hand as we go.", "hand": [{"what": "house move", "why": "You asked me to keep it in mind."}], "keep": ["house move"], "gist": "keeping the house move in mind", "feel": "warm"}
 d313899fd59a9862	Change 0.700000
-b0ff9ecf22312514	NewAsk 0.900000
-34e456dd8b1c3fea	{"action": "say", "text": "Kept — Lisbon is in mind too. The two are sitting side by side now: the house move and the trip. When dates or plans firm up for either, tell me and I'll carry them with everything else.", "feel": "warm", "gist": "keeping the house move and Lisbon trip in mind", "keep": ["house move", "Lisbon trip"], "about": [{"fact": "Planning a Lisbon trip", "from": "told"}]}
-d928992b796ec388	Change 0.800000
-fe0570d15653311c	NewAsk 0.600000
-15ab67c6e341c8e6	{"action": "say", "text": "Let go. The house move and Lisbon are no longer sitting in my mind — both gone. If you want either back, just say so and I'll pick it up again.", "unhand": ["house move", "lisbon trip"], "forget": [6, 15], "gist": "letting go of house move and Lisbon"}
+b0ff9ecf22312514	NewAsk 0.950000
+ff262d6a8764f508	{"action":"say","feel":"warm","keep":["house move","Lisbon trip"],"say":"Got it — the Lisbon trip is kept alongside the house move.","text":"Got it — the Lisbon trip is kept alongside the house move."}
+dfd10b334cef84c3	{"action":"say","text":"I'm holding both close: the house move and the Lisbon trip. Say the word whenever you want to pick either up.","keep":["house move","Lisbon trip"],"feel":"warm","gist":"keeping the house move and Lisbon trip in mind"}
+d928992b796ec388	Change 0.900000
+fe0570d15653311c	NewAsk 0.700000
+1727758e5c09d410	{"action": "say", "text": "Let go, both of them: the house move and the Lisbon trip are no longer in hand. My slate is clear.", "feel": "calm", "unhand": ["house move", "lisbon trip"], "gist": "everything let go, nothing in hand"}

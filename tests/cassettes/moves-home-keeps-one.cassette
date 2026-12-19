@@ -1,6 +1,7 @@
-276c1fa122e4d541	Task 0.600000
-7c7f1702953726d0	{"about":[{"fact":"Lives in Leeds","from":"told"}],"feel":"warm","text":"Noted — Leeds it is. That'll shape things like weather and travel whenever they come up.","gist":"settling in, learning about you"}
-9d4b6418fd5f0da8	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"facts\\":[\\"They live in Leeds\\"],\\"about\\":[{\\"fact\\":\\"Lives in Leeds\\",\\"from\\":\\"told\\",\\"replaces\\":null}],\\"text\\":\\"Leeds it is — I'll keep that in mind. It shapes what I reach for: local trains, weather, the nearest places. Anything Leeds-specific I can pull up whenever you like.\\",\\"feel\\":\\"warm\\",\\"gist\\":\\"getting to know you: Leeds\\"}"}],"stop":"end_turn","in":8133,"out":88}
-a94ebd05a3389c54	Change 0.900000
-f29dad8709015805	Correct 0.900000
-561a52c0a090ee3a	{"action":"say","text":"Ah, Bath it is — I've updated where you live, so trains, weather and the nearest places will now point that way. Lovely spot with the abbey at its centre.","gist":"you've moved from Leeds to Bath","about":[{"fact":"Lives in Bath","from":"told","replaces":5}],"feel":"warm"}
+276c1fa122e4d541	Change 0.600000
+efe5a6e45fc9b48e	{"action": "say", "text": "Noted — Leeds it is. I'll keep that in mind whenever it's useful, like the weather or getting around.", "about": [{"fact": "They live in Leeds", "from": "told"}], "gist": "getting to know you: Leeds"}
+a94ebd05a3389c54	Change 0.850000
+f29dad8709015805	Correct 0.600000
+b8272e2d969b0266	{"action": "put", "doc": 5, "text": "Bath it is — I've updated where you live. I'll keep that in mind for weather, getting around, and anything local.", "what": "about", "about": [{"fact": "They live in Bath", "from": "told", "replaces": 5}], "kind": "about"}
+8823c268e320b35d	{"action":"about","about":[{"fact":"They live in Bath","from":"told","replaces":#5,"id":null}],"text":"Updated — Bath now! I'll keep that in mind for weather, places, getting around, all of it.","feel":"warm"}
+3c0baf98c70b0c37	{"action":"say","text":"Bath it is — I've updated that, so the old Leeds note is gone and Bath is what I'll go by for weather, travel and the like. Lovely city to land in.","feel":"warm","forget":[5],"gist":"updating where they live: Bath now"}

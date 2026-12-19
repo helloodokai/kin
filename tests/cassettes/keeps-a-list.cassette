@@ -1,6 +1,5 @@
-602ff7c2c06c9e4e	Task 1.000000
-82a30948b82e5841	{"action":"put","kind":"list","text":"Made your reading list — Dune and the first Emma on there.","links":[{"to":{"body":{"title":"Books I want to read","items":[{"text":"Dune","done":false},{"text":"Emma","done":false}]},"kind":"list"}}],"title":"Books I want to read","hand":[{"what":"reading list","why":"Your new to-read list"}],"gist":"Starting a reading list with Dune and Emma"}
-860d3608b2962820	{"action":"put","kind":"list","body":"{\\"title\\": \\"Books to read\\", \\"items\\": [{\\"text\\": \\"Dune\\", \\"done\\": false}, {\\"text\\": \\"Emma\\", \\"done\\": false}]}","text":"Kept: your to-read list with Dune and Emma on it.","gist":"starting your to-read list","hand":[{"what":"reading list","why":"Your new to-read list"}]}
+602ff7c2c06c9e4e	Task 0.950000
+f62b96fb2c7db87a	{"action":"put","kind":"list","body":{"title":"Books to read","items":[{"text":"Dune","done":false},{"text":"Emma","done":false}]},"text":"Two books on your reading list — Dune and Emma. Just tell me when you finish one, or when another belongs there.","gist":"starting your books-to-read list","feel":"warm","hand":[{"what":"#books-list","why":"Your new reading list."}]}
 2feb8a9b42dad817	Task 0.900000
-a253f35c9ed7eb6b	Restyle 0.850000
-43f8317fe26d7419	{"action":"show","show_kind":"text","doc":8,"text":"Here it is, just the two so far.","gist":"keeping a to-read list","hand":[{"what":"#8","why":"Your reading list, showing it now."}]}
+a253f35c9ed7eb6b	Restyle 0.900000
+313ce506e0f9ad63	{"action":"show","show_kind":"text","doc":6,"text":"Here it is — two books waiting for you.","gist":"your reading list, two books in","hand":[{"what":"#6","why":"Your reading list, just kept."}],"feel":"warm"}

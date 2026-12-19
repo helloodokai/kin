@@ -43,6 +43,13 @@ final class Host: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHand
         window.alphaValue = 0.02
         window.ignoresMouseEvents = true
         window.orderBack(nil)
+        // the page stays awake when the window is covered or the screen sleeps (overnight runs), so its fades run
+        // as in the app rather than freezing half way
+        let awake = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        if view.responds(to: awake) {
+            typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(view.method(for: awake), to: Set.self)(view, awake, false)
+        }
         view.navigationDelegate = self
         view.loadFileURL(ui.appendingPathComponent("index.html"), allowingReadAccessTo: ui)
     }

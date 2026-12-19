@@ -43,13 +43,17 @@ def play(case, record):
     # on a machine with none; recording, only the keys given in the environment are there
     import tempfile
     env = {"VOW_MODEL_CASSETTE": str(cassette), "HOME": tempfile.mkdtemp(prefix="kin-home-")}
+    # recorded and replayed as on Ollama's cloud (RECORD_MODEL), deciding with the same model, so kin's prompts are
+    # the same both ways; recording, no other provider's key is there
+    env.update({"VOW_MODEL": os.environ.get("RECORD_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": ""})
     if record:
-        env["VOW_MODEL_MODE"] = "record"
+        env.update({"VOW_MODEL_MODE": "record", "OPENAI_API_KEY": None, "ANTHROPIC_API_KEY": None, "SUBQ_API_KEY": None})
     else:
         env.update({k: None for k in os.environ if k.endswith("_API_KEY")})
     d = Doors(env)
-    if "search" in case:   # a case that searches the web does it through the model, so what it brings back is recorded
-        d.call("set_search", choice=case["search"])
+    # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
+    # whichever keys are there
+    d.call("set_search", choice=case.get("search", "model"))
     problems = []
     try:
         blocks = []

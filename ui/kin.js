@@ -425,18 +425,28 @@ function pinNow(el, p) {
   el.classList.add("changing");
   setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); }, 320);
 }
-// how long is left until a time, as a clock reads it: 24:13, or 1:02:09; 0:00 once it has passed
+// how long is left until a time, as a clock reads it: 24:13, or 1:02:09; past a day, in days and hours (1d 14h);
+// 0:00 once it has passed
 function left(until) {
   const s = Math.max(0, Math.round((new Date(until) - Date.now()) / 1000));
   const two = (n) => String(n).padStart(2, "0");
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  const d = Math.floor(s / 86400), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return `${d}d ${h % 24}h`;
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
-// a countdown pin ticks each second, and rests once it is done
+// a countdown pin ticks each second; once it is up it says done, and a while after it dissolves by itself, its
+// work over (kin has told them at the time)
+const TIMER_RESTS = 15 * 60000;
 setInterval(() => {
   for (const el of pinsEl.querySelectorAll(".pin[data-until]:not([data-until=''])")) {
-    el.querySelector(".v").textContent = left(el.dataset.until);
-    el.classList.toggle("done", new Date(el.dataset.until) <= Date.now());
+    const over = Date.now() - new Date(el.dataset.until);
+    el.querySelector(".v").textContent = over >= 0 ? "done" : left(el.dataset.until);
+    el.classList.toggle("done", over >= 0);
+    if (over > TIMER_RESTS && !el.dataset.going) {
+      el.dataset.going = "1";
+      el.classList.remove("on");
+      setTimeout(async () => { await vow.unpin(Number(el.dataset.id)); keepPins(); }, 700);
+    }
   }
 }, 1000);
 // a pin from the world looked up again in a quiet lane of its own, steps taken one at a time like an offshoot's,
@@ -1266,7 +1276,8 @@ function looked() {
   return new Promise((done) => {
     const from = performance.now(), evs = ["keydown", "pointerdown", "wheel"];
     const end = () => { evs.forEach((e) => removeEventListener(e, moved, true)); clearTimeout(cap); done(); };
-    const moved = () => { if (performance.now() - from > LOOKED_MIN) end(); };
+    // Escape lets go at once; anything else only once it has been seen
+    const moved = (e) => { if (e.key === "Escape" || performance.now() - from > LOOKED_MIN) end(); };
     const cap = setTimeout(end, LOOKED_MAX);
     evs.forEach((e) => addEventListener(e, moved, true));
   });

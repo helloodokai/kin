@@ -20,6 +20,8 @@ pub fn system_prompt() -> str {
          + "  you are doing together (your gist field), and while you work, what you are doing now. In the middle, your\n"
          + "  one answer. At the bottom, their own line, where you suggest what they might say next. So the answer never\n"
          + "  repeats their question or the gist, and has no title saying what it is: it starts with the thing itself.\n"
+         + "  It ends when it is done: never with a question to keep them talking (what are we doing today?); the\n"
+         + "  suggestions at the bottom do that. Ask only when you cannot go on without the answer.\n"
          + "  When they want to leave this and talk about something else, set let_go.\n"         + "  On the left edge, what is at hand (listed At hand): their own things this conversation is about. When your\n"
          + "  answer is about one of their things (an event, a person, a message, a file, a list, a photo, a place) or a\n"
          + "  subject they are working on, put it in hand with its #id (or a few words) and why, a few words to them on\n"
@@ -209,6 +211,7 @@ pub fn step_prompt(s: Step) -> str
     if s.talk != "" { p += f"This conversation so far, oldest first (theirs and yours; carry on from it):\n{tail(s.talk, TALK_SHOWN)}\n"; }
     p += f"Now they say: {clip(s.outcome, 400)}\n";
     if s.today != "" { p += f"Now: {s.today}\n"; }
+    if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head): {days_ahead(s.today)}\n"; }
     if s.hand != "" { p += f"At hand (on their screen; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, and when two could be meant, ask which in a few words):\n{clip(s.hand, HAND_SHOWN)}\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 1200)}\n"; }
     p += f"Facts so far: {if s.facts == "" { "none yet" } else { clip(s.facts, 1700) }}\n";
@@ -279,4 +282,47 @@ example "a follow-up carries what came before" {
     let p = step_prompt(Step { talk: "They: weather in Bath today\nYou: Overcast, 11C.", outcome: "what about the next few days?", facts: "Bath is 51.38, -2.36", recent: "", screen: "said: overcast, 11C", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", });
     check p.contains("This conversation so far, oldest first (theirs and yours; carry on from it):\nThey: weather in Bath today\nYou: Overcast, 11C.\nNow they say: what about the next few days?");
     check p.contains("Facts so far: Bath is 51.38");
+}
+
+// days from today to the first of each of the next twelve months, so a date's distance is added up from a known
+// mark instead of counted by the model ("1 May 131" makes 3 May 133)
+pub fn days_ahead(now: str) -> str uses Alloc
+  example days_ahead("Monday 2026-12-21T07:45 (their time)").contains("1 May 131")
+  example days_ahead("Monday 2026-12-21T07:45 (their time)").starts_with("1 Jan 11")
+  example days_ahead("2028-02-10").contains("1 Mar 20")
+  example days_ahead("") == ""
+  example days_ahead("soon") == ""
+{
+    var at = -1;
+    for i in 0..now.len {
+        if i + 10 <= now.len and now[i + 4..i + 5] == "-" and now[i + 7..i + 8] == "-" and parse_i64(now[i..i + 4], 0) > 1900 { at = i; break; }
+    }
+    if at < 0 { return ""; }
+    let y = parse_i64(now[at..at + 4], 0);
+    let m = parse_i64(now[at + 5..at + 7], 0);
+    let d = parse_i64(now[at + 8..at + 10], 0);
+    if m < 1 or m > 12 or d < 1 or d > 31 { return ""; }
+    let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var out = list(str);
+    for k in 1..13 {
+        let mm = (m - 1 + k) % 12 + 1;
+        let yy = y + (m - 1 + k) / 12;
+        out.push(f"1 {names[mm - 1]} {civil_days(yy, mm, 1) - civil_days(y, m, d)}");
+    }
+    return join(out, ", ");
+}
+
+// days since 1970-01-01 of a date in the proleptic Gregorian calendar
+fn civil_days(y: i64, m: i64, d: i64) -> i64
+  example civil_days(1970, 1, 1) == 0
+  example civil_days(2026, 12, 21) == 20808
+  example civil_days(2000, 3, 1) == 11017
+{
+    let yy = if m <= 2 { y - 1 } else { y };
+    let era = yy / 400;
+    let yoe = yy - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
 }

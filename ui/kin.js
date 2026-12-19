@@ -491,16 +491,16 @@ addEventListener("focus", offered);
 // watching (ADR 0032): while they work in other apps kin's screen is quieter and the thread says what kin sees them
 // doing; each look brings what in view is theirs to hand, greeted by the flock, and pins what they will want. Back
 // in kin, the room rises to meet them, ready
-let away = !document.hasFocus();
+let elsewhere = false;
 function goneAway() {
-  if (away || document.body.classList.contains("busy")) return;
-  away = true;
+  if (elsewhere || document.body.classList.contains("busy")) return;
+  elsewhere = true;
   document.body.classList.add("away");
   kin.set("watching");
 }
 function cameBack() {
-  if (!away) return;
-  away = false;
+  if (!elsewhere) return;
+  elsewhere = false;
   document.body.classList.remove("away");
   note("");
   if (!document.body.classList.contains("busy")) { kin.set("speaking"); setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("resting"); }, 1400); }
@@ -508,7 +508,7 @@ function cameBack() {
 addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) goneAway(); }, 400));
 addEventListener("focus", cameBack);
 function looked(m) {
-  if (!away) return;
+  if (!elsewhere) return;
   if (m.watched) note(`watching · ${m.watched}${m.app ? `, in ${m.app}` : ""}`);
   if (m.hand) keepHand(true);
   if (m.pin) keepPins();

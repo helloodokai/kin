@@ -2184,7 +2184,7 @@ fn pin_lines(d: i64, today: str) -> str uses Db(read), Alloc {
     return join(out, "\n");
 }
 
-// the pins, oldest first, as the page draws them: [{id, what, on, value, line, ask, size, icon, svg, link, until, stale}]; stale ones want looking up
+// the pins, oldest first, as the page draws them: [{id, what, on, value, line, ask, size, icon, link, until, stale}]; stale ones want looking up
 // again (`now` is the person's time, "2026-12-18T08:05")
 pub fn pins(now: str) -> str uses Db, Clock {
     let d = open();
@@ -2195,7 +2195,8 @@ pub fn pins(now: str) -> str uses Db, Clock {
         let id = json_i64(all, f"{json_len(all, "") - 1 - i}.id", 0);
         let body = json_str(get_doc(d, id), "body", "{}");
         let face = pin_now(d, body, today);
-        let stale = json_str(body, "on", "") == "" and pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now);
+        // one pinned before it was looked up (nothing to show yet) is looked up at once
+        let stale = json_str(body, "on", "") == "" and (pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now) or (json_str(body, "ask", "") != "" and json_str(body, "value", "") == "" and json_str(body, "until", "") == ""));
         out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
     }
     db_close(d);
@@ -3135,7 +3136,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
             noted(t, f"ran a known step: {w.line}");
             if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
             if w.ok and recipe_step(a) != "" { t.steps.push(recipe_step(a)); }
-            if w.ok and json_str(a, "action", "") == "fetch" { t.data = json_i64(latest_doc(d, "fetched"), "id", 0); }
+            if w.ok and json_str(a, "action", "") == "fetch" { t.data = stored_id(w.line); }
         }
         // the recipe knows how the table was made from what it fetched: make it again, with no model
         if json_has(recipe, "shape") and t.data > 0 {
@@ -3410,6 +3411,19 @@ fn look(d: i64) -> Done uses Screen, Db {
     return Done { line: f"looked at their screen: {app}, {title}. You can see it now; say what matters, the picture is gone after this turn", doc: "", ok: true, full: "", };
 }
 
+// the document a step's work stored, from its line ("..., stored as #12"), or 0
+pub fn stored_id(line: str) -> i64 uses Alloc
+  example stored_id("fetched https://a.b: status 200, stored as #12") == 12
+  example stored_id("used x: ok (stored as #7) kept") == 7
+  example stored_id("fetch failed") == 0
+{
+    let at = line.find("stored as #");
+    if at < 0 { return 0; }
+    var end = at + 11;
+    while end < line.len and "0123456789".contains(line[end..end + 1]) { end = end + 1; }
+    return parse_i64(line[at + 11..end], 0);
+}
+
 // what an action's work came to, kept in the thread, and what kin does next
 fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
     let k = json_str(a, "action", "");
@@ -3419,7 +3433,8 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
     // what this ask changed or sent, so kin never says it did what it did not
     if w.ok and (did_keep(w.line) or (k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET") or k == "use") { t.did = true; }
     if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
-    if k == "fetch" and w.ok { t.data = json_i64(latest_doc(d, "fetched"), "id", 0); }
+    // this fetch's own page, never the newest one: a pin looked up meanwhile fetches too
+    if k == "fetch" and w.ok { t.data = stored_id(w.line); }
     // changing what is on screen (or the data of the app on screen) redraws it at once
     let on = shown_doc(t.screen);
     let changed = json_i64(a, "doc", 0);

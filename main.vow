@@ -28,6 +28,7 @@ import "gather";
 import "feel";
 import "pins";
 import "talk";
+import "watch";
 
 const MAX_STEPS: i64 = 7;
 const UNASKED_STEPS: i64 = 2;
@@ -64,15 +65,41 @@ fn main() uses Ui, Screen, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io,
     let d = open();
     use_settings(d);
     recard(d);
+    // watching (ADR 0032): a look round every few seconds
+    watch_begin(d);
+    timer_every(5000);
     while true {
         arena {
             let e = next_event();
             if e.kind == "call" { run_call(e.id); }
+            else if e.kind == "timer" { watch_tick(d); }
             else if e.kind == "model" { tell(job_piece(d, e.id, e.text)); }
             else if e.kind == "model_end" or e.kind == "http" { tell(job_end(d, e.id, e.ok, e.code, e.text)); }
             else if e.kind == "shutdown" { return; }
         }
     }
+}
+
+// ---- the perch (ADR 0032): kin's icon in the menu bar ----
+
+// what the perch shows: whether kin is watching, any pause, and what kin thinks they are doing
+pub fn perch() -> str uses Db, Clock {
+    let d = open();
+    return perch_state(watch_state(d), now_local());
+}
+
+// watching paused for this many minutes (0: until they resume)
+pub fn pause_watching(minutes: i64) -> str uses Db, Clock {
+    let d = open();
+    save_watch(d, set_field(watch_state(d), "until", json_quote(pause_until(now_local(), minutes))));
+    return perch();
+}
+
+pub fn resume_watching() -> str uses Db, Clock {
+    let d = open();
+    let st = watch_state(d);
+    save_watch(d, set_field(set_field(st, "until", "\"\""), "blind", "false"));
+    return perch();
 }
 
 fn tell(news: str) uses Ui {
@@ -2722,7 +2749,7 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Rand, 
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and a new svg only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), pins: pin_lines(d, day_of(t.now, now_local())), });
+    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.

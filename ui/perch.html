@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="theme.js"></script>
+<style>
+  :root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --fade: 420ms; color-scheme: light; }
+  :root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; color-scheme: dark; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 300 14px/1.5 system-ui, -apple-system, sans-serif;
+    padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; -webkit-user-select: none; user-select: none; }
+  #state { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+  #doing { color: var(--soft); min-height: 3em; transition: opacity var(--fade) ease; }
+  #doing:empty { opacity: 0; }
+  nav { margin-top: auto; display: flex; gap: 16px; font-size: 12px; }
+  button { all: unset; cursor: default; color: var(--soft); transition: color var(--fade) ease; }
+  button:hover { color: var(--ink); }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="state"></div>
+<div id="doing"></div>
+<nav>
+  <button id="pause">Pause for an hour</button>
+  <button id="stop">Pause</button>
+  <button id="resume" hidden>Watch again</button>
+  <button id="open">Open kin</button>
+</nav>
+<script src="perch.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import "things";
 // Drops (ADR 0026): what is dropped on kin, understood as one of the person's things or a message, so it can be
-// at hand and the next words can follow ("who is this?", "reply to her saying yes"). A photo is kept by the page
+// cued and the next words can follow ("who is this?", "reply to her saying yes"). A photo is kept by the page
 // as it always was; everything else that arrives as words comes through here.
 
 // what was dropped, as [kind, body, what kin says it is holding]; name is the file's name, or "" for a link or

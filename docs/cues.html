@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>kin: at hand, from the conversation (mock-up)</title>
-<!-- A mock-up of at hand as the conversation's context: things come to hand from what is said, rest on the edge as
+<title>kin: cues, from the conversation (mock-up)</title>
+<!-- A mock-up of cues as the conversation's context: things are cued from what is said, rest on the edge as
      reminders, and bring to mind what matters here when rested on. One morning, step by step. The flock is the real
      one (ui/presence.js); the rest is drawn by hand. Arrows or the dots to move; hover anything on the edge.
      ?at=N to open on a step, ?theme=light|dark -->
@@ -25,7 +25,7 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events:
 /* the thread */
 #gist { top: 46px; left: 0; right: 0; text-align: center; font-size: 16px; color: var(--soft); }
 
-/* the edge: each thing at hand as itself, placed by the page so a move between places glides */
+/* the edge: each cue as itself, placed by the page so a move between places glides */
 .at { position: fixed; left: 22px; display: flex; align-items: center; gap: 10px; opacity: 0; filter: blur(6px); cursor: default;
   transition: opacity .9s ease, filter .9s ease, top .9s cubic-bezier(.4,0,.2,1); z-index: 4; }
 .at.on { opacity: .55; filter: none; }
@@ -90,7 +90,7 @@ body.minded .at.on:not(.minded) { opacity: .22; }
 </style>
 </head>
 <body>
-<div id="mock">MOCK-UP · AT HAND</div>
+<div id="mock">MOCK-UP · CUES</div>
 <div class="part" id="gist"></div>
 <div class="part" id="recall"></div>
 <div class="part" id="answer"></div>
@@ -116,8 +116,8 @@ const $ = (id) => document.getElementById(id);
 const kin = Presence(document.body.appendChild(document.createElement("canvas")), { at: [innerWidth / 2, innerHeight / 2] });
 const W = () => innerWidth, H = () => innerHeight;
 
-// the things that can be at hand this morning: what each shows on the edge, and what it brings to mind here.
-// `why` is the one line kin wrote when it put the thing at hand: what it is to this conversation
+// the things that can be cued this morning: what each shows on the edge, and what it brings to mind here.
+// `why` is the one line kin wrote when it put the cue: what it is to this conversation
 const THINGS = {
   review: { kind: "event", mark: "10:00", name: "Design review", title: "Design review",
     facts: "Today, 10:00 to 10:45 · with Sam and Ana · the big room", why: "You asked me to check it, at 9:12." },
@@ -140,33 +140,33 @@ const THINGS = {
     facts: "Works with you · in the design review", why: "You asked who Sam is. They're in your 11:00." },
 };
 
-// each step: what the person says (typed, then kin thinks and answers), what is at hand (kept first, then this
+// each step: what the person says (typed, then kin thinks and answers), the cues (kept first, then this
 // conversation's, oldest at the top), what is brought to mind, where the flock is, and why
 const STEPS = [
-  { title: "Nothing at hand", gist: "", kept: [], thread: [],
+  { title: "No cues", gist: "", kept: [], thread: [],
     why: "A new morning. The edge is empty: nothing has been talked about yet, and nothing is kept." },
 
-  { title: "Something comes to hand", say: "can you check my 10am meeting?", gist: "your 10am",
+  { title: "Something is cued", say: "can you check my 10am meeting?", gist: "your 10am",
     answer: "The design review at 10, with Sam and Ana in the big room. Nothing has changed since yesterday.",
     kept: [], thread: ["review"], greet: "review",
-    why: "kin found the meeting to answer, so it comes to hand by itself: the flock greets it on the way. Nobody said “keep this”. It's a pointer, not a copy: the meeting is still in the calendar." },
+    why: "kin found the meeting to answer, so it is cued by itself: the flock greets it on the way. Nobody said “keep this”. It's a pointer, not a copy: the meeting is still in the calendar." },
 
   { title: "Resting on it", gist: "your 10am", kept: [], thread: ["review"], recall: "review", lit: ["review"],
-    why: "Resting on it brings to mind what matters here, not the whole calendar entry. The soft line on top is why it's at hand, written by kin when it came." },
+    why: "Resting on it brings to mind what matters here, not the whole calendar entry. The soft line on top is why it's cued, written by kin when it came." },
 
-  { title: "“it” means the thing at hand", say: "move it to 11", gist: "your 10am",
+  { title: "“it” means the cue", say: "move it to 11", gist: "your 10am",
     answer: "Move the design review to 11 and tell Sam and Ana?", ask: true,
     kept: [], thread: ["review"], pass: "review",
-    why: "“it” needs no search: it means what's at hand first. The flock passes by the meeting so you see what kin took “it” to be, before anything is sent." },
+    why: "“it” needs no search: it means the cues first. The flock passes by the meeting so you see what kin took “it” to be, before anything is sent." },
 
   { title: "It changes in place", gist: "your 11am", answer: "Done. It's at 11 now, and Sam and Ana have been told.",
     kept: [], thread: ["review11"], lit: ["review11"],
-    why: "After the yes, the meeting's mark dissolves from 10:00 and forms again at 11:00, in the same place. At hand always shows the thing as it is now." },
+    why: "After the yes, the meeting's mark dissolves from 10:00 and forms again at 11:00, in the same place. A cue always shows the thing as it is now." },
 
   { title: "A second thing joins", say: "did Mum call yesterday?", gist: "your morning",
     answer: "I can't see your calls, so I can't tell. Want me to remind you to ring her this evening?",
     kept: [], thread: ["review11", "mum"], greet: "mum",
-    why: "Mum comes to hand even though kin couldn't answer: she's who this is about. The newest joins at the foot. The gist widens to cover both." },
+    why: "Mum is cued even though kin couldn't answer: she's who this is about. The newest joins at the foot. The gist widens to cover both." },
 
   { title: "Resting on a person", gist: "your morning", kept: [], thread: ["review11", "mum"], recall: "mum", lit: ["mum"],
     why: "What a person brings to mind depends on why they're here. Here it says kin couldn't see the call, so you know what it doesn't know." },
@@ -174,7 +174,7 @@ const STEPS = [
   { title: "One ask, two things", say: "can you check the email from FFA that just came in?", gist: "your morning",
     answer: "Saturday's kick-off has moved to 9:30. They want you to confirm the team can make it.",
     kept: [], thread: ["review11", "mum", "ffa", "match"], greet: "ffa",
-    why: "The email comes to hand, and so does Saturday's match, because the email changes it. Things linked to what's being talked about come along when they matter to it." },
+    why: "The email is cued, and so does Saturday's match, because the email changes it. Things linked to what's being talked about come along when they matter to it." },
 
   { title: "Resting on the email", gist: "your morning", kept: [], thread: ["review11", "mum", "ffa", "match"], recall: "ffa", lit: ["ffa"],
     why: "Not the whole email: who it's from, when, and the one line that matters to you." },
@@ -187,7 +187,7 @@ const STEPS = [
   { title: "When it isn't plain", say: "move it to 10:30", gist: "Saturday's match",
     answer: "The design review, or Saturday's match?",
     kept: [], thread: ["review11", "mum", "ffa", "match"], lit: ["review11", "match"],
-    why: "Two things at hand could move. kin doesn't guess: it asks in a few words, and both light up on the edge so you can see the choice." },
+    why: "Two cues could move. kin doesn't guess: it asks in a few words, and both light up on the edge so you can see the choice." },
 
   { title: "Keeping one beyond the conversation", say: "keep Mum in mind today", gist: "Saturday's match",
     answer: "I will. I'll remind you at 6 to ring her.",
@@ -197,7 +197,7 @@ const STEPS = [
   { title: "Dropping something on kin", drop: true, say: "is this the new away kit?", gist: "Saturday's match",
     answer: "Yes, that's the away kit: the green with the white band.",
     kept: ["mumKept"], thread: ["review11", "ffa", "match", "kit"], greet: "kit",
-    why: "Something you hand kin is held beside your line until you say what it's for, then comes to hand like anything else talked about." },
+    why: "Something you hand kin is held beside your line until you say what it's for, then is cued like anything else talked about." },
 
   { title: "The edge is full", say: "who's Sam?", gist: "Saturday's match",
     answer: "Sam works with you. They're in your 11:00, the design review.",
@@ -219,12 +219,12 @@ const STEPS = [
   { title: "Going back to it", say: "back to what we said about the match", gist: "Saturday's match",
     answer: "Kick-off moved to 9:30, and you told FFA you can make it. The match itself still says 10.",
     kept: ["mumKept"], thread: ["match", "ffa", "kit"], greet: "match",
-    why: "Going back to a past conversation brings back what was at hand in it, as things are now: here the match and the email, and the kit photo." },
+    why: "Going back to a past conversation brings back its cues, as things are now: here the match and the email, and the kit photo." },
 
-  { title: "Nothing of yours, nothing at hand", say: "how tall is Everest?", gist: "Saturday's match",
+  { title: "Nothing of yours, no cues", say: "how tall is Everest?", gist: "Saturday's match",
     answer: "8,849 metres.",
     kept: ["mumKept"], thread: ["match", "ffa", "kit"],
-    why: "Facts about the world don't come to hand: only your things, the people in your life and the subjects you're working on. The edge stays as it was." },
+    why: "Facts about the world don't are cued: only your things, the people in your life and the subjects you're working on. The edge stays as it was." },
 ];
 
 // the edge: one element per thing, created when first needed, placed by the page so moves glide
@@ -329,7 +329,7 @@ function go(n) {
     if (s.recall) later(500, () => bring(s.recall));
   };
   if (s.say) {
-    // what was at hand before stays while they type; the new state comes with the answer
+    // the cues before stays while they type; the new state comes with the answer
     const prev = STEPS[now - 1];
     if (prev && !s.drop) { const all = lay(prev); show(all, { ...prev, lit: [], faint: false }); }
     if (s.drop) {

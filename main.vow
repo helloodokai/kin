@@ -223,18 +223,18 @@ fn type_into(app: str, text: str) -> bool uses Control {
     return type_text(text);
 }
 
-// what came of a look: what in view is theirs comes to hand, a fact they will want is pinned, a rare offer is told
+// what came of a look: what in view is theirs comes to cues, a fact they will want is pinned, a rare offer is told
 // as Kin, and kin's own screen hears it all, so it is ready when they come back
 fn came_of_look(d: i64, got: str) uses Db, Clock, Notify, Ui {
-    if json_len(got, "hand") > 0 {
+    if json_len(got, "cue") > 0 {
         var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
-        t.hand = hand_from(d, set_field(got, "keep", "[]"), t.hand);
+        t.cues = cues_from(d, set_field(got, "keep", "[]"), t.cues);
         put_state(d, thread_json(t));
     }
     if json_len(got, "pin") > 0 { pins_from(d, set_field(got, "unpin", "[]"), now_local()); }
     let offer = json_str(got, "offer", "");
     if offer != "" { notify("kin", offer); }
-    if json_has(got, "doing") { page_send(f"{{\"watched\": {json_quote(json_str(got, "doing", ""))}, \"app\": {json_quote(json_str(got, "app", ""))}, \"hand\": {json_len(got, "hand")}, \"pin\": {json_len(got, "pin")}}}"); }
+    if json_has(got, "doing") { page_send(f"{{\"watched\": {json_quote(json_str(got, "doing", ""))}, \"app\": {json_quote(json_str(got, "app", ""))}, \"cue\": {json_len(got, "cue")}, \"pin\": {json_len(got, "pin")}}}"); }
 }
 
 // what kin knows that might bear on what it sees: about the person, and what is pinned
@@ -1357,7 +1357,7 @@ struct Thread {
     restyle: bool, // this request asks to see the last answer another way; the habit it came from keeps that way
     jobs: List[i64], // what the step waits on, running in the background: its own model call, or its web work
     held: str,       // the action whose web work is out; "" while the jobs are the step's own model call
-    hand: List[str], // what this conversation is about, at hand on the edge (ADR 0025): hand_entry()s, oldest first
+    cues: List[str], // what this conversation is about, its cues down the edge (ADR 0025): cue_entry()s, oldest first
     turns: List[str], // the conversation so far (ADR 0030): turn_entry()s, oldest first; the start folded into summary
     summary: str,     // what came after its start, once a long conversation folds, summed up
     began: str,       // what they first said in this conversation, kept word for word
@@ -1533,76 +1533,93 @@ fn looks_back(a: Ask) -> bool {
     }
 }
 
-// ---- at hand (ADR 0025): what this conversation is about, and the few things kept beyond it ----
+// ---- cues (ADR 0025): what this conversation is about, and the few kept cues beyond it ----
 
-// how many things fit at hand down the edge of their screen, as the page last measured it (hand_room); 5 until it says
-const HAND_MAX: i64 = 5;
+// at most this many cues: past about seven the column stops being what the conversation is about. Older is the
+// past, and gathering brings it back
+const CUES_MAX: i64 = 7;
+// at most this many kept cues
+const KEPT_MAX: i64 = 5;
 // how many of them kin has in mind whole at every step; the rest by name, kind and why, brought up whole when named
-const HAND_WHOLE: i64 = 5;
-// how much of a thing comes to mind when the person rests on it at the edge
-const HAND_RECALL: i64 = 1500;
+const CUES_WHOLE: i64 = 5;
+// how much of a cue comes to mind when the person rests on it at the edge
+const CUE_RECALL: i64 = 1500;
 // the most of a page (an app, an HTML file) that comes to mind as the page itself
-const HAND_PAGE: i64 = 400000;
-// how much of each thing at hand kin itself has in mind at every step: enough to work on it, not just its name
-const HAND_HELD: i64 = 3000;
+const CUE_PAGE: i64 = 400000;
+// how much of each cue kin itself has in mind at every step: enough to work on it, not just its name
+const CUE_HELD: i64 = 3000;
 
-// how many things fit at hand on their screen now: what the page measured, kept between 3 and 40
-fn room(d: i64) -> i64 uses Db(read), Alloc {
-    let n = json_i64(json_str(latest_doc(d, "room"), "body", "{}"), "hand", HAND_MAX);
+// how many cues fit down the edge of their screen, as the page last measured it (cue_room), kept between 3 and 40;
+// 7 until it says
+fn window_room(d: i64) -> i64 uses Db(read), Alloc {
+    let n = json_i64(json_str(latest_doc(d, "room"), "body", "{}"), "cues", json_i64(json_str(latest_doc(d, "room"), "body", "{}"), "hand", CUES_MAX));
     return if n < 3 { 3 } else if n > 40 { 40 } else { n };
 }
 
-// how many of those may be kept beyond the conversation: half, and never fewer than 3
-fn kept_room(room: i64) -> i64
-  example kept_room(5) == 3
-  example kept_room(14) == 7
-{
-    return if room / 2 < 3 { 3 } else { room / 2 };
+// how many cues there may be: what fits, and never more than seven
+fn room(d: i64) -> i64 uses Db(read), Alloc {
+    return cues_room(window_room(d));
 }
 
-// the page tells kin how many things fit at hand down the edge of the screen, on opening and when the window changes
-pub fn hand_room(n: i64) -> bool uses Db {
+fn cues_room(fits: i64) -> i64
+  example cues_room(20) == 7
+  example cues_room(4) == 4
+{
+    return if fits < CUES_MAX { fits } else { CUES_MAX };
+}
+
+// how many of those may be kept beyond the conversation: half of what fits, never more than five
+fn kept_room(fits: i64) -> i64
+  example kept_room(20) == 5
+  example kept_room(6) == 3
+  example kept_room(3) == 1
+{
+    return if fits / 2 < KEPT_MAX { fits / 2 } else { KEPT_MAX };
+}
+
+// the page tells kin how many cues fit down the edge of the screen, on opening and when the window changes
+pub fn cue_room(n: i64) -> bool uses Db {
     let d = open();
     let had = latest_doc(d, "room");
-    let body = f"{{\"hand\": {n}}}";
+    let body = f"{{\"cues\": {n}}}";
     if json_i64(had, "id", 0) > 0 { replace_doc(d, json_i64(had, "id", 0), body); } else { put_doc(d, "room", body); }
     db_close(d);
     return true;
 }
 
-// keeps a thing ("#12") or a subject (a few words) at hand beyond the conversation; past its room the oldest goes
-fn keep_at_hand(d: i64, what: str) uses Db {
-    let key = hand_named(d, hand_key(what));
-    if not hand_real(d, key) { return; }
-    let rows = docs_of_kind(d, "hand", 50);
+// keeps a thing ("#12") or a subject (a few words) cued beyond the conversation, a kept cue; past its room the oldest goes
+fn keep_cue(d: i64, what: str) uses Db {
+    let key = cue_named(d, cue_key(what));
+    if not cue_real(d, key) { return; }
+    let rows = docs_of_kind(d, "cue", 50);
     for i in 0..json_len(rows, "") {
         if json_str(json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "key", "") == key { return; }
     }
-    put_doc(d, "hand", f"{{\"key\": {json_quote(key)}}}");
-    let now = docs_of_kind(d, "hand", 50);
-    for i in kept_room(room(d))..json_len(now, "") { drop_doc(d, json_i64(now, f"{i}.id", 0)); }
+    put_doc(d, "cue", f"{{\"key\": {json_quote(key)}}}");
+    let now = docs_of_kind(d, "cue", 50);
+    for i in kept_room(window_room(d))..json_len(now, "") { drop_doc(d, json_i64(now, f"{i}.id", 0)); }
 }
 
-// what can be at hand: a subject's words, or a thing still in the store
-fn hand_real(d: i64, key: str) -> bool uses Db(read), Alloc {
+// what can be a cue: a subject's words, or a thing still in the store
+fn cue_real(d: i64, key: str) -> bool uses Db(read), Alloc {
     if key == "" { return false; }
     if not key.starts_with("#") { return subject_words(key); }
-    return at_hand_kind(json_str(get_doc(d, parse_i64(key[1..key.len], 0)), "kind", ""));
+    return cue_kind(json_str(get_doc(d, parse_i64(key[1..key.len], 0)), "kind", ""));
 }
 
 // what can stand on the edge as itself: their own things, never kin's workings (a fact about them, a table made
 // for an answer, what a fetch or an ability brought back), which would show as "a about" or "a table"
-fn at_hand_kind(kind: str) -> bool
-  example at_hand_kind("list")
-  example at_hand_kind("photo")
-  example not at_hand_kind("about")
-  example not at_hand_kind("table")
-  example not at_hand_kind("used")
-  example not at_hand_kind("")
+fn cue_kind(kind: str) -> bool
+  example cue_kind("list")
+  example cue_kind("photo")
+  example not cue_kind("about")
+  example not cue_kind("table")
+  example not cue_kind("used")
+  example not cue_kind("")
 {
     if kind == "photo" { return true; }
     if kind == "" or internal_kind(kind) { return false; }
-    return not " about table chart used fetched feel pin when address hand text data learned voice growing ".contains(f" {kind} ");
+    return not " about table chart used fetched feel pin when address cue text data learned voice growing ".contains(f" {kind} ");
 }
 
 // words that can stand on the edge for a subject of their life ("the house move", "Anna's wedding"): never a
@@ -1625,9 +1642,9 @@ fn subject_words(key: str) -> bool uses Alloc
 }
 
 // lets go of something kept, by its key ("#12", or a subject's words) or the id of its own entry
-fn let_go_at_hand(d: i64, what: str) -> bool uses Db {
-    let key = hand_key(what);
-    let rows = docs_of_kind(d, "hand", 50);
+fn let_go_cue(d: i64, what: str) -> bool uses Db {
+    let key = cue_key(what);
+    let rows = docs_of_kind(d, "cue", 50);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         if json_str(json_str(get_doc(d, id), "body", "{}"), "key", "") == key or f"{id}" == what.trim() { return drop_doc(d, id); }
@@ -1636,14 +1653,14 @@ fn let_go_at_hand(d: i64, what: str) -> bool uses Db {
 }
 
 // how a thing or subject is held: "#12" for a thing, a subject's words in lower case without trailing stops
-fn hand_key(what: str) -> str uses Alloc
-  example hand_key(" #12 ") == "#12"
-  example hand_key("12") == "#12"
-  example hand_key("The house move.") == "the house move"
-  example hand_key("") == ""
-  example hand_key("0") == ""
-  example hand_key("#2 packing.md") == "#2"
-  example hand_key("#10 Jo") == "#10"
+fn cue_key(what: str) -> str uses Alloc
+  example cue_key(" #12 ") == "#12"
+  example cue_key("12") == "#12"
+  example cue_key("The house move.") == "the house move"
+  example cue_key("") == ""
+  example cue_key("0") == ""
+  example cue_key("#2 packing.md") == "#2"
+  example cue_key("#10 Jo") == "#10"
 {
     var w = what.trim();
     while w.ends_with(".") { w = w[0..w.len - 1].trim(); }
@@ -1658,47 +1675,47 @@ fn hand_key(what: str) -> str uses Alloc
     return w.to_lower();
 }
 
-// one of the conversation's things at hand: its key, why it is here (kin's words to the person), and when it was
+// one of the conversation's cues: its key, why it is here (kin's words to the person), and when it was
 // last part of the conversation, counted in the list's own turns
-fn hand_entry(key: str, why: str, at: i64) -> str uses Alloc
-  example hand_entry("#12", "You asked me to check it.", 3) == "{\"key\": \"#12\", \"why\": \"You asked me to check it.\", \"at\": 3}"
+fn cue_entry(key: str, why: str, at: i64) -> str uses Alloc
+  example cue_entry("#12", "You asked me to check it.", 3) == "{\"key\": \"#12\", \"why\": \"You asked me to check it.\", \"at\": 3}"
 {
     return f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(why)}, \"at\": {at}}}";
 }
 
-// whether this key is at hand already
-fn hand_has(hand: List[str], key: str) -> bool
-  example hand_has(list_of([hand_entry("#1", "a", 1)]), "#1")
-  example not hand_has(list_of([hand_entry("#1", "a", 1)]), "#2")
+// whether this key is a cue already
+fn cue_has(cues: List[str], key: str) -> bool
+  example cue_has(list_of([cue_entry("#1", "a", 1)]), "#1")
+  example not cue_has(list_of([cue_entry("#1", "a", 1)]), "#2")
 {
-    for e in hand { if json_str(e, "key", "") == key { return true; } }
+    for e in cues { if json_str(e, "key", "") == key { return true; } }
     return false;
 }
 
-// the conversation's things with one more come to hand, or one already there brought up to now: it keeps its place
+// the conversation's things with one more come to cues, or one already there brought up to now: it keeps its place
 // on the edge and takes the newer why. Past the room on their screen, the one least lately talked about goes
-fn handed(hand: List[str], key: str, why: str, room: i64) -> List[str] uses Alloc
-  example handed(list(str), "#1", "a", 5).len == 1
-  example handed(list(str), "", "a", 5).len == 0
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "", 5)[0] == hand_entry("#1", "a", 3)
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "c", 5)[0] == hand_entry("#1", "c", 3)
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 5)[0] == hand_entry("#2", "b", 2)
-  example handed(list_of([hand_entry("#1", "a", 7), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 5)[1] == hand_entry("#3", "c", 3)
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 5).len == 5
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 12).len == 6
+fn cued(cues: List[str], key: str, why: str, room: i64) -> List[str] uses Alloc
+  example cued(list(str), "#1", "a", 5).len == 1
+  example cued(list(str), "", "a", 5).len == 0
+  example cued(list_of([cue_entry("#1", "a", 1), cue_entry("#2", "b", 2)]), "#1", "", 5)[0] == cue_entry("#1", "a", 3)
+  example cued(list_of([cue_entry("#1", "a", 1), cue_entry("#2", "b", 2)]), "#1", "c", 5)[0] == cue_entry("#1", "c", 3)
+  example cued(list_of([cue_entry("#1", "a", 1), cue_entry("#2", "b", 2), cue_entry("#3", "c", 3), cue_entry("#4", "d", 4), cue_entry("#5", "e", 5)]), "#6", "f", 5)[0] == cue_entry("#2", "b", 2)
+  example cued(list_of([cue_entry("#1", "a", 7), cue_entry("#2", "b", 2), cue_entry("#3", "c", 3), cue_entry("#4", "d", 4), cue_entry("#5", "e", 5)]), "#6", "f", 5)[1] == cue_entry("#3", "c", 3)
+  example cued(list_of([cue_entry("#1", "a", 1), cue_entry("#2", "b", 2), cue_entry("#3", "c", 3), cue_entry("#4", "d", 4), cue_entry("#5", "e", 5)]), "#6", "f", 5).len == 5
+  example cued(list_of([cue_entry("#1", "a", 1), cue_entry("#2", "b", 2), cue_entry("#3", "c", 3), cue_entry("#4", "d", 4), cue_entry("#5", "e", 5)]), "#6", "f", 12).len == 6
 {
-    if key == "" { return hand; }
+    if key == "" { return cues; }
     var next = 1;
-    for e in hand { if json_i64(e, "at", 0) >= next { next = json_i64(e, "at", 0) + 1; } }
+    for e in cues { if json_i64(e, "at", 0) >= next { next = json_i64(e, "at", 0) + 1; } }
     var out = list(str);
     var found = false;
-    for e in hand {
+    for e in cues {
         if json_str(e, "key", "") == key {
             found = true;
-            out.push(hand_entry(key, if why == "" { json_str(e, "why", "") } else { why }, next));
+            out.push(cue_entry(key, if why == "" { json_str(e, "why", "") } else { why }, next));
         } else { out.push(e); }
     }
-    if not found { out.push(hand_entry(key, why, next)); }
+    if not found { out.push(cue_entry(key, why, next)); }
     if out.len <= room { return out; }
     var least = 0;
     for i in 0..out.len { if json_i64(out[i], "at", 0) < json_i64(out[least], "at", 0) { least = i; } }
@@ -1708,22 +1725,22 @@ fn handed(hand: List[str], key: str, why: str, room: i64) -> List[str] uses Allo
 }
 
 // the conversation's things without one
-fn unhanded(hand: List[str], key: str) -> List[str] uses Alloc
-  example unhanded(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1").len == 1
-  example unhanded(list_of([hand_entry("#1", "a", 1)]), "#9").len == 1
+fn uncued(cues: List[str], key: str) -> List[str] uses Alloc
+  example uncued(list_of([cue_entry("#1", "a", 1), cue_entry("#2", "b", 2)]), "#1").len == 1
+  example uncued(list_of([cue_entry("#1", "a", 1)]), "#9").len == 1
 {
     var out = list(str);
-    for e in hand { if json_str(e, "key", "") != key { out.push(e); } }
+    for e in cues { if json_str(e, "key", "") != key { out.push(e); } }
     return out;
 }
 
-// what the model said of the conversation's things (hand: each {what, why}, or just the #id), what to keep beyond
-// it (keep) and what to let go (unhand); the conversation's things as they are now
+// what the model said of the conversation's things (cue: each {what, why}, or just the #id), what to keep beyond
+// it (keep) and what to let go (uncue); the conversation's things as they are now
 // the names a few words might give one of their things by: "the to watch list" is the list called To watch
-fn hand_names(words: str) -> List[str] uses Alloc
-  example hand_names("the to watch list") == list_of(["the to watch list", "to watch list", "to watch"])
-  example hand_names("mum") == list_of(["mum"])
-  example hand_names("my reminders") == list_of(["my reminders", "reminders"])
+fn cue_names(words: str) -> List[str] uses Alloc
+  example cue_names("the to watch list") == list_of(["the to watch list", "to watch list", "to watch"])
+  example cue_names("mum") == list_of(["mum"])
+  example cue_names("my reminders") == list_of(["my reminders", "reminders"])
 {
     var out = list_of([words]);
     var w = words;
@@ -1733,14 +1750,14 @@ fn hand_names(words: str) -> List[str] uses Alloc
 }
 
 // a few words that name one of their own things exactly are that thing, so it shows as itself; else the words
-fn hand_named(d: i64, key: str) -> str uses Db(read), Alloc {
+fn cue_named(d: i64, key: str) -> str uses Db(read), Alloc {
     if key == "" or key.starts_with("#") { return key; }
-    for n in hand_names(key) {
+    for n in cue_names(key) {
         let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) AND (lower(json_extract(body, '$.title')) = ? OR lower(json_extract(body, '$.name')) = ?) ORDER BY id DESC LIMIT 1", list_of([n, n]));
         if json_len(rows, "") > 0 { return f"#{json_i64(rows, "0.id", 0)}"; }
     }
     // or the one thing whose name begins with those words (a design review: "Design review with Sam")
-    for n in hand_names(key) {
+    for n in cue_names(key) {
         if n.len < 4 { continue; }
         let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) AND (lower(json_extract(body, '$.title')) LIKE ? || '%' OR lower(json_extract(body, '$.name')) LIKE ? || '%') ORDER BY id DESC LIMIT 2", list_of([n, n]));
         if json_len(rows, "") == 1 { return f"#{json_i64(rows, "0.id", 0)}"; }
@@ -1749,59 +1766,59 @@ fn hand_named(d: i64, key: str) -> str uses Db(read), Alloc {
 }
 
 // the conversation's things with any words that name one of their things made that thing, each once
-fn hand_resolved(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
+fn cues_resolved(d: i64, cues: List[str]) -> List[str] uses Db(read), Alloc {
     var out = list(str);
     var seen = "\n";
-    for e in hand {
-        let key = hand_named(d, json_str(e, "key", ""));
+    for e in cues {
+        let key = cue_named(d, json_str(e, "key", ""));
         if seen.contains(f"\n{key}\n") { continue; }
         seen = f"{seen}{key}\n";
-        out.push(hand_entry(key, json_str(e, "why", ""), json_i64(e, "at", 0)));
+        out.push(cue_entry(key, json_str(e, "why", ""), json_i64(e, "at", 0)));
     }
     return out;
 }
 
-fn hand_from(d: i64, a: str, hand: List[str]) -> List[str] uses Db {
-    var out = hand_resolved(d, hand);
-    for i in 0..json_len(a, "hand") {
-        let p = f"hand.{i}";
+fn cues_from(d: i64, a: str, cues: List[str]) -> List[str] uses Db {
+    var out = cues_resolved(d, cues);
+    for i in 0..json_len(a, "cue") {
+        let p = f"cue.{i}";
         let what = if json_has(a, f"{p}.what") { json_str(a, f"{p}.what", f"{json_i64(a, f"{p}.what", 0)}") } else { json_str(a, p, f"{json_i64(a, p, 0)}") };
-        let key = hand_named(d, hand_key(what));
-        if hand_real(d, key) { out = handed(out, key, json_str(a, f"{p}.why", ""), room(d)); }
+        let key = cue_named(d, cue_key(what));
+        if cue_real(d, key) { out = cued(out, key, json_str(a, f"{p}.why", ""), room(d)); }
     }
-    for i in 0..json_len(a, "keep") { keep_at_hand(d, json_str(a, f"keep.{i}", f"{json_i64(a, f"keep.{i}", 0)}")); }
-    for i in 0..json_len(a, "unhand") {
-        let w = json_str(a, f"unhand.{i}", f"{json_i64(a, f"unhand.{i}", 0)}");
-        let_go_at_hand(d, w);
-        out = unhanded(out, hand_key(w));
+    for i in 0..json_len(a, "keep") { keep_cue(d, json_str(a, f"keep.{i}", f"{json_i64(a, f"keep.{i}", 0)}")); }
+    for i in 0..json_len(a, "uncue") {
+        let w = json_str(a, f"uncue.{i}", f"{json_i64(a, f"uncue.{i}", 0)}");
+        let_go_cue(d, w);
+        out = uncued(out, cue_key(w));
     }
     return out;
 }
 
-// everything at hand, kept things first (oldest first), then the conversation's in their places:
+// everything cued, kept things first (oldest first), then the conversation's in their places:
 // [{key, why, kept, at, since}]; a thing kept is not shown twice, and a thing gone from the store is not shown
-fn hand_all(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
-    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'hand' ORDER BY id LIMIT ?", list_of([f"{kept_room(room(d))}"]));
+fn cues_all(d: i64, cues: List[str]) -> List[str] uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'cue' ORDER BY id LIMIT ?", list_of([f"{kept_room(window_room(d))}"]));
     var out = list(str);
     var seen = "\n";
     for i in 0..json_len(rows, "") {
         let body = json_str(rows, f"{i}.body", "{}");
         let key = json_str(body, "key", "");
-        if not hand_real(d, key) { continue; }
+        if not cue_real(d, key) { continue; }
         seen = f"{seen}{key}\n";
         out.push(f"{{\"key\": {json_quote(key)}, \"why\": \"\", \"kept\": true, \"since\": {json_quote(json_str(rows, f"{i}.at", ""))}}}");
     }
-    for e in hand_resolved(d, hand) {
+    for e in cues_resolved(d, cues) {
         let key = json_str(e, "key", "");
-        if seen.contains(f"\n{key}\n") or not hand_real(d, key) { continue; }
+        if seen.contains(f"\n{key}\n") or not cue_real(d, key) { continue; }
         out.push(f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": false, \"at\": {json_i64(e, "at", 0)}, \"since\": \"\"}}");
     }
     return out;
 }
 
-// something at hand as it comes to mind: what it is called, its kind, its photo's id (or 0), and what it holds
+// a cue as it comes to mind: what it is called, its kind, its photo's id (or 0), and what it holds
 // (a thing as its text, a file's first lines; a photo is its picture, a subject its own words)
-fn hand_item(d: i64, key: str, year: str, size: i64) -> List[str] uses Db(read), Alloc {
+fn cue_item(d: i64, key: str, year: str, size: i64) -> List[str] uses Db(read), Alloc {
     if not key.starts_with("#") { return list_of([key, "subject", "0", ""]); }
     let id = parse_i64(key[1..key.len], 0);
     let doc = get_doc(d, id);
@@ -1823,22 +1840,22 @@ fn hand_item(d: i64, key: str, year: str, size: i64) -> List[str] uses Db(read),
     return list_of([thing_name(k, body), k, "0", clip(thing_text(k, body, year), size)]);
 }
 
-// at hand, for the model: each thing by its #id, name and kind, why it is here (or that it is kept), then what it
+// cued, for the model: each thing by its #id, name and kind, why it is here (or that it is kept), then what it
 // holds, so kin has it in mind as the person does ("#12 notes.md (file), here because: ...:" and its words; a photo
 // is seen as a picture; a subject is its own words)
-fn hand_lines(d: i64, hand: List[str]) -> str uses Db(read), Alloc {
+fn cue_lines(d: i64, cues: List[str]) -> str uses Db(read), Alloc {
     var out = list(str);
-    let all = hand_all(d, hand);
+    let all = cues_all(d, cues);
     var ats = list(i64);
     for e in all { ats.push(if json_bool(e, "kept", false) { 0 } else { json_i64(e, "at", 0) }); }
-    let fresh = whole_from(ats, HAND_WHOLE);
+    let fresh = whole_from(ats, CUES_WHOLE);
     for e in all {
         let key = json_str(e, "key", "");
         let why = json_str(e, "why", "");
         let note = if json_bool(e, "kept", false) { ", kept beyond this conversation" } else if why != "" { f", here because: {why}" } else { "" };
         // past the few most lately talked about, a thing is in mind by name; named, it comes up whole
         let whole = json_bool(e, "kept", false) or json_i64(e, "at", 0) >= fresh;
-        let it = hand_item(d, key, "", if whole { HAND_HELD } else { 0 });
+        let it = cue_item(d, key, "", if whole { CUE_HELD } else { 0 });
         if not key.starts_with("#") { out.push(f"- {it[0]} (a subject{note})"); continue; }
         if it[1] == "photo" { out.push(f"- {key} a photo (you can see it{note})"); continue; }
         out.push(if it[3] == "" or not whole { f"- {key} {it[0]} ({it[1]}{note})" } else { f"- {key} {it[0]} ({it[1]}{note}):\n{indent(it[3])}" });
@@ -1846,7 +1863,7 @@ fn hand_lines(d: i64, hand: List[str]) -> str uses Db(read), Alloc {
     return join(out, "\n");
 }
 
-// the place in the conversation ("at") from which things at hand are in mind whole: the n most lately talked about
+// the place in the conversation ("at") from which cues are in mind whole: the n most lately talked about
 fn whole_from(ats: List[i64], n: i64) -> i64 uses Alloc
   example whole_from(list_of([1, 2, 3]), 5) == 0
   example whole_from(list_of([4, 9, 1, 7, 3, 8, 2]), 5) == 3
@@ -1858,7 +1875,7 @@ fn whole_from(ats: List[i64], n: i64) -> i64 uses Alloc
     return sorted[sorted.len - n];
 }
 
-// a block of text set in under a line of the at-hand list
+// a block of text set in under a line of the cues
 fn indent(s: str) -> str uses Alloc
   example indent("a\nb") == "  a\n  b"
 {
@@ -1867,24 +1884,24 @@ fn indent(s: str) -> str uses Alloc
     return join(out, "\n");
 }
 
-// a thing at hand that is a page (an app kin made, an HTML file): its HTML, so it comes to mind as itself; "" else
-fn hand_page(d: i64, key: str) -> str uses Db(read), Alloc {
+// a cue that is a page (an app kin made, an HTML file): its HTML, so it comes to mind as itself; "" else
+fn cue_page(d: i64, key: str) -> str uses Db(read), Alloc {
     if not key.starts_with("#") { return ""; }
     let doc = get_doc(d, parse_i64(key[1..key.len], 0));
     let body = json_str(doc, "body", "");
     let k = json_str(doc, "kind", "");
-    if k == "app" { return clip(json_str(body, "html", ""), HAND_PAGE); }
+    if k == "app" { return clip(json_str(body, "html", ""), CUE_PAGE); }
     if k != "file" { return ""; }
     let name = body.lines()[0];
     let low = name.to_lower();
-    if low.ends_with(".html") or low.ends_with(".htm") or low.ends_with(".svg") { return clip(body[name.len..body.len].trim(), HAND_PAGE); }
+    if low.ends_with(".html") or low.ends_with(".htm") or low.ends_with(".svg") { return clip(body[name.len..body.len].trim(), CUE_PAGE); }
     return "";
 }
 
-// the newest photo at hand, so kin keeps seeing it; 0 when none
-fn hand_photo(d: i64, hand: List[str]) -> i64 uses Db(read), Alloc {
+// the newest photo cued, so kin keeps seeing it; 0 when none
+fn cue_photo(d: i64, cues: List[str]) -> i64 uses Db(read), Alloc {
     var photo = 0;
-    for e in hand_all(d, hand) {
+    for e in cues_all(d, cues) {
         let key = json_str(e, "key", "");
         if not key.starts_with("#") { continue; }
         let id = parse_i64(key[1..key.len], 0);
@@ -1893,20 +1910,20 @@ fn hand_photo(d: i64, hand: List[str]) -> i64 uses Db(read), Alloc {
     return photo;
 }
 
-// at_hand: what is at hand, for the edge of the screen, kept things first and then the conversation's:
+// cues: the cues, for the edge of the screen, kept things first and then the conversation's:
 // [{key, label, kind, mark, photo, recall, page, why, kept, at, since}]; `at` says when a thing of the conversation was
 // last part of it, so the page can light what the newest answer touched
-pub fn at_hand() -> str uses Db, Clock {
+pub fn cues() -> str uses Db, Clock {
     let d = open();
     let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     let year = today_utc()[0..4];
     let today = day_of(t.now, now_local());
     var out = list(str);
-    for e in hand_all(d, t.hand) {
+    for e in cues_all(d, t.cues) {
         let key = json_str(e, "key", "");
-        let it = hand_item(d, key, year, HAND_RECALL);
+        let it = cue_item(d, key, year, CUE_RECALL);
         let body = if key.starts_with("#") { json_str(get_doc(d, parse_i64(key[1..key.len], 0)), "body", "") } else { "" };
-        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"mark\": {json_quote(hand_mark(it[1], body, today))}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(hand_page(d, key))}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": {if json_bool(e, "kept", false) { "true" } else { "false" }}, \"at\": {json_i64(e, "at", 0)}, \"since\": {json_quote(json_str(e, "since", ""))}}}");
+        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"mark\": {json_quote(cue_mark(it[1], body, today))}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(cue_page(d, key))}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": {if json_bool(e, "kept", false) { "true" } else { "false" }}, \"at\": {json_i64(e, "at", 0)}, \"since\": {json_quote(json_str(e, "since", ""))}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -1922,8 +1939,8 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
         let given = json_raw(a, f"pin.{i}");
         let word = pin_word(json_str(given, "what", ""));
         if word == "" { continue; }
-        let on = hand_named(d, hand_key(json_str(given, "on", f"{json_i64(given, "on", 0)}")));
-        let fixed = if on.starts_with("#") and hand_real(d, on) { set_field(given, "on", json_quote(on)) } else { set_field(given, "on", "\"\"") };
+        let on = cue_named(d, cue_key(json_str(given, "on", f"{json_i64(given, "on", 0)}")));
+        let fixed = if on.starts_with("#") and cue_real(d, on) { set_field(given, "on", json_quote(on)) } else { set_field(given, "on", "\"\"") };
         let id = pin_id(d, word);
         let kept = if id > 0 { json_str(get_doc(d, id), "body", "{}") } else { "" };
         var tell = json_i64(kept, "tell", 0);
@@ -2127,7 +2144,7 @@ pub fn watched(url: str, title: str) -> bool uses Db {
 }
 
 // take: something dropped on kin (ADR 0026), kept as what it is: {id, label}, the label being what kin says it is
-// holding beside the composer. It comes to hand with the words it is given with. A card for someone kin knows already is that person, not a second one.
+// holding beside the composer. It is cued with the words it is given with. A card for someone kin knows already is that person, not a second one.
 pub fn take(name: str, text: str) -> str uses Db {
     let d = open();
     let it = dropped(name, text);
@@ -2137,23 +2154,23 @@ pub fn take(name: str, text: str) -> str uses Db {
     return f"{{\"id\": {id}, \"label\": {json_quote(it[2])}}}";
 }
 
-// hand: the person picked a thing up (from what kin gathered): it comes to hand in the conversation, or is kept
+// cue: the person picked a thing up (from what kin gathered): it is cued in the conversation, or is kept
 // when there is none
-pub fn hand(id: i64) -> bool uses Db {
+pub fn cue(id: i64) -> bool uses Db {
     let d = open();
     let key = f"#{id}";
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
-    if t.outcome == "" { keep_at_hand(d, key); }
-    else if hand_real(d, key) { t.hand = handed(t.hand, key, "You picked it up.", room(d)); put_state(d, thread_json(t)); }
+    if t.outcome == "" { keep_cue(d, key); }
+    else if cue_real(d, key) { t.cues = cued(t.cues, key, "You picked it up.", room(d)); put_state(d, thread_json(t)); }
     db_close(d);
     return true;
 }
 
 // the conversation's things as the person changed them from the edge, saved only when there is a conversation
-fn rehand(d: i64, hand: List[str]) uses Db {
+fn recue(d: i64, cues: List[str]) uses Db {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
-    if t.outcome == "" or t.hand.len == hand.len { return; }
-    t.hand = hand;
+    if t.outcome == "" or t.cues.len == cues.len { return; }
+    t.cues = cues;
     put_state(d, thread_json(t));
 }
 
@@ -2172,20 +2189,20 @@ fn known_person(d: i64, card: str) -> i64 uses Db(read), Alloc {
     return by_name;
 }
 
-// let_go_of: the person let something at hand go (the thing itself stays in the store)
+// let_go_of: the person let a cue go (the thing itself stays in the store)
 pub fn let_go_of(key: str) -> bool uses Db {
     let d = open();
-    let r = let_go_at_hand(d, key);
-    rehand(d, unhanded(hand_resolved(d, load_thread(json_str(latest_doc(d, "state"), "body", "{}")).hand), hand_key(key)));
+    let r = let_go_cue(d, key);
+    recue(d, uncued(cues_resolved(d, load_thread(json_str(latest_doc(d, "state"), "body", "{}")).cues), cue_key(key)));
     db_close(d);
     return r;
 }
 
-// let_go_of_all: the person let go of everything at hand at once (the things themselves stay in the store)
+// let_go_of_all: the person let go of every cue at once (the things themselves stay in the store)
 pub fn let_go_of_all() -> bool uses Db {
     let d = open();
-    let r = db_exec(d, "DELETE FROM docs WHERE kind = 'hand'", list(str));
-    rehand(d, list(str));
+    let r = db_exec(d, "DELETE FROM docs WHERE kind = 'cue'", list(str));
+    recue(d, list(str));
     db_close(d);
     return r;
 }
@@ -2292,28 +2309,28 @@ fn did_keep(recent: str) -> bool
     return recent.contains("stored #") or recent.contains("changed #") or recent.contains("removed #") or recent.contains("put #") or recent.contains("kept data for app") or recent.contains("changed app #");
 }
 
-// they ask for something to stay at hand past this conversation
-fn asks_to_keep_at_hand(words: str) -> bool uses Alloc
-  example asks_to_keep_at_hand("Keep Anna in mind for now.")
-  example asks_to_keep_at_hand("keep the packing list handy")
-  example asks_to_keep_at_hand("Keep that at hand")
-  example not asks_to_keep_at_hand("Keep a list of books")
-  example not asks_to_keep_at_hand("Bear in mind it's raining")
+// they ask for something to stay cued past this conversation (their own words: keep it at hand, handy, in mind)
+fn asks_to_keep_cued(words: str) -> bool uses Alloc
+  example asks_to_keep_cued("Keep Anna in mind for now.")
+  example asks_to_keep_cued("keep the packing list handy")
+  example asks_to_keep_cued("Keep that at hand")
+  example not asks_to_keep_cued("Keep a list of books")
+  example not asks_to_keep_cued("Bear in mind it's raining")
 {
     let w = words.to_lower();
     return w.contains("keep") and (w.contains("in mind") or w.contains("at hand") or w.contains("handy") or w.contains("close by") or w.contains("nearby"));
 }
 
 // the things an action hands them, kept as well
-fn kept_from_hand(a: str) -> str uses Alloc
-  example json_raw(kept_from_hand("{\"action\": \"say\", \"hand\": [{\"what\": \"#6\", \"why\": \"w\"}]}"), "keep") == "[\"#6\"]"
-  example kept_from_hand("{\"action\": \"say\"}") == "{\"action\": \"say\"}"
-  example json_raw(kept_from_hand("{\"action\": \"say\", \"hand\": [{\"what\": \"#6\"}], \"keep\": [\"#2\"]}"), "keep") == "[\"#2\"]"
+fn kept_from_cues(a: str) -> str uses Alloc
+  example json_raw(kept_from_cues("{\"action\": \"say\", \"cue\": [{\"what\": \"#6\", \"why\": \"w\"}]}"), "keep") == "[\"#6\"]"
+  example kept_from_cues("{\"action\": \"say\"}") == "{\"action\": \"say\"}"
+  example json_raw(kept_from_cues("{\"action\": \"say\", \"cue\": [{\"what\": \"#6\"}], \"keep\": [\"#2\"]}"), "keep") == "[\"#2\"]"
 {
-    if json_len(a, "hand") <= 0 or json_len(a, "keep") > 0 { return a; }
+    if json_len(a, "cue") <= 0 or json_len(a, "keep") > 0 { return a; }
     var keep = list(str);
-    for i in 0..json_len(a, "hand") {
-        let p = f"hand.{i}";
+    for i in 0..json_len(a, "cue") {
+        let p = f"cue.{i}";
         let what = if json_has(a, f"{p}.what") { json_str(a, f"{p}.what", f"{json_i64(a, f"{p}.what", 0)}") } else { json_str(a, p, f"{json_i64(a, p, 0)}") };
         if what != "" { keep.push(json_quote(what)); }
     }
@@ -2732,7 +2749,7 @@ fn come_home_in(d: i64, id: i64) -> bool uses Db {
 }
 
 // input is {"text": "..."} when the person types, {"title": "...", "form": {...}} when they submit a form,
-// or {"next": true} to take the next step of the work in hand; with "away": an offshoot's id, the step is
+// or {"next": true} to take the next step of the work in cues; with "away": an offshoot's id, the step is
 // that offshoot's. The answer is a list of blocks; a last block {"type": "working", "text": ...} means the
 // work goes on and the page should call again.
 pub fn turn(input: str) -> str uses Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities") {
@@ -2881,8 +2898,8 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     }
     // something given with no words still starts work: the model reads what it is and what fits
     if given > 0 and typed == "" and not json_has(input, "form") { typed = "Here is something for you."; }
-    // what they hand kin comes to hand in the conversation (ADR 0026)
-    if given > 0 and hand_real(d, f"#{given}") { t.hand = handed(t.hand, f"#{given}", "You handed it to me.", room(d)); }
+    // what they hand kin is cued in the conversation (ADR 0026)
+    if given > 0 and cue_real(d, f"#{given}") { t.cues = cued(t.cues, f"#{given}", "You handed it to me.", room(d)); }
     if typed != "" and not carry_on(typed) {
         let f = if t.outcome != "" and t.screen != "" and t.screen != "nothing" { follow(typed, t.outcome) } else { Follow.NewAsk };
         t.restyle = restyles(f);
@@ -2987,11 +3004,11 @@ fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Cloc
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), });
+    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d, t.cues), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
-    // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.
-    let seen = if t.image > 0 { t.image } else { hand_photo(d, t.hand) };
+    // A cued photo is in view as long as it is cued, as it would be on the table between two people.
+    let seen = if t.image > 0 { t.image } else { cue_photo(d, t.cues) };
     if seen > 0 {
         return act(d, t, fitted_action(try_ask_json_image(system_prompt(), chat_text(m), action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), "")));
     }
@@ -3015,12 +3032,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     if not yes { t.talk = said_by(t.talk, "assistant", a); }
     // what the model found out is kept even when its action is refused; what it learned about the person, at once
     // letting go: they want to talk about something else, so this thread's earlier asks, its steps and screen go
-    if json_bool(a, "let_go", false) { put_away(d, t); t.turns = list(str); t.summary = ""; t.began = ""; t.talk = list(str); t.screen = ""; t.docs = ""; t.gist = ""; t.hand = list(str); }
+    if json_bool(a, "let_go", false) { put_away(d, t); t.turns = list(str); t.summary = ""; t.began = ""; t.talk = list(str); t.screen = ""; t.docs = ""; t.gist = ""; t.cues = list(str); }
     let gist = json_str(a, "gist", "");
     if not t.unasked and t.pin == "" and gist != "" and gist != "null" { t.gist = gist; }
     forget_ids(d, t, a);
-    // "keep her in mind": what kin hands them then is kept at hand, past this conversation
-    if t.pin == "" { t.hand = hand_from(d, if asks_to_keep_at_hand(t.outcome) { kept_from_hand(a) } else { a }, t.hand); }
+    // "keep her in mind": what kin hands them then is kept cued, past this conversation
+    if t.pin == "" { t.cues = cues_from(d, if asks_to_keep_cued(t.outcome) { kept_from_cues(a) } else { a }, t.cues); }
     pins_from(d, a, t.at);
     learn_about(d, a, t.outcome, day_of(t.now, now_local()));
     // learned notes wait for the work to succeed: a turn that failed must not teach the next one
@@ -3082,7 +3099,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     if k == "gather" {
         let what = json_str(a, "what", "talks");
         let b = gathered(d, what, t.outcome, if t.at == "" { as_local(today_utc()) } else { t.at });
-        t.screen = f"showing them {gathered_line(b)}: a touch on a talk goes back to it, on anything else puts it at hand";
+        t.screen = f"showing them {gathered_line(b)}: a touch on a talk goes back to it, on anything else cues it";
         t.active = false;
         return f"[{b}]";
     }
@@ -3210,10 +3227,10 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
         return show_block(d, t, kind, on, "");
     }
     if w.ok and recipe_step(a) != "" { t.steps.push(recipe_step(a)); }
-    // a thing of theirs just made (a list, an event, a person) is what the answer is about, so it comes to hand
-    if k == "put" and w.ok and changed == 0 and t.pin == "" and not t.unasked and at_hand_kind(json_str(a, "kind", "")) {
+    // a thing of theirs just made (a list, an event, a person) is what the answer is about, so it is cued
+    if k == "put" and w.ok and changed == 0 and t.pin == "" and not t.unasked and cue_kind(json_str(a, "kind", "")) {
         let made = json_i64(latest_doc(d, json_str(a, "kind", "")), "id", 0);
-        if made > 0 and not hand_has(t.hand, f"#{made}") { t.hand = handed(t.hand, f"#{made}", "Just kept.", room(d)); }
+        if made > 0 and not cue_has(t.cues, f"#{made}") { t.cues = cued(t.cues, f"#{made}", "Just kept.", room(d)); }
     }
     // a kept "when" is confirmed at once, in plain words, with no second model call
     if k == "put" and w.ok and json_str(a, "kind", "") == "when" and changed == 0 {
@@ -3387,7 +3404,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"hand\": [{join(t.hand, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"cues\": [{join(t.cues, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -3405,8 +3422,10 @@ fn ids_at(s: str, path: str) -> List[i64] uses Alloc {
 fn load_thread(s: str) -> Thread {
     var steps = list(str);
     for i in 0..json_len(s, "steps") { steps.push(json_raw(s, f"steps.{i}")); }
-    var hand = list(str);
-    for i in 0..json_len(s, "hand") { hand.push(json_raw(s, f"hand.{i}")); }
+    // cues were "hand" in threads kept before the rename
+    let ck = if json_has(s, "cues") { "cues" } else { "hand" };
+    var cues = list(str);
+    for i in 0..json_len(s, ck) { cues.push(json_raw(s, f"{ck}.{i}")); }
     var turns = list(str);
     for i in 0..json_len(s, "turns") { turns.push(json_raw(s, f"turns.{i}")); }
     var talk = list(str);
@@ -3415,7 +3434,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), hand: hand, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), cues: cues, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), };
 }
 
 // the state is one document, replaced each step

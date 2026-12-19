@@ -165,7 +165,7 @@ pub fn pin_face(kind: str, body: str, today: str) -> List[str] uses Alloc
   example pin_face("person", "{\"name\": \"Mum\"}", "") == list_of(["Mum", ""])
 {
     let name = thing_name(kind, body);
-    let mark = hand_mark(kind, body, today);
+    let mark = cue_mark(kind, body, today);
     if kind == "list" { return if mark == "" { list_of(["all done", name]) } else { list_of([mark, f"left on {name}"]) }; }
     if kind == "event" and mark != "" { return list_of([mark, name]); }
     return list_of([name, ""]);

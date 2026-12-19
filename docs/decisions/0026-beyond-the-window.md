@@ -16,13 +16,13 @@ years on, with the person's own life as its objects instead of files.
 
 - **Anything dropped is understood.** Dropped on kin: an image or a file, as now; a Mail message (it arrives as
   a message file: from, to, date, subject, words); a contact (a vCard: it becomes a person); a link or some
-  text. What was dropped is at hand (ADR 0025) and the request can follow by voice or line ("who is this?",
+  text. What was dropped is cued (ADR 0025) and the request can follow by voice or line ("who is this?",
   "reply to her saying yes"). Dropped with no words, kin says in a line what it is holding and waits.
 - **kin within reach.** A small presence of kin's own stays on screen outside its window while the window is
   away: a few motes in a corner, above other windows, that never take a click unless the person reaches for
   them. Things dropped on it go to kin; a key the person chooses, or their voice when talking is on, brings kin
   forward wherever they are. kin still never drives other apps (no Control).
-- **Point and speak.** A request can refer by pointing: "this" with a touch on something at hand, the window
+- **Point and speak.** A request can refer by pointing: "this" with a touch on a cue, the window
   they were in (a look, as ADR 0015), or a thing dropped as they speak. Pointing and words arrive together as
   one request.
 - **Order.** Drops first (inside the window, with the kinds above), then the presence outside the window.

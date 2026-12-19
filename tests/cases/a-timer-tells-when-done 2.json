@@ -1,0 +1,5 @@
+{"name": "a-timer-tells-when-done",
+ "turns": [{"text": "Pin a 10 minute tea timer", "now": "2026-12-18T15:00"},
+           {"text": "Take the tea timer down", "now": "2026-12-18T15:02"}],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'pin'", "is": "0"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'event'", "is": "0"}]}

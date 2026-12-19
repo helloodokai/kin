@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>kin: scenarios</title>
-<!-- Scenarios: the real page (ui/) playing scripted conversations, so at hand, the composer and the flock can be
+<!-- Scenarios: the real page (ui/) playing scripted conversations, so the cues, the composer and the flock can be
      watched on their own and together. kin's program is stood in for by docs/scenarios/stand-in.js, which keeps
-     at hand as main.vow does and answers each turn as the scenario says. Serve the repo root over http
+     the cues as main.vow does and answers each turn as the scenario says. Serve the repo root over http
      (python3 -m http.server) and open docs/scenarios.html; ?s=N opens on a scenario, ?theme=light|dark. -->
 <style>
 :root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; }
@@ -39,7 +39,7 @@ document.documentElement.dataset.theme = theme;
 const $ = (s) => document.querySelector(s);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// the person's things this morning, as kin's at_hand() describes them
+// the person's things this morning, as kin's cues() describes them
 const THINGS = {
   "#12": { label: "Design review", kind: "event", mark: "10:00", recall: "# Design review\n\nFriday 18 December at 10am · with Sam and Ana · the big room" },
   "#5": { label: "Mum", kind: "person", recall: "# Mum\n\nmother · mobile ending 482" },
@@ -67,64 +67,64 @@ const PIC = {
 };
 
 const SCENARIOS = [
-  { title: "Something comes to hand", why: "One ask about one of their things: the event comes to hand by itself, the flock greets it, and resting on it brings it to mind.",
+  { title: "Something is cued", why: "One ask about one of their things: the event is cued by itself, the flock greets it, and resting on it brings it to mind.",
     steps: [
-      { ask: "Can you check my 10am meeting?", answer: { work: [["find", "looking at your calendar", 1200]], say: "Your design review is at 10, in the big room, with Sam and Ana.", hand: [["#12", "You asked me to check it."]], gist: "your 10am" } },
+      { ask: "Can you check my 10am meeting?", answer: { work: [["find", "looking at your calendar", 1200]], say: "Your design review is at 10, in the big room, with Sam and Ana.", cue: [["#12", "You asked me to check it."]], gist: "your 10am" } },
       { now: "resting on it", hover: "#12", ms: 3200 },
     ] },
-  { title: "It changes in place", why: "“It” is the thing at hand. When kin moves the meeting, its mark dissolves and forms again as 11:00, in the same place.",
-    start: { hand: [["#12", "You asked me to check it."]], gist: "your 10am" },
+  { title: "It changes in place", why: "“It” is the cue. When kin moves the meeting, its mark dissolves and forms again as 11:00, in the same place.",
+    start: { cue: [["#12", "You asked me to check it."]], gist: "your 10am" },
     steps: [
-      { ask: "Move it to 11.", answer: { work: [["put", "moving your design review", 1100]], say: "Done. It's at 11 now, and Sam and Ana have been told.", hand: [["#12", "You moved it to 11."]], gist: "your 11am", change: { "#12": { mark: "11:00", recall: "# Design review\n\nFriday 18 December at 11am, moved from 10 · with Sam and Ana" } } } },
+      { ask: "Move it to 11.", answer: { work: [["put", "moving your design review", 1100]], say: "Done. It's at 11 now, and Sam and Ana have been told.", cue: [["#12", "You moved it to 11."]], gist: "your 11am", change: { "#12": { mark: "11:00", recall: "# Design review\n\nFriday 18 December at 11am, moved from 10 · with Sam and Ana" } } } },
       { now: "resting on it", hover: "#12", ms: 3000 },
     ] },
-  { title: "One ask, two things", why: "An email that changes a match: both come to hand, greeted one after the other, and both stay lit until the next answer.",
+  { title: "One ask, two things", why: "An email that changes a match: both are cued, greeted one after the other, and both stay lit until the next answer.",
     steps: [
-      { ask: "Can you check the email from FFA that just came in?", answer: { work: [["find", "reading your mail", 1000], ["read", "reading the FFA email", 900]], say: "Kick-off on Saturday moves to 9:30. Your match is still at 10, so I haven't changed it yet.", hand: [["#30", "You asked me to check it. It changes Saturday's match."], ["#31", "The FFA email moves it. I haven't changed it yet."]], gist: "Saturday's match" } },
+      { ask: "Can you check the email from FFA that just came in?", answer: { work: [["find", "reading your mail", 1000], ["read", "reading the FFA email", 900]], say: "Kick-off on Saturday moves to 9:30. Your match is still at 10, so I haven't changed it yet.", cue: [["#30", "You asked me to check it. It changes Saturday's match."], ["#31", "The FFA email moves it. I haven't changed it yet."]], gist: "Saturday's match" } },
       { now: "resting on the email", hover: "#30", ms: 3200 },
       { now: "and on the match", hover: "#31", ms: 2600 },
     ] },
-  { title: "A person, then kept", why: "A person comes to hand from talk. Asked to keep her in mind, she moves to the top, a little apart, and stays beyond this conversation.",
-    start: { hand: [["#12", "You asked me to check it."]], gist: "your morning" },
+  { title: "A person, then kept", why: "A person is cued from talk. Asked to keep her in mind, she moves to the top, a little apart, and stays beyond this conversation.",
+    start: { cue: [["#12", "You asked me to check it."]], gist: "your morning" },
     steps: [
-      { ask: "Did Mum call yesterday?", answer: { work: [["find", "looking for Mum", 800]], say: "I can't see your calls, so I couldn't say. Want me to remind you to ring her?", hand: [["#5", "You asked if she called. I can't see your calls."]] } },
-      { ask: "Keep her in mind today.", answer: { say: "I will. I'll remind you at 6 to ring her.", keep: ["#5"], unhand: [] } },
+      { ask: "Did Mum call yesterday?", answer: { work: [["find", "looking for Mum", 800]], say: "I can't see your calls, so I couldn't say. Want me to remind you to ring her?", cue: [["#5", "You asked if she called. I can't see your calls."]] } },
+      { ask: "Keep her in mind today.", answer: { say: "I will. I'll remind you at 6 to ring her.", keep: ["#5"], uncue: [] } },
       { now: "resting on her, kept", hover: "#5", ms: 3000 },
     ] },
   { title: "A list", why: "A list shows how many things are left on it. Resting on it brings its first items to mind, the done ones softer.",
     steps: [
-      { ask: "What's on my To watch list?", answer: { work: [["find", "finding your list", 900]], say: "Five to go: Severance, The Bear, Slow Horses, Andor and Pluribus. You've done Shogun.", hand: [["#1831", "You asked what's on it."]], gist: "your To watch list" } },
+      { ask: "What's on my To watch list?", answer: { work: [["find", "finding your list", 900]], say: "Five to go: Severance, The Bear, Slow Horses, Andor and Pluribus. You've done Shogun.", cue: [["#1831", "You asked what's on it."]], gist: "your To watch list" } },
       { now: "resting on it", hover: "#1831", ms: 3400 },
     ] },
-  { title: "A dropped photo", why: "A photo dropped on kin is held beside the composer until words go with it; then it comes to hand as itself.",
-    start: { hand: [["#31", "The FFA email moves it."]], gist: "Saturday's match" },
+  { title: "A dropped photo", why: "A photo dropped on kin is held beside the composer until words go with it; then it is cued as itself.",
+    start: { cue: [["#31", "The FFA email moves it."]], gist: "Saturday's match" },
     steps: [
       { now: "a photo is dropped on kin", drop: "#50" },
       { ask: "Is this the new away kit?", answer: { work: [["look", "looking at the photo", 1400]], say: "It looks like it: the green with the white sash, as the club posted in November.", gist: "the away kit" } },
       { now: "resting on it", hover: "#50", ms: 3000 },
     ] },
   { title: "The edge fills", why: "At most five things from the conversation. A sixth comes, and the least recent gives way, dissolving where it was while the rest close up.",
-    start: { hand: [["#12", "You asked me to check it."], ["#5", "You asked if she called."], ["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "your morning" },
+    start: { cue: [["#12", "You asked me to check it."], ["#5", "You asked if she called."], ["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "your morning" },
     steps: [
-      { ask: "Who's Sam?", answer: { say: "Sam works with you. They're in your design review.", hand: [["#40", "You asked who Sam is."]] } },
-      { ask: "And how's the trip budget looking?", answer: { work: [["find", "adding up the trip", 1300]], say: "£394 paid, £560 still to pay.", hand: [["trip budget", "You asked how it's looking."]], gist: "the trip budget" } },
+      { ask: "Who's Sam?", answer: { say: "Sam works with you. They're in your design review.", cue: [["#40", "You asked who Sam is."]] } },
+      { ask: "And how's the trip budget looking?", answer: { work: [["find", "adding up the trip", 1300]], say: "£394 paid, £560 still to pay.", cue: [["trip budget", "You asked how it's looking."]], gist: "the trip budget" } },
     ] },
   { title: "Letting go", why: "The cross lets one go: it dissolves where it is and the others glide up. Then letting go of them all, seen off by the flock.",
-    start: { hand: [["#12", "You asked me to check it."], ["#5", "You asked if she called."], ["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "your morning" },
+    start: { cue: [["#12", "You asked me to check it."], ["#5", "You asked if she called."], ["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "your morning" },
     steps: [
       { now: "letting go of Mum", cross: "#5", ms: 2400 },
       { now: "letting go of them all", all: true, ms: 2600 },
     ] },
   { title: "Something else, and back", why: "Leaving a conversation takes its things with it; kept ones stay. Going back to it brings them back.",
-    start: { kept: ["#5"], hand: [["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "Saturday's match" },
+    start: { kept: ["#5"], cue: [["#30", "You asked me to check it."], ["#31", "The FFA email moves it."]], gist: "Saturday's match" },
     steps: [
       { now: "something else", leave: true, ms: 2600 },
       { ask: "How tall is Everest?", answer: { work: [["search", "looking it up", 1200]], say: "8,849 metres.", gist: "Everest" } },
       { ask: "Back to what we said about the match.", answer: { say: "Kick-off moved to 9:30 and your match is still at 10. Shall I move it?", back: "Saturday's match", gist: "Saturday's match" } },
     ] },
-  { title: "A long, slow ask", why: "A long message grows up the page from the composer. Sent, its words are handed over and a slow light runs through them while kin works; nothing of the world comes to hand.",
+  { title: "A long, slow ask", why: "A long message grows up the page from the composer. Sent, its words are handed over and a slow light runs through them while kin works; nothing of the world is cued.",
     steps: [
-      { ask: "I'm thinking about getting the boiler looked at before winter properly sets in.\nWhat should I ask the engineer, and is it worth getting the pressure valve done at the same time?", answer: { work: [["read", "reading your note about the boiler", 1500], ["search", "looking up pressure valves", 1800], ["think", "weighing it up", 1600]], say: "Ask them to check the pressure, the flue and the expansion vessel. Your note says the valve needs doing within the year, so doing it on the same visit saves a call-out.", hand: [["#60", "Your note says the valve needs replacing."]], gist: "the boiler" } },
+      { ask: "I'm thinking about getting the boiler looked at before winter properly sets in.\nWhat should I ask the engineer, and is it worth getting the pressure valve done at the same time?", answer: { work: [["read", "reading your note about the boiler", 1500], ["search", "looking up pressure valves", 1800], ["think", "weighing it up", 1600]], say: "Ask them to check the pressure, the flue and the expansion vessel. Your note says the valve needs doing within the year, so doing it on the same visit saves a call-out.", cue: [["#60", "Your note says the valve needs replacing."]], gist: "the boiler" } },
       { now: "resting on the note", hover: "#60", ms: 3000 },
     ] },
   { title: "A pin you ask for", why: "Asked to keep something in view, kin pins it down the right edge: a word, what it is now, a line under it. A pin on one of their own things reads from the store. Faint at rest, clear under the hand.",
@@ -137,7 +137,7 @@ const SCENARIOS = [
     start: { pins: [{ what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10" }, { what: "to watch", on: "#1831" }], fresh: { weather: { value: "8° dry", line: "dry till evening" } } },
     steps: [
       { now: "the weather grows old", stale: "weather", ms: 4200 },
-      { ask: "What should I watch tonight?", answer: { work: [["read", "reading your To watch list", 1200]], say: "Dune: you added it first and it's the longest, so a free evening suits it.", hand: [["#1831", "Your list to watch."]], gist: "tonight's film" } },
+      { ask: "What should I watch tonight?", answer: { work: [["read", "reading your To watch list", 1200]], say: "Dune: you added it first and it's the longest, so a free evening suits it.", cue: [["#1831", "Your list to watch."]], gist: "tonight's film" } },
       { now: "taking the weather down", takeDown: "weather", ms: 2600 },
     ] },
   { title: "Pins like widgets", why: "Pins come in three sizes, like widgets, with no box: space does the work. Each has a line icon kin drew for it as it pinned it, in the ink like everything else: weather as cloud and rain, a match as two badges, a meeting as a calendar leaf, a focus timer as a stopwatch that turns while it counts down. Tapped, a pin opens the page it comes from. When the weather changes, so does its picture.",
@@ -153,9 +153,9 @@ const SCENARIOS = [
       { now: "the weather grows old", stale: "weather", ms: 4200 },
     ] },
   { title: "Show me, with the flock", why: "Ask kin to show you something with its flock and it draws it, then the flock forms it large in the middle as dots and holds it a few seconds while its words step back, until you move on. Things at hand wait their turn: it does not leave the shape to greet them.",
-    start: { hand: [["#12", "You asked me to check it."], ["#5", "You asked if she called."]], gist: "your morning" },
+    start: { cue: [["#12", "You asked me to check it."], ["#5", "You asked if she called."]], gist: "your morning" },
     steps: [
-      { ask: "Can you make an infinity symbol with your flock?", answer: { work: [["think", "drawing it", 900]], say: "Here it is.", held: true, formation: PIC.infinity, hand: [["#12", "You asked me to check it."], ["#5", "You asked if she called."]] } },
+      { ask: "Can you make an infinity symbol with your flock?", answer: { work: [["think", "drawing it", 900]], say: "Here it is.", held: true, formation: PIC.infinity, cue: [["#12", "You asked me to check it."], ["#5", "You asked if she called."]] } },
       { now: "the flock holds it", ms: 6500 },
     ] },
 ];
@@ -185,7 +185,7 @@ async function fresh(start = {}) {
 let startWith = {};
 window.startKin = () => ({
   things: JSON.parse(JSON.stringify(THINGS)), gist: startWith.gist || "", at: 1,
-  hand: (startWith.hand || []).map(([key, why]) => ({ key, why, at: 1 })),
+  cues: (startWith.cue || []).map(([key, why]) => ({ key, why, at: 1 })),
   kept: (startWith.kept || []).map((key) => ({ key, since: "2026-12-18 08:10:00" })),
   pins: (startWith.pins || []).map((p, n) => ({ id: 800 + n, on: "", ask: "", value: "", line: "", stale: false, ...p })),
   fresh: startWith.fresh || {},
@@ -202,7 +202,7 @@ async function type(w, text) {
   await wait(500);
   w.document.getElementById("composer").requestSubmit();
 }
-const el = (w, key) => w.document.querySelector(`#hand .at[data-key="${CSS.escape(key)}"]`);
+const el = (w, key) => w.document.querySelector(`#cues .at[data-key="${CSS.escape(key)}"]`);
 async function answered(w) {
   await wait(300);
   while (w.document.body.classList.contains("busy")) await wait(100);
@@ -244,7 +244,7 @@ async function play(i) {
       if (e) { e.dispatchEvent(new w.PointerEvent("pointerenter")); await wait(step.ms || 2500); e.dispatchEvent(new w.PointerEvent("pointerleave")); await wait(900); }
     }
     if (step.cross) { const e = el(w, step.cross); if (e) e.querySelector(".drop").click(); await wait(step.ms || 2000); }
-    if (step.all) { const b = w.document.querySelector("#hand .all"); if (b) b.click(); await wait(step.ms || 2000); }
+    if (step.all) { const b = w.document.querySelector("#cues .all"); if (b) b.click(); await wait(step.ms || 2000); }
     if (step.pinHover) {
       const e = [...w.document.querySelectorAll("#pins .pin")].find((p) => p.querySelector(".k").textContent === step.pinHover);
       // a script cannot hover: the pin is shown as a hand near it would show it

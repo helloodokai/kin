@@ -440,20 +440,20 @@ pub fn fact_how(body: str) -> str uses Alloc
 // a thing's small mark on the edge: an event by when it is (its time today, its day this week, else its date), a
 // list by how many things are still on it, a message by who sent it (a short name in capitals such as FFA, else their initials); "" for the rest, which show as
 // themselves (a face, a picture) or a dot
-pub fn hand_mark(kind: str, body: str, today: str) -> str uses Alloc
-  example hand_mark("event", "{\"at\": \"2026-12-18T10:00\"}", "2026-12-18") == "10:00"
-  example hand_mark("event", "{\"at\": \"2026-12-18\"}", "2026-12-18") == "today"
-  example hand_mark("event", "{\"at\": \"2026-12-19T09:30\"}", "2026-12-18") == "Sat"
-  example hand_mark("event", "{\"at\": \"2026-12-24T09:30\"}", "2026-12-18") == "Thu"
-  example hand_mark("event", "{\"at\": \"2026-12-25T09:30\"}", "2026-12-18") == "25 Dec"
-  example hand_mark("event", "{\"at\": \"2026-06-30\"}", "2026-12-18") == "30 Jun"
-  example hand_mark("event", "{}", "2026-12-18") == ""
-  example hand_mark("message", "{\"from\": \"FFA fixtures <fixtures@example.org>\"}", "") == "FFA"
-  example hand_mark("message", "{\"from\": \"\\\"Rosa Delgado\\\" <rosa@example.com>\"}", "") == "RD"
-  example hand_mark("message", "{\"from\": \"rosa@example.com\"}", "") == "R"
-  example hand_mark("list", "{\"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\", \"done\": true}, {\"text\": \"Kim\"}]}", "") == "2"
-  example hand_mark("list", "{\"items\": []}", "") == ""
-  example hand_mark("note", "{}", "") == ""
+pub fn cue_mark(kind: str, body: str, today: str) -> str uses Alloc
+  example cue_mark("event", "{\"at\": \"2026-12-18T10:00\"}", "2026-12-18") == "10:00"
+  example cue_mark("event", "{\"at\": \"2026-12-18\"}", "2026-12-18") == "today"
+  example cue_mark("event", "{\"at\": \"2026-12-19T09:30\"}", "2026-12-18") == "Sat"
+  example cue_mark("event", "{\"at\": \"2026-12-24T09:30\"}", "2026-12-18") == "Thu"
+  example cue_mark("event", "{\"at\": \"2026-12-25T09:30\"}", "2026-12-18") == "25 Dec"
+  example cue_mark("event", "{\"at\": \"2026-06-30\"}", "2026-12-18") == "30 Jun"
+  example cue_mark("event", "{}", "2026-12-18") == ""
+  example cue_mark("message", "{\"from\": \"FFA fixtures <fixtures@example.org>\"}", "") == "FFA"
+  example cue_mark("message", "{\"from\": \"\\\"Rosa Delgado\\\" <rosa@example.com>\"}", "") == "RD"
+  example cue_mark("message", "{\"from\": \"rosa@example.com\"}", "") == "R"
+  example cue_mark("list", "{\"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\", \"done\": true}, {\"text\": \"Kim\"}]}", "") == "2"
+  example cue_mark("list", "{\"items\": []}", "") == ""
+  example cue_mark("note", "{}", "") == ""
 {
     // a list by how many things are still on it
     if kind == "list" {

@@ -385,52 +385,52 @@ body[data-voice="hearing"] #voice, body[data-voice="speaking"] #voice { animatio
 /* settings open: the voice button steps out of its corner for "Built by Odokai" */
 body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 
-/* at hand (ADR 0025): the edge, along the left side. Each thing is itself, small and quiet until touched; it forms
+/* cues (ADR 0025): the edge, along the left side. Each thing is itself, small and quiet until touched; it forms
    out of blur and dissolves back. The cross to let it go shows only on hover. */
-#hand { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 18px;
+#cues { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 18px;
   align-items: flex-start; z-index: 4; pointer-events: none; }
-#hand .at { display: flex; align-items: center; gap: 12px; min-height: 42px; opacity: 0; filter: blur(6px);
+#cues .at { display: flex; align-items: center; gap: 12px; min-height: 42px; opacity: 0; filter: blur(6px);
   transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
-#hand .at.on { opacity: .55; filter: blur(0); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
+#cues .at.on { opacity: .55; filter: blur(0); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
 /* what the newest answer was about stands out until the next */
-#hand .at.on.lit, #hand .at.on:hover { opacity: 1; }
+#cues .at.on.lit, #cues .at.on:hover { opacity: 1; }
 /* under the hand a thing comes forward: its name in kin's ink, its ring a little firmer */
-#hand .at.on:hover .name, #hand .at.minded .name { color: var(--ink); }
-#hand .at.on:hover .face.marked:not(.photo), #hand .at.minded .face.marked:not(.photo) { box-shadow: inset 0 0 0 1px var(--soft); }
+#cues .at.on:hover .name, #cues .at.minded .name { color: var(--ink); }
+#cues .at.on:hover .face.marked:not(.photo), #cues .at.minded .face.marked:not(.photo) { box-shadow: inset 0 0 0 1px var(--soft); }
 /* one let go leaves the column at once and dissolves where it was, so the others close up smoothly */
-#hand .at.going { position: absolute; left: 0; pointer-events: none; }
+#cues .at.going { position: absolute; left: 0; pointer-events: none; }
 /* the few things kept beyond the conversation sit at the top, a little apart from the conversation's */
-#hand .at.kept + .at:not(.kept) { margin-top: 16px; }
+#cues .at.kept + .at:not(.kept) { margin-top: 16px; }
 /* a new name or mark dissolves and forms again in place */
-#hand .at .face, #hand .at .name { transition: filter .3s ease, opacity .3s ease; }
-#hand .at.changing .face, #hand .at.changing .name { filter: blur(5px); opacity: 0; }
+#cues .at .face, #cues .at .name { transition: filter .3s ease, opacity .3s ease; }
+#cues .at.changing .face, #cues .at.changing .name { filter: blur(5px); opacity: 0; }
 /* while one is brought to mind the others step back, so it reads on its own */
-#hand.minding .at.on:not(.minded) { opacity: .22; }
+#cues.minding .at.on:not(.minded) { opacity: .22; }
 /* while one thing is brought to mind the answer steps back, so the two never read as one */
-body:has(#hand.minding) #stage:not(.out) { opacity: .3; }
+body:has(#cues.minding) #stage:not(.out) { opacity: .3; }
 /* each as itself: initials or a face in a ring, a time or a day for an event, a sender for a message in a softer
    square, a picture for a photo, and a soft dot for the rest */
-#hand .face { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; padding: 0; overflow: hidden; cursor: pointer;
+#cues .face { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; padding: 0; overflow: hidden; cursor: pointer;
   display: grid; place-items: center; font: inherit; font-size: 14px; letter-spacing: .03em; color: var(--ink);
   background: none; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .3s ease, filter .3s ease, opacity .3s ease; }
-#hand .face img { width: 100%; height: 100%; object-fit: cover; }
-#hand .face.event, #hand .face.list { font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-#hand .face.list { border-radius: 10px; }
-#hand .face.message { border-radius: 10px; font-size: 12px; }
-#hand .face.photo { border-radius: 10px; box-shadow: none; }
-#hand .face:not(.marked) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 17px; }
-#hand .name { font-size: 14px; color: var(--soft); max-width: 180px; transition: color .3s ease, filter .3s ease, opacity .3s ease; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#hand .drop { border: 0; background: none; color: var(--soft); font: inherit; font-size: 15px; cursor: pointer; opacity: 0;
+#cues .face img { width: 100%; height: 100%; object-fit: cover; }
+#cues .face.event, #cues .face.list { font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#cues .face.list { border-radius: 10px; }
+#cues .face.message { border-radius: 10px; font-size: 12px; }
+#cues .face.photo { border-radius: 10px; box-shadow: none; }
+#cues .face:not(.marked) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 17px; }
+#cues .name { font-size: 14px; color: var(--soft); max-width: 180px; transition: color .3s ease, filter .3s ease, opacity .3s ease; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cues .drop { border: 0; background: none; color: var(--soft); font: inherit; font-size: 15px; cursor: pointer; opacity: 0;
   transition: opacity .3s ease; padding: 2px 4px; }
-#hand .at:hover .drop { opacity: .8; }
-@media (max-width: 900px) { #hand .name { opacity: 0; transition: opacity var(--fade) ease; } #hand .at:hover .name { opacity: 1; } }
+#cues .at:hover .drop { opacity: .8; }
+@media (max-width: 900px) { #cues .name { opacity: 0; transition: opacity var(--fade) ease; } #cues .at:hover .name { opacity: 1; } }
 /* letting them all go sits under the column, out of it, so its coming and going never moves the things */
-#hand .all { position: absolute; top: 100%; left: 2px; margin-top: 14px; border: 0; padding: 2px 0; background: none; font: inherit;
+#cues .all { position: absolute; top: 100%; left: 2px; margin-top: 14px; border: 0; padding: 2px 0; background: none; font: inherit;
   white-space: nowrap; font-size: 12px; color: var(--soft); cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity var(--fade) ease; }
-#hand:hover .all { opacity: .7; }
-#hand .all:hover { opacity: 1; }
-body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
-/* a thing at hand, brought to mind: its words on the room itself, no box and no veil; the flock keeps clear of them */
+#cues:hover .all { opacity: .7; }
+#cues .all:hover { opacity: 1; }
+body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
+/* a cue, brought to mind: its words on the room itself, no box and no veil; the flock keeps clear of them */
 #recall { position: fixed; left: 214px; width: 360px; z-index: 5; padding: 28px 34px; pointer-events: none;
   opacity: 0; filter: blur(8px);
   transform: translateX(-8px); transition: opacity .6s ease, filter .6s ease, transform .6s ease; }
@@ -439,7 +439,7 @@ body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
   -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent); mask-image: radial-gradient(closest-side, #000 62%, transparent); }
 #recall p { margin: 0; }
 #recall .title { font-size: 21px; line-height: 1.3; color: var(--ink); letter-spacing: -.005em; }
-/* why it is at hand, in kin's soft voice, above the thing itself */
+/* why it is cued, in kin's soft voice, above the thing itself */
 #recall .why { margin-bottom: 10px; font-size: 14px; line-height: 1.45; color: var(--soft); letter-spacing: .01em; }
 #recall .facts { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--soft); letter-spacing: .01em; }
 #recall .said { margin-top: 12px; font-size: 16px; line-height: 1.55; color: var(--ink); opacity: .85; }

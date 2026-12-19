@@ -1,16 +1,15 @@
 import "things";
-// Each model call gets a small prompt built fresh from the store (ADR 0003), never the whole history.
+// Each conversation is a chat (ADR 0031): its turns, this ask's header built fresh from the store, and this ask's
+// steps (kin's actions and what came of them) as messages.
 
 pub const PROMPT_MAX: i64 = 24000;
-// how much of the conversation so far a step sees, newest kept (ADR 0030)
-const TALK_SHOWN: i64 = 7000;
 const DOCS_MAX: i64 = 7500;
 // what is at hand: what is kept (at most 3) and what this conversation is about (at most 5), with what each holds
 const HAND_SHOWN: i64 = 30000;
 const SUMMARY_MAX: i64 = 1500;
 
-// what one step knows: the outcome, where things stand, and the few documents that matter
-pub struct Step { outcome: str, talk: str, facts: str, recent: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, hand: str, pins: str, }
+// what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
+pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, hand: str, pins: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -40,7 +39,7 @@ pub fn system_prompt() -> str {
          + "  night\"), set what: kin lays them out from the time their words name, to pick up. Never say you cannot.\n"
          + "- say: a short paragraph. ask: a form, only for what only the person knows and has not told you\n"
          + "  Answer as the answer, never as a report of looking (not \"I found that...\").\n"
-         + "  (check Facts and About the person first; a reasonable guess beats a question). show: draw a stored document,\n"
+         + "  (check the conversation and About the person first; a reasonable guess beats a question). show: draw a stored document,\n"
          + "  with text: one short line said above it when there is something to say (that you kept it).\n"
          + "- make: build something they can use, see, hear or play with: a tool, a game, an animated diagram that\n"
          + "  explains, a 3D view, sound. Write the page body yourself in html (inline <style> and <script>). It runs\n"
@@ -114,13 +113,13 @@ pub fn system_prompt() -> str {
          + "- When the person gives you a photo or a file, look at it closely and do what they most likely want with\n"
          + "  it (a receipt: the total and items, and the spend kept as money at its shop; a list: keep it; a place:\n"
          + "  say where; a document: the gist and what needs doing). Keep it for them at once (put a table of what\n"
-         + "  matters), then show it with text saying in one line that you kept it. Keep what you saw in facts too, since the picture is gone after this turn.\n"
+         + "  matters), then show it with text saying in one line that you kept it.\n"
          + "- To see something (a plant, a rash, a fridge, a broken part, a document), ask with a photo field: the\n"
          + "  person's camera opens in it, or they drop a picture. Then look at what they gave.\n"
          + "- look: see the window they were just in (another app, never kin), when they ask about something on their\n"
          + "  screen they have not described: this, what is this error, sum up what I am reading. Only when they ask;\n"
          + "  never to check on them. You see it for the rest of this turn. You can never click or type in other apps.\n"
-         + "- read: look inside a stored document for a word or phrase; Documents shows only the start of each.\n"
+         + "- read: look inside a stored document for a word or phrase; what you are given shows only the start of each.\n"
          + "- fetch: an HTTP request; prefer free public APIs that need no key. Use an address exactly as\n"
          + "  something you read gives it. For a list that changes (rankings, feeds, an inbox), find one JSON API\n"
          + "  address that gives the whole list with its details, rather than a web page or one request per item:\n"
@@ -187,37 +186,30 @@ pub fn system_prompt() -> str {
          + "  for the token host), with numbered steps and links to register a desktop app; then signin. After that,\n"
          + "  fetch with Authorization: Bearer {{KEY}}; kin renews it.\n"
          + "- If a step failed or was refused, try another way; do not give up after one failure.\n"
-         + "- Read what they say now together with the conversation so far and the facts: a short reply\n"
+         + "- Read what they say now together with the conversation so far: a short reply\n"
          + "  usually continues the same task. Never ask the person for something you could search for.\n"
-         + "- Any action may carry facts: what you just found out that later steps need, one short line each\n"
-         + "  (names, numbers, addresses, document ids). Facts so far are kept for you; do not repeat them.\n"
-         + "- Documents shows only the newest result. Read it now and keep what matters as facts.\n"
          + "- Never say you did something you have not done: to keep or change something, put it first.\n"
          + "- Choose the simplest action that moves the outcome on. Do not repeat a step that already worked.\n"
          + "- When they have not chosen yet (where to go, what to buy, where to eat), give 2 or 3 real options side by\n"
          + "  side, each with why it suits them and what it takes (time, cost), so they can pick.\n"
          + "- A question about what is on screen is answered from it at once: judge each item there yourself.\n"
-         + "- When Last steps ran known steps, this was asked before: answer from the fresh data as if for the first\n"
+         + "- When a step ran a known step, this was asked before: answer from the fresh data as if for the first\n"
          + "  time, never as a correction of an earlier answer.\n"
-         + "- When it helps, end a say with one short, natural offer of a next step that fits this person.";
+         + "- Everything above in this conversation is yours and theirs: your actions, what came of them, what you said.\n"
+         + "  Carry on from it; never repeat a step that worked.";
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { talk: "", outcome: "weather in Lisbon", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Now they say: weather in Lisbon")
-  example step_prompt(Step { talk: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { talk: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys:")
-  example step_prompt(Step { talk: "", outcome: "o", facts: "", recent: "", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { talk: "", outcome: "o", facts: "Bath is 51.38, -2.36", recent: "searched 'Bath', stored as #1", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Facts so far: Bath is 51.38, -2.36\nLast steps:\nsearched")
+  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Keys:")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", }).contains("Known (learned before):\napi.example.com works")
 {
     var p = "";
-    if s.talk != "" { p += f"This conversation so far, oldest first (theirs and yours; carry on from it):\n{tail(s.talk, TALK_SHOWN)}\n"; }
-    p += f"Now they say: {clip(s.outcome, 400)}\n";
     if s.today != "" { p += f"Now: {s.today}\n"; }
     if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
     if s.hand != "" { p += f"At hand (on their screen; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, and when two could be meant, ask which in a few words):\n{clip(s.hand, HAND_SHOWN)}\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 1200)}\n"; }
-    p += f"Facts so far: {if s.facts == "" { "none yet" } else { clip(s.facts, 1700) }}\n";
-    if s.recent != "" { p += f"Last steps:\n{tail(s.recent, SUMMARY_MAX)}\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
     if s.about != "" { p += f"About the person:\n{clip(s.about, 900)}\n"; }
     if s.apps != "" { p += f"Apps made before:\n{clip(s.apps, 1500)}\n"; }
@@ -226,7 +218,7 @@ pub fn step_prompt(s: Step) -> str
     if s.known != "" { p += f"Known (learned before):\n{clip(s.known, 1200)}\n"; }
     if s.before != "" { p += f"Said before, earlier in this conversation or on other days (use it when it bears on this; it is what you and they said then):\n{clip(s.before, 2000)}\n"; }
     if s.docs != "" { p += f"Documents:\n{clip(s.docs, DOCS_MAX)}\n"; }
-    p += "Next action?";
+    p += f"They say: {clip(s.outcome, 400)}";
     return clip(p, PROMPT_MAX);
 }
 
@@ -269,21 +261,6 @@ fn tail(s: str, n: i64) -> str
     var k = s.len - n;
     while k < s.len and (s[k] & 192u8) == 128u8 { k += 1; }
     return s[k..s.len];
-}
-
-example "a long history still fits" {
-    var big = "";
-    for i in 0..2000 { big = add_step(big, f"step {i} fetched something large"); }
-    let p = step_prompt(Step { talk: "", outcome: "o", facts: big, recent: big, screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", });
-    check p.len <= PROMPT_MAX;
-    check p.contains("step 1999");
-    check not p.contains("step 10 ");
-}
-
-example "a follow-up carries what came before" {
-    let p = step_prompt(Step { talk: "They: weather in Bath today\nYou: Overcast, 11C.", outcome: "what about the next few days?", facts: "Bath is 51.38, -2.36", recent: "", screen: "said: overcast, 11C", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", });
-    check p.contains("This conversation so far, oldest first (theirs and yours; carry on from it):\nThey: weather in Bath today\nYou: Overcast, 11C.\nNow they say: what about the next few days?");
-    check p.contains("Facts so far: Bath is 51.38");
 }
 
 // days from today to the first of each of the next twelve months, so a date's distance is added up from a known

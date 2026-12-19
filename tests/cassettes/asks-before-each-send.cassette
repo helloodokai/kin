@@ -1,10 +1,9 @@
-28424a04e87feeaf	Task 0.980000
-272e92be85f702af	{"action": "fetch", "method": "POST", "url": "http://127.0.0.1:9/notes", "body": "hello", "text": "Post 'hello' to your local notes server at 127.0.0.1:9?", "feel": "focused", "gist": "posting hello to your local notes server"}
-e51c9bffa1526a4e	{"action":"fetch","method":"POST","url":"http://127.0.0.1:9/notes","body":"hello"}
-e0629937902631d8	{"action":"say","feel":"concerned","gist":"posting hello to your local notes server, not connecting","text":"It didn't go through — nothing is answering on port 9 at 127.0.0.1, so it looks like the notes server isn't running yet. Start it up and I'll send 'hello' again when you say the word."}
-6715153e3273bcb1	Task 0.950000
-6d17325a10581326	NewAsk 0.900000
-44364bfc32ea1349	{\n  "action": "fetch",\n  "method": "POST",\n  "url": "http://127.0.0.1:9/notes",\n  "body": "goodbye",\n  "text": "Post 'goodbye' to your local notes server at 127.0.0.1:9?",\n  "gist": "posting to your local notes server",\n  "feel": "focused"\n}
-9b12a91e27c9675a	{"action":"say","text":"Still nothing at the other end — same refusal to connect on port 9, so it never went. I won't try again until the server's up; give me a shout once it's running and I'll send both messages with it.","gist":"trying to reach your notes server on port 9","feel":"calm"}
-767ae0ee668ac7aa	{"action":"fetch","method":"POST","url":"http://127.0.0.1:9/notes","body":"goodbye","gist":"sending notes to a local server that isn't up","text":"Posting \\"goodbye\\" to your notes server at 127.0.0.1:9 as you asked."}
-c03002983121cae7	The send didn't happen. The notes server at 127.0.0.1 port 9 isn't running — the connection failed instantly with "Couldn't connect to server." Nothing was delivered, so there's no record of "goodbye" arriving. Next thing to do: start the local notes server on port 9, then send the goodbye message again.
+28424a04e87feeaf	Task 0.800000
+bc2177a8733b61dd	{"action":"fetch","method":"POST","url":"http://127.0.0.1:9/notes","body":"hello","text":"Send \\"hello\\" as a POST to http://127.0.0.1:9/notes?","gist":"posting hello to your local notes server"}
+d3bd91eee2488366	{"action": "say", "text": "Nothing's answering on port 9 — whatever was supposed to be listening there (a local server on your Mac) doesn't seem to be running. Want to start it and I'll try again?", "feel": "focused", "gist": "your notes server on port 9 isn't up"}
+6715153e3273bcb1	Task 0.900000
+6d17325a10581326	NewAsk 0.950000
+db144727c8b0d8d3	{"action": "fetch","body": "goodbye","gist": "posting to your local endpoint","method": "POST","text": "Posting goodbye to your local notes endpoint now.","url": "http://127.0.0.1:9/notes"}
+8c6d09df1889a25d	{"action": "say", "gist": "local endpoint still not answering", "text": "Still nothing listening on port 9 — the connection was refused instantly again. The server that should be handling /notes isn't running. Start it up and I'll send both hello and goodbye."}
+ef2861aaa39bc646	No luck again — nothing's listening on port 9. It looks like that notes server of yours isn't running at the moment. Once you've got it started, I'll happily send both messages across.
+35037e9fa7e8644b	Nothing is answering on port 9 — your notes server isn't running, so the POST couldn't reach it. Start that server, then I'll send goodbyne right away.

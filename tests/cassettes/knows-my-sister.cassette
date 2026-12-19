@@ -1,5 +1,5 @@
 58ba5ee80bcc3bc7	Task 0.700000
-7c55891f395f743f	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03"}, "text": "Kept Anna in — your sister, birthday 3 May. That's 137 days away, in early May.", "gist": "Keeping your sister Anna and her birthday", "hand": [{"what": "Anna", "why": "Your sister, just kept with her birthday"}], "feel": "warm"}
-d9fc773595b63ca4	Recall 0.600000
-9e2f3c77c36314e7	NewAsk 0.700000
-cafddf74503b52f9	{"action":"say","text":"3 May — that's 134 days away, in early May.","feel":"warm","hand":[{"what":"#6","why":"Your sister, whose birthday you asked about."}],"gist":"Anna's birthday, 3 May"}
+2d25007cbce54335	{"action":"put","text":"Kept — Anna's birthday, 3 May. It's 137 days away, in early May next spring.","kind":"person","gist":"keeping Anna's birthday safe","feel":"warm","hand":[{"what":"#Anna","why":"Your sister, birthday 3 May — kept just now."}],"body":{"name":"Anna","relation":"sister","birthday":"--05-03"},"links":[],"about":[{"fact":"Has a sister named Anna, birthday 3 May","from":"told"}]}
+d9fc773595b63ca4	Recall 0.850000
+9e2f3c77c36314e7	Correct 0.900000
+e00841246a979442	{"action":"say","text":"Anna's birthday is 3 May — 136 days from today. Want me to remind you a week before?","feel":"warm","gist":"Answering what Anna's birthday is"}

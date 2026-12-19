@@ -1,8 +1,8 @@
-1a8849445a059dd4	Task 0.700000
-91117c2cca036b50	{"action":"put","kind":"person","body":{"name":"Jo","relation":"sister","birthday":"--05-03"},"links":[{"how":"with"}],"text":"Jo's birthday is kept — 3 May, so about four and a half months away. I'll remind you as it comes near.","feel":"warm","gist":"keeping Jo's birthday, 3 May","hand":[{"what":"Jo","why":"Your sister, just added with her birthday."}],"about":[{"fact":"Their sister Jo's birthday is 3 May","from":"told"}]}
-f42a550e81349fea	{\n  "action": "put",\n  "kind": "person",\n  "body": {"name": "Jo", "relation": "sister", "birthday": "--05-03"},\n  "text": "Jo's birthday is kept — it'll come round on 3 May. I can remind you a bit before, if you like.",\n  "gist": "keeping Jo's birthday safe",\n  "feel": "warm"\n}
-5c70e72e5af5ab83	Task 0.700000
-3df4c04b603e813f	{"action":"say","text":"Jo's birthday is 3 May — it's on 3 May 2027, about four and a half months away.","feel":"warm","hand":[{"what":"#10 Jo","why":"Her birthday, as you told me."}]}
-85b274173ce7b7fc	Revisit 0.950000
-028447688fc4abb8	keeping Jo's birthday safe 0.600000
-ddfe476edd3ac8c8	{"action":"say","text":"I couldn't bring that earlier conversation back — none I kept covers it. But I have Jo close: her birthday, 3 May, is what I know so far. Shall we pick up from there — perhaps a gift or plans for the day?","feel":"calm","hand":[{"what":"#10","why":"Your sister, the one we were talking about."},{"what":"#5","why":"Her birthday, 3 May, noted from what you told me."}],"gist":"Back to Jo — sister, birthday 3 May"}
+1a8849445a059dd4	Task 0.850000
+31132ce72c69cd76	{"action":"put","kind":"person","body":{"name":"Jo","relation":"sister","birthday":"--05-03"},"text":"Kept — Jo's birthday is on 3 May, and I'll remind you when it comes round.","gist":"noting Jo's birthday","hand":[{"what":"Jo","why":"Your sister — I've kept her birthday, 3 May."}],"feel":"warm"}
+5c70e72e5af5ab83	Task 0.900000
+f5837bad82e8bad8	{"action":"say","feel":"warm","gist":"asking when Jo's birthday is","hand":[{"what":"#6 Jo","why":"Her birthday is kept here."}],"say":"Jo's birthday is on **3 May** — that's 137 days from today."}
+48587e9ad3ba3917	{"action": "say", "feel": "warm", "gist": "asking when Jo's birthday is", "hand": [{"what": "#6 Jo", "why": "Her birthday is kept here."}], "text": "Jo's birthday is on 3 May — that's 137 days from today."}
+85b274173ce7b7fc	Revisit 0.900000
+62e011a334effbca	none of these 0.850000
+e1feab2f62555d6b	{"action":"say","text":"I looked through what we've kept from earlier and that bit of the conversation isn't there any more — I can't bring it back word for word. What I still have is Jo herself: your sister, birthday 3 May. If you tell me again what we were saying about her, I'll pick it up from there.","feel":"tender","hand":[{"what":"#6","why":"Your sister Jo — what I still have."}],"gist":"trying to bring back what we said about Jo"}

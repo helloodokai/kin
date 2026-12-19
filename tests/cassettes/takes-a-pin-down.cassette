@@ -1,6 +1,5 @@
-01272b551ad733bf	Task 1.000000
-3727267aed0cedcb	{"action":"put","kind":"list","body":{"title":"Shopping list","items":[{"text":"Eggs","done":false},{"text":"Milk","done":false},{"text":"Bread","done":false}]},"text":"Shopping list is up — eggs, milk and bread, pinned on the right for you.","pin":[{"what":"shopping list","on":"","ask":"","value":"3 to buy","line":"eggs, milk, bread","size":"medium","svg":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\" stroke-linecap=\\"round\\"><path d=\\"M8 3h8l1 18H7L8 3z\\"/><line x1=\\"10\\" y1=\\"8\\" x2=\\"14\\" y2=\\"8\\"/><line x1=\\"10\\" y1=\\"12\\" x2=\\"14\\" y2=\\"12\\"/><line x1=\\"10\\" y1=\\"16\\" x2=\\"13\\" y2=\\"16\\"/></svg>"}],"gist":"building your shopping list"}
-f75edf4ecd8e0a2f	Change 0.850000
-80f33d020bcb68c4	NewAsk 0.800000
-814c1fb193f956e4	{"action":"quiet","unpin":["shopping list"]}
-4ccce81ec0f8221d	{"action":"say","text":"Pin's down. Your shopping list is still here whenever you need it.","unpin":["shopping list"],"feel":"warm","gist":"shopping list kept, pin taken down"}
+01272b551ad733bf	Task 0.980000
+abe077690a0a097d	{"action":"put","kind":"list","body":{"title":"Shopping","items":[{"text":"Eggs","done":false},{"text":"Milk","done":false},{"text":"Bread","done":false}]},"pin":[{"what":"Shopping list","on":"shopping list","size":"medium","svg":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><path d=\\"M6 3h9l4 4v14H6z\\"/><path d=\\"M15 3v4h4\\"/><path d=\\"M9 10h6M9 13h6M9 16h4\\"/></svg>","line":"eggs · milk · bread"}],"text":"Kept — Eggs, Milk and Bread on your shopping list, and it's pinned on the right so it stays in view. Tap it to tick things off as you shop.","gist":"Pinning your shopping list"}
+f75edf4ecd8e0a2f	Change 0.900000
+80f33d020bcb68c4	NewAsk 0.850000
+5481e712ee359008	{"action":"say","text":"Taken down — the list itself is still here whenever you need it.","unpin":["shopping list"],"feel":"calm"}

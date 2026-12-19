@@ -69,23 +69,18 @@ Any model Vow can call, chosen in settings and switchable per conversation:
 
 The floor is a 12B local model. Design for it; better models only make it smoother.
 
-## 6. Small context, on purpose
+## 6. The conversation is a chat
 
-Each step gets a small, freshly built prompt, never the whole history (ADR 0003):
+Each step sends the conversation as a chat (ADR 0003, 0030, 0031):
 
-- the outcome the user asked for, in one line
-- a short summary of where things stand
-- what is on screen now
-- the few documents that matter for this step
-- the door list
+- every kept turn: what they said and what kin said back; a long conversation's oldest turns folded into a summary
+- this ask's header, built fresh from the store: now, what is at hand and pinned, what is on screen, what bears
+  about them, apps, abilities, keys and what is known
+- what they say now
+- this ask's steps: kin's actions, and what came of each (done, refused and why, what was found)
 
-The store holds the full record. Small prompts are fast, cheap, and keep a small model on task.
-
-This is the core problem of kin: give the model just enough each step to stay coherent and keep
-state, never the whole history. Next: replace the "so far" log with a few working facts the model
-keeps up to date ("Bath is 51.38, -2.36"; "this forecast URL works"), so dead ends and refusals
-stop taking room, and pass only the one or two documents the next step needs. State then stays a
-fixed size however long a task runs. Rules stay domain-neutral: no special cases for one kind of task.
+The store holds the full record. The model reads its own work, so nothing is noted twice; budgets keep a long
+conversation or a long ask in bounds. Rules stay domain-neutral: no special cases for one kind of task.
 
 ## 7. Hiding a small model's limits
 

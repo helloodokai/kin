@@ -1,15 +1,17 @@
-c54df67951defc61	Task 0.980000
-babc18195f85c207	{"action": "say", "text": "Noted: Mill Road, £1,150 a month, two bedrooms. Tell me about the second flat and I'll put them side by side for you.", "gist": "comparing two flats, one noted", "kind": "flat", "body": {"name": "Mill Road flat", "rent": 1150, "currency": "GBP", "bedrooms": 2}, "facts": ["Flat 1: Mill Road, £1,150/month, 2 bedrooms"], "feel": "curious"}
-a94f7fdab4688ff1	{"action":"ask","title":"The second flat","fields":[{"name":"flat2","label":"Tell me about the second flat — road, rent, bedrooms","kind":"text"}],"submit":"Add it","gist":"comparing two flats, one down so far","facts":["Flat 1: Mill Road, £1,150/month, 2 bedrooms"],"feel":"curious"}
-5d8967c86b3076dd	Task 0.700000
-d2b5baedbfc9d7e4	NewAsk 0.900000
-e8c93551a6f15bf8	{"action": "put", "kind": "table", "body": {"columns": ["", "Flat 1", "Flat 2"], "rows": [["Street", "Mill Road", "Elm Street"], ["Rent", "£1,150/mo", "£1,240/mo"], ["Bedrooms", "2", "2"], ["Garden", "no", "yes"]]}, "text": "Here they are side by side: Flat 2 costs £90 more a month but adds the garden — that's about £1,080 a year extra. Shall we weigh the rest (bills, commute) or pick one?", "facts": ["Flat 2: Elm Street, £1,240/month, 2 bedrooms, garden"], "gist": "comparing two flats, £90 apart", "feel": "warm"}
-a8e14874df9b3736	Task 0.700000
-5a75bd807b65d2b7	Restyle 0.700000
-980765963a30fc05	{"action":"say","text":"They're exactly even: both come to £575 per bedroom (£1,150 for 2, £1,240 for 2). So the garden with the Elm Street flat is £45 a month between you if it's shared two ways — usually well worth it.","feel":"bright"}
-b345d1b9995c063e	Task 0.800000
-32391657f11e9ad4	NewAsk 0.850000
-6c3c71fdd259fc42	{"action":"say","text":"£1,080 over a year: £45 more a month × 12. That's what the garden costs you annually — if it's worth that to you, Elm Street wins.","feel":"warm"}
-8fef33f2b5170ca9	Task 0.850000
-86a6f1b558bbe0bf	Restyle 0.700000
-e8a8d989458567c6	{"action":"say","text":"Mill Road, £1,150 a month — the two-bedroom one without the garden.","feel":"warm","gist":"weighing up Mill Road vs Elm Street flats"}
+c54df67951defc61	Task 0.900000
+250aa88bb74ef7df	{"action":"ask","title":"The second flat","fields":[{"name":"second","label":"Tell me about the second flat — rent, bedrooms, anything else worth weighing","kind":"long"}],"submit":"Add it","gist":"weighing up two flats on rent and rooms","hand":[{"what":"Mill Road flat","why":"First of the two, £1,150/mo, 2 bedrooms."}],"feel":"curious"}
+5d8967c86b3076dd	Task 0.600000
+d2b5baedbfc9d7e4	NewAsk 0.850000
+a71dfeddfb2ebf7f	Got it — Elm Street flat noted. Side by side:\n\n| | Mill Road | Elm Street |\n|---|---|---|\n| Rent | £1,150/mo | £1,240/mo |\n| Bedrooms | 2 | 2 |\n| Garden | — | yes |\n| Per year | £13,800 | £14,880 |\n\nElm Street costs £90 more a month — £1,080 a year — which buys you the garden. Whether that's worth it is the whole question: if you'd use it through summer, it's cheap as an extra room. Tell me what else you know about each (deposit, bills, council tax band, commute) and I'll fold it in.\n\n{"action":"say","feel":"focused","hand":[{"what":"mill road flat","why":"First of the two you're comparing."},{"what":"elm street flat","why":"Second of the two, now noted."}],"text":"| | Mill Road | Elm Street |\\n|---|---|---|\\n| Rent | £1,150/mo | £1,240/mo |\\n| Bedrooms | 2 | 2 |\\n| Garden | — | yes |\\n| Per year | £13,800 | £14,880 |\\n\\nElm Street costs £90 more a month — £1,080 a year — which buys you the garden. Whether that's worth it is the whole question: if you'd use it through summer, it's cheap as an extra room. Tell me what else you know about each (deposit, bills, council tax band, commute) and I'll fold it in.","title":"Elm Street flat"}
+a8e14874df9b3736	Task 0.900000
+5a75bd807b65d2b7	NewAsk 0.700000
+c088f75e560e1163	Per bedroom, Mill Road wins: £575 each against Elm Street's £620. Elm Street's garden costs you £45 a bedroom a month — reasonable if you'd sit in it, easy to skip if you wouldn't.
+ac940fc634b482f6	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Per bedroom, £575 a month at Mill Road, £545 at Elm Street. So the garden more than pays for itself room-wise: Elm Street is £30 cheaper per bed, and if either flat ends up shared with a flatmate, they'd cover roughly half the rent at £620 each against £575 — Elm Street edges it on value in every way except the raw total price.\\",\\"feel\\":\\"curious\\",\\"gist\\":\\"weighing Mill Road vs Elm Street flats\\",\\"hand\\":[{\\"what\\":\\"mill road flat\\",\\"why\\":\\"One of the two you're comparing.\\"},{\\"what\\":\\"elm street flat\\",\\"why\\":\\"The cheaper one per bedroom.\\"}]}"}],"stop":"end_turn","in":8472,"out":162}
+b345d1b9995c063e	Task 0.600000
+32391657f11e9ad4	Restyle 0.600000
+6032e6db09f1de6b	(generated {"gist":"comparing Mill Road and Elm Street flats","feel":"focused"})
+87561c9923a1fc50	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"£1,080 a year more: Elm Street is £14,880 against Mill Road's £13,800 (£90 × 12).\\",\\"hand\\":[{\\"what\\":\\"elm street flat\\",\\"why\\":\\"The flat you're pricing against Mill Road.\\"}],\\"feel\\":\\"calm\\",\\"gist\\":\\"comparing Mill Road and Elm Street flats\\"}"}],"stop":"end_turn","in":8541,"out":109}
+8fef33f2b5170ca9	Task 0.700000
+86a6f1b558bbe0bf	NewAsk 0.700000
+63a0c446344fe076	Mill Road, at £1,150 a month for two bedrooms — £13,800 over a year.
+6d4ce17a226d196f	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Mill Road, £1,150 a month.\\",\\"gist\\":\\"comparing Mill Road and Elm Street flats\\",\\"hand\\":[{\\"what\\":\\"mill road flat\\",\\"why\\":\\"The first flat you named.\\"}],\\"feel\\":\\"warm\\"}"}],"stop":"end_turn","in":8512,"out":52}

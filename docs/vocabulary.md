@@ -22,8 +22,9 @@ How it evolves:
 | **voice** | a live spoken conversation with kin; the Realtime model hears and speaks, kin answers through `ask_kin` | voice.vow, ui/voice.js, `voice_key` | |
 | **kin's voices** | the voices kin can speak in, each with a name of kin's own: kin (its own), mist, moss, fern, wren, heath, brook, fell, flint, rook. Chosen in the settings; the next call speaks in it | `voices()`, `voice_of()` in voice.vow, `set_voice`, `#s-voice` | OpenAI's names (marin, alloy...) |
 | **thread** | the line in the top left, kin's one place to speak about the work: the gist, then the note. Behind it, the thread is a **conversation**: what the person is in until they let go | `#thread` | header, status bar |
-| **conversation** | what a **thread** is: everything from their first words until they let go. Every **turn** is kept and given to kin in each step, within a budget; never shown back on screen (ADR 0030) | `Thread.turns`, `talk.vow`, `talk_lines()` | chat, session, history |
-| **turn** | one exchange in a conversation: what they said and what kin said back (an answer, a question, what it showed) | `turn_entry()`, `heard()` | message |
+| **conversation** | what a **thread** is: everything from their first words until they let go. Every **turn** is kept and sent to kin in each step as a chat, within a budget; never shown back on screen (ADR 0030, 0031) | `Thread.turns`, `talk.vow`, `chat_messages()`, `talk_lines()` (a past one, read back) | session, history |
+| **turn** | one exchange in a conversation: what they said and what kin said back (an answer, a question, what it showed); two messages of the chat | `turn_entry()`, `heard()` | message |
+| **steps so far** | this ask's own work in the chat: each action kin took, and what came of it (done, refused and why, what was found), starting again with each new ask (ADR 0031) | `Thread.talk`, `said_by()`, `noted()` | scratchpad, log, transcript |
 | **fold** | putting a long conversation's oldest turns into its **summary**, once its turns pass the budget; the last six never fold, and a folded turn still comes back by meaning from the trail | `turns_to_fold()`, `fold_prompt()`, `fold_system()` | compact, truncate, trim |
 | **summary** | a long conversation's folded turns, written under Want, Decided, Known, Ruled out and Open | `Thread.summary` | memory, digest |
 | **began** | what they first said in a conversation, kept word for word so its summary never drifts | `Thread.began` | first message, title |
@@ -56,7 +57,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 |---|---|---|---|
 | **request** | what the person says or does: typed words, a dropped file, a filled form | `input` | prompt, query, message |
 | **turn** | everything from a request to its answer | door `turn` | conversation turn, exchange |
-| **step** | one model call that picks one action | `step_prompt` | iteration, loop |
+| **step** | one model call that picks one action; its **header** (`step_prompt`) is this ask's message, built fresh: now, at hand, pins, screen, about, apps, abilities, keys, known | `step_prompt`, `start_step()` | iteration, loop |
 | **action** | what a step does: say, ask, show, make, search, read, fetch, put, find, quiet. Any model's reply is **fitted** to the action's shape before it is read (an object where text goes becomes its text, "#28" where a number goes becomes 28, one thing where a list goes a list of one), so no model is asked twice for the form of its answer. A put that says what to tell them is the whole answer | action.vow, `action_fit()` | tool call |
 | **ask** | kin asking the person something only they know, as a form | `ask` action and block | question, prompt |
 | **make** | kin building something they can use: a tool, game, diagram; it becomes an **app** | `make` | generate |
@@ -90,7 +91,6 @@ and now and then **drifts** to another open place while you are still (`aside()`
 
 | Word | What it is | In code | Retired |
 |---|---|---|---|
-| **facts** | what this turn has found out so far | `Thread.facts` | notes, scratch |
 | **about** / **fact** | a lasting thing about the person (where they live, their tastes), saying how kin knows it: **told** (they said it), **seen** (in their things), **guessed** (said as a guess), when, and the words it came from. A newer fact **replaces** the one it corrects (ADR 0020) | kind `about`, person.vow `fact_body()`, `fact_line()`, `fact_how()`, `learn_about()` | profile, memories |
 | **what bears** | the few facts, people and places a step sees: those nearest the request by meaning or words, the newest facts, and the people who are someone to the person; never everything | `about_for()`, `about_text()` | context, retrieval, RAG |
 | **learned** | how to do things next time (a source that works), kept only once the work succeeds | `learned`, `pending` | tips, knowledge |

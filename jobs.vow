@@ -5,6 +5,7 @@
 import "store";
 import "prompt";
 import "action";
+import "talk";
 
 // a job begun: its document holds what it is for, and what has come back
 pub fn put_job(d: i64, id: i64, kind: str, about: str) uses Db(write), Alloc {
@@ -13,11 +14,13 @@ pub fn put_job(d: i64, id: i64, kind: str, about: str) uses Db(write), Alloc {
     put_doc(d, "job", f"{{\"job\": {id}, \"for\": {json_quote(kind)}, \"about\": {json_quote(about)}, \"text\": \"\", \"code\": 0, \"ok\": true, \"done\": false}}");
 }
 
-// a step's model call, as a stream: its reply builds up in the job's document
-pub fn start_step(d: i64, p: str) -> i64 uses Model, Db, Alloc {
-    let c = chat_add(chat_new(f"{system_prompt()}\n\nReply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}"), "user", p);
+// a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
+pub fn start_step(d: i64, messages: List[str]) -> i64 uses Model, Db, Alloc {
+    var c = chat_new(f"{system_prompt()}\n\nReply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}");
+    for x in messages { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
     let s = chat_stream(c);
-    put_job(d, s, "step", p);
+    // the chat as text goes with the job, so a reply that is not one action can be asked for again whole
+    put_job(d, s, "step", chat_text(messages));
     return s;
 }
 
@@ -48,7 +51,7 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     return j;
 }
 
-// the step's reply, as one action; a reply that is not one, or never came, is asked again whole
+// the step's reply, as one action; a reply that is not one, or never came, is asked for again whole, in the shape
 pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = take_job(d, id);
     let a = action_of(json_str(j, "text", ""));
@@ -58,12 +61,21 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
 }
 
-// an answer asked for whole, fitted as a streamed one is, or "" when it is not an action
+// an answer asked for whole, fitted as a streamed one is, or "" when it is not an action. One with no action that
+// carries what a say carries (words, a pin, a forget, a formation) is a say: that is what the model meant
 pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}"), "body", "") == "{\"title\": \"Bank\"}"
   example fitted_action("") == ""
+  example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
+  example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
+  example fitted_action("{\"query\": \"x\"}") == ""
 {
-    return if json_str(o, "action", "") != "" { action_fit(o) } else { "" };
+    if json_str(o, "action", "") != "" { return action_fit(o); }
+    if not o.trim().starts_with("{") { return ""; }
+    for k in ["text", "pin", "unpin", "forget", "undo", "about", "keep", "formation"] {
+        if json_has(o, k) { return action_fit(f"{{\"action\": \"say\", {o.trim()[1..o.trim().len]}"); }
+    }
+    return "";
 }
 
 fn job_body(d: i64, id: i64) -> str uses Db(read), Alloc {

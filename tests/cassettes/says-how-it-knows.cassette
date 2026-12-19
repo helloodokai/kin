@@ -1,7 +1,6 @@
-1fb3cdab041a59d7	Change 0.600000
-8d5237ce1e4ea45c	{"action": "put", "about": [{"fact": "Vegetarian", "from": "told"}], "feel": "warm", "gist": "noting what you eat"}
-3f4a1d09bd9befe7	{"action": "say", "about": [{"fact": "Vegetarian", "from": "told"}], "feel": "warm", "gist": "noting what you eat", "text": "Noted — I'll keep vegetarian in mind when we're picking recipes, restaurants or anything else to eat."}
-340c1e7244397dfe	Recall 0.950000
-8187704642a56a19	Correct 0.600000
-775d7c759b6b822e	Because you told me yourself, yesterday — you said "I'm vegetarian," so I noted it down to keep in mind whenever we pick food.
-43d03b200b9b51c2	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Because you told me — yesterday, 17 December, you said \\\\\\"I'm vegetarian\\\\\\", and I kept it as a note about you. I'll lean on that when we're choosing food together. If it's ever wrong or you want it changed, just say the word.\\",\\"feel\\":\\"warm\\"}"}],"stop":"end_turn","in":8352,"out":74}
+1fb3cdab041a59d7	Task 0.500000
+83123bbfd806781b	{"action": "put", "kind": "about", "about": [{"fact": "They are vegetarian.", "from": "told"}], "text": "Noted — I'll keep it in mind whenever we talk about food, recipes or eating out."}
+773cc858b794a213	{"action": "put", "kind": "note", "body": {"title": "About you", "text": "Vegetarian"}, "about": [{"fact": "They are vegetarian.", "from": "told"}], "text": "Noted — vegetarian, kept in mind for anything we cook up together."}
+340c1e7244397dfe	Recall 0.750000
+8187704642a56a19	Correct 0.800000
+3a674a9b71722918	{"action":"say","text":"You told me yourself, yesterday — you said \\"I'm vegetarian\\", and I kept it on your About you note. I have no other way of knowing; I only remember what you share with me.","feel":"calm"}

@@ -1,8 +1,8 @@
 28424a04e87feeaf	Task 0.950000
-9008dccebdfa32a8	{"action": "fetch", "method": "POST", "url": "http://127.0.0.1:9/notes", "body": "hello", "text": "Send 'hello' to the notes service on your machine (port 9)?", "gist": "posting hello to your local notes service", "feel": "curious"}
-e70d4aab0cfd9fab	{"action":"say","text":"Your yes went through, but nothing answered on port 9 — the connection was refused. That notes service doesn't seem to be running on your machine right now. If you start it, I'll send 'hello' again.","gist":"posting hello to your local notes service","feel":"concerned"}
-4554442a8ba2838f	{"action": "say", "gist": "notes service isn't running, waiting to send hello", "feel": "warm", "text": "I couldn't send it — nothing is answering on that port on your machine. The notes service looks like it isn't running at the moment. Once it's up, say the word and I'll send 'hello' straight away."}
-6715153e3273bcb1	Task 0.950000
-6d17325a10581326	NewAsk 0.600000
-fae3bef5a7e72ce5	{"action":"fetch","method":"POST","url":"http://127.0.0.1:9/notes","body":"goodbye","text":"Sending 'goodbye' to your notes service on port 9.","feel":"calm"}
-42119e3ca53d8caa	{"action": "say", "text": "It still didn't go through — nothing is listening on port 9, so 'goodbye' couldn't be sent. If you start the notes service, I'll try again.", "feel": "calm", "gist": "sending words to a notes service on port 9, nothing there yet"}
+b4a44ef8d3bfa897	{"action":"fetch","method":"POST","url":"http://127.0.0.1:9/notes","body":"hello","text":"Posting \\"hello\\" to your local notes endpoint","feel":"curious","gist":"posting a note to localhost"}
+1502066c74fb6a22	{"action": "say", "text": "That didn't connect — nothing is listening on port 9 locally. If your notes service runs on a different port or needs starting first, tell me the address and I'll post \\"hello\\" again.", "feel": "calm", "gist": "posting a note, server not up yet"}
+6715153e3273bcb1	Task 0.900000
+6d17325a10581326	NewAsk 0.950000
+80f5281d6c3ff924	{"action":"fetch","body":"goodbye","feel":"focused","gist":"posting to their local notes server","method":"POST","text":"Posting \\"goodbye\\" to http://127.0.0.1:9/notes","url":"http://127.0.0.1:9/notes"}
+9632a0ff104546c3	The same wall: nothing is answering on port 9. Connection is refused before anything is sent, so it's not the request itself — I don't think a local notes server is running there. Start it (or check which port it's actually on), and I'll post "goodbye" straight away.
+1362bec7fad2fff3	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"feel\\":\\"concerned\\",\\"gist\\":\\"posting to their local notes server\\",\\"text\\":\\"Still nothing there — port 9 refuses connections again. If you've started the service since, tell me the right port and I'll post \\\\\\"goodbye\\\\\\" straight away.\\"}"}],"stop":"end_turn","in":8510,"out":60}

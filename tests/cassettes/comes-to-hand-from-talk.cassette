@@ -1,11 +1,8 @@
-5038e146d3a2e0f4	Task 0.600000
-6b397354eb3d705b	{"action": "put", "kind": "event", "body": {"title": "Design review with Sam", "at": "2026-12-18T10:00", "remind": 30}, "links": [{"how": "with", "to": {"kind": "person", "body": {"name": "Sam"}}}], "text": "It's in — tomorrow at 10, and I'll give you a nudge half an hour before.", "gist": "design review with Sam tomorrow at 10, set", "hand": [{"what": "design review", "why": "You asked me to keep it."}]}
-3320b1c47dd9d7b7	Task 0.950000
-b030d73dfeec91b4	{"action": "find", "query": "design review Sam", "gist": "checking tomorrow's design review with Sam", "hand": [{"what": "design review event", "why": "the one you asked me to check"}], "feel": "calm"}
-533991b08036b102	{"action": "find", "query": "design review", "gist": "checking tomorrow's design review with Sam", "hand": [{"what": "design review event", "why": "the one you asked me to check"}], "feel": "curious"}
-59a8ce808947e35c	{"action": "show", "doc": 5, "gist": "found it — design review tomorrow at 10", "hand": [{"what": "design review event", "why": "the one you asked me to check"}], "text": "Here it is — all set for tomorrow at 10.", "feel": "calm"}
-1347c908d87268c6	{"action": "show", "doc": 5, "show_kind": "text", "gist": "found it — design review tomorrow at 10", "hand": [{"what": "design review event", "why": "the one you asked me to check"}], "text": "It's all in — tomorrow, Friday 18th, at 10, with Sam. I'll still give you a nudge half an hour before.", "feel": "calm"}
-c86bd13a53ebaa9b	Change 0.400000
-bd05473f4cd88170	NewAsk 0.850000
-1f3369206ccf5ea9	{"kind": "event", "title": "Design review with Sam", "at": "2026-12-18T11:00", "remind": 30, "text": "Moved to 11 — still Friday, with the 30-minute reminder.", "gist": "moving design review to Friday 11am"}
-f06f18776eaef2f4	{"action": "put", "kind": "event", "body": {"title": "Design review with Sam", "at": "2026-12-18T11:00", "remind": 30}, "text": "Moved to 11 — still Friday, with the 30-minute reminder.", "hand": [{"what": "design review event", "why": "the one you asked me to move"}], "gist": "moving design review to Friday 11am"}
+5038e146d3a2e0f4	Task 0.900000
+f83786829a9de638	{"action": "put", "kind": "event", "body": {"title": "Design review with Sam", "at": "2026-12-18T10:00"}, "text": "In the diary for tomorrow at 10 — design review with Sam.", "gist": "design review with Sam tomorrow at 10", "feel": "calm"}
+3320b1c47dd9d7b7	Task 0.900000
+a35c6edfd3779235	{"action": "say", "text": "Tomorrow, Friday 18 December, 10:00 — design review with Sam. That's the only thing in your diary for tomorrow, so the rest of the day is yours.", "gist": "checking the diary for the morning's meetings", "feel": "calm", "hand": [{"what": "Design review with Sam", "why": "You asked me to check it."}]}
+1c8e8cda2d51e99b	{"action": "put", "kind": "event", "links": [{"how": "with", "to": 6}], "text": "I've put it where it belongs, so it's in your diary for real now: design review with Sam, tomorrow (Friday 18 December) at 10.", "gist": "keeping the 10am design review in the diary", "title": "Design review with Sam", "body": "{\\"title\\": \\"Design review with Sam\\", \\"at\\": \\"2026-12-18T10:00\\", \\"about\\": \\"They told me about it; meeting was already in the diary.\\"}"}
+c86bd13a53ebaa9b	Task 0.600000
+bd05473f4cd88170	NewAsk 0.900000
+07111bd06397fd36	{"action":"put","kind":"event","doc":6,"body":{"title":"Design review with Sam","at":"2026-12-18T11:00","remind":30,"about":"Design review with Sam"},"links":[],"forget":[18],"text":"Moved it to 11 tomorrow — and while I was there I spotted it had slipped into the diary twice, so I've taken the copy out. Just one design review with Sam now, at 11.","hand":[{"what":"#6","why":"The one true meeting, now at 11."}],"gist":"Design review with Sam, moved to 11","feel":"focused"}

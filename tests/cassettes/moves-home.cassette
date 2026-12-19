@@ -1,10 +1,11 @@
 276c1fa122e4d541	Change 0.600000
-871158331ef7d8c4	{"action": "put", "kind": "note", "text": "I've noted that you live in Leeds.", "about": [{"fact": "Lives in Leeds", "from": "told"}], "gist": "Getting to know you", "feel": "warm"}
-ef0504710031100a	{"action": "say", "text": "Noted — Leeds it is. I'll keep that in mind for everything from weather to journeys.", "about": [{"fact": "Lives in Leeds", "from": "told"}], "gist": "Learning about you: Leeds", "feel": "warm"}
-a94ebd05a3389c54	Change 0.900000
+58fac1b9f40b9e1b	{"action": "put", "kind": "fact", "body": {"text": "Lives in Leeds"}, "about": [{"fact": "Lives in Leeds", "from": "told"}], "text": "There's nothing kept about you yet to forget — you're starting with a clean slate. I'll remember Leeds.", "feel": "warm", "gist": "noting where you live"}
+a94ebd05a3389c54	Task 0.300000
 f29dad8709015805	Correct 0.900000
-c1a59ec6f25d744b	{"action":"quiet","about":[{"fact":"Lives in Bath","from":"told","replaces":5}],"forget":[5],"gist":"settling into Bath now","text":"All swapped: it's Bath now, not Leeds.","feel":"warm"}
-b26b993dfa5b742c	{"action": "say", "feel": "warm", "gist": "settling into Bath now", "text": "All set: Bath now, and I've let the Leeds note go."}
-54534e90dab659c5	Change 1.000000
-7de0f0fb96752e73	Correct 0.900000
-f9533dab99fbc2db	{"action": "put", "about": [], "forget": [16], "feel": "calm", "gist": "forgetting where you live", "text": "Done — I've let that go, so I no longer keep where you live."}
+7b04859e15fdaea7	{"action":"quiet","about":[{"fact":"Lives in Bath","from":"told","replaces":5}],"gist":"updating where you live — Leeds to Bath"}
+3b47db008d851531	Leeds it is — noted, and I've put it where I'll remember. Anything Leeds-flavoured you want me to do with it?
+292e57d58ff8603f	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"about\\":[{\\"fact\\":\\"Lives in Bath\\",\\"from\\":\\"told\\",\\"replaces\\":14}],\\"gist\\":\\"noting the move from Leeds to Bath\\",\\"text\\":\\"Got it — Bath it is. I've updated where you live.\\"}"}],"stop":"end_turn","in":8466,"out":75}
+54534e90dab659c5	Change 0.980000
+7de0f0fb96752e73	Correct 0.800000
+43e264f195411078	{"action":"put","text":"Done, I've let it go — I won't keep your home in mind until you tell me again.","kind":"about","forget":[18]}
+c0c8a794c42580dc	{"action":"say","text":"Done — I've let it go. I won't keep where you live in mind until you tell me again.","feel":"calm","gist":"forgetting where they live"}

@@ -1,5 +1,6 @@
-2349fb43dbc67732	Task 1.000000
-749a8b0662b852cb	{"action": "put", "kind": "list", "body": {"title": "Groceries", "items": [{"text": "milk", "done": false}, {"text": "eggs", "done": false}]}, "text": "Groceries is started — milk and eggs on it.", "gist": "starting your Groceries list"}
-d15e24d57c96893b	Recall 1.000000
-e52c5bf1de9d25bd	NewAsk 0.800000
-1b28947c2080a7dd	{"action":"say","feel":"warm","gist":"your Groceries list, milk and eggs started","text":"Today I started your Groceries list — milk and eggs are on it, and that's the whole of it so far.","hand":[{"what":"#5 Groceries","why":"The list I just started for you."}]}
+2349fb43dbc67732	Task 0.950000
+75ceb5ad2b524b3e	{"action":"put","kind":"list","body":{"title":"Groceries","items":[{"text":"milk","done":false},{"text":"eggs","done":false}]},"text":"Kept it — Groceries is there with milk and eggs.","gist":"starting a Groceries list","hand":[{"what":"Groceries","why":"Your new list, ready to add to."}]}
+d15e24d57c96893b	Recall 0.950000
+e52c5bf1de9d25bd	NewAsk 0.900000
+3319d1e45695611b	Today I've kept just one thing for you: your Groceries list, with milk and eggs on it, not ten minutes ago.
+8d613a7c86ce87e7	{"content":[{"type":"text","text":"{\\n  \\"action\\": \\"say\\",\\n  \\"text\\": \\"Today I started your Groceries list and stocked it with milk and eggs — that's all so far. It's below, ready to add to.\\",\\n  \\"feel\\": \\"bright\\",\\n  \\"hand\\": [{\\"what\\": \\"#5\\", \\"why\\": \\"The list I put together for you today.\\"}],\\n  \\"gist\\": \\"Groceries list started and stocked\\"\\n}"}],"stop":"end_turn","in":8464,"out":89}

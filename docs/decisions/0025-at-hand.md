@@ -23,9 +23,9 @@ mind" and have it stay, nor to see what kin is holding.
   conversation ("You asked me to check it."). Resting on it brings that line to mind first, then the thing itself:
   only what matters here. The others on the edge step back meanwhile.
 - **They belong to the conversation.** They are kept in the thread. Let it go and they dissolve with it; go back
-  to it and they come back as things are now. At most 5: one more and the one least lately talked about goes.
+  to it and they come back as things are now. As many as fit down the edge of their screen (the page measures it and tells kin, `hand_room`; 5 until it does): one more and the one least lately talked about goes.
 - **Kept beyond it.** Asked to keep something in mind, kin keeps it beyond the conversation, at the top of the edge
-  with a little space before the conversation's things. At most 3; they stay until let go.
+  with a little space before the conversation's things. Up to half the room, never fewer than 3; they stay until let go.
 - **Dropped things.** Something dropped on kin is held beside the line until the words it comes with, then comes
   to hand like anything else talked about (ADR 0026).
 - **How it looks.** The edge, as before: each thing as itself, quiet until touched or used, forming and dissolving.
@@ -36,5 +36,5 @@ mind" and have it stay, nor to see what kin is holding.
 - The person can shape kin's context by hand, and see it, with no settings.
 - The screen gains a place. SPEC section 9 and docs/look.html change with the first build of it, and the edge
   is kept clear of the answer and the line.
-- Up to 8 things more in every prompt (3 kept, 5 from the conversation), each with what it holds.
+- Every thing at hand is in every prompt, but only the kept ones and the 5 most lately talked about with what they hold (`HAND_WHOLE`); the rest by name, kind and why, brought up whole when named.
 - The model's `hand` field is now each thing with its why; `keep` holds one beyond the conversation.

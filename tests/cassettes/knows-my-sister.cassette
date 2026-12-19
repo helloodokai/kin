@@ -1,6 +1,5 @@
-58ba5ee80bcc3bc7	Change 0.600000
-2f60cab2047c6524	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03"}, "text": "Got it — Anna's birthday on 3 May, kept so I'll remind you next time.", "gist": "Keeping Anna's birthday safe", "hand": [{"what": "Anna", "why": "Your sister, birthday on 3 May."}]}
-d9fc773595b63ca4	Recall 0.850000
-9e2f3c77c36314e7	Restyle 0.550000
-7e81adb5ff4596d4	In 136 days — I've counted from today to 3 May.
-6d8135c26e33e180	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Anna's birthday is 3 May — 136 days from today, so Sunday 3 May 2027.\\",\\"gist\\":\\"Anna's birthday, kept and coming up\\",\\"feel\\":\\"warm\\"}"}],"stop":"end_turn","in":8443,"out":87}
+58ba5ee80bcc3bc7	Task 0.500000
+c3ed5a8181f7e933	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03"}, "text": "Kept — Anna's birthday is 3 May, so the next one is in about 4½ months.", " gist": "keeping Anna's birthday in mind", "feel": "warm", "hand": [{"what": "Anna", "why": "Your sister — just noted her birthday."}]}
+d9fc773595b63ca4	Task 0.850000
+9e2f3c77c36314e7	Restyle 0.750000
+3447fc8df16751ba	{"action":"say","text":"3 May 2026, 136 days from now.","feel":"warm","formation":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.25\\" stroke-linecap=\\"round\\"><circle cx=\\"12\\" cy=\\"12\\" r=\\"9\\"/><path d=\\"M12 7v5l3.5 2\\"/></svg>"}

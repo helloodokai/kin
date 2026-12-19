@@ -1,0 +1,4 @@
+{"name": "knows-whats-on-today",
+ "turns": [{"seed": {"kind": "event", "body": {"title": "Lunch with Ruth at her house", "at": "2026-12-26T13:00", "remind": 30}}},
+           {"text": "What's on today?", "now": "2026-12-26T09:00"}],
+ "screen": ["Ruth"]}

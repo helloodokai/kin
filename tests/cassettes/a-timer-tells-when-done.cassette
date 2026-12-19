@@ -1,6 +1,6 @@
-46b5dfc53cedf7be	Task 0.990000
-1bd6fadfba7b61a0	{\n  "action": "put",\n  "kind": "pin",\n  "text": "Tea timer pinned — 10 minutes, I'll be watching the kettle with you.",\n  "pin": [\n    {\n      "what": "tea timer",\n      "until": "2026-12-18T15:10:00",\n      "size": "small",\n      "svg": "<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><circle cx=\\"12\\" cy=\\"13\\" r=\\"8\\"/><line x1=\\"12\\" y1=\\"13\\" x2=\\"15\\" y2=\\"9\\"/><line x1=\\"9\\" y1=\\"2.5\\" x2=\\"15\\" y2=\\"2.5\\"/><line x1=\\"12\\" y1=\\"2.5\\" x2=\\"12\\" y2=\\"5\\"/></svg>",\n      "line": "tea, 10 minutes"\n    }\n  ],\n  "feel": "calm",\n  "gist": "Pinning your 10 minute tea timer"\n}
-547c17432016153a	{"action": "put", "kind": "pin", "body": {"what": "tea timer", "until": "2026-12-18T15:10:00", "line": "tea, 10 minutes", "size": "small", "svg": "<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><circle cx=\\"12\\" cy=\\"13\\" r=\\"8\\"/><line x1=\\"12\\" y1=\\"13\\" x2=\\"15\\" y2=\\"9\\"/><line x1=\\"9\\" y1=\\"2.5\\" x2=\\"15\\" y2=\\"2.5\\"/><line x1=\\"12\\" y1=\\"2.5\\" x2=\\"12\\" y2=\\"5\\"/></svg>"}, "text": "Tea timer pinned — 10 minutes on the clock.", "feel": "calm", "gist": "Pinning your 10 minute tea timer"}
-a68a93a0ce5e08bb	Change 0.900000
-aa966cf7f4f2dd5d	NewAsk 0.700000
-3879d5564f90ab02	Tea timer taken down.\n\n{"action": "say", "feel": "calm", "gist": "tea timer, pinned and taken down", "text": "Tea timer taken down.", "unpin": ["tea timer", "tea timer"]}
+46b5dfc53cedf7be	Task 1.000000
+3412d9de383a7807	{"action":"quiet","feel":"calm","pin":[{"icon":"timer","what":"tea timer","until":"2026-12-18T15:10:00"}]}
+6ce9835b45d478e3	{"action": "say", "feel": "calm", "gist": "pinning a 10 minute tea timer", "pin": [{"icon": "timer", "line": "ready when it dings", "until": "2026-12-18T15:10:00", "value": "10:00", "what": "tea timer"}], "text": "There's your tea timer, counting down from ten minutes — I'll tell you when it dings."}
+a68a93a0ce5e08bb	Change 0.850000
+aa966cf7f4f2dd5d	NewAsk 0.600000
+1ef84baac449efbc	{"action":"say","text":"Timer's down — I'll leave you to the tea.","feel":"calm","unpin":["tea timer"]}

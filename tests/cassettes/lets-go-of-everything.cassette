@@ -1,12 +1,9 @@
-60632227fac81fac	Task 0.700000
-04ed8629afd54379	{"action": "say", "keep": ["house move"], "say": "I'll keep it close — your house move stays in mind from here on, whatever else we turn to.", "what": "", "gist": "keeping your house move in mind"}
-0e5e00afff01cde1	{"action": "say", "feel": "warm", "keep": ["house move"], "say": "Kept — the house move is in mind, and I'll carry it with us through whatever comes next.", "gist": "keeping your house move in mind"}
-9bdecc6c967252d5	{"action":"say","text":"Kept — the house move stays in mind, and I'll carry it with us through whatever comes next.","keep":["house move"],"gist":"keeping your house move in mind"}
-87f6590197fdea08	Kept — I've set a reminder for your house move, so it stays on my side from here on. Whenever we talk next, I'll still have it in mind and can bring it up when it matters — dates, packing, whatever you need around it.\n\nIf you'd like, give me the date or any details and I'll fold them into the reminder so it's ready when you are.
-d313899fd59a9862	Change 0.700000
+60632227fac81fac	Change 0.700000
+f183fd7b9fb7829c	{"action":"say","keep":["house move"],"text":"Kept — your house move. I'll have it close whenever we talk, so dates and jobs around it don't slip past.","gist":"keeping the house move in mind","feel":"warm"}
+9d0d9bfa55d279de	{"action": "put", "kind": "note", "body": {"title": "House move", "text": "Kept in mind. Jobs and dates to add as they come up."}, "keep": ["house move"], "hand": [{"what": "house move", "why": "Kept in mind, ready to fill with jobs and dates."}], "gist": "keeping the house move in mind", "feel": "warm", "text": "Kept — your house move is a note of its own now, ready to hold everything we gather about it."}
+d313899fd59a9862	Change 0.550000
 b0ff9ecf22312514	NewAsk 0.900000
-4e69e2c7d6038233	{"action":"say","feel":"calm","keep":["house move","Lisbon trip"],"text":"Both are in mind now — the house move and the Lisbon trip.","when":null}
+bfc237b79b286e24	{"action": "put", "kind": "note", "body": {"title": "Lisbon trip", "text": "# Lisbon trip\\n\\nKept in mind. Plans and dates to add as they come up."}, "text": "Kept — Lisbon trip is beside the house move now. Anything you want noted for it first?"\n\n,"gist": "Gathering up your plans: house move, Lisbon trip","hand": [{"what": "Lisbon trip", "why": "You asked me to keep it in mind."}],"keep": ["Lisbon trip"],"feel": "warm"}
 d928992b796ec388	Change 0.900000
-fe0570d15653311c	Restyle 0.600000
-7d122c6157056b0c	{"action": "say", "text": "Let go — nothing is kept in mind now.", "unhand": ["house move", "lisbon trip"], "feel": "calm", "gist": "letting it all go"}
-88f5a6435f85a707	{"action": "say", "feel": "calm", "text": "There was nothing of yours kept here — no notes, lists or reminders with ids to remove — so nothing needs undoing. Your mind is clear of it all. Want me to write the house move or Lisbon trip down properly as an event or list instead, so 'let go' always has something to act on?"}
+fe0570d15653311c	NewAsk 0.850000
+97d8400e70dfbf3b	{"action":"put","forget":[10,19],"unhand":["house move","lisbon trip"],"text":"Let go — I've dropped the house move and the Lisbon trip, and nothing about them is kept any more.","feel":"calm","gist":null}

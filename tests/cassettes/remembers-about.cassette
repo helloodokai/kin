@@ -1,3 +1,2 @@
-60cfa9a484886587	Change 0.600000
-0ea8df4e25666ecc	{"action": "put", "kind": "about", "text": "Noted — I'll remember that and keep it in mind whenever food or recipes come up.", "about": [{"fact": "Vegetarian", "from": "told"}], "feel": "warm"}
-f6105ec41aaacc16	{"action": "say", "text": "Noted — I'll keep it in mind for anything we plan around food.", "about": [{"fact": "Vegetarian", "from": "told"}], "feel": "warm", "gist": "remembering you're vegetarian"}
+60cfa9a484886587	Change 0.700000
+4fdf5608a74c3bb9	{"action": "say", "text": "I'll keep that in mind from now on — vegetarian it is. There was nothing old to wipe, so nothing to forget.", "about": [{"fact": "Vegetarian", "from": "told"}], "gist": "noting you're vegetarian", "feel": "warm"}

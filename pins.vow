@@ -36,6 +36,10 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"size\": \"large\", \"svg\": \"<svg></svg>\"}", "08:00"), "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "svg", "").contains("</svg>")
   example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"size\": \"large\"}", "08:00"), "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "size", "") == "large"
   example json_str(pin_merged("", "{\"what\": \"focus\", \"until\": \"2026-12-18T10:25:00\"}", "10:00"), "until", "") == "2026-12-18T10:25:00"
+  example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"icon\": \"rain\"}", "08:00"), "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "icon", "") == "rain"
+  example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"icon\": \"rain\"}", "08:00"), "{\"what\": \"w\", \"icon\": \"sun\"}", "09:00"), "icon", "") == "sun"
+  example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"svg\": \"<svg></svg>\"}", "08:00"), "{\"what\": \"w\", \"icon\": \"sun\"}", "09:00"), "svg", "") == ""
+  example json_str(pin_merged("", "{\"what\": \"w\", \"icon\": \"unicorn\"}", "08:00"), "icon", "") == ""
 {
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
     let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), picked(kept, given, "ask"), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
@@ -44,9 +48,31 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
     let until = json_str(given, "until", "").trim();
     let size = pin_size(picked(kept, given, "size"));
     let with_size = with_field(body, "size", json_quote(size));
-    let with_svg = with_field(with_size, "svg", json_quote(if svg != "" { svg } else { json_str(kept, "svg", "") }));
+    // a named icon and a drawn one each replace the other; given neither, the pin keeps what it had
+    let icon = pin_icon(json_str(given, "icon", ""));
+    let keep = icon == "" and svg == "";
+    let with_icon = with_field(with_size, "icon", json_quote(if keep { json_str(kept, "icon", "") } else { icon }));
+    let with_svg = with_field(with_icon, "svg", json_quote(if keep { json_str(kept, "svg", "") } else if icon != "" { "" } else { svg }));
     let with_link = with_field(with_svg, "link", json_quote(if link != "" { link } else { json_str(kept, "link", "") }));
     return with_field(with_link, "until", json_quote(if until != "" { until } else { json_str(kept, "until", "") }));
+}
+
+// the names of the drawn icon set the page holds (ui/icons.js); kin names one for a pin
+pub fn pin_icons() -> str {
+    return "sun, sunny spells, cloud, rain, drizzle, snow, storm, fog, wind, moon, calendar, clock, timer, match, trophy, news, mail, person, place, train, plane, rising, falling, money, cake, home, music, book, list, heart, bin, cart";
+}
+
+// an icon kin named, when it is one of the set; "" else
+pub fn pin_icon(name: str) -> str uses Alloc
+  example pin_icon("rain") == "rain"
+  example pin_icon(" Sunny spells ") == "sunny spells"
+  example pin_icon("unicorn") == ""
+  example pin_icon("") == ""
+{
+    let n = name.trim().to_lower();
+    if n == "" { return ""; }
+    for i in pin_icons().split(", ") { if i == n { return n; } }
+    return "";
 }
 
 // a pin body with one more field at its end; value is raw JSON

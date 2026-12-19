@@ -186,6 +186,17 @@ const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w)
 // It flies round them, never over them, and never settles on the edge.
 // Nothing is greeted as kin opens: what was already at hand is simply there
 let handSeen = false;
+// how many things fit down the edge: kin is told on opening and when the window changes, and keeps that many at hand
+const HAND_ROW = 60;   // a thing's place on the edge with the space after it (#hand .at)
+let handRoomNow = 0, handRoomWait = 0;
+async function handRoom() {
+  const n = Math.max(3, Math.floor((innerHeight - 160) / HAND_ROW));
+  if (typeof vow === "undefined" || n === handRoomNow) return;
+  handRoomNow = n;
+  await vow.hand_room(n);
+}
+addEventListener("resize", () => { clearTimeout(handRoomWait); handRoomWait = setTimeout(handRoom, 400); });
+handRoom();
 const handAt = new Map();   // each thing's place in the conversation when last seen, so what the answer touched is lit
 async function keepHand(answered = false) {
   if (typeof vow === "undefined") return;
@@ -345,7 +356,7 @@ async function keepPins() {
     if (el) pinNow(el, p);
     else {
       el = pinThing(p); pinsEl.append(el); el.getBoundingClientRect(); el.classList.add("on");
-      if (pinsKnown && p.svg) pinFormation(el, p.svg);
+      if (pinsKnown && pinPicture(p)) pinFormation(el, pinPicture(p));
     }
     if (p.stale) freshen(p);
   }
@@ -394,12 +405,14 @@ function pinThing(p) {
   pinDressed(el, p);
   return el;
 }
+// a pin's picture: the icon kin named from the set, else the one it drew, else none
+const pinPicture = (p) => Icons.svg(p.icon || "") || p.svg || "";
 // a pin's size, picture, link and countdown, and its words
 function pinDressed(el, p) {
   el.dataset.size = p.size || "medium";
   el.dataset.link = p.link || "";
   el.dataset.until = p.until || "";
-  el.dataset.svg = p.svg || "";
+  el.dataset.svg = pinPicture(p);
   el.dataset.on = p.on || "";
   pinInk(el);
   el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
@@ -421,7 +434,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 function pinNow(el, p) {
   const v = el.querySelector(".v"), s = el.querySelector(".s");
   const same = (p.until ? el.dataset.until === p.until : v.textContent === p.value) && s.textContent === p.line;
-  if (same && el.dataset.svg === (p.svg || "") && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
+  if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
   el.classList.add("changing");
   setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); }, 320);
 }

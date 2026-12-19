@@ -49,7 +49,10 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
     codesign --force --sign "kin dev" --identifier dev.vow.app.kin "$app/Contents/MacOS/Kin-vow" || exit 1
     codesign --force --sign "kin dev" "$app" || exit 1
   else
-    codesign --force --sign - "$app" || exit 1
+    # as release.sh: Kin-vow and the app say they are the app by its name alone, so what macOS allowed fits Kin-vow
+    same='designated => identifier "dev.vow.app.kin"'
+    codesign --force --sign - --identifier dev.vow.app.kin -r="$same" "$app/Contents/MacOS/Kin-vow" || exit 1
+    codesign --force --sign - -r="$same" "$app" || exit 1
     echo "kin rebuilt: if it could see your screen before, allow it again in System Settings, Screen Recording"
   fi
 fi

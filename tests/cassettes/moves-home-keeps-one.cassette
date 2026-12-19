@@ -1,5 +1,6 @@
-276c1fa122e4d541	Change 0.200000
-871158331ef7d8c4	{"action": "say", "text": "Noted — I've put down that you live in Leeds. There was nothing else kept about you yet, so nothing to forget; if you meant something else, just name it.", "about": [{"fact": "Lives in Leeds", "from": "told"}], "feel": "warm"}
-a94ebd05a3389c54	Change 0.950000
+276c1fa122e4d541	Change 0.500000
+58fac1b9f40b9e1b	{"action":"say","text":"Nothing to forget yet — I don't have anything kept about you, beyond what we're doing right now. Leeds is noted, though.","about":[{"fact":"Lives in Leeds.","from":"told"}],"feel":"calm","gist":"noting Leeds, nothing kept yet"}
+a94ebd05a3389c54	Change 0.500000
 f29dad8709015805	Correct 0.900000
-95ffdc09ac7e1a6d	{"action": "say", "text": "Updated — I've noted you live in Bath now.", "about": [{"fact": "Lives in Bath", "from": "told", "replaces": 5}], "feel": "warm", "gist": "settling in Bath"}
+ed040d360f97088e	{"action":"put","kind":"about","text":"Bath it is — Leeds is forgotten.","about":[{"fact":"Lives in Bath.","from":"told","replaces":5}],"forget":[5],"gist":"updating where you live"}
+8a9297ce89050916	{"action": "put", "kind": "fact", "body": {"fact": "Lives in Bath."}, "text": "Bath it is — Leeds is forgotten.", "gist": "updating where you live"}

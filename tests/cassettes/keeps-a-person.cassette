@@ -1,2 +1,2 @@
-a0064fde537555e2	Task 0.600000
-42e7a9e3bfc2a47d	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03"}, "text": "Kept — Anna, your sister, born 3 May. I'll remember it each year.", "gist": "keeping Anna's birthday in mind", "about": [{"fact": "Has a sister named Anna, born 3 May", "from": "told"}], "hand": [{"what": "Anna", "why": "Your sister, just added with her birthday."}]}
+a0064fde537555e2	Change 0.600000
+3c79d119ab6a0fc2	{"action":"put","kind":"person","text":"Nothing old was kept for Anna, so there was nothing to forget — I've made a note of her birthday, 3 May.","gist":"Anna's birthday put right, 3 May","about":[{"fact":"Anna's birthday is 3 May","from":"told"}],"links":[],"body":{"name":"Anna","relation":"sister","birthday":"2026-05-03"},"feel":"calm"}

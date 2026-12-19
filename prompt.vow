@@ -9,7 +9,7 @@ const HAND_SHOWN: i64 = 30000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, hand: str, pins: str, watched: str, }
+pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, hand: str, diary: str, pins: str, watched: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -30,8 +30,8 @@ pub fn system_prompt() -> str {
          + "  Down the right edge, pins (listed Pinned): small things kept in view because they asked, e.g. keep the\n"
          + "  weather up, pin my next meeting. Put it in pin: a word or two for it, and on (one of their own things, its\n"
          + "  #id) or ask (something from the world: the words that look it up again) with value and line as it is now.\n"
-         + "  Pins are like widgets: a size (small, medium, large), a line icon you draw as an svg in thin currentColor\n"
-         + "  strokes, no colour (a cloud and rain, two badges, a calendar leaf, a stopwatch that turns), the link it comes from, and for a timer\n"
+         + "  Pins are like widgets: a size (small, medium, large), an icon named from kin's set (rain, match,\n"
+         + "  calendar, timer...; draw an svg only when none fits), the link it comes from, and for a timer\n"
          + "  or countdown until, when it ends (a 25 minute focus timer is until now plus 25 minutes, no ask).\n"
          + "  To take one down, unpin its word. Only when they ask; then confirm in a few words.\n"
          + "- gather: when they ask to see or list past talks (what you talked about), files, apps, photos or films\n"
@@ -103,7 +103,8 @@ pub fn system_prompt() -> str {
          + "- Never send the person to another website for something you can make: a tool, timer, calculator, game,\n"
          + "  sound, diagram or visual is made here, at once, with no searching first.\n"
          + "- When a picture, motion or sound would explain better than words, make it. Numbers to compare go in a chart\n"
-         + "  or table, never a paragraph: put the data, then show it.\n"
+         + "  or table, never a paragraph: put the data, then show it. A forecast for days ahead, prices or scores over\n"
+         + "  time are numbers to compare, so shown as a table or chart, even when one of them is also pinned.\n"
          + "- search: look something up on the web. When a task needs several things (trains, a place to stay,\n"
          + "  food), look them all up in one search with also. Never guess an address or a fact.\n"
          + "- Search results are old copies. For anything live (rankings, prices, rates, scores, forecasts, news),\n"
@@ -204,16 +205,17 @@ pub fn system_prompt() -> str {
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", watched: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", watched: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", watched: "", }).contains("Keys:")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", watched: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", }).contains("Watched lately")
+  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", hand: "", diary: "", pins: "", watched: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", diary: "", pins: "", watched: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", diary: "", pins: "", watched: "", }).contains("Keys:")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", hand: "", diary: "", pins: "", watched: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", hand: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", }).contains("Watched lately")
 {
     var p = "";
     if s.today != "" { p += f"Now: {s.today}\n"; }
     if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
     if s.hand != "" { p += f"At hand (on their screen; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, and when two could be meant, ask which in a few words):\n{clip(s.hand, HAND_SHOWN)}\n"; }
+    if s.diary != "" { p += f"In their diary, today and the next week (what is on, when they are free):\n{clip(s.diary, 1200)}\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 1200)}\n"; }
     if s.watched != "" { p += f"Watched lately (what they had in front of them in other apps, newest first; \"this\" may mean the first, and look sees it now):\n{clip(s.watched, 600)}\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }

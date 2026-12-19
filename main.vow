@@ -1462,9 +1462,10 @@ fn looks_back(a: Ask) -> bool {
 
 // ---- at hand (ADR 0025): what this conversation is about, and the few things kept beyond it ----
 
-// how many of this conversation's things are at hand at once, and how many are kept beyond it
+// how many things fit at hand down the edge of their screen, as the page last measured it (hand_room); 5 until it says
 const HAND_MAX: i64 = 5;
-const KEPT_MAX: i64 = 3;
+// how many of them kin has in mind whole at every step; the rest by name, kind and why, brought up whole when named
+const HAND_WHOLE: i64 = 5;
 // how much of a thing comes to mind when the person rests on it at the edge
 const HAND_RECALL: i64 = 1500;
 // the most of a page (an app, an HTML file) that comes to mind as the page itself
@@ -1472,7 +1473,31 @@ const HAND_PAGE: i64 = 400000;
 // how much of each thing at hand kin itself has in mind at every step: enough to work on it, not just its name
 const HAND_HELD: i64 = 3000;
 
-// keeps a thing ("#12") or a subject (a few words) at hand beyond the conversation; past KEPT_MAX the oldest goes
+// how many things fit at hand on their screen now: what the page measured, kept between 3 and 40
+fn room(d: i64) -> i64 uses Db(read), Alloc {
+    let n = json_i64(json_str(latest_doc(d, "room"), "body", "{}"), "hand", HAND_MAX);
+    return if n < 3 { 3 } else if n > 40 { 40 } else { n };
+}
+
+// how many of those may be kept beyond the conversation: half, and never fewer than 3
+fn kept_room(room: i64) -> i64
+  example kept_room(5) == 3
+  example kept_room(14) == 7
+{
+    return if room / 2 < 3 { 3 } else { room / 2 };
+}
+
+// the page tells kin how many things fit at hand down the edge of the screen, on opening and when the window changes
+pub fn hand_room(n: i64) -> bool uses Db {
+    let d = open();
+    let had = latest_doc(d, "room");
+    let body = f"{{\"hand\": {n}}}";
+    if json_i64(had, "id", 0) > 0 { replace_doc(d, json_i64(had, "id", 0), body); } else { put_doc(d, "room", body); }
+    db_close(d);
+    return true;
+}
+
+// keeps a thing ("#12") or a subject (a few words) at hand beyond the conversation; past its room the oldest goes
 fn keep_at_hand(d: i64, what: str) uses Db {
     let key = hand_named(d, hand_key(what));
     if not hand_real(d, key) { return; }
@@ -1482,7 +1507,7 @@ fn keep_at_hand(d: i64, what: str) uses Db {
     }
     put_doc(d, "hand", f"{{\"key\": {json_quote(key)}}}");
     let now = docs_of_kind(d, "hand", 50);
-    for i in KEPT_MAX..json_len(now, "") { drop_doc(d, json_i64(now, f"{i}.id", 0)); }
+    for i in kept_room(room(d))..json_len(now, "") { drop_doc(d, json_i64(now, f"{i}.id", 0)); }
 }
 
 // what can be at hand: a subject's words, or a thing still in the store
@@ -1578,15 +1603,16 @@ fn hand_has(hand: List[str], key: str) -> bool
 }
 
 // the conversation's things with one more come to hand, or one already there brought up to now: it keeps its place
-// on the edge and takes the newer why. Past HAND_MAX, the one least lately talked about goes
-fn handed(hand: List[str], key: str, why: str) -> List[str] uses Alloc
-  example handed(list(str), "#1", "a").len == 1
-  example handed(list(str), "", "a").len == 0
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "")[0] == hand_entry("#1", "a", 3)
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "c")[0] == hand_entry("#1", "c", 3)
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f")[0] == hand_entry("#2", "b", 2)
-  example handed(list_of([hand_entry("#1", "a", 7), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f")[1] == hand_entry("#3", "c", 3)
-  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f").len == 5
+// on the edge and takes the newer why. Past the room on their screen, the one least lately talked about goes
+fn handed(hand: List[str], key: str, why: str, room: i64) -> List[str] uses Alloc
+  example handed(list(str), "#1", "a", 5).len == 1
+  example handed(list(str), "", "a", 5).len == 0
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "", 5)[0] == hand_entry("#1", "a", 3)
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2)]), "#1", "c", 5)[0] == hand_entry("#1", "c", 3)
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 5)[0] == hand_entry("#2", "b", 2)
+  example handed(list_of([hand_entry("#1", "a", 7), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 5)[1] == hand_entry("#3", "c", 3)
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 5).len == 5
+  example handed(list_of([hand_entry("#1", "a", 1), hand_entry("#2", "b", 2), hand_entry("#3", "c", 3), hand_entry("#4", "d", 4), hand_entry("#5", "e", 5)]), "#6", "f", 12).len == 6
 {
     if key == "" { return hand; }
     var next = 1;
@@ -1600,7 +1626,7 @@ fn handed(hand: List[str], key: str, why: str) -> List[str] uses Alloc
         } else { out.push(e); }
     }
     if not found { out.push(hand_entry(key, why, next)); }
-    if out.len <= HAND_MAX { return out; }
+    if out.len <= room { return out; }
     var least = 0;
     for i in 0..out.len { if json_i64(out[i], "at", 0) < json_i64(out[least], "at", 0) { least = i; } }
     var kept = list(str);
@@ -1668,7 +1694,7 @@ fn hand_from(d: i64, a: str, hand: List[str]) -> List[str] uses Db {
         let p = f"hand.{i}";
         let what = if json_has(a, f"{p}.what") { json_str(a, f"{p}.what", f"{json_i64(a, f"{p}.what", 0)}") } else { json_str(a, p, f"{json_i64(a, p, 0)}") };
         let key = hand_named(d, hand_key(what));
-        if hand_real(d, key) { out = handed(out, key, json_str(a, f"{p}.why", "")); }
+        if hand_real(d, key) { out = handed(out, key, json_str(a, f"{p}.why", ""), room(d)); }
     }
     for i in 0..json_len(a, "keep") { keep_at_hand(d, json_str(a, f"keep.{i}", f"{json_i64(a, f"keep.{i}", 0)}")); }
     for i in 0..json_len(a, "unhand") {
@@ -1682,7 +1708,7 @@ fn hand_from(d: i64, a: str, hand: List[str]) -> List[str] uses Db {
 // everything at hand, kept things first (oldest first), then the conversation's in their places:
 // [{key, why, kept, at, since}]; a thing kept is not shown twice, and a thing gone from the store is not shown
 fn hand_all(d: i64, hand: List[str]) -> List[str] uses Db(read), Alloc {
-    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'hand' ORDER BY id LIMIT ?", list_of([f"{KEPT_MAX}"]));
+    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'hand' ORDER BY id LIMIT ?", list_of([f"{kept_room(room(d))}"]));
     var out = list(str);
     var seen = "\n";
     for i in 0..json_len(rows, "") {
@@ -1729,16 +1755,34 @@ fn hand_item(d: i64, key: str, year: str, size: i64) -> List[str] uses Db(read),
 // is seen as a picture; a subject is its own words)
 fn hand_lines(d: i64, hand: List[str]) -> str uses Db(read), Alloc {
     var out = list(str);
-    for e in hand_all(d, hand) {
+    let all = hand_all(d, hand);
+    var ats = list(i64);
+    for e in all { ats.push(if json_bool(e, "kept", false) { 0 } else { json_i64(e, "at", 0) }); }
+    let fresh = whole_from(ats, HAND_WHOLE);
+    for e in all {
         let key = json_str(e, "key", "");
         let why = json_str(e, "why", "");
         let note = if json_bool(e, "kept", false) { ", kept beyond this conversation" } else if why != "" { f", here because: {why}" } else { "" };
-        let it = hand_item(d, key, "", HAND_HELD);
+        // past the few most lately talked about, a thing is in mind by name; named, it comes up whole
+        let whole = json_bool(e, "kept", false) or json_i64(e, "at", 0) >= fresh;
+        let it = hand_item(d, key, "", if whole { HAND_HELD } else { 0 });
         if not key.starts_with("#") { out.push(f"- {it[0]} (a subject{note})"); continue; }
         if it[1] == "photo" { out.push(f"- {key} a photo (you can see it{note})"); continue; }
-        out.push(if it[3] == "" { f"- {key} {it[0]} ({it[1]}{note})" } else { f"- {key} {it[0]} ({it[1]}{note}):\n{indent(it[3])}" });
+        out.push(if it[3] == "" or not whole { f"- {key} {it[0]} ({it[1]}{note})" } else { f"- {key} {it[0]} ({it[1]}{note}):\n{indent(it[3])}" });
     }
     return join(out, "\n");
+}
+
+// the place in the conversation ("at") from which things at hand are in mind whole: the n most lately talked about
+fn whole_from(ats: List[i64], n: i64) -> i64 uses Alloc
+  example whole_from(list_of([1, 2, 3]), 5) == 0
+  example whole_from(list_of([4, 9, 1, 7, 3, 8, 2]), 5) == 3
+{
+    if ats.len <= n { return 0; }
+    var sorted = list(i64);
+    for a in ats { sorted.push(a); }
+    sorted.sort();
+    return sorted[sorted.len - n];
 }
 
 // a block of text set in under a line of the at-hand list
@@ -1873,13 +1917,13 @@ fn pin_lines(d: i64, today: str) -> str uses Db(read), Alloc {
         let face = pin_now(d, body, today);
         let from = if json_str(body, "on", "") != "" { f"their {json_str(body, "on", "")}" } else { f"looked up: {json_str(body, "ask", "")}" };
         let until = json_str(body, "until", "");
-        let extra = f"{pin_size(json_str(body, "size", ""))}{if json_str(body, "svg", "") != "" { ", with a picture" } else { "" }}{if until != "" { f", counting down to {until}" } else { "" }}";
+        let extra = f"{pin_size(json_str(body, "size", ""))}{if json_str(body, "icon", "") != "" { f", with the {json_str(body, "icon", "")} icon" } else if json_str(body, "svg", "") != "" { ", with a picture" } else { "" }}{if until != "" { f", counting down to {until}" } else { "" }}";
         out.push(f"- {json_str(body, "what", "")}: {face[0]}{if face[1] == "" { "" } else { f", {face[1]}" }} ({from}; {extra})");
     }
     return join(out, "\n");
 }
 
-// the pins, oldest first, as the page draws them: [{id, what, on, value, line, ask, size, svg, link, until, stale}]; stale ones want looking up
+// the pins, oldest first, as the page draws them: [{id, what, on, value, line, ask, size, icon, svg, link, until, stale}]; stale ones want looking up
 // again (`now` is the person's time, "2026-12-18T08:05")
 pub fn pins(now: str) -> str uses Db, Clock {
     let d = open();
@@ -1891,7 +1935,7 @@ pub fn pins(now: str) -> str uses Db, Clock {
         let body = json_str(get_doc(d, id), "body", "{}");
         let face = pin_now(d, body, today);
         let stale = json_str(body, "on", "") == "" and pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now);
-        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
+        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -2027,7 +2071,7 @@ pub fn hand(id: i64) -> bool uses Db {
     let key = f"#{id}";
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     if t.outcome == "" { keep_at_hand(d, key); }
-    else if hand_real(d, key) { t.hand = handed(t.hand, key, "You picked it up."); put_state(d, thread_json(t)); }
+    else if hand_real(d, key) { t.hand = handed(t.hand, key, "You picked it up.", room(d)); put_state(d, thread_json(t)); }
     db_close(d);
     return true;
 }
@@ -2286,6 +2330,22 @@ fn follow(said: str, before: str) -> Follow uses Model, Alloc
   example follow("and what about Porto?", "weather in Lisbon") == Follow.NewAsk
 {
     return classify(Follow, f"They asked: {before}\nThen, with that answer on screen: {said}", Follow.NewAsk);
+}
+
+// what is in their diary from today to a week on, soonest first, one line each, for every step
+fn diary_lines(d: i64, today: str) -> str uses Db(read), Alloc {
+    let rows = bodies_of_kind(d, "event", 500);
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        let b = json_str(rows, f"{i}.body", "{}");
+        let at = json_str(b, "at", "");
+        let line = diary_line(at, json_str(b, "title", ""), today);
+        if line != "" { out.push(f"{at}\t{line}"); }
+    }
+    out.sort();
+    var lines = list(str);
+    for l in out { lines.push(l.split("\t")[1]); }
+    return join(lines, "\n");
 }
 
 // the first "when" whose time has come by now ("2026-12-16T14:05", the person's time), or ""
@@ -2681,7 +2741,7 @@ fn own_turn(d: i64, input: str) -> str uses Control, Model, Net, Secret, Db, Clo
         }
         begin(d, t, input);
         if told != "" { t.talk = said_by(t.talk, "user", told); }
-        if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{lately(d)}\nWhat you did for them since yesterday, newest first (the record):\n{record_lines(d, date_add_days(day_of(t.now, now_local()), -1))}"; }
+        if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{lately(d)}\nWhat you did for them this past week, newest first (the record):\n{record_lines(d, date_add_days(day_of(t.now, now_local()), -7))}"; }
         if changes(ask) { t.docs = f"Everything you keep about them, with ids:\n{kept_lines(d, true)}"; }
         if looks_back(ask) { t.docs = looked_back_docs(d, typed, back_when(typed, t.at)); }
         // thinking back is a step of its own on screen, so kin is seen to remember before it answers
@@ -2724,7 +2784,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     // something given with no words still starts work: the model reads what it is and what fits
     if given > 0 and typed == "" and not json_has(input, "form") { typed = "Here is something for you."; }
     // what they hand kin comes to hand in the conversation (ADR 0026)
-    if given > 0 and hand_real(d, f"#{given}") { t.hand = handed(t.hand, f"#{given}", "You handed it to me."); }
+    if given > 0 and hand_real(d, f"#{given}") { t.hand = handed(t.hand, f"#{given}", "You handed it to me.", room(d)); }
     if typed != "" and not carry_on(typed) {
         let f = if t.outcome != "" and t.screen != "" and t.screen != "nothing" { follow(typed, t.outcome) } else { Follow.NewAsk };
         t.restyle = restyles(f);
@@ -2821,8 +2881,8 @@ fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Cloc
     // unasked, the request is what they often ask, and the bar for speaking is high
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
-    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and a new svg only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), });
+    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
+    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.
@@ -3048,7 +3108,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
     // a thing of theirs just made (a list, an event, a person) is what the answer is about, so it comes to hand
     if k == "put" and w.ok and changed == 0 and t.pin == "" and not t.unasked and at_hand_kind(json_str(a, "kind", "")) {
         let made = json_i64(latest_doc(d, json_str(a, "kind", "")), "id", 0);
-        if made > 0 and not hand_has(t.hand, f"#{made}") { t.hand = handed(t.hand, f"#{made}", "Just kept."); }
+        if made > 0 and not hand_has(t.hand, f"#{made}") { t.hand = handed(t.hand, f"#{made}", "Just kept.", room(d)); }
     }
     // a kept "when" is confirmed at once, in plain words, with no second model call
     if k == "put" and w.ok and json_str(a, "kind", "") == "when" and changed == 0 {

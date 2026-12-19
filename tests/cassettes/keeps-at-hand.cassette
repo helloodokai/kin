@@ -1,7 +1,7 @@
-ff2d596566724550	Change 0.600000
-d04d639850c44b8d	{"action": "put", "kind": "person", "body": {"name": "Anna Price", "birthday": "--05-03", "relation": "friend"}, "hand": [{"what": "Anna Price", "why": "You told me her birthday."}], "gist": "keeping Anna's birthday", "text": "Kept — Anna Price's birthday is 3 May, I'll remind you when it comes round.", "feel": "warm"}
-f21d73b677ecf78b	Change 0.700000
-a39bea796fb0b2d5	NewAsk 0.900000
-b337d17ecb65456b	{"action": "say", "text": "Anna's at hand — I'll keep her close for now.", "keep": ["#6"], "gist": "remembering Anna Price's birthday, 3 May", "feel": "warm"}
-008e23d2deb9736f	Task 0.850000
-7eae31e2824e0486	{"action":"say","text":"3 May — so in just over four and a half months.","feel":"warm","gist":"Anna Price, birthday 3 May","hand":[{"what":"#6","why":"Anna — you told me her birthday."}]}
+ff2d596566724550	Task 0.300000
+2aacd890f716f620	{"action": "put", "kind": "person", "body": {"name": "Anna Price", "relation": "friend", "birthday": "--05-03"}, "text": "Kept — Anna Price, friend, birthday 3 May. I'll remember it each year.", "links": [], "about": [{"fact": "Anna Price is their friend", "from": "told"}], "gist": "keeping Anna Price's birthday", "feel": "warm"}
+f21d73b677ecf78b	Change 0.600000
+a39bea796fb0b2d5	NewAsk 0.600000
+24d91d7c8fd4ebfe	{"action": "say", "keep": ["#7"], "feel": "warm", "gist": "keeping Anna Price in mind", "text": "Holding Anna close — she'll stay in mind beyond today."}
+008e23d2deb9736f	Task 0.900000
+7249dd863d873d3c	{"action":"say","text":"3 May. That's in 137 days, on a Sunday next spring.","feel":"calm"}

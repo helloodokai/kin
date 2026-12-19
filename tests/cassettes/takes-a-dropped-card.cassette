@@ -1,2 +1,2 @@
-303629bf2f7e8f36	Task 0.850000
-af31a61886881fee	{"action":"say","feel":"calm","text":"rosa@example.com","gist":"Rosa's contact details"}
+303629bf2f7e8f36	Task 0.900000
+bf8e0b1379b9138f	{"action": "say", "text": "rosa@example.com", "feel": "warm", "hand": [{"what": "#2", "why": "Her details are at hand."}]}

@@ -1,4 +1,4 @@
-c9659f699fcc47c7	Revisit 0.500000
-99f99922ae4fade7	NewAsk 0.500000
-08eb1b01392a2866	{"action":"fetch","method":"GET","url":"https://example.com","pin":[{"what":"example.com","ask":"example.com","line":"","size":"small"}],"gist":"pinning example.com on the right"}
-7414b9ee63a0c06e	{"action": "say", "text": "example.com stays pinned on the right. It says only this: the domain is kept for use in documentation examples, and it asks not to be relied on for testing or monitoring. I looked back for that earlier conversation you wanted — nothing I kept fits it, sorry.", "pin": [{"ask": "example.com", "what": "example.com", "line": "kept for documentation examples", "size": "small", "value": "Example Domain"}], "gist": "example.com pinned, says it's for docs only"}
+c9659f699fcc47c7	Revisit 0.600000
+99f99922ae4fade7	NewAsk 0.600000
+225b4bfe24580085	{"action":"quiet","pin":[{"ask":"what does example.com say","icon":"book","line":"it is kept up on the right","size":"small","value":"Example Domain — “for use in illustrative examples”","what":"example.com"}],"gist":"keeping example.com's word pinned"}
+096d381ce8d999a0	{"action": "say", "feel": "calm", "gist": "what example.com says, kept on the right", "pin": [{"ask": "what does example.com say", "icon": "book", "line": "\\"for use in illustrative examples\\"", "size": "small", "value": "Example Domain", "what": "example.com"}], "text": "example.com says: \\"Example Domain — This domain is for use in illustrative examples in documents. You may use this domain in literature without prior coordination or asking for permission.\\" That's all it ever says — it's a placeholder page. I've kept its line pinned on the right so it's there when you glance over."}

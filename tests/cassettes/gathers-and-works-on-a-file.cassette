@@ -1,4 +1,5 @@
-3adce5bee8f7a73c	Task 0.550000
-8e1e733e1ea4fc2d	{"action": "say", "text": "Holding on to your Lisbon packing list — I'll keep it close while you get ready.", "feel": "warm", "keep": ["#2 packing list", "Lisbon trip"], "hand": [{"what": "#2", "why": "You asked me to keep it in mind."}], "gist": "keeping the Lisbon packing list close"}
+3adce5bee8f7a73c	Task 0.400000
+d93d0615a0c0c81e	{"action":"quiet","hand":[{"what":"#2","why":"You handed it to me."}],"keep":["#2"],"gist":"keeping your Lisbon packing list close"}
+31af25fe04704a57	{"action": "put", "kind": "list", "body": {"title": "Packing for Lisbon", "items": [{"text": "passport", "done": false}, {"text": "adapter", "done": false}, {"text": "sun cream", "done": false}]}, "text": "Kept — your Lisbon packing list is safe with me, and I'll hand it back whenever you say.", "hand": [{"what": "#2", "why": "Your packing list, kept."}], "gist": "keeping your Lisbon packing list close"}
 b0cbd15319eee46e	Task 0.950000
-5e64b0806a50d36c	{"action":"show","show_kind":"text","doc":2,"text":"Kept safe since yesterday.","hand":[{"what":"#2","why":"Your Lisbon packing list, kept since yesterday."}]}
+30b456ab0dffa213	{"action":"show","show_kind":"text","doc":2,"text":"Here it is, pulled straight from your list.","feel":"warm","gist":"finding your Lisbon packing list","hand":[{"what":"#2","why":"The Lisbon packing list you asked to keep."}]}

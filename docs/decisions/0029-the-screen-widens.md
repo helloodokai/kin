@@ -103,8 +103,10 @@ and 3D.
 
 - A pin has a **size**, small, medium or large, like a widget: one place, a row, or two rows of a two-place column
   down the right edge. Rule 9 holds: no box, fill or rim; space does the work.
-- A pin has a **picture** the model draws as an SVG when it pins it, and draws again when how it looks changes on a
-  fresh look (sun to rain, a new score). This is the one place the model writes markup for the screen, so it is
+- A pin has a **picture**: an **icon** the model names from kin's drawn set (`ui/icons.js`, names in `pin_icons()`:
+  sun, rain, match, calendar, timer...), named again when how it looks changes on a fresh look (sun to rain), so the
+  same pin always looks the same and sits with the type. Only when nothing in the set fits does the model draw its own
+  SVG. That is the one place the model writes markup for the screen, so it is
   kept narrow: the picture is kept only if it is a whole SVG with no script, handler, embedded page, image or outside
   address (`safe_svg`), and the page shows it as an image, where nothing runs and nothing is fetched. It may animate
   (a stopwatch's hand). It is a line icon in thin strokes of `currentColor`, which the page draws in kin's ink; it

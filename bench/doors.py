@@ -61,6 +61,7 @@ class Doors:
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.dir / "stderr.txt", "w"),
                                      text=True, bufsize=1)
         self.lock, self.next = threading.Lock(), 0
+        self.on_news = None     # on_news(text): kin's news to the page (page_send), as it comes
         self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                 "clientInfo": {"name": "kin-bench", "version": "0"}})
         self.tools = {t["name"]: list(t["inputSchema"].get("properties", {})) for t in self.rpc("tools/list", {})["result"]["tools"]}
@@ -81,6 +82,8 @@ class Doors:
                     continue
                 if m.get("id") == self.next:
                     return m
+                if self.on_news and m.get("method") == "notifications/message" and m.get("params", {}).get("logger") == "page_send":
+                    self.on_news(m["params"]["data"])
 
     def call(self, door, **args):
         r = self.rpc("tools/call", {"name": door, "arguments": args})
@@ -93,15 +96,11 @@ class Doors:
     def wait_jobs(self, jobs, limit=180):
         """Until each job kin began is done, as its job document says (the page hears this as news instead)."""
         import sqlite3, time
-        import select
         began = time.time()
         while jobs and time.time() - began < limit:
             # as the page does, hear kin's news while it works: unread, it fills the pipe (a long answer streams the
             # whole answer so far with every piece) and kin stops, mid-write, until the wait runs out
-            with self.lock:
-                while select.select([self.proc.stdout], [], [], 0)[0]:
-                    if not self.proc.stdout.readline():
-                        break
+            self.hear()
             db = sqlite3.connect(self.dir / "kin.db")
             left = [j for j in jobs if db.execute("SELECT 1 FROM docs WHERE kind = 'job' AND json_extract(body, '$.job') = ? "
                                                   "AND NOT json_extract(body, '$.done')", (j,)).fetchone()]
@@ -109,6 +108,21 @@ class Doors:
             if not left:
                 return
             time.sleep(0.05)
+
+    def hear(self):
+        """Read kin's news waiting on its pipe, between calls (unread, it fills the pipe and kin stops mid-write)."""
+        import select
+        with self.lock:
+            while select.select([self.proc.stdout], [], [], 0)[0]:
+                line = self.proc.stdout.readline()
+                if not line:
+                    break
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                if self.on_news and m.get("method") == "notifications/message" and m.get("params", {}).get("logger") == "page_send":
+                    self.on_news(m["params"]["data"])
 
     def keep_minute(self, now):
         """One minute of kin's keeper at `now` (YYYY-MM-DDTHH:MM): what it would tell, one line each."""

@@ -1,0 +1,4 @@
+{"steps": [
+ {"at": "2026-12-19T08:10", "see": "a calm, nearly empty screen"},
+ {"say": "What is 7 times 8?", "screen": ["56"], "flock": "free"}
+]}

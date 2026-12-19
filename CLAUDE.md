@@ -32,6 +32,7 @@ macOS, so Screen Recording must be allowed again). Its output is in `~/Library/L
     RECORD=1 python3 tests/run.py NAME   # record a new case's model answers once (tests/run.py says how)
     cd bench && VOWC=$VOWC python3 bench.py [groups]     # task bench; BENCH_SUBQ=1 runs it on SubQ
     cd bench && VOWC=$VOWC python3 week.py [days] [times] # a simulated week
+    VOWC=$VOWC python3 journeys/journey.py saturday [4-9]   # a journey, live through the real page; report in journeys/runs/
 
 Every change is tested twice before it merges: `./test.sh` green, and tried by hand in the installed Kin.app
 (after `./run.sh`), with what was checked written in the PR. The foundation is built in the order of

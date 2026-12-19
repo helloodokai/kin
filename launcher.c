@@ -1,6 +1,6 @@
 // Kin.app's front door. However the app is opened (Finder, the Dock, run.sh, or macOS reopening it after a
 // permission), this moves into kin's home, ~/Library/Application Support/kin, and starts kin through kin.sh there,
-// which reads the chosen model and restarts kin when a new one is picked. kin runs as this app's child, so macOS treats it as Kin.app: the
+// which starts kin and the compiler beside it. kin runs as this app's child, so macOS treats it as Kin.app: the
 // Screen Recording permission given to Kin is kin's. What kin prints goes to ~/Library/Logs/kin.log.
 // First it asks kin's keeper, beside it as kin-keeper, to keep time once a minute from now on (ADR 0018): the
 // keeper tells the person what has come even when kin is closed.

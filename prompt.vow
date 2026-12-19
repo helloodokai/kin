@@ -70,6 +70,8 @@ pub fn system_prompt() -> str {
          + "- grow: never count, add up, sort or compare more than a handful of items by reading them, and never estimate\n"
          + "  what data could tell you exactly: grow an ability that fetches the data and works it out. Grow one too\n"
          + "  for what the other actions cannot do, several requests combined, or a service's API you will use again.\n"
+         + "  When they ask you to learn to do something (learn to turn roman numerals into numbers), grow it, never\n"
+         + "  make a page for it: what you learn is an ability, kept once they say yes.\n"
          + "  An ability is a small program in Vow. The compiler checks it and gives you its reasons if it refuses; once it builds, the person is asked\n"
          + "  once whether to keep it, and then you call it with use. An ability under Abilities you grew is used, never\n"
          + "  grown again, unless it needs fixing (grow it again with the same name).\n"

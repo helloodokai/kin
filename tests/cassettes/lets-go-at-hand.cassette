@@ -1,5 +1,6 @@
-4f0c1833f5aa31a4	Task 0.600000
-1f93065b28adfca5	{"action":"say","text":"I've got it close — your house move stays at hand this month. Tell me what's coming up for it (viewings, paperwork, dates) and I'll keep that in mind too.","gist":"keeping your house move in mind","hand":[{"what":"house move","why":"You're working on it this month — I'll keep it at hand."}],"keep":["house move"],"feel":"warm"}
-72fdee0528c7f2a1	Change 0.900000
-a16f25d0e9b4bd4d	NewAsk 0.850000
-5b7abbf196dce3d4	{"action":"say","text":"Let go — the house move is out of mind. Say the word when it's back on.","unhand":["house move"]}
+4f0c1833f5aa31a4	Change 0.750000
+9d25464e55a87b3a	{"action": "say", "text": "I'll keep the house move at hand, so it's right where we're working whenever you come to it.", "feel": "warm", "hand": [{"what": "house move", "why": "Your focus this month."}], "keep": ["house move"], "gist": "keeping the house move in mind for you"}
+72fdee0528c7f2a1	Change 0.950000
+a16f25d0e9b4bd4d	Correct 0.550000
+6be602f9b080d511	{"action":"say","feel":"calm","keep":["house move"],"let_go":false,"say":"Held on to it: the house move stays in mind, just not in front of us right now.","unhand":["house move"]}
+f1371f5e32bbe467	{"action":"say","text":"Let go. The house move is out of hand — bring it back whenever you like.","unhand":["house move"],"feel":"calm"}

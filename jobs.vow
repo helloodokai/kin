@@ -55,7 +55,15 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     if a != "" { return a; }
     let p = json_str(j, "about", "");
     if p == "" { return ""; }
-    return try_ask_json(system_prompt(), p, action_shape(), "");
+    return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
+}
+
+// an answer asked for whole, fitted as a streamed one is, or "" when it is not an action
+pub fn fitted_action(o: str) -> str uses Alloc
+  example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}"), "body", "") == "{\"title\": \"Bank\"}"
+  example fitted_action("") == ""
+{
+    return if json_str(o, "action", "") != "" { action_fit(o) } else { "" };
 }
 
 fn job_body(d: i64, id: i64) -> str uses Db(read), Alloc {
@@ -75,7 +83,7 @@ pub fn action_of(reply: str) -> str uses Alloc
     while b > a and reply[b] != 125u8 { b -= 1; }
     if a < 0 or b <= a { return ""; }
     let o = reply[a..b + 1];
-    return if json_str(o, "action", "") != "" { action_fit(o) } else { "" };
+    return fitted_action(o);
 }
 
 // the words of a say, as far as they have come: "" until the reply is known to be a say

@@ -1,7 +1,7 @@
-ef5234bf9caeb5ac	Task 0.980000
-d5895037bca42939	{"action":"say","feel":"playful","gist":"naming a sourdough starter","text":"Three worth raising: **Bready Mercury**, **Crumbulus**, and **Doughlass Adams**. Whatever you pick, feed it well — it'll outlive most pets."}
-07281ac7f899afa8	Task 0.970000
-14ee9e8ef1a8f210	{"action":"say","text":"The knee-to-chest stretch is a good one: lie on your back, pull one knee gently toward your chest, hold for 20–30 seconds, then switch legs. Two or three rounds each side. Go slowly and breathe — it should feel like a release, not a strain. If it pinches rather than stretches, stop. A warm shower first helps stiff mornings.","feel":"warm"}
-b01885467e61c8e5	LookBack 0.800000
-342e8fb60da5a13e	none of these 0.600000
-cb6470174741a0d4	{"action":"gather","what":"talks","facts":["Yesterday 2026-12-17 they asked about stretches for a stiff lower back and names for a sourdough starter"],"gist":"yesterday's talks, two of them","feel":"warm"}
+ef5234bf9caeb5ac	Task 0.950000
+5eab4bbe79cf78a7	{"action":"say","feel":"playful","text":"Bubbles, Crumb, and Fermento — a cheeky trio: one bubbly, one for the crumb you're hoping for, one with a bit of Italian drama.","gist":"naming a new sourdough starter"}
+07281ac7f899afa8	Task 0.950000
+94a8d8bf8b88f8de	{"action": "say", "text": "Try the knee-to-chest stretch: lie on your back, pull one knee gently toward your chest, hold 20–30 seconds, then swap legs — two or three each side. It eases the deep muscles along the spine without straining anything. Go into it slowly and stop well before any sharp pain; if the stiffness has lasted more than a week or shoots down a leg, that's the moment to see someone about it rather than stretch harder.", "formation": "<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.2\\" stroke-linecap=\\"round\\"><circle cx=\\"6\\" cy=\\"18\\" r=\\"2.2\\"/><path d=\\"M6 16c1-6 3-8 6-8s5 2 5 4\\"/><path d=\\"M17 12c0 3-2 4-4 4\\"/><circle cx=\\"12\\" cy=\\"5\\" r=\\"2\\"/><path d=\\"M10 5c-1 1-2 3-2 5\\"/></svg>", "held": true, "feel": "warm", "gist": "easing a stiff lower back"}
+b01885467e61c8e5	LookBack 0.900000
+730beb4eb1186278	none of these 0.900000
+7fd01fe7592c7aec	{"action":"gather","what":"talks","gist":"yesterday's talks, laid out"}

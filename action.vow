@@ -21,8 +21,13 @@ pub fn action_fit(o: str) -> str uses Alloc
   example json_raw(action_fit("{\"action\": \"put\", \"links\": [{\"to\": \"#5\", \"how\": \"with\"}]}"), "links") == "[{\"to\": 5, \"how\": \"with\"}]"
   example action_fit("{\"action\": \"say\", \"text\": \"Hi\", \"gist\": null}") == "{\"action\": \"say\", \"text\": \"Hi\", \"gist\": null}"
   example action_fit("{\"action\": \"say\", \"text\": \"Hi\", \"odd\": {\"a\": 1}}") == "{\"action\": \"say\", \"text\": \"Hi\", \"odd\": {\"a\": 1}}"
+  example json_str(action_fit("{\"action\": \"put\", \"kind\": \"table\", \"doc\": {\"columns\": [\"a\"], \"rows\": []}}"), "body", "") == "{\"columns\": [\"a\"], \"rows\": []}"
+  example json_i64(action_fit("{\"action\": \"put\", \"kind\": \"table\", \"doc\": {\"columns\": [\"a\"], \"rows\": []}}"), "doc", 0) == 0
 {
-    return kind_guessed(fitted(o, json_schema(action_shape())));
+    // the thing itself written where its number goes ("doc": {...}) is its body
+    let thing = json_raw(o, "doc").trim();
+    let o2 = if thing.starts_with("{") and json_raw(o, "body") == "" { set_field(set_field(o, "body", thing), "doc", "null") } else { o };
+    return kind_guessed(fitted(o2, json_schema(action_shape())));
 }
 
 // a new thing put with no kind is given the one its shape plainly is: a time is an event, items a list
@@ -33,8 +38,13 @@ fn kind_guessed(a: str) -> str uses Alloc
   example json_str(kind_guessed("{\"action\": \"put\", \"kind\": \"note\", \"body\": \"{\\\"at\\\": \\\"x\\\"}\"}"), "kind", "") == "note"
   example json_str(kind_guessed("{\"action\": \"put\", \"text\": \"Pinned.\", \"pin\": [{\"what\": \"tea\"}]}"), "action", "") == "say"
   example json_str(kind_guessed("{\"action\": \"put\", \"text\": \"\"}"), "action", "") == "put"
+  example json_str(json_str(kind_guessed("{\"action\": \"put\", \"kind\": \"event\", \"title\": \"Lunch\", \"at\": \"2026-12-26T13:00\", \"text\": \"Kept.\"}"), "body", ""), "at", "") == "2026-12-26T13:00"
+  example json_str(kind_guessed("{\"action\": \"put\", \"title\": \"Lunch\", \"at\": \"2026-12-26T13:00\", \"text\": \"Kept.\"}"), "kind", "") == "event"
 {
-    if json_str(a, "action", "") != "put" or json_str(a, "kind", "") != "" or json_i64(a, "doc", 0) > 0 { return a; }
+    if json_str(a, "action", "") != "put" or json_i64(a, "doc", 0) > 0 { return a; }
+    // the thing written loose beside the action, not in a body: gathered into one
+    if json_str(a, "body", "") == "" { let loose = loose_body(a); if loose != "" { return kind_guessed(set_field(a, "body", json_quote(loose))); } }
+    if json_str(a, "kind", "") != "" { return a; }
     let body = json_str(a, "body", "");
     // a put with nothing to put, only its side fields (a pin, a fact, a forget), is an answer that carries them
     if body == "" and json_str(a, "text", "") != "" and (json_len(a, "pin") > 0 or json_len(a, "unpin") > 0 or json_len(a, "about") > 0 or json_len(a, "forget") > 0 or json_len(a, "undo") > 0 or json_len(a, "keep") > 0 or json_len(a, "facts") > 0) {
@@ -198,7 +208,7 @@ pub fn to_block(a: str) -> str
   example json_str(to_block("{\"action\": \"ask\", \"title\": \"T\", \"fields\": [{\"name\": \"a\", \"label\": \"A\", \"kind\": \"text\"}]}"), "submit", "") == "Done"
 {
     let k = json_str(a, "action", "");
-    if k == "say" { return say_block(json_str(a, "text", "")); }
+    if k == "say" { return say_block(without_chatter(json_str(a, "text", ""))); }
     if k == "show" {
         // with text: one short line said above what is shown (that it was kept, what it is)
         let said = json_str(a, "text", "").trim();
@@ -207,6 +217,47 @@ pub fn to_block(a: str) -> str
     }
     let submit = json_str(a, "submit", "");
     return f"{{\"type\": \"ask\", \"title\": {json_quote(json_str(a, "title", ""))}, \"fields\": {json_raw(a, "fields")}, \"submit\": {json_quote(if submit == "" { "Done" } else { submit })}}}";
+}
+
+// an answer ends when it is done: a closing offer or "what shall we do?" goes (the suggestions below carry the talk
+// on); a real question, one kin needs answered, stays
+pub fn without_chatter(text: str) -> str uses Alloc
+  example without_chatter("Canberra. Want me to tell you more about it?") == "Canberra."
+  example without_chatter("Hello Sam, nice to meet you. What shall we do first — a list, or your week?") == "Hello Sam, nice to meet you."
+  example without_chatter("Kept — Anna's birthday, 3 May.\nWould you like a reminder?") == "Kept — Anna's birthday, 3 May."
+  example without_chatter("I found two Annas. Which one did you mean?") == "I found two Annas. Which one did you mean?"
+  example without_chatter("Want me to remind you?") == "Want me to remind you?"
+  example without_chatter("It's 9° in Bath.") == "It's 9° in Bath."
+{
+    let t = text.trim();
+    if not t.ends_with("?") { return text; }
+    var cut = -1;
+    for i in 0..t.len - 1 {
+        let c = t[i..i + 1];
+        if (c == "." or c == "!" or c == "\n") and (t[i + 1..i + 2] == " " or t[i + 1..i + 2] == "\n" or c == "\n") { cut = i; }
+    }
+    if cut < 0 { return text; }
+    let last = t[cut + 1..t.len].trim().to_lower();
+    for o in ["want ", "would you like", "shall i", "should i", "shall we", "what shall", "what are we", "what are you up to", "anything else", "need anything", "what's next", "how about", "fancy ", "do you want", "what would you like", "what do you fancy", "what can i", "is there anything"] {
+        if last.starts_with(o) { return t[0..cut + 1].trim(); }
+    }
+    return text;
+}
+
+// a thing's own fields written beside a put's action fields, as one body, or "" when there are none
+fn loose_body(a: str) -> str uses Alloc
+  example loose_body("{\"action\": \"put\", \"kind\": \"event\", \"title\": \"Lunch\", \"at\": \"x\"}") == "{\"title\": \"Lunch\", \"at\": \"x\"}"
+  example loose_body("{\"action\": \"put\", \"kind\": \"event\", \"text\": \"Kept\"}") == ""
+{
+    var parts = list(str);
+    var thing = false;
+    for k in json_keys(a, "") {
+        if " title at until every remind done items name relation email phone birthday address lat lon what amount currency url columns rows labels series ask ".contains(f" {k} ") {
+            parts.push(f"{json_quote(k)}: {json_raw(a, k)}");
+            if k != "title" { thing = true; }
+        }
+    }
+    return if thing { f"{{{join(parts, ", ")}}}" } else { "" };
 }
 
 pub fn say_block(text: str) -> str

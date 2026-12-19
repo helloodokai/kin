@@ -144,7 +144,13 @@ class Page:
         return self.ask({"js": code}, timeout)
 
     def shot(self, path):
-        return self.ask({"path": str(path)})
+        # WebKit now and then fails a snapshot mid-fade; one more try, then the step goes on without its picture
+        for _ in range(2):
+            try:
+                return self.ask({"path": str(path)})
+            except RuntimeError:
+                time.sleep(1)
+        return None
 
     def close(self):
         self.proc.terminate()
@@ -315,11 +321,13 @@ def main():
     for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "SUBQ_API_KEY", "BENCH_SUBQ"):
         os.environ.pop(k, None)
     kin = Doors(grow=True, env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": "",
-                     "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180"})
+                     "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180",
+                     # every model answer kept beside the report, to look into a step (never replayed)
+                     "VOW_MODEL_CASSETTE": str(run / "model.cassette"), "VOW_MODEL_MODE": "record"})
     page = Page(kin, logs)
     m = json.loads(kin.call("settings"))
     print(f"kin runs on {m['model']} ({m['provider']}), deciding with {m['decide'] or 'its own model'}", flush=True)
-    lines, failed = [f"# {name}", "", "kin's store and log: kin.db and stderr.txt here", "", f"model: {m['model']} ({m['provider']})", ""], 0
+    lines, failed = [f"# {name}", "", "kin's store and log: kin.db, stderr.txt and every model answer (model.cassette) here", "", f"model: {m['model']} ({m['provider']})", ""], 0
     try:
         time.sleep(4)   # the page opens and kin says what it says unasked
         for i, s in enumerate(steps, 1):

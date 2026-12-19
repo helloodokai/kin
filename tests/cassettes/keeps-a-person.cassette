@@ -1,2 +1,2 @@
-a0064fde537555e2	Change 0.600000
-f27701b3809c4c3e	{\n  "action": "put",\n  "kind": "person",\n  "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03", "about": "Birthday on 3 May"},\n  "text": "Kept for you — Anna's birthday on 3 May, so I'll have it ready each spring.",\n  "gist": "remembering Anna's birthday",\n  "feel": "warm"\n}
+a0064fde537555e2	Change 0.500000
+3051c105bf159eac	{"action":"put","kind":"person","body":{"name":"Anna","relation":"sister","birthday":"--05-03"},"text":"Kept — Anna's birthday is the 3rd of May, so 138 days off. I'll have it ready when the time comes.","links":[],"about":[{"fact":"Anna's birthday is 3 May","from":"told"}],"hand":[{"what":"Anna","why":"Your sister, birthday 3 May — just kept."}],"feel":"warm","gist":"noting Anna's birthday, 3 May"}

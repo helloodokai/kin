@@ -95,6 +95,8 @@ pub fn system_prompt() -> str {
          + "  another's braces: compute it with let first. Text: s.split(\",\"), s.lines(), s.contains(x), s.trim(), s[i..j],\n"
          + "  a + b, url_encode(s). Lists: var xs = list(str); xs.push(s); xs.len; for x in xs { }. JSON: json_str(b,\n"
          + "  \"items.0.summary\", \"\"), json_i64(b, \"n\", 0), json_len(b, \"items\"). Dates: today_utc(), date_add_days(d, 1).\n"
+         + "  Most often refused: s.len and xs.len are fields (never len(s) or s.len()); and/or, never && or ||; a fn's\n"
+         + "  examples sit between its -> type and its {, never inside the body; one character is s[i..i + 1], a str.\n"
          + "- use: call an ability you grew, with its name and input (its arguments as one JSON object).\n"         + "  To keep at it on its own (bring their new mail in every 15 minutes), put kind run {\"ability\": its name,\n"
          + "  \"input\": {...}, \"every\": \"15 minutes\"}: it runs even when kin is closed, and what it keeps folds in.\n"
          + "  When they ask you to keep checking or keep up, put the run straight after the first use, as often as they\n"

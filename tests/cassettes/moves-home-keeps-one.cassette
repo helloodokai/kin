@@ -1,6 +1,6 @@
-276c1fa122e4d541	Change 0.600000
-37e30cb959ed4af7	{"action": "say", "about": [{"fact": "They live in Leeds", "from": "told"}], "feel": "warm", "gist": "noting you're in Leeds", "text": "Noted — Leeds it is. Anything you'd like me to keep an eye on there, weather, trains, things on?"}
+276c1fa122e4d541	Task 0.600000
+7c7f1702953726d0	{"about":[{"fact":"Lives in Leeds","from":"told"}],"feel":"warm","text":"Noted — Leeds it is. That'll shape things like weather and travel whenever they come up.","gist":"settling in, learning about you"}
+9d4b6418fd5f0da8	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"facts\\":[\\"They live in Leeds\\"],\\"about\\":[{\\"fact\\":\\"Lives in Leeds\\",\\"from\\":\\"told\\",\\"replaces\\":null}],\\"text\\":\\"Leeds it is — I'll keep that in mind. It shapes what I reach for: local trains, weather, the nearest places. Anything Leeds-specific I can pull up whenever you like.\\",\\"feel\\":\\"warm\\",\\"gist\\":\\"getting to know you: Leeds\\"}"}],"stop":"end_turn","in":8133,"out":88}
 a94ebd05a3389c54	Change 0.900000
-f29dad8709015805	Correct 0.850000
-226fe5d1a671fbb9	{"action":"put","kind":"about","doc":5,"body":{"text":"They live in Bath."},"text":"Bath it is — I've updated that. Anything you'd like me to keep an eye on there?","about":[{"fact":"They live in Bath","from":"told","replaces":5}]}
-1d7615fdc8c8988a	{"action":"say","about":[{"fact":"They live in Bath","from":"told","replaces":5}],"facts":["Moved from Leeds to Bath, December 2026"],"forget":[5],"gist":"Now keeping you right about Bath","text":"Bath it is — I've swapped Leeds out for Bath. Anything you'd like me to keep an eye on here, weather, trains, things on?"}
+f29dad8709015805	Correct 0.900000
+561a52c0a090ee3a	{"action":"say","text":"Ah, Bath it is — I've updated where you live, so trains, weather and the nearest places will now point that way. Lovely spot with the abbey at its centre.","gist":"you've moved from Leeds to Bath","about":[{"fact":"Lives in Bath","from":"told","replaces":5}],"feel":"warm"}

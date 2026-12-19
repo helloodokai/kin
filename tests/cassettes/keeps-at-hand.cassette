@@ -1,8 +1,7 @@
-ff2d596566724550	Change 0.550000
-0ad1b8714c0cb500	{"action":"put","kind":"person","body":{"name":"Anna Price","birthday":"--05-03","relation":"friend"},"text":"Kept Anna with her birthday on 3 May — I'll remember it each year. The next one is in about 137 days, a while off yet.","feel":"warm"}
-f21d73b677ecf78b	Task 0.700000
-a39bea796fb0b2d5	NewAsk 0.850000
-ed9789b4eb035413	{"action":"say","feel":"warm","gist":"Anna's birthday kept, keeping her in mind","hand":[{"what":"#6","why":"Anna, kept with her birthday"}],"keep":["#6"],"text":"I'll keep Anna Price close at hand for now — easy to pull up whenever you need her."}
-008e23d2deb9736f	Task 0.800000
-1a208c1b5a905d3d	
-fd3e2a83193bb393	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Anna's birthday is 3 May — the next one is in 134 days, on Sunday 3 May 2027.\\",\\"feel\\":\\"warm\\",\\"gist\\":\\"keeping Anna in mind\\",\\"hand\\":[{\\"what\\":\\"#6\\",\\"why\\":\\"You kept her with me.\\"}]}"}],"stop":"end_turn","in":8314,"out":63}
+ff2d596566724550	Task 0.600000
+3c833828b53d375f	{"action": "put", "kind": "person", "body": {"name": "Anna Price", "birthday": "--05-03", "relation": "friend"}, "text": "Anna's in now — her birthday's kept for 3 May every year. Next one is in 137 days, a Sunday, and I'll let you know as it gets close.", "gist": "Keeping Anna Price's birthday, 3 May", "feel": "warm", "hand": [{"what": "Anna Price", "why": "Your friend, birthday 3 May — just kept her."}]}
+f21d73b677ecf78b	Task 0.900000
+a39bea796fb0b2d5	NewAsk 0.800000
+a245fcb63d952d08	I've got her close — Anna will stay in mind, and I'll nudge you as her birthday draws near.{"action": "say", "text": "Got it — Anna stays in mind. I'll keep her close and nudge you as the 3rd of May draws near.", "gist": "Keeping Anna's birthday in mind", "feel": "warm", "hand": [{"what": "#6", "why": "Anna, whose birthday you asked me to keep in mind."}], "keep": ["#6"]}
+008e23d2deb9736f	Task 0.850000
+a39db010d67db39a	{"action":"say","text":"Anna's birthday is 3 May — the next one lands on a Sunday, 137 days away.","feel":"warm","hand":[{"what":"#6","why":"You asked for her birthday."}],"gist":"Anna Price — birthday 3 May"}

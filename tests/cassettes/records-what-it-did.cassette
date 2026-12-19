@@ -1,5 +1,5 @@
-2349fb43dbc67732	Task 0.900000
-49ac849bd645bd3d	{"action":"put","kind":"list","body":{"title":"Groceries","items":[{"text":"milk","done":false},{"text":"eggs","done":false}]},"text":"Groceries list is in, with milk and eggs on it.","gist":"starting their groceries list"}
+2349fb43dbc67732	Task 0.980000
+c46ec3e0cc8c0c3f	{"action":"put","body":{"items":[{"done":false,"text":"milk"},{"done":false,"text":"eggs"}],"title":"Groceries"},"kind":"list","text":"Your Groceries list is ready with milk and eggs.","feel":"warm","gist":"starting a Groceries list"}
 d15e24d57c96893b	Recall 0.950000
 e52c5bf1de9d25bd	NewAsk 0.900000
-4a632d211b3a1363	{"action":"gather","what":"talks","gist":"your groceries list, and what I did today","hand":[{"what":"#5","why":"The Groceries list I made this morning."}]}
+f9a70040b3f146e7	{"action":"say","text":"Only one thing so far: I kept your Groceries list with milk and eggs a few minutes ago. I'm glad to take on more whenever you like.","feel":"warm","gist":"keeping a Groceries list going"}

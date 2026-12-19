@@ -1,13 +1,12 @@
-// The perch (ADR 0032): kin's icon in the menu bar, whose drop-down says whether kin is watching and what it
-// thinks you are doing, and pauses watching.
+// The perch (ADR 0032): kin's icon in the menu bar. Its drop-down shows the window you are in and what kin thinks
+// you are doing, takes an ask about it (ADR 0033), and pauses watching.
 const $ = (id) => document.getElementById(id);
+const FADE = 420;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function show(p) {
-  $("state").textContent = p.blind ? "Can't see the screen"
-    : p.watching ? "Watching"
-    : p.until ? `Paused until ${p.until}` : "Paused";
-  $("doing").textContent = p.blind ? "Allow Screen Recording for Kin in System Settings, Privacy & Security."
-    : p.watching && p.doing ? `${p.doing[0].toUpperCase()}${p.doing.slice(1)}${p.app ? `, in ${p.app}` : ""}.` : "";
+  $("state").textContent = p.blind ? "kin can't see the screen"
+    : p.watching ? "kin is watching" : p.until ? `kin is paused until ${p.until}` : "kin is paused";
   $("pause").hidden = !p.watching;
   $("stop").hidden = !p.watching;
   $("resume").hidden = p.watching;
@@ -15,9 +14,64 @@ function show(p) {
   $("offered").textContent = p.offer || "";
 }
 
-async function refresh() {
-  try { show(JSON.parse(await vow.perch())); } catch (e) { $("state").textContent = "kin is starting"; }
+// something forms in, or dissolves out, never pops
+async function form(el, on) { el.classList.toggle("gone", !on); if (!on) await wait(FADE); }
+
+// the window in front of them: a picture, its app and title, and what kin saw them doing
+let app = "";
+async function glance() {
+  let g = {};
+  try { g = JSON.parse(await vow.perch_glance()); } catch (_) { return; }
+  app = g.app || "";
+  if (g.picture) { $("seen").src = `data:image/png;base64,${g.picture}`; $("seen").hidden = false; form($("seen"), true); }
+  else { await form($("seen"), false); $("seen").hidden = true; }
+  const doing = g.doing ? ` · ${g.doing[0].toUpperCase()}${g.doing.slice(1)}` : "";
+  $("where").innerHTML = "";
+  if (app) { const b = document.createElement("b"); b.textContent = app; $("where").append(b, `${g.title ? ` · ${g.title}` : ""}${doing}`); }
+  else $("where").textContent = "No other window in front";
+  form($("where"), true);
 }
+
+// what kin says back, as it comes; the ask mulls while kin works
+let answer = "";
+async function listen() {
+  let a = {};
+  try { a = JSON.parse(await vow.perch_answer()); } catch (_) { return; }
+  if (!a.asked) return;
+  if (a.working) { $("ask").value = a.asked; $("ask").classList.add("mulling"); $("ask").disabled = true; return; }
+  $("ask").classList.remove("mulling");
+  if (a.answer === answer) return;
+  answer = a.answer;
+  $("ask").value = a.asked; $("ask").disabled = true;
+  $("answer").textContent = answer;
+  $("type").textContent = `Type it into ${a.app}`;
+  $("type").hidden = !a.app;
+  $("done").hidden = false;
+  form($("answer"), true); form($("done"), true);
+}
+
+async function ask() {
+  const text = $("ask").value.trim();
+  if (!text) return;
+  $("ask").disabled = true; $("ask").classList.add("mulling");
+  await vow.perch_ask(text);
+}
+
+async function clear() {
+  await Promise.all([form($("answer"), false), form($("done"), false)]);
+  $("done").hidden = true; answer = "";
+  $("ask").value = ""; $("ask").disabled = false; $("ask").classList.remove("mulling");
+  await vow.perch_clear();
+  $("ask").focus();
+}
+
+$("ask").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
+$("ask").addEventListener("input", () => { $("ask").style.height = "auto"; $("ask").style.height = `${$("ask").scrollHeight}px`; });
+$("take").onclick = () => vowWindow.show();
+$("copy").onclick = async () => { await navigator.clipboard.writeText(answer); $("copy").textContent = "Copied"; await wait(1400); $("copy").textContent = "Copy"; };
+// typed only on this click, into the app they asked from, where their cursor is; never sent
+$("type").onclick = async () => { const ok = await vow.perch_type(answer); $("type").textContent = ok ? "Typed" : `Couldn't reach ${app}`; };
+$("clear").onclick = clear;
 
 $("pause").onclick = async () => show(JSON.parse(await vow.pause_watching(60)));
 $("stop").onclick = async () => show(JSON.parse(await vow.pause_watching(0)));
@@ -26,6 +80,13 @@ $("yes").onclick = async () => { show(JSON.parse(await vow.take_offer())); vowWi
 $("no").onclick = async () => show(JSON.parse(await vow.decline_offer()));
 $("open").onclick = () => vowWindow.show();
 
-refresh();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+async function refresh() {
+  try { show(JSON.parse(await vow.perch())); } catch (e) { $("state").textContent = "kin is starting"; }
+}
+async function opened() {
+  refresh(); listen();
+  if (!$("ask").disabled) { glance(); $("ask").focus(); }
+}
+opened();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) opened(); });
+setInterval(() => { if (!document.hidden) { refresh(); listen(); } }, 800);

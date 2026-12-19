@@ -134,6 +134,78 @@ pub fn decline_offer() -> str uses Db, Clock {
     return perch();
 }
 
+// ---- asking from the perch (ADR 0033): a few words about the window they are in, answered in the perch or in kin ----
+
+// the window they are in, for the perch to show: its app and title, what kin last saw them doing, and a small
+// picture of it, seen now and never kept
+pub fn perch_glance() -> str uses Screen, Db, Clock {
+    let d = open();
+    let ws = windows();
+    let i = seen_window(ws);
+    let st = watch_state(d);
+    if i < 0 { return f"{{\"app\": \"\", \"title\": \"\", \"doing\": {json_quote(json_str(st, "doing", ""))}, \"picture\": \"\"}}"; }
+    let app = json_str(ws, f"{i}.app", "");
+    let shot = screen_shot(app, 720);
+    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(clip(json_str(ws, f"{i}.title", ""), 90))}, \"doing\": {json_quote(if json_str(st, "app", "") == app { json_str(st, "doing", "") } else { "" })}, \"picture\": {json_quote(if shot == "" { "" } else { base64_encode(shot) })}}}";
+}
+
+// they ask from the perch: kin looks at their window now, while it is still in front, and keeps the ask for kin's
+// window to take, which works it as its own and tells the perch the answer (perch_answer)
+pub fn perch_ask(text: str) -> bool uses Screen, Db, Clock {
+    let d = open();
+    if text.trim() == "" { return false; }
+    let l = look(d);
+    let ws = windows();
+    let i = seen_window(ws);
+    let app = if i < 0 { "" } else { json_str(ws, f"{i}.app", "") };
+    let title = if i < 0 { "" } else { clip(json_str(ws, f"{i}.title", ""), 90) };
+    let st = watch_state(d);
+    let asked = f"{{\"text\": {json_quote(text.trim())}, \"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"seen\": {if l.ok { json_i64(latest_doc(d, "seen"), "id", 0) } else { 0 }}}}";
+    save_watch(d, set_field(set_field(set_field(st, "perch_ask", json_quote(asked)), "perch_taken", "false"), "perch_answer", "\"\""));
+    return true;
+}
+
+// the ask from the perch not yet taken, once, for kin's window: {text, app, title, seen}, or ""
+pub fn perch_asked() -> str uses Db {
+    let d = open();
+    let st = watch_state(d);
+    if json_bool(st, "perch_taken", true) { return ""; }
+    save_watch(d, set_field(st, "perch_taken", "true"));
+    return json_str(st, "perch_ask", "");
+}
+
+// kin's window tells the perch what it answered ("" while it works)
+pub fn perch_answered(text: str) -> bool uses Db {
+    let d = open();
+    save_watch(d, set_field(watch_state(d), "perch_answer", json_quote(text)));
+    return true;
+}
+
+// what the perch shows of its ask: {asked, app, answer, working}
+pub fn perch_answer() -> str uses Db {
+    let d = open();
+    let st = watch_state(d);
+    let asked = json_str(st, "perch_ask", "");
+    let answer = json_str(st, "perch_answer", "");
+    return f"{{\"asked\": {json_quote(json_str(asked, "text", ""))}, \"app\": {json_quote(json_str(asked, "app", ""))}, \"answer\": {json_quote(answer)}, \"working\": {if asked != "" and answer == "" { "true" } else { "false" }}}}";
+}
+
+// typed into the app they asked from, on their click of that one button in the perch, where their cursor is
+pub fn perch_type(text: str) -> bool uses Control, Db {
+    let d = open();
+    let app = json_str(json_str(watch_state(d), "perch_ask", ""), "app", "");
+    let typed = type_into(app, text);
+    if typed { record(d, f"Typed into {app} with your yes, from the menu bar", 0); }
+    return typed;
+}
+
+// the perch's ask is done with: what it showed goes
+pub fn perch_clear() -> bool uses Db {
+    let d = open();
+    save_watch(d, set_field(set_field(set_field(watch_state(d), "perch_ask", "\"\""), "perch_answer", "\"\""), "perch_taken", "true"));
+    return true;
+}
+
 // their own things kin might see on screen, newest first, one a line: "#12 person: Ruth"
 fn things_named(d: i64) -> str uses Db(read), Alloc {
     let rows = db_query(d, "SELECT id, kind, coalesce(json_extract(body, '$.title'), json_extract(body, '$.name'), '') AS name FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) ORDER BY id DESC LIMIT 60", list(str));
@@ -2852,6 +2924,13 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     t.active = t.outcome != "";
     if given > 0 { t.docs = given_line(d, given); }
     if given > 0 and json_str(get_doc(d, given), "kind", "") == "photo" { t.image = given; }
+    // asked from the perch (ADR 0033): the window they were in when they asked is seen with it
+    let seen = json_i64(input, "seen", 0);
+    if seen > 0 and json_str(get_doc(d, seen), "kind", "") == "seen" {
+        t.image = seen;
+        let window = clip(json_str(input, "window", ""), 120);
+        noted(t, f"they asked from the menu bar about the window in front of them, {window}: you can see it now, the picture is gone after this turn. What they ask about is in it (this email, this page); anything to put into that app (a reply, a sentence) is said in full, never typed unless they ask");
+    }
     if t.fresh and t.active and given == 0 {
         let recipe = proven_recipe(d, t.outcome);
         for i in 0..json_len(recipe, "steps") {

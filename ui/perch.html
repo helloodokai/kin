@@ -12,25 +12,46 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body { background: var(--bg); color: var(--ink); font: 300 14px/1.5 system-ui, -apple-system, sans-serif;
-    padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; -webkit-user-select: none; user-select: none; }
-  #state { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
-  #doing { color: var(--soft); min-height: 3em; transition: opacity var(--fade) ease; }
-  #doing:empty { opacity: 0; }
-  nav { margin-top: auto; display: flex; gap: 16px; font-size: 12px; }
+    padding: 18px 20px 14px; display: flex; flex-direction: column; gap: 10px; -webkit-user-select: none; user-select: none; }
+  /* things form out of a soft blur and dissolve back into it, never popping in (the look: motion) */
+  .forms { transition: opacity var(--fade) ease, filter var(--fade) ease; }
+  .forms.gone { opacity: 0; filter: blur(6px); }
+  #state { font-size: 12px; color: var(--soft); letter-spacing: .01em; }
+  /* the window they are in, small, as a picture sits in kin: soft corners, no frame */
+  #seen { width: 100%; max-height: 190px; object-fit: cover; object-position: top; border-radius: 8px; display: block; }
+  #where { color: var(--soft); min-height: 1.5em; }
+  #where b { color: var(--ink); font-weight: 400; }
+  /* the line to ask on: kin's composer, smaller; borderless, the words are the only thing there */
+  #ask { width: 100%; font: inherit; font-size: 17px; font-weight: 400; color: var(--ink); background: transparent; border: 0;
+    border-top: 1px solid var(--line); padding: 10px 0 4px; outline: none; resize: none; line-height: 1.45; min-height: 2.2em; max-height: 6em; }
+  #ask::placeholder { color: var(--soft); opacity: .7; }
+  #ask.mulling { animation: mulling 2.8s ease-in-out infinite; }
+  @keyframes mulling { 0%, 100% { opacity: .4; } 50% { opacity: .8; } }
+  #answer { flex: 1; overflow-y: auto; font-size: 15px; line-height: 1.55; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+  nav { display: flex; gap: 16px; font-size: 12px; flex-wrap: wrap; }
   button { all: unset; cursor: default; color: var(--soft); transition: color var(--fade) ease; }
   button:hover { color: var(--ink); }
+  .lead { color: var(--ink); font-weight: 600; }
+  #watch { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
   #offer { border-top: 1px solid var(--line); padding-top: 8px; }
   #offered { margin: 0 0 6px; font-weight: 400; }
-  #offer nav { margin: 0; }
-  #yes { color: var(--ink); font-weight: 600; }
-  [hidden] { display: none; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div id="state"></div>
-<div id="doing"></div>
-<div id="offer" hidden><p id="offered"></p><nav><button id="yes">Yes</button><button id="no">Not now</button></nav></div>
-<nav>
+<img id="seen" class="forms gone" alt="">
+<div id="where" class="forms gone"></div>
+<textarea id="ask" rows="1" placeholder="Ask kin about this…"></textarea>
+<div id="answer" class="forms gone"></div>
+<nav id="done" class="forms gone" hidden>
+  <button id="take" class="lead">Take it to kin</button>
+  <button id="copy">Copy</button>
+  <button id="type" hidden></button>
+  <button id="clear">Done</button>
+</nav>
+<div id="offer" hidden><p id="offered"></p><nav><button id="yes" class="lead">Yes</button><button id="no">Not now</button></nav></div>
+<nav id="watch">
   <button id="pause">Pause for an hour</button>
   <button id="stop">Pause</button>
   <button id="resume" hidden>Watch again</button>

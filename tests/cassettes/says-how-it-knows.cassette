@@ -1,5 +1,5 @@
-1fb3cdab041a59d7	Change 0.300000
-4dd15dca60537441	{"action":"say","text":"Noted — I'll keep it in mind whenever we plan meals, recipes or eating out together. No more guessing about what's on your plate.","about":[{"fact":"Vegetarian","from":"told"}],"feel":"warm","gist":"you're vegetarian — noted"}
-340c1e7244397dfe	Recall 0.900000
+1fb3cdab041a59d7	Change 0.400000
+2837f23134549e33	{"action":"say","text":"Noted, and it'll shape what I suggest — recipes, restaurants, anything with a menu. Tell me when you're hungry and I'll keep it meat-free.","feel":"warm","about":[{"fact":"They are vegetarian","from":"told"}],"gist":"Getting to know you — vegetarian noted"}
+340c1e7244397dfe	Recall 0.850000
 8187704642a56a19	Correct 0.600000
-033a55102cdae826	{"action":"say","feel":"warm","text":"You told me yourself, yesterday — you said \\"I'm vegetarian\\", and I kept it as a fact about you. It stays in what I know until you tell me it's changed, so I won't ask again."}
+764cef1225d25dbe	{"action":"say","text":"You told me yourself, yesterday — you said \\"I'm vegetarian,\\" and I kept it with a note of when and how I learned it. If that's wrong or has changed, tell me and I'll set it right.","feel":"warm"}

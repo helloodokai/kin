@@ -1446,6 +1446,15 @@ fn hand_entry(key: str, why: str, at: i64) -> str uses Alloc
 
 // the conversation's things with one more come to hand, or one already there brought up to now: it keeps its place
 // on the edge and takes the newer why. Past HAND_MAX, the one least lately talked about goes
+// whether this key is at hand already
+fn hand_has(hand: List[str], key: str) -> bool
+  example hand_has(list_of([hand_entry("#1", "a", 1)]), "#1")
+  example not hand_has(list_of([hand_entry("#1", "a", 1)]), "#2")
+{
+    for e in hand { if json_str(e, "key", "") == key { return true; } }
+    return false;
+}
+
 fn handed(hand: List[str], key: str, why: str) -> List[str] uses Alloc
   example handed(list(str), "#1", "a").len == 1
   example handed(list(str), "", "a").len == 0
@@ -1983,6 +1992,8 @@ fn claims_done(text: str) -> bool uses Alloc
   example claims_done("Gone. I'll not hold the caffeine thing against you.")
   example claims_done("Moved to 11am on Friday, with your 30-minute reminder.")
   example claims_done("Saturday tea with Anna, 4pm, in the diary.")
+  example claims_done("Your invoice reminder is set. It repeats on the first Monday.")
+  example not claims_done("The sun sets at 4pm.")
   example not claims_done("It's 9 degrees and raining in Bath.")
   example not claims_done("Canberra is the capital of Australia.")
   example not claims_done("Want me to remind you?")
@@ -1990,7 +2001,7 @@ fn claims_done(text: str) -> bool uses Alloc
   example not claims_done("Settled, then: Lisbon in May.")
 {
     let w = text.to_lower().replace("’", "'").trim();
-    for c in ["i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar"] {
+    for c in ["i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", " is set", "'s set", " are set", " is saved", " is kept", " is noted", " is booked", "setting a reminder"] {
         if w.contains(c) { return true; }
     }
     // or it opens by saying so: Noted. Done, ... Gone ... Deleted ...
@@ -2667,7 +2678,7 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Rand, 
     // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.
     let seen = if t.image > 0 { t.image } else { hand_photo(d, t.hand) };
     if seen > 0 {
-        return act(d, t, try_ask_json_image(system_prompt(), p, action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), ""));
+        return act(d, t, fitted_action(try_ask_json_image(system_prompt(), p, action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), "")));
     }
     t.jobs = list_of([start_step(d, p)]);
     return waiting_on("", "think", t.jobs);
@@ -2870,6 +2881,11 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
         return show_block(d, t, kind, on, "");
     }
     if w.ok and recipe_step(a) != "" { t.steps.push(recipe_step(a)); }
+    // a thing of theirs just made (a list, an event, a person) is what the answer is about, so it comes to hand
+    if k == "put" and w.ok and changed == 0 and t.pin == "" and not t.unasked and at_hand_kind(json_str(a, "kind", "")) {
+        let made = json_i64(latest_doc(d, json_str(a, "kind", "")), "id", 0);
+        if made > 0 and not hand_has(t.hand, f"#{made}") { t.hand = handed(t.hand, f"#{made}", "Just kept."); }
+    }
     // a kept "when" is confirmed at once, in plain words, with no second model call
     if k == "put" and w.ok and json_str(a, "kind", "") == "when" and changed == 0 {
         t.restyle = false;   // a reminder is never a new look at the last answer
@@ -3002,7 +3018,8 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model {
     let first = try_ask_system(out_of_steps(), asked, "").trim();
     // an answer that shows kin's workings (ids, documents, refusals) is asked for once more, from the facts alone
     let told = if speaks_workings(first) { try_ask_system(out_of_steps(), f"They want: {t.outcome}\nFacts found:\n{join(t.facts, "\n")}", "").trim() } else { first };
-    let text = if told == "" or speaks_workings(told) { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { told };
+    // it never tells them something is kept or set when nothing was this turn
+    let text = if told == "" or speaks_workings(told) or (claims_done(told) and not did_keep(t.recent)) { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { told };
     heard(t, text);
     t.screen = f"said: {clip(text, 300)}";
     return f"[{say_block(text)}]";

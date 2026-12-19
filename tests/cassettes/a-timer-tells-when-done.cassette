@@ -1,6 +1,5 @@
 46b5dfc53cedf7be	Task 1.000000
-e4a09d7c15620746	{"action":"pin","pin":[{"what":"Tea timer","until":"2026-12-18T15:10:00","size":"medium","svg":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><circle cx=\\"12\\" cy=\\"13\\" r=\\"8\\"/><line x1=\\"12\\" y1=\\"13\\" x2=\\"16\\" y2=\\"9\\"/><line x1=\\"9\\" y1=\\"3\\" x2=\\"15\\" y2=\\"3\\"/><line x1=\\"12\\" y1=\\"3\\" x2=\\"12\\" y2=\\"5\\"/></svg>"}],"text":"Ten minutes, starting now. I'll tell you when the tea's ready.","feel":"warm","gist":"ten minute tea timer, steeping"}
-8500f13df59e7ec6	{"action": "say", "text": "Ten minutes, and I've set it running — tea at 15:10.", "pin": [{"what": "tea timer", "until": "2026-12-18T15:10:00", "size": "medium", "svg": "<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><circle cx=\\"12\\" cy=\\"13\\" r=\\"8\\"/><path d=\\"M12 13V8\\"/><path d=\\"M9 3h6M12 13l3-2\\"/></svg>"}], "feel": "bright"}
-a68a93a0ce5e08bb	Change 0.950000
-aa966cf7f4f2dd5d	NewAsk 0.900000
-c90319f8c7a4ca92	{"action":"say","text":"Down it comes — the tea timer's gone.","unpin":["tea timer"],"gist":"tea timer, pinned then taken down","feel":"calm","hand":[]}
+70f2b8ad5416efb4	{"action":"put","pin":[{"what":"tea timer","until":"2026-12-18T15:10:00","svg":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><circle cx=\\"12\\" cy=\\"13\\" r=\\"8\\"/><line x1=\\"12\\" y1=\\"13\\" x2=\\"15.5\\" y2=\\"9.5\\"/><line x1=\\"9\\" y1=\\"2.5\\" x2=\\"15\\" y2=\\"2.5\\"/><line x1=\\"12\\" y1=\\"2.5\\" x2=\\"12\\" y2=\\"5\\"/></svg>"}],"text":"Your tea timer's on — ten minutes, counting down.","feel":"warm"}
+a68a93a0ce5e08bb	Change 0.900000
+aa966cf7f4f2dd5d	Correct 0.600000
+4192bfd26c454bd9	{"action": "say", "text": "Taken down — timer's off.", "unpin": ["tea timer"], "gist": "tea timer pinned, then taken down"}

@@ -22,8 +22,9 @@ allow Fs(write, "Downloads");
 allow Open;
 // sight (ADR 0015, 0032): kin may look at the window the person is in, when they ask and while it watches, never its own.
 allow Screen;
-// typing in another app (ADR 0032): on a yes to that one thing, kin brings the app forward and types words there.
-// It never clicks; the step that does it asks every time, and Vow waits while the person is using the keyboard
+// working another app: on a yes to that one thing, kin brings the app forward and types words there (ADR 0032);
+// it scrolls and presses parts of the app behind kin to find what they asked about, and a press that sends, posts,
+// deletes, pays or changes anything asks first (ADR 0034). Vow waits while the person is using the keyboard
 allow Control;
 // watching (ADR 0032): kin tells the person, as Kin, when it can help with what it sees
 allow Notify;

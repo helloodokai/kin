@@ -1,6 +1,6 @@
 # 0015: Sight: kin looks at the screen, never controls it
 
-Status: accepted
+Status: accepted; revised by ADR 0032 (kin watches always, and acts in other apps on a yes)
 Scope: the `look` action; `look` in main.vow, `seen_window` in turn.vow; `allow Screen` in vow.policy
 
 ## Context

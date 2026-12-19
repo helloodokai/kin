@@ -11,6 +11,8 @@ function show(p) {
   $("pause").hidden = !p.watching;
   $("stop").hidden = !p.watching;
   $("resume").hidden = p.watching;
+  $("offer").hidden = !p.offer;
+  $("offered").textContent = p.offer || "";
 }
 
 async function refresh() {
@@ -20,6 +22,8 @@ async function refresh() {
 $("pause").onclick = async () => show(JSON.parse(await vow.pause_watching(60)));
 $("stop").onclick = async () => show(JSON.parse(await vow.pause_watching(0)));
 $("resume").onclick = async () => show(JSON.parse(await vow.resume_watching()));
+$("yes").onclick = async () => { show(JSON.parse(await vow.take_offer())); vowWindow.show(); };
+$("no").onclick = async () => show(JSON.parse(await vow.decline_offer()));
 $("open").onclick = () => vowWindow.show();
 
 refresh();

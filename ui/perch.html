@@ -19,12 +19,17 @@
   nav { margin-top: auto; display: flex; gap: 16px; font-size: 12px; }
   button { all: unset; cursor: default; color: var(--soft); transition: color var(--fade) ease; }
   button:hover { color: var(--ink); }
+  #offer { border-top: 1px solid var(--line); padding-top: 8px; }
+  #offered { margin: 0 0 6px; font-weight: 400; }
+  #offer nav { margin: 0; }
+  #yes { color: var(--ink); font-weight: 600; }
   [hidden] { display: none; }
 </style>
 </head>
 <body>
 <div id="state"></div>
 <div id="doing"></div>
+<div id="offer" hidden><p id="offered"></p><nav><button id="yes">Yes</button><button id="no">Not now</button></nav></div>
 <nav>
   <button id="pause">Pause for an hour</button>
   <button id="stop">Pause</button>

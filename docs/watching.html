@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kin: watching, ready when you come back (mock-up)</title>
+<!-- A mock-up of kin watching (ADR 0032): while you work in other apps kin gathers quietly, bringing things to hand
+     and pinning what you'll need, and offers nothing. Come back and it is ready; ask, and the help is already
+     half done. The flock is the real one (ui/presence.js); the rest is drawn by hand. Arrows or the dots to move.
+     ?at=N to open on a step, ?theme=light|dark -->
+<style>
+:root { --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; }
+:root[data-theme="dark"] { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+  font: 300 18px/1.6 system-ui, -apple-system, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5; }
+
+/* watching: kin's own screen while you work elsewhere; the room is still and a little quieter, only the flock moves */
+#room { position: fixed; inset: 0; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
+body.away #room { opacity: .8; }
+
+.part { position: fixed; opacity: 0; filter: blur(8px); pointer-events: none;
+  transition: opacity 1s cubic-bezier(.2,.7,.2,1), filter 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
+.part.on { opacity: 1; filter: none; pointer-events: auto; }
+
+/* the thread: the gist firm; while watching, what kin sees you doing, soft beneath it */
+#thread { top: 46px; left: 28px; }
+#gist { font-size: 17px; font-weight: 600; }
+#note { font-size: 13px; font-weight: 500; opacity: .55; margin-top: .2em; transition: opacity .8s ease; }
+#note.swap { opacity: 0; }
+#mode { font-size: 11px; letter-spacing: .08em; text-transform: lowercase; color: var(--soft); margin-bottom: .35em; }
+
+/* the edge: things at hand, each as itself */
+.at { position: fixed; left: 22px; display: flex; align-items: center; gap: 10px; opacity: 0; filter: blur(6px);
+  transition: opacity .9s ease, filter .9s ease, top .9s cubic-bezier(.4,0,.2,1); z-index: 4; }
+.at.on { opacity: .55; filter: none; }
+.at.on.lit { opacity: 1; }
+.mark { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; letter-spacing: .03em;
+  box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+.at.event .mark { font-size: 10px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.at.message .mark { border-radius: 8px; font-size: 10px; }
+.at.subject .mark { width: 8px; height: 8px; margin: 0 13px; box-shadow: none; background: var(--soft); opacity: .7; }
+.at .name { font-size: 12px; color: var(--soft); max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.at .new { font-size: 10px; color: var(--accent); margin-left: -4px; opacity: 0; transition: opacity .8s ease; }
+.at.fresh .new { opacity: 1; }
+
+/* pins: down the right edge, faint until looked at */
+.pin { position: fixed; right: 28px; width: 190px; text-align: right; opacity: 0; filter: blur(6px);
+  transition: opacity .9s ease, filter .9s ease, top .9s cubic-bezier(.4,0,.2,1); z-index: 4; }
+.pin.on { opacity: .6; filter: none; }
+.pin .w { font-size: 11px; letter-spacing: .04em; color: var(--soft); }
+.pin .v { font-size: 20px; font-weight: 400; line-height: 1.25; }
+.pin .l { font-size: 12px; color: var(--soft); }
+
+/* the answer */
+#answer { left: 50%; top: 50%; width: min(520px, 62vw); transform: translate(-50%, -46%); }
+#answer.on { transform: translate(-50%, -50%); }
+#answer p { margin: 0 0 .7em; }
+#answer .draft { border-left: 1px solid var(--line); padding-left: 16px; font-size: 16px; }
+#answer .ask { margin-top: 14px; font-size: 16px; }
+#answer .ask b { font-weight: 400; color: var(--accent); margin-right: 18px; }
+#answer .ask span { font-size: 13px; color: var(--soft); }
+
+/* the composer: their line, with kin's guesses at what they might ask */
+#line { left: 50%; bottom: 46px; transform: translateX(-50%); width: min(560px, 62vw); padding: 8px 2px; border-bottom: 1px solid var(--line); min-height: 1.6em; }
+#line.on { transform: translateX(-50%); }
+#guess { color: var(--soft); opacity: .7; }
+#line .caret { display: inline-block; width: 1px; height: 1.1em; background: var(--ink); vertical-align: -3px; margin-left: 1px; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* the guide, outside kin */
+#guide { position: fixed; right: 28px; bottom: 54px; width: 300px; font-size: 13px; line-height: 1.55; color: var(--soft); z-index: 7; }
+#guide b { color: var(--ink); font-weight: 400; display: block; margin-bottom: 4px; }
+#guide i { font-style: normal; color: var(--ink); opacity: .8; }
+#dots { position: fixed; right: 28px; bottom: 26px; display: flex; gap: 8px; z-index: 7; }
+#dots button { width: 8px; height: 8px; border-radius: 50%; border: 0; padding: 0; background: var(--line); cursor: pointer; }
+#dots button[aria-current="true"] { background: var(--soft); }
+#mock { position: fixed; right: 24px; top: 18px; font-size: 11px; letter-spacing: .08em; color: var(--soft); opacity: .6; z-index: 7; }
+</style>
+</head>
+<body>
+<div id="mock">MOCK-UP · WATCHING</div>
+<div id="room">
+  <div class="part" id="thread"><div id="mode"></div><div id="gist"></div><div id="note"></div></div>
+  <div class="part" id="answer"></div>
+  <div class="part" id="line"><span id="typed"></span><span class="caret"></span><span id="guess"></span></div>
+</div>
+<div id="guide"></div>
+<nav id="dots" aria-label="Steps"></nav>
+
+<script src="../ui/presence.js"></script>
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = q.get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const $ = (id) => document.getElementById(id);
+const kin = Presence(document.body.appendChild(document.createElement("canvas")), { at: [innerWidth / 2, innerHeight / 2] });
+const W = () => innerWidth, H = () => innerHeight;
+
+// what kin gathers this afternoon: things it brings to hand, and pins it keeps in view
+const THINGS = {
+  ruth: { kind: "person", mark: "R", name: "Ruth" },
+  lunch: { kind: "event", mark: "Sat", name: "Lunch at Ruth's, 12:30" },
+  moved: { kind: "subject", name: "Ruth has moved: new address?" },
+  trains: { kind: "subject", name: "Leeds to Bath, Saturday" },
+  invoice: { kind: "message", mark: "INV", name: "Acme invoice, overdue" },
+};
+const PINS = {
+  lunch: { w: "SATURDAY", v: "Ruth's, 12:30", l: "Bath · she's moved, so no journey time yet" },
+  train: { w: "TRAIN", v: "9:12 to Bath", l: "Leeds · arrives 11:48 · the one you looked at" },
+};
+const STEPS = [
+  { title: "You're away; kin watches", away: true, app: "mail", mode: "watching", note: "writing back to Ruth about Saturday, in Mail",
+    hand: ["ruth"], fresh: ["ruth"], pins: [],
+    why: "You're in Mail, and this is kin's screen meanwhile. It offers nothing. It notes what you're doing, and Ruth comes to hand: kin knows her. The flock is quiet and slow, taking it in." },
+
+  { title: "It joins things up", away: true, app: "mail", mode: "watching", note: "writing back to Ruth about Saturday, in Mail",
+    hand: ["ruth", "lunch", "moved"], fresh: ["lunch", "moved"], pins: ["lunch"],
+    why: "Saturday's lunch is in your calendar, so it comes to hand and is pinned. Her email mentions their new flat, but your contact for her is the old address: kin notes the gap. Still nothing said to you." },
+
+  { title: "You move on; it keeps up", away: true, app: "safari", mode: "watching", note: "looking at trains from Leeds to Bath for Saturday, in Safari",
+    hand: ["ruth", "lunch", "moved", "trains"], fresh: ["trains"], pins: ["lunch", "train"],
+    why: "You're checking trains. kin reads which one you lingered on and pins it, beside the lunch. It knows the two belong together: getting to Ruth's by 12:30." },
+
+  { title: "Something else catches its eye", away: true, app: "sheet", mode: "watching", note: "going through invoices in Numbers",
+    hand: ["ruth", "lunch", "moved", "trains", "invoice"], fresh: ["invoice"], pins: ["lunch", "train"],
+    why: "Acme's October invoice is a month unpaid. kin brings it to hand, as something you may want, and moves on. It doesn't interrupt you about it." },
+
+  { title: "You come back: it's ready", away: false, mode: "", gist: "Saturday at Ruth's", note: "",
+    hand: ["ruth", "lunch", "moved", "trains", "invoice"], pins: ["lunch", "train"],
+    guesses: ["finish my reply to Ruth", "chase Acme's invoice"],
+    why: "kin's window comes forward. The flock rises to meet you. The gist says where your afternoon has been, the edge holds what it gathered, and the composer guesses what you'll want. Nothing has been done yet: it waits to be asked." },
+
+  { title: "You ask; it's half done", away: false, say: "finish my reply to Ruth", gist: "Saturday at Ruth's",
+    hand: ["ruth", "lunch", "moved", "trains", "invoice"], pins: ["lunch", "train"], lit: ["ruth", "trains", "moved"],
+    answer: "<p>Here's the rest, with the train you looked at:</p><div class=\"draft\">…and get the 9:12 from Leeds, in at 11:48, so we'll be with you by 12:30. Could you send your new address? I've still got the old flat.</div><div class=\"ask\"><b>Put it in Mail</b><span>not now</span></div>",
+    why: "kin already knows the email, the lunch, the train and the address gap, so the answer is immediate. Putting it into Mail is one more yes, for that one thing." },
+];
+
+const els = {};
+function el(id) {
+  if (els[id]) return els[id];
+  const t = THINGS[id], e = document.createElement("div");
+  e.className = `at ${t.kind}`;
+  e.innerHTML = `<div class="mark">${t.mark || ""}</div><div class="name">${t.name}</div><div class="new">new</div>`;
+  $("room").append(e);
+  return (els[id] = e);
+}
+const pinEls = {};
+function pinEl(id) {
+  if (pinEls[id]) return pinEls[id];
+  const p = PINS[id], e = document.createElement("div");
+  e.className = "pin";
+  e.innerHTML = `<div class="w">${p.w}</div><div class="v">${p.v}</div><div class="l">${p.l}</div>`;
+  $("room").append(e);
+  return (pinEls[id] = e);
+}
+function lay(step) {
+  const all = step.hand.map(el), GAP = 18, ITEM = 34;
+  let y = H() / 2 - (all.length * ITEM + (all.length - 1) * GAP) / 2;
+  for (const e of Object.values(els)) if (!all.includes(e)) e.classList.remove("on", "lit", "fresh");
+  all.forEach((e) => {
+    if (!e.classList.contains("on")) { e.style.transition = "none"; e.style.top = `${y}px`; e.offsetHeight; e.style.transition = ""; }
+    e.style.top = `${y}px`; y += ITEM + GAP;
+  });
+  const pins = step.pins.map(pinEl);
+  for (const e of Object.values(pinEls)) if (!pins.includes(e)) e.classList.remove("on");
+  let py = 120;
+  pins.forEach((e) => { e.style.top = `${py}px`; py += 96; });
+  return { all, pins };
+}
+
+let now = 0, timers = [];
+const later = (ms, f) => timers.push(setTimeout(f, ms));
+function box(e) { const b = e.getBoundingClientRect(); return { left: b.left - 6, top: b.top - 6, width: 46, height: 46 }; }
+
+function go(n) {
+  timers.forEach(clearTimeout); timers = [];
+  now = (n + STEPS.length) % STEPS.length;
+  const s = STEPS[now];
+  document.body.classList.toggle("away", !!s.away);
+  $("mode").textContent = s.mode || "";
+  $("gist").textContent = s.gist || "";
+  const note = $("note");
+  if (note.textContent !== (s.note || "")) { note.classList.add("swap"); later(400, () => { note.textContent = s.note || ""; note.classList.remove("swap"); }); }
+  $("thread").classList.toggle("on", !!(s.mode || s.gist));
+  $("line").classList.toggle("on", !s.away);
+  $("answer").classList.remove("on");
+  $("typed").textContent = ""; $("guess").textContent = "";
+
+  const { all, pins } = lay(s);
+  // gathering: each new thing forms in turn, the flock reaching for it, then settling back to watch
+  const fresh = (s.fresh || []).map((id) => els[id]);
+  all.forEach((e) => { if (!fresh.includes(e)) e.classList.add("on"); e.classList.remove("fresh"); e.classList.toggle("lit", !!(s.lit && s.lit.includes(Object.keys(els).find((k) => els[k] === e)))); });
+  pins.forEach((e, i) => later(s.away ? 1400 + i * 300 : 0, () => e.classList.add("on")));
+  if (s.away) {
+    kin.attend(null); kin.to(W() / 2, H() * 0.28); kin.set("thinking");
+    fresh.forEach((e, i) => later(900 + i * 1800, () => {
+      e.classList.add("on", "fresh");
+      kin.attend(box(e));
+      later(1300, () => { kin.attend(null); kin.to(W() / 2, H() * 0.28); kin.set("thinking"); });
+      later(5000, () => e.classList.remove("fresh"));
+    }));
+  } else if (s.say) {
+    kin.attend(null); kin.to(W() / 2, H() / 2 - 150); kin.set("resting");
+    [...s.say].forEach((c, i) => later(300 + i * 50, () => { $("typed").textContent += c; }));
+    const done = 300 + s.say.length * 50 + 450;
+    later(done, () => { $("typed").textContent = ""; kin.hear(s.say); kin.set("thinking"); });
+    later(done + 900, () => { $("answer").innerHTML = s.answer; $("answer").classList.add("on"); kin.set("speaking"); later(2400, () => kin.set("waiting")); });
+  } else {
+    // back: the flock rises to meet them, and the composer guesses
+    kin.attend(null); kin.to(W() / 2, H() / 2 - 120); kin.set("speaking");
+    later(1800, () => kin.set("resting"));
+    if (s.guesses) {
+      let g = 0;
+      const cycle = () => { $("guess").textContent = s.guesses[g % s.guesses.length]; g++; later(3200, cycle); };
+      later(1400, cycle);
+    }
+  }
+  $("guide").innerHTML = `<b>${now + 1}. ${s.title}</b>${s.say ? `<i>“${s.say}”</i><br>` : ""}${s.why}`;
+  [...$("dots").children].forEach((b, i) => b.setAttribute("aria-current", String(i === now)));
+}
+
+STEPS.forEach((s, n) => {
+  const b = document.createElement("button");
+  b.setAttribute("aria-label", `${n + 1}. ${s.title}`);
+  b.addEventListener("click", () => go(n));
+  $("dots").append(b);
+});
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") go(now + 1);
+  if (e.key === "ArrowLeft") go(now - 1);
+});
+go(Number(q.get("at") || 1) - 1);
+</script>
+</body>
+</html>

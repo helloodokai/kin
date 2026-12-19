@@ -6,12 +6,16 @@ import "turn";
 import "prompt";
 import "time";
 
-// a window must stay in front this long before kin looks at it, and looks are at least this far apart (seconds)
+// a window must stay in front this long before kin looks at it, and looks are at least this far apart (seconds):
+// the same window is looked at again, since a window's name often stays the same while what is in it changes
 pub const SETTLE_S: i64 = 15;
-pub const LOOK_GAP_S: i64 = 60;
+pub const LOOK_GAP_S: i64 = 30;
+// offers are at least this far apart (seconds), and one is offered at most this long
+pub const OFFER_GAP_S: i64 = 900;
+pub const OFFER_FRESH_S: i64 = 1800;
 
 fn notice_system() -> str uses Alloc {
-    return "You see the front window of an app the person is using on their Mac. Say in one short line what they are doing, plainly, as a friend glancing over would note it: \"writing back to Ruth about Saturday in Mail\", \"reading about sourdough starters\". Never copy out passwords, card numbers or other private details. If you cannot tell, say what is open.";
+    return "You are kin, a companion on the person's Mac, glancing at the front window of the app they are using. Say in one short line what they are doing, plainly, as a friend glancing over would: \"writing back to Ruth about Saturday in Mail\", \"reading about sourdough starters\". Never copy out passwords, card numbers or other private details. If you cannot tell, say what is open.\n\nThen, only if you can do one concrete thing for them right now that saves them real effort, from what is on screen and what you know about them, offer it: \"Want me to draft a reply to Ruth with her new address?\". kin can answer, find things on the web, draft text, keep notes, lists and reminders, and work with their calendar, contacts and files. Never offer vague help (\"want help?\"), never offer what they are already doing well, never offer the same thing as last time. Most glances have no offer: leave it empty.";
 }
 
 // what kin does with the window in front: "wait", "moved" (a new window: note when it came) or "look"
@@ -20,13 +24,13 @@ pub fn watch_step(state: str, key: str, now: i64) -> str
   example watch_step("{}", "Mail\tInbox", 100) == "moved"
   example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 90}", "Mail\tInbox", 100) == "wait"
   example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 80}", "Mail\tInbox", 100) == "look"
-  example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 85}", "Mail\tInbox", 1000) == "wait"
-  example watch_step("{\"key\": \"Mail\\tRuth\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 70}", "Mail\tRuth", 100) == "wait"
+  example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 85}", "Mail\tInbox", 100) == "wait"
+  example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 85}", "Mail\tInbox", 115) == "look"
+  example watch_step("{\"key\": \"Mail\\tRuth\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 75}", "Mail\tRuth", 100) == "wait"
   example watch_step("{\"key\": \"Mail\\tRuth\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 30}", "Mail\tRuth", 100) == "look"
 {
     if key == "" { return "wait"; }
     if key != json_str(state, "key", "") { return "moved"; }
-    if key == json_str(state, "looked", "") { return "wait"; }
     if now - json_i64(state, "since", now) < SETTLE_S { return "wait"; }
     if json_has(state, "looked_at") and now - json_i64(state, "looked_at", 0) < LOOK_GAP_S { return "wait"; }
     return "look";
@@ -87,34 +91,78 @@ pub fn watch_begin(d: i64) uses Db, Alloc {
     save_watch(d, if until == "" { "{}" } else { f"{{\"until\": {json_quote(until)}}}" });
 }
 
-// one look round, every few seconds while kin runs
-pub fn watch_tick(d: i64) uses Screen, Model, Db, Clock, Alloc {
+// one look round, every few seconds while kin runs: the window to look at now, as {"app", "title"}, or ""
+pub fn watch_due(d: i64) -> str uses Screen, Db, Clock, Alloc {
     let now = now_local();
     let st = watch_state(d);
-    if paused(st, now) or json_bool(st, "blind", false) { return; }
+    if paused(st, now) or json_bool(st, "blind", false) { return ""; }
     let ws = windows();
     // they are with kin itself: nothing to watch, and kin stays free for them
-    if json_len(ws, "") == 0 or json_str(ws, "0.app", "").to_lower() == "kin" { return; }
+    if json_len(ws, "") == 0 or json_str(ws, "0.app", "").to_lower() == "kin" { return ""; }
     let i = seen_window(ws);
-    if i < 0 { return; }
+    if i < 0 { return ""; }
     let app = json_str(ws, f"{i}.app", "");
     let title = clip(json_str(ws, f"{i}.title", ""), 120);
     let key = f"{app}\t{title}";
     let s = clock_secs(now);
     let next = watch_step(st, key, s);
-    if next == "moved" { save_watch(d, set_field(set_field(st, "key", json_quote(key)), "since", f"{s}")); return; }
-    if next != "look" { return; }
+    if next == "moved" { save_watch(d, set_field(set_field(st, "key", json_quote(key)), "since", f"{s}")); return ""; }
+    if next != "look" { return ""; }
+    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}}}";
+}
+
+// kin looks at that window, keeps a line when what they are doing has changed, and offers help when it can;
+// `known` is what kin knows that might bear on it. The offer, if any, to tell them
+pub fn watch_look(d: i64, w: str, known: str) -> str uses Screen, Model, Db, Clock, Alloc {
+    let now = now_local();
+    let st = watch_state(d);
+    let app = json_str(w, "app", "");
+    let title = json_str(w, "title", "");
+    let s = clock_secs(now);
     let shot = screen_shot(app, 1280);
     // Screen Recording not allowed: kin stops trying until it starts again, and the perch says why
-    if shot == "" { save_watch(d, set_field(st, "blind", "true")); return; }
-    let o = try_ask_json_image(notice_system(), f"The app is {app}; its window is called \"{title}\".", "doing: str 'one short line of what they are doing'", shot, "");
+    if shot == "" { save_watch(d, set_field(st, "blind", "true")); return ""; }
+    let before = json_str(st, "doing", "");
+    let last_offer = json_str(st, "offer", "");
+    let p = f"The app is {app}; its window is called \"{title}\".\nLast time you saw: {if before == "" { "nothing yet" } else { before }}\nYour last offer: {if last_offer == "" { "none" } else { last_offer }}\nWhat you know about them:\n{clip(known, 2500)}";
+    let o = try_ask_json_image(notice_system(), p, "doing: str 'one short line of what they are doing', same: bool 'true when it is still what you saw last time', offer: str 'one concrete thing you could do now, as a short question to them, or empty', ask: str 'the offer as they would ask kin for it, or empty'", shot, "");
     let doing = clip(json_str(o, "doing", "").trim(), 160);
-    var seen = set_field(set_field(st, "looked", json_quote(key)), "looked_at", f"{s}");
-    if doing != "" { seen = set_field(set_field(seen, "doing", json_quote(doing)), "app", json_quote(app)); }
-    save_watch(d, seen);
-    if doing == "" { return; }
-    put_doc(d, "noticed", f"{{\"at\": {json_quote(now[0..16])}, \"app\": {json_quote(app)}, \"doing\": {json_quote(doing)}}}");
-    db_exec(d, "DELETE FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.at') < ?", list_of([f"{minutes_ago(now, 1440)}"]));
+    var next = set_field(set_field(st, "looked", json_quote(f"{app}\t{title}")), "looked_at", f"{s}");
+    let same = json_bool(o, "same", false) and before != "";
+    if doing != "" and not same {
+        next = set_field(set_field(next, "doing", json_quote(doing)), "app", json_quote(app));
+        put_doc(d, "noticed", f"{{\"at\": {json_quote(now[0..16])}, \"app\": {json_quote(app)}, \"doing\": {json_quote(doing)}}}");
+        db_exec(d, "DELETE FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.at') < ?", list_of([f"{minutes_ago(now, 1440)}"]));
+    }
+    let offer = clip(json_str(o, "offer", "").trim(), 160);
+    let ask = clip(json_str(o, "ask", "").trim(), 300);
+    let told = offer_ok(st, offer, ask, s);
+    if told { next = set_field(set_field(set_field(set_field(next, "offer", json_quote(offer)), "offer_ask", json_quote(ask)), "offer_at", f"{s}"), "offer_taken", "false"); }
+    save_watch(d, next);
+    return if told { offer } else { "" };
+}
+
+// whether an offer is worth telling: something to offer and ask, not what was last offered, and not too soon
+pub fn offer_ok(st: str, offer: str, ask: str, now: i64) -> bool
+  example offer_ok("{}", "Want me to draft a reply?", "draft a reply to Ruth", 1000)
+  example not offer_ok("{}", "", "", 1000)
+  example not offer_ok("{}", "Want me to draft a reply?", "", 1000)
+  example not offer_ok("{\"offer\": \"Want me to draft a reply?\", \"offer_at\": 1}", "Want me to draft a reply?", "x", 5000)
+  example not offer_ok("{\"offer\": \"a\", \"offer_at\": 900}", "b", "x", 1000)
+  example offer_ok("{\"offer\": \"a\", \"offer_at\": 900}", "b", "x", 1800)
+{
+    if offer == "" or ask == "" or offer.to_lower() == json_str(st, "offer", "").to_lower() { return false; }
+    return not json_has(st, "offer_at") or now - json_i64(st, "offer_at", 0) >= OFFER_GAP_S;
+}
+
+// the offer still standing, as they would ask for it: "" once taken or too old
+pub fn offer_standing(st: str, now: i64) -> str uses Alloc
+  example offer_standing("{\"offer_ask\": \"draft a reply\", \"offer_at\": 100}", 200) == "draft a reply"
+  example offer_standing("{\"offer_ask\": \"draft a reply\", \"offer_at\": 100, \"offer_taken\": true}", 200) == ""
+  example offer_standing("{\"offer_ask\": \"draft a reply\", \"offer_at\": 100}", 5000) == ""
+{
+    if json_bool(st, "offer_taken", false) or now - json_i64(st, "offer_at", 0) > OFFER_FRESH_S { return ""; }
+    return json_str(st, "offer_ask", "");
 }
 
 // what kin watched in the last half hour, newest first, for a step: "13:02 Mail: writing back to Ruth"
@@ -142,5 +190,6 @@ pub fn perch_state(st: str, now: str) -> str uses Alloc
     let until = json_str(st, "until", "");
     let shown = if p and until.len >= 16 { until[11..16] } else { "" };
     let watching = not p and not json_bool(st, "blind", false);
-    return f"{{\"watching\": {if watching { "true" } else { "false" }}, \"paused\": {if p { "true" } else { "false" }}, \"until\": {json_quote(shown)}, \"blind\": {if json_bool(st, "blind", false) { "true" } else { "false" }}, \"doing\": {json_quote(json_str(st, "doing", ""))}, \"app\": {json_quote(json_str(st, "app", ""))}}}";
+    let offer = if offer_standing(st, clock_secs(now)) != "" { json_str(st, "offer", "") } else { "" };
+    return f"{{\"offer\": {json_quote(offer)}, \"watching\": {if watching { "true" } else { "false" }}, \"paused\": {if p { "true" } else { "false" }}, \"until\": {json_quote(shown)}, \"blind\": {if json_bool(st, "blind", false) { "true" } else { "false" }}, \"doing\": {json_quote(json_str(st, "doing", ""))}, \"app\": {json_quote(json_str(st, "app", ""))}}}";
 }

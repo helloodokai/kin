@@ -477,6 +477,16 @@ keepPins();
 // an event pin reads its time from the clock, and one from the world grows old: looked at again each minute
 setInterval(() => { if (!document.hidden) keepPins(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) keepPins(); });
+// an offer taken in the perch (ADR 0032) is asked as if they had typed it; otherwise a fresh offer joins the guesses
+async function offered() {
+  if (document.hidden) return;
+  let ask = "";
+  try { ask = await vow.taken_offer(); } catch (_) { ask = ""; }
+  if (ask) { composing.value = ask; composing.dispatchEvent(new Event("input")); composerEl.requestSubmit(); }
+  else if (!composing.value) suggest();
+}
+document.addEventListener("visibilitychange", offered);
+addEventListener("focus", offered);
 
 // resting on something at hand brings it to mind beside it, the way it would come back to you: the picture with
 // soft edges, a person's details, a list's first lines, a subject's words, and when they kept it. No box: it forms

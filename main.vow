@@ -61,7 +61,7 @@ struct Request { problem: str, url: str, headers: List[str], }
 
 // kin's one loop (ADR 0013). The page's door calls are answered as they come; work running in the background
 // (a step's model call, a fetch, a search) is heard here as it arrives, kept in its job, and the page is told.
-fn main() uses Ui, Screen, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io, Calendar(read), Contacts(read), Reminders(read), Fs(read, "abilities"), Fs(write, "abilities"), Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "print"), Fs(write, "print"), Open {
+fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io, Calendar(read), Contacts(read), Reminders(read), Fs(read, "abilities"), Fs(write, "abilities"), Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "print"), Fs(write, "print"), Open {
     let d = open();
     use_settings(d);
     recard(d);
@@ -72,7 +72,13 @@ fn main() uses Ui, Screen, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io,
         arena {
             let e = next_event();
             if e.kind == "call" { run_call(e.id); }
-            else if e.kind == "timer" { watch_tick(d); }
+            else if e.kind == "timer" {
+                let w = watch_due(d);
+                if w != "" {
+                    let offer = watch_look(d, w, watch_known(d));
+                    if offer != "" { notify("kin", offer); }
+                }
+            }
             else if e.kind == "model" { tell(job_piece(d, e.id, e.text)); }
             else if e.kind == "model_end" or e.kind == "http" { tell(job_end(d, e.id, e.ok, e.code, e.text)); }
             else if e.kind == "shutdown" { return; }
@@ -100,6 +106,37 @@ pub fn resume_watching() -> str uses Db, Clock {
     let st = watch_state(d);
     save_watch(d, set_field(set_field(st, "until", "\"\""), "blind", "false"));
     return perch();
+}
+
+// an offer taken from the perch: kin's window opens and asks it, as if they had typed it
+pub fn take_offer() -> str uses Db, Clock {
+    let d = open();
+    let st = watch_state(d);
+    if offer_standing(st, clock_secs(now_local())) == "" { return perch(); }
+    save_watch(d, set_field(set_field(st, "offer_taken", "true"), "offer_asked", "false"));
+    return perch();
+}
+
+// the offer they just took, once, for kin's window to ask ("" when there is none)
+pub fn taken_offer() -> str uses Db {
+    let d = open();
+    let st = watch_state(d);
+    if not json_bool(st, "offer_taken", false) or json_bool(st, "offer_asked", true) { return ""; }
+    save_watch(d, set_field(st, "offer_asked", "true"));
+    return json_str(st, "offer_ask", "");
+}
+
+// not now: the offer goes, and kin tells the next look it was turned down
+pub fn decline_offer() -> str uses Db, Clock {
+    let d = open();
+    let st = watch_state(d);
+    save_watch(d, set_field(set_field(st, "offer_taken", "true"), "offer_asked", "true"));
+    return perch();
+}
+
+// what kin knows that might bear on what it sees: about the person, and what is pinned
+fn watch_known(d: i64) -> str uses Db(read), Clock, Alloc {
+    return f"{about_lines(d)}\nPinned:\n{pin_lines(d, day_of("", now_local()))}";
 }
 
 fn tell(news: str) uses Ui {
@@ -2397,11 +2434,16 @@ fn gist_in(d: i64) -> str uses Db {
     return g;
 }
 
-pub fn next(now: str) -> str uses Db, Model {
+pub fn next(now: str) -> str uses Db, Model, Clock {
     let d = open();
     let r = next_in(d, now);
+    // an offer kin made while watching comes first, for one tap
+    let offer = offer_standing(watch_state(d), clock_secs(now_local()));
     db_close(d);
-    return r;
+    if offer == "" or r == "" or not r.trim().starts_with("[") { return r; }
+    let rest = r.trim()[1..r.trim().len];
+    if rest.trim() == "]" { return f"[{json_quote(offer)}]"; }
+    return f"[{json_quote(offer)}, {rest}";
 }
 
 // next, with the store already open

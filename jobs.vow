@@ -51,14 +51,31 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     return j;
 }
 
-// the step's reply, as one action; a reply that is not one, or never came, is asked for again whole, in the shape
+// the step's reply, as one action. Plain words are a say, as the model meant (asking again whole cost seconds and
+// said the same); a reply that is broken JSON, or never came, is asked for again whole, in the shape
 pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = take_job(d, id);
-    let a = action_of(json_str(j, "text", ""));
+    let text = json_str(j, "text", "");
+    let a = action_of(text);
     if a != "" { return a; }
+    let said = plain_say(text);
+    if said != "" { return said; }
     let p = json_str(j, "about", "");
     if p == "" { return ""; }
     return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
+}
+
+// a reply in plain words, as a say; "" when it is JSON (or the start of some), a code fence, or nothing
+pub fn plain_say(text: str) -> str uses Alloc
+  example json_str(plain_say("£9.72, a tenth plus half of that."), "text", "") == "£9.72, a tenth plus half of that."
+  example json_str(plain_say("£9.72"), "action", "") == "say"
+  example plain_say("{\"action\": \"say\"") == ""
+  example plain_say("```json\n{}") == ""
+  example plain_say("  ") == ""
+{
+    let t = text.trim();
+    if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.contains("\"action\"") { return ""; }
+    return f"{{\"action\": \"say\", \"text\": {json_quote(t)}}}";
 }
 
 // an answer asked for whole, fitted as a streamed one is, or "" when it is not an action. One with no action that

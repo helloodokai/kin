@@ -1,0 +1,146 @@
+// Watching (ADR 0032): while kin runs it notes what the person has in front of them in other apps. The front app and
+// window are checked every few seconds; once a window has settled on something new, kin looks at it, as a look
+// does, and keeps one line of what they are doing. Never the picture: only these lines, a day of them.
+import "store";
+import "turn";
+import "prompt";
+import "time";
+
+// a window must stay in front this long before kin looks at it, and looks are at least this far apart (seconds)
+pub const SETTLE_S: i64 = 15;
+pub const LOOK_GAP_S: i64 = 60;
+
+fn notice_system() -> str uses Alloc {
+    return "You see the front window of an app the person is using on their Mac. Say in one short line what they are doing, plainly, as a friend glancing over would note it: \"writing back to Ruth about Saturday in Mail\", \"reading about sourdough starters\". Never copy out passwords, card numbers or other private details. If you cannot tell, say what is open.";
+}
+
+// what kin does with the window in front: "wait", "moved" (a new window: note when it came) or "look"
+pub fn watch_step(state: str, key: str, now: i64) -> str
+  example watch_step("{}", "", 100) == "wait"
+  example watch_step("{}", "Mail\tInbox", 100) == "moved"
+  example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 90}", "Mail\tInbox", 100) == "wait"
+  example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 80}", "Mail\tInbox", 100) == "look"
+  example watch_step("{\"key\": \"Mail\\tInbox\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 85}", "Mail\tInbox", 1000) == "wait"
+  example watch_step("{\"key\": \"Mail\\tRuth\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 70}", "Mail\tRuth", 100) == "wait"
+  example watch_step("{\"key\": \"Mail\\tRuth\", \"since\": 80, \"looked\": \"Mail\\tInbox\", \"looked_at\": 30}", "Mail\tRuth", 100) == "look"
+{
+    if key == "" { return "wait"; }
+    if key != json_str(state, "key", "") { return "moved"; }
+    if key == json_str(state, "looked", "") { return "wait"; }
+    if now - json_i64(state, "since", now) < SETTLE_S { return "wait"; }
+    if json_has(state, "looked_at") and now - json_i64(state, "looked_at", 0) < LOOK_GAP_S { return "wait"; }
+    return "look";
+}
+
+// whether watching is paused at this time ("until" is a local time, as now_local writes it)
+pub fn paused(state: str, now: str) -> bool
+  example paused("{\"until\": \"2026-12-19 14:00:00\"}", "2026-12-19 13:30:00")
+  example not paused("{\"until\": \"2026-12-19 14:00:00\"}", "2026-12-19 14:00:01")
+  example not paused("{}", "2026-12-19 13:30:00")
+{
+    return json_str(state, "until", "") > now;
+}
+
+// a local time as seconds, to tell how long a window has been in front
+pub fn clock_secs(clock: str) -> i64
+  example clock_secs("2026-12-19 00:01:05") - clock_secs("2026-12-18 23:59:00") == 125
+{
+    if clock.len < 19 { return 0; }
+    return date_days(clock[0..10]) * 86400 + parse_i64(clock[11..13], 0) * 3600 + parse_i64(clock[14..16], 0) * 60 + parse_i64(clock[17..19], 0);
+}
+
+// a local time `minutes` from now, as now_local writes it; 0 means until they resume
+pub fn pause_until(now: str, minutes: i64) -> str uses Alloc
+  example pause_until("2026-12-19 13:30:00", 60) == "2026-12-19 14:30:00"
+  example pause_until("2026-12-19 23:30:00", 60) == "2026-12-20 00:30:00"
+  example pause_until("2026-12-19 13:30:00", 0) == "9999"
+{
+    if minutes <= 0 { return "9999"; }
+    let t = minus_minutes(f"{now[0..10]}T{now[11..16]}", 0 - minutes);
+    return f"{t[0..10]} {t[11..16]}{now[16..19]}";
+}
+
+// a local time `minutes` before now, to the minute, as the noticed lines keep it
+pub fn minutes_ago(now: str, minutes: i64) -> str uses Alloc
+  example minutes_ago("2026-12-19 00:10:30", 30) == "2026-12-18 23:40"
+  example minutes_ago("2026-12-19 13:30:00", 1440) == "2026-12-18 13:30"
+{
+    let t = minus_minutes(f"{now[0..10]}T{now[11..16]}", minutes);
+    return f"{t[0..10]} {t[11..16]}";
+}
+
+// watching's own state: what is in front and since when, what was last looked at, any pause
+pub fn watch_state(d: i64) -> str uses Db(read), Alloc {
+    let row = latest_doc(d, "watching");
+    return if row == "" { "{}" } else { json_str(row, "body", "{}") };
+}
+
+pub fn save_watch(d: i64, state: str) uses Db, Alloc {
+    let row = latest_doc(d, "watching");
+    if row == "" { put_doc(d, "watching", state); return; }
+    db_exec(d, "UPDATE docs SET body = ? WHERE id = CAST(? AS INTEGER)", list_of([state, f"{json_i64(row, "id", 0)}"]));
+}
+
+// kin has just started: nothing looked at yet, and the screen may be allowed now
+pub fn watch_begin(d: i64) uses Db, Alloc {
+    let until = json_str(watch_state(d), "until", "");
+    save_watch(d, if until == "" { "{}" } else { f"{{\"until\": {json_quote(until)}}}" });
+}
+
+// one look round, every few seconds while kin runs
+pub fn watch_tick(d: i64) uses Screen, Model, Db, Clock, Alloc {
+    let now = now_local();
+    let st = watch_state(d);
+    if paused(st, now) or json_bool(st, "blind", false) { return; }
+    let ws = windows();
+    // they are with kin itself: nothing to watch, and kin stays free for them
+    if json_len(ws, "") == 0 or json_str(ws, "0.app", "").to_lower() == "kin" { return; }
+    let i = seen_window(ws);
+    if i < 0 { return; }
+    let app = json_str(ws, f"{i}.app", "");
+    let title = clip(json_str(ws, f"{i}.title", ""), 120);
+    let key = f"{app}\t{title}";
+    let s = clock_secs(now);
+    let next = watch_step(st, key, s);
+    if next == "moved" { save_watch(d, set_field(set_field(st, "key", json_quote(key)), "since", f"{s}")); return; }
+    if next != "look" { return; }
+    let shot = screen_shot(app, 1280);
+    // Screen Recording not allowed: kin stops trying until it starts again, and the perch says why
+    if shot == "" { save_watch(d, set_field(st, "blind", "true")); return; }
+    let o = try_ask_json_image(notice_system(), f"The app is {app}; its window is called \"{title}\".", "doing: str 'one short line of what they are doing'", shot, "");
+    let doing = clip(json_str(o, "doing", "").trim(), 160);
+    var seen = set_field(set_field(st, "looked", json_quote(key)), "looked_at", f"{s}");
+    if doing != "" { seen = set_field(set_field(seen, "doing", json_quote(doing)), "app", json_quote(app)); }
+    save_watch(d, seen);
+    if doing == "" { return; }
+    put_doc(d, "noticed", f"{{\"at\": {json_quote(now[0..16])}, \"app\": {json_quote(app)}, \"doing\": {json_quote(doing)}}}");
+    db_exec(d, "DELETE FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.at') < ?", list_of([f"{minutes_ago(now, 1440)}"]));
+}
+
+// what kin watched in the last half hour, newest first, for a step: "13:02 Mail: writing back to Ruth"
+pub fn watched_lines(d: i64, now: str) -> str uses Db(read), Alloc {
+    let since = minutes_ago(now, 30);
+    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.at') >= ? ORDER BY id DESC LIMIT 4", list_of([since]));
+    var out = "";
+    for i in 0..json_len(rows, "") {
+        let b = json_str(rows, f"{i}.body", "{}");
+        let at = json_str(b, "at", "");
+        out += f"{if at.len >= 16 { at[11..16] } else { at }} {json_str(b, "app", "")}: {json_str(b, "doing", "")}\n";
+    }
+    return out.trim();
+}
+
+// the perch's word on watching: {"watching", "until", "blind", "doing", "app"}
+pub fn perch_state(st: str, now: str) -> str uses Alloc
+  example json_bool(perch_state("{}", "2026-12-19 13:00:00"), "watching", false)
+  example not json_bool(perch_state("{\"until\": \"9999\"}", "2026-12-19 13:00:00"), "watching", true)
+  example json_str(perch_state("{\"until\": \"2026-12-19 14:00:00\"}", "2026-12-19 13:00:00"), "until", "") == "14:00"
+  example json_str(perch_state("{\"until\": \"9999\"}", "2026-12-19 13:00:00"), "until", "x") == ""
+  example json_str(perch_state("{\"doing\": \"reading\", \"app\": \"Safari\"}", "2026-12-19 13:00:00"), "doing", "") == "reading"
+{
+    let p = paused(st, now);
+    let until = json_str(st, "until", "");
+    let shown = if p and until.len >= 16 { until[11..16] } else { "" };
+    let watching = not p and not json_bool(st, "blind", false);
+    return f"{{\"watching\": {if watching { "true" } else { "false" }}, \"paused\": {if p { "true" } else { "false" }}, \"until\": {json_quote(shown)}, \"blind\": {if json_bool(st, "blind", false) { "true" } else { "false" }}, \"doing\": {json_quote(json_str(st, "doing", ""))}, \"app\": {json_quote(json_str(st, "app", ""))}}}";
+}

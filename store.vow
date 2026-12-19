@@ -328,7 +328,7 @@ pub fn internal_kind(kind: str) -> bool
 }
 // the same kinds, quoted for SQL
 fn internal_kinds() -> str uses Alloc {
-    return "'state', 'recipe', 'key', 'theme', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'search', 'signin', 'ability', 'growing', 'away', 'job', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock'";
+    return "'state', 'recipe', 'key', 'theme', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'search', 'signin', 'ability', 'growing', 'away', 'job', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock', 'watching', 'noticed'";
 }
 
 pub fn drop_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {

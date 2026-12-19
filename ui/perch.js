@@ -94,8 +94,13 @@ async function opened() {
   refresh(); listen();
   if (!$("ask").disabled) { glance(); $("ask").focus(); }
 }
-// each time the perch opens it looks again at the window they were in: the popover becoming key is a focus
-opened();
-addEventListener("focus", opened);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) opened(); });
-setInterval(() => { if (!document.hidden) { refresh(); listen(); } }, 800);
+// the popover's page never hides and rarely hears focus, so whether it is open is whether it has focus: each time it
+// opens it looks again at the window they were in, and while it stays open the picture keeps up with it, about once
+// a second; closed, it looks at nothing
+let open = false;
+setInterval(() => {
+  const now = document.hasFocus();
+  if (now && !open) opened();
+  else if (now) { refresh(); listen(); glance(); }
+  open = now;
+}, 900);

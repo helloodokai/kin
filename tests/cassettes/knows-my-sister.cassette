@@ -1,5 +1,6 @@
-58ba5ee80bcc3bc7	Task 0.700000
-2d25007cbce54335	{"action":"put","text":"Kept — Anna's birthday, 3 May. It's 137 days away, in early May next spring.","kind":"person","gist":"keeping Anna's birthday safe","feel":"warm","hand":[{"what":"#Anna","why":"Your sister, birthday 3 May — kept just now."}],"body":{"name":"Anna","relation":"sister","birthday":"--05-03"},"links":[],"about":[{"fact":"Has a sister named Anna, birthday 3 May","from":"told"}]}
+58ba5ee80bcc3bc7	Change 0.600000
+2f60cab2047c6524	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03"}, "text": "Got it — Anna's birthday on 3 May, kept so I'll remind you next time.", "gist": "Keeping Anna's birthday safe", "hand": [{"what": "Anna", "why": "Your sister, birthday on 3 May."}]}
 d9fc773595b63ca4	Recall 0.850000
-9e2f3c77c36314e7	Correct 0.900000
-e00841246a979442	{"action":"say","text":"Anna's birthday is 3 May — 136 days from today. Want me to remind you a week before?","feel":"warm","gist":"Answering what Anna's birthday is"}
+9e2f3c77c36314e7	Restyle 0.550000
+7e81adb5ff4596d4	In 136 days — I've counted from today to 3 May.
+6d8135c26e33e180	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Anna's birthday is 3 May — 136 days from today, so Sunday 3 May 2027.\\",\\"gist\\":\\"Anna's birthday, kept and coming up\\",\\"feel\\":\\"warm\\"}"}],"stop":"end_turn","in":8443,"out":87}

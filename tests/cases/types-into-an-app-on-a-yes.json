@@ -1,0 +1,13 @@
+{
+ "name": "types-into-an-app-on-a-yes",
+ "turns": [
+  {
+   "text": "Write a short reply to Ruth saying Saturday at 12:30 works for lunch, and type it into Mail for me",
+   "now": "2026-12-19T15:00"
+  }
+ ],
+ "screen": [
+  "Type it into Mail",
+  "Yes, do it"
+ ]
+}

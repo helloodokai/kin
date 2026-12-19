@@ -1,8 +1,10 @@
-276c1fa122e4d541	Change 0.800000
-b6c2a2e245855211	{"action": "put", "kind": "place", "body": {"name": "Home", "address": "Leeds", "about": "Where the person lives"}, "about": [{"fact": "Lives in Leeds", "from": "told"}], "text": "Got it — I'll keep Leeds in mind as home. Nothing to forget yet; there's nothing stored about you to remove.", "gist": "learning about you — Leeds it is", "feel": "warm", "hand": [{"what": "Leeds", "why": "Where you live — I'll use it for weather, travel and places nearby."}], "let_go": true}
+276c1fa122e4d541	Change 0.600000
+871158331ef7d8c4	{"action": "put", "kind": "note", "text": "I've noted that you live in Leeds.", "about": [{"fact": "Lives in Leeds", "from": "told"}], "gist": "Getting to know you", "feel": "warm"}
+ef0504710031100a	{"action": "say", "text": "Noted — Leeds it is. I'll keep that in mind for everything from weather to journeys.", "about": [{"fact": "Lives in Leeds", "from": "told"}], "gist": "Learning about you: Leeds", "feel": "warm"}
 a94ebd05a3389c54	Change 0.900000
 f29dad8709015805	Correct 0.900000
-df2b7a51800e38fc	{"action": "put", "kind": "place", "doc": 7, "body": {"name": "Home", "address": "Bath", "about": "Where the person lives now"}, "about": [{"fact": "Lives in Bath (moved from Leeds)", "from": "told", "replaces": 5}], "gist": "updating home to Bath", "text": "All updated — Bath is home now, and I've dropped Leeds."}
-54534e90dab659c5	Change 0.950000
-7de0f0fb96752e73	Correct 0.800000
-aea27456aacace0b	{"action": "put", "forget": [14, 7], "feel": "calm", "gist": "forgetting where they live", "hand": [], "text": "Done — I've forgotten where you live and won't use it for anything.", "unhand": ["leeds", "#7"]}
+c1a59ec6f25d744b	{"action":"quiet","about":[{"fact":"Lives in Bath","from":"told","replaces":5}],"forget":[5],"gist":"settling into Bath now","text":"All swapped: it's Bath now, not Leeds.","feel":"warm"}
+b26b993dfa5b742c	{"action": "say", "feel": "warm", "gist": "settling into Bath now", "text": "All set: Bath now, and I've let the Leeds note go."}
+54534e90dab659c5	Change 1.000000
+7de0f0fb96752e73	Correct 0.900000
+f9533dab99fbc2db	{"action": "put", "about": [], "forget": [16], "feel": "calm", "gist": "forgetting where you live", "text": "Done — I've let that go, so I no longer keep where you live."}

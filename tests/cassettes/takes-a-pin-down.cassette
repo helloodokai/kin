@@ -1,5 +1,5 @@
-01272b551ad733bf	Task 0.980000
-abe077690a0a097d	{"action":"put","kind":"list","body":{"title":"Shopping","items":[{"text":"Eggs","done":false},{"text":"Milk","done":false},{"text":"Bread","done":false}]},"pin":[{"what":"Shopping list","on":"shopping list","size":"medium","svg":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><path d=\\"M6 3h9l4 4v14H6z\\"/><path d=\\"M15 3v4h4\\"/><path d=\\"M9 10h6M9 13h6M9 16h4\\"/></svg>","line":"eggs · milk · bread"}],"text":"Kept — Eggs, Milk and Bread on your shopping list, and it's pinned on the right so it stays in view. Tap it to tick things off as you shop.","gist":"Pinning your shopping list"}
-f75edf4ecd8e0a2f	Change 0.900000
-80f33d020bcb68c4	NewAsk 0.850000
-5481e712ee359008	{"action":"say","text":"Taken down — the list itself is still here whenever you need it.","unpin":["shopping list"],"feel":"calm"}
+01272b551ad733bf	Task 1.000000
+c2e8be2dccdab0e4	{"action":"put","kind":"list","body":{"title":"Shopping list","items":[{"text":"Eggs","done":false},{"text":"Milk","done":false},{"text":"Bread","done":false}]},"text":"Kept your shopping list with eggs, milk and bread, and pinned it to the side of your screen so it stays in view.","pin":[{"what":"shopping list","on":"new","size":"small","svg":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><path d=\\"M5 4h14v16l-7-3-7 3z\\"/></svg>"}],"hand":[{"what":"shopping list","why":"Just made it and pinned it for you."}],"gist":"Making your shopping list, pinned in view","feel":"warm"}
+f75edf4ecd8e0a2f	Change 0.850000
+80f33d020bcb68c4	NewAsk 0.800000
+646d22c173db9411	{"action": "say", "text": "Taken down — the list itself is still here whenever you want it.", "unpin": ["shopping list"]}

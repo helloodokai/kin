@@ -94,7 +94,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   }
   const WANT = { resting: [0, 0, 0], idle: [0, 0, 1], stirring: [0.35, 0, 0], thinking: [1, 0, 0], speaking: [0, 1, 0],
     reaching: [0.3, 0, 0, 1], reading: [0.2, 0, 0, 0, 1], making: [0.2, 0, 0, 0, 0, 1], waiting: [0, 0, 0, 0, 0, 0, 1],
-    gear: [0, 0, 0, 0, 0, 0, 0, 1], remembering: [0.25, 0, 0, 0, 0, 0, 0, 0, 1] };
+    gear: [0, 0, 0, 0, 0, 0, 0, 1], remembering: [0.25, 0, 0, 0, 0, 0, 0, 0, 1],
+    // watching (ADR 0032): while they work elsewhere, part thinking and part loose, slow and taking it in
+    watching: [0.45, 0, 0.6] };
   // how much of each working motion is showing: reaching, reading, making, waiting, the cog it becomes while
   // the settings are open, and remembering
   const work = [0, 0, 0, 0, 0, 0];

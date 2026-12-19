@@ -10,7 +10,9 @@ A case is JSON:
    "screen": ["words the last screen must contain", ...],
    "not_screen": ["words it must not contain", ...],
    "formation": true,   # the last answer came with a line drawing of its subject for the flock to form ("held": held large)
-   "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...]}
+   "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...],
+   "search": "model"}   # kin's web search for the case; a case that searches says "model", since a search on
+                        # ollama.com brings back whatever the web says that day and would never play the same twice
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
 to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread, or {"drop": {"name":
 "anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"seed": {"kind":
@@ -37,13 +39,17 @@ def play(case, record):
         cassette.unlink(missing_ok=True)
     elif not cassette.exists():
         return [f"no cassette: record it once with RECORD=1 python3 tests/run.py {case['name']}"]
-    # kin under test never sees this Mac's keychain (a HOME of its own hides it), so a case plays the same here as on a
-    # machine with no keychain at all; recording, only the keys given in the environment are there
+    # kin under test never sees this Mac's keychain (a HOME of its own hides it); replaying, it has no keys at all, as
+    # on a machine with none; recording, only the keys given in the environment are there
     import tempfile
     env = {"VOW_MODEL_CASSETTE": str(cassette), "HOME": tempfile.mkdtemp(prefix="kin-home-")}
     if record:
         env["VOW_MODEL_MODE"] = "record"
+    else:
+        env.update({k: None for k in os.environ if k.endswith("_API_KEY")})
     d = Doors(env)
+    if "search" in case:   # a case that searches the web does it through the model, so what it brings back is recorded
+        d.call("set_search", choice=case["search"])
     problems = []
     try:
         blocks = []

@@ -518,7 +518,7 @@ async function perchAsked() {
   try {
     const a = JSON.parse(asked);
     const window = [a.app, a.title].filter(Boolean).join(", ");
-    const blocks = await go({ text: a.text, seen: a.seen, window });
+    const blocks = await go({ text: a.text, seen: a.seen, read: a.read || "", window });
     const said = blocks.filter((b) => b.type === "say" && b.text).map((b) => b.text).join("\n\n");
     await vow.perch_answered(said || "kin made you something; take it to kin to see it.");
   } catch (e) {

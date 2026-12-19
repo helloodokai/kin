@@ -31,7 +31,7 @@ import "talk";
 
 const MAX_STEPS: i64 = 7;
 const UNASKED_STEPS: i64 = 2;
-const MAX_MISSES: i64 = 2;
+const MAX_MISSES: i64 = 3;
 const RECENT_STEPS: i64 = 4;
 const READ_MAX: i64 = 200000;
 const READ_KEEP: i64 = 60000;
@@ -1371,8 +1371,42 @@ fn keep_at_hand(d: i64, what: str) uses Db {
 // what can be at hand: a subject's words, or a thing still in the store
 fn hand_real(d: i64, key: str) -> bool uses Db(read), Alloc {
     if key == "" { return false; }
-    if not key.starts_with("#") { return true; }
-    return get_doc(d, parse_i64(key[1..key.len], 0)) != "";
+    if not key.starts_with("#") { return subject_words(key); }
+    return at_hand_kind(json_str(get_doc(d, parse_i64(key[1..key.len], 0)), "kind", ""));
+}
+
+// what can stand on the edge as itself: their own things, never kin's workings (a fact about them, a table made
+// for an answer, what a fetch or an ability brought back), which would show as "a about" or "a table"
+fn at_hand_kind(kind: str) -> bool
+  example at_hand_kind("list")
+  example at_hand_kind("photo")
+  example not at_hand_kind("about")
+  example not at_hand_kind("table")
+  example not at_hand_kind("used")
+  example not at_hand_kind("")
+{
+    if kind == "photo" { return true; }
+    if kind == "" or internal_kind(kind) { return false; }
+    return not " about table chart used fetched feel pin when address hand text data learned voice growing ".contains(f" {kind} ");
+}
+
+// words that can stand on the edge for a subject of their life ("the house move", "Anna's wedding"): never a
+// thing's kind or a scrap of a sentence ("a table", "a used", "an answer"), which names nothing of theirs
+fn subject_words(key: str) -> bool uses Alloc
+  example subject_words("the house move")
+  example subject_words("anna's wedding")
+  example not subject_words("a table")
+  example not subject_words("a used")
+  example not subject_words("an answer")
+  example not subject_words("table")
+  example not subject_words("x")
+{
+    let w = key.trim().to_lower();
+    if w.len < 3 or w.starts_with("a ") or w.starts_with("an ") { return false; }
+    for k in ["table", "list", "note", "chart", "answer", "text", "image", "link", "file", "page", "this", "that", "it"] {
+        if w == k { return false; }
+    }
+    return true;
 }
 
 // lets go of something kept, by its key ("#12", or a subject's words) or the id of its own entry
@@ -1472,6 +1506,12 @@ fn hand_named(d: i64, key: str) -> str uses Db(read), Alloc {
     for n in hand_names(key) {
         let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) AND (lower(json_extract(body, '$.title')) = ? OR lower(json_extract(body, '$.name')) = ?) ORDER BY id DESC LIMIT 1", list_of([n, n]));
         if json_len(rows, "") > 0 { return f"#{json_i64(rows, "0.id", 0)}"; }
+    }
+    // or the one thing whose name begins with those words (a design review: "Design review with Sam")
+    for n in hand_names(key) {
+        if n.len < 4 { continue; }
+        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) AND (lower(json_extract(body, '$.title')) LIKE ? || '%' OR lower(json_extract(body, '$.name')) LIKE ? || '%') ORDER BY id DESC LIMIT 2", list_of([n, n]));
+        if json_len(rows, "") == 1 { return f"#{json_i64(rows, "0.id", 0)}"; }
     }
     return key;
 }
@@ -1934,15 +1974,107 @@ fn changes(a: Ask) -> bool {
 }
 
 // only what kin keeps about the person, its habits and how-to notes can be forgotten, never their documents
-fn forget_ids(d: i64, a: str) uses Db {
+// words that tell the person something was kept, set, removed or will be told: true only for a claim of a change
+fn claims_done(text: str) -> bool uses Alloc
+  example claims_done("Noted. I'll remind you an hour before.")
+  example claims_done("Deleted, the packing list is gone.")
+  example claims_done("I've added Klara and the Sun to your list.")
+  example claims_done("Kept your reading list.")
+  example claims_done("Gone. I'll not hold the caffeine thing against you.")
+  example claims_done("Moved to 11am on Friday, with your 30-minute reminder.")
+  example claims_done("Saturday tea with Anna, 4pm, in the diary.")
+  example not claims_done("It's 9 degrees and raining in Bath.")
+  example not claims_done("Canberra is the capital of Australia.")
+  example not claims_done("Want me to remind you?")
+  example claims_done("Done")
+  example not claims_done("Settled, then: Lisbon in May.")
+{
+    let w = text.to_lower().replace("’", "'").trim();
+    for c in ["i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar"] {
+        if w.contains(c) { return true; }
+    }
+    // or it opens by saying so: Noted. Done, ... Gone ... Deleted ...
+    for c in ["noted", "done", "gone", "deleted", "removed", "kept", "saved", "added", "forgotten", "set", "moved", "changed", "updated"] {
+        if w.starts_with(c) and (w.len == c.len or not "abcdefghijklmnopqrstuvwxyz".contains(w[c.len..c.len + 1])) { return true; }
+    }
+    return false;
+}
+
+// words that show kin's workings instead of speaking to the person: an id, a document, an action's own words
+fn speaks_workings(text: str) -> bool uses Alloc
+  example speaks_workings("It's stored as document #823.")
+  example speaks_workings("Add it with: put kind=cal body=Lunch")
+  example speaks_workings("The earlier refusals came from the put missing its kind")
+  example speaks_workings("kept as a Celsius table in doc #861")
+  example not speaks_workings("Lunch with Ruth, Saturday at 1.")
+  example not speaks_workings("You're #1 in the queue")
+  example not speaks_workings("Use the hashtag # to tag it")
+{
+    let w = text.to_lower();
+    for c in ["kind=", "body=", "doc #", "document #", "refusal", "refused", "the put ", "a put ", "fetch action", "action put"] {
+        if w.contains(c) { return true; }
+    }
+    // #823: an id of three digits or more is the store's, never theirs
+    for i in 0..w.len {
+        if w[i..i + 1] == "#" and i + 4 <= w.len and "0123456789".contains(w[i + 1..i + 2]) and "0123456789".contains(w[i + 2..i + 3]) and "0123456789".contains(w[i + 3..i + 4]) { return true; }
+    }
+    return false;
+}
+
+// whether this turn kept, changed, removed or put back anything (its step lines say so)
+fn did_keep(recent: str) -> bool
+  example did_keep("searched 'x', stored as #3\nstored #4 event")
+  example did_keep("removed #9 (list); it can be brought back with undo [9]")
+  example not did_keep("searched 'x', stored as #3")
+  example not did_keep("")
+{
+    return recent.contains("stored #") or recent.contains("changed #") or recent.contains("removed #") or recent.contains("put #") or recent.contains("kept data for app") or recent.contains("changed app #");
+}
+
+// they ask for something to stay at hand past this conversation
+fn asks_to_keep_at_hand(words: str) -> bool uses Alloc
+  example asks_to_keep_at_hand("Keep Anna in mind for now.")
+  example asks_to_keep_at_hand("keep the packing list handy")
+  example asks_to_keep_at_hand("Keep that at hand")
+  example not asks_to_keep_at_hand("Keep a list of books")
+  example not asks_to_keep_at_hand("Bear in mind it's raining")
+{
+    let w = words.to_lower();
+    return w.contains("keep") and (w.contains("in mind") or w.contains("at hand") or w.contains("handy") or w.contains("close by") or w.contains("nearby"));
+}
+
+// the things an action hands them, kept as well
+fn kept_from_hand(a: str) -> str uses Alloc
+  example json_raw(kept_from_hand("{\"action\": \"say\", \"hand\": [{\"what\": \"#6\", \"why\": \"w\"}]}"), "keep") == "[\"#6\"]"
+  example kept_from_hand("{\"action\": \"say\"}") == "{\"action\": \"say\"}"
+  example json_raw(kept_from_hand("{\"action\": \"say\", \"hand\": [{\"what\": \"#6\"}], \"keep\": [\"#2\"]}"), "keep") == "[\"#2\"]"
+{
+    if json_len(a, "hand") <= 0 or json_len(a, "keep") > 0 { return a; }
+    var keep = list(str);
+    for i in 0..json_len(a, "hand") {
+        let p = f"hand.{i}";
+        let what = if json_has(a, f"{p}.what") { json_str(a, f"{p}.what", f"{json_i64(a, f"{p}.what", 0)}") } else { json_str(a, p, f"{json_i64(a, p, 0)}") };
+        if what != "" { keep.push(json_quote(what)); }
+    }
+    return set_field(a, "keep", f"[{join(keep, ", ")}]");
+}
+
+// what they asked kin to forget or remove goes (kept as a version, so it can come back for 30 days), and what they
+// asked to have back comes back; each is a step the turn remembers, so "bring it back" finds it
+fn forget_ids(d: i64, mut t: Thread, a: str) uses Db {
     for i in 0..json_len(a, "forget") {
         let id = json_i64(a, f"forget.{i}", 0);
         let doc = get_doc(d, id);
         let k = json_str(doc, "kind", "");
-        if (k == "about" or k == "recipe" or k == "learned" or k == "person" or k == "place") and drop_doc(d, id) {
+        if k != "" and (k == "recipe" or k == "learned" or not internal_kind(k)) and drop_doc(d, id) {
             let b = json_str(doc, "body", "");
-            record(d, if k == "about" { f"Forgot that {json_str(b, "fact", b)}" } else { record_words("Forgot", k, b) }, id);
+            record(d, if k == "about" { f"Forgot that {json_str(b, "fact", b)}" } else { record_words("Removed", k, b) }, id);
+            t.recent = add_step(t.recent, f"removed #{id} ({k}); it can be brought back with undo [{id}]");
         }
+    }
+    for i in 0..json_len(a, "undo") {
+        let id = json_i64(a, f"undo.{i}", 0);
+        if undo_in(d, id) { t.recent = add_step(t.recent, f"put #{id} back"); }
     }
 }
 
@@ -2560,8 +2692,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     t.facts = keep_facts(t.facts, facts_at(a, "facts"));
     let gist = json_str(a, "gist", "");
     if not t.unasked and t.pin == "" and gist != "" and gist != "null" { t.gist = gist; }
-    forget_ids(d, a);
-    if t.pin == "" { t.hand = hand_from(d, a, t.hand); }
+    forget_ids(d, t, a);
+    // "keep her in mind": what kin hands them then is kept at hand, past this conversation
+    if t.pin == "" { t.hand = hand_from(d, if asks_to_keep_at_hand(t.outcome) { kept_from_hand(a) } else { a }, t.hand); }
     pins_from(d, a, t.at);
     learn_about(d, a, t.outcome, day_of(t.now, now_local()));
     // learned notes wait for the work to succeed: a turn that failed must not teach the next one
@@ -2578,8 +2711,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
         put_state(d, thread_json(t));
         return "[]";
     }
-    // quiet is only for when they did not ask: someone who spoke gets an answer
-    let problem = if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" } else { refusal(d, a, known, t.read, said) };
+    // quiet is only for when they did not ask: someone who spoke gets an answer; and kin never says it kept, set,
+    // removed or will remind about something it has not done this turn
+    let problem = if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
+        else if json_str(a, "action", "") == "say" and json_len(a, "forget") <= 0 and json_len(a, "undo") <= 0 and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and claims_done(json_str(a, "text", "")) and not did_keep(t.recent) { "you say it is done, but nothing was kept, changed or removed this turn: do it first (put an event with remind for a reminder, put a list or note, forget or undo with the #id), then say so" }
+        else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
+        else { refusal(d, a, known, t.read, said) };
     if problem != "" {
         t.recent = add_step(t.recent, f"refused ({problem})");
         t.misses += 1;
@@ -2678,7 +2815,26 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
         if l.ok { t.image = json_i64(latest_doc(d, "seen"), "id", 0); }
         return worked(d, t, a, l);
     }
-    return worked(d, t, a, work(d, a, keys));
+    let kept = reminder_kept(a, t.outcome);
+    return worked(d, t, kept, work(d, kept, keys));
+}
+
+// an event kept when they asked to be reminded always tells them: if the model left out when, it is at the time
+fn reminder_kept(a: str, asked: str) -> str uses Alloc
+  example reminder_kept("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Bins out\", \"at\": \"2026-12-21T23:30\"}}", "Remind me at 11:30 to put the bins out").contains("\"remind\": 0")
+  example not reminder_kept("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Tea\", \"at\": \"2026-12-21T16:00\"}}", "Tea with Anna at 4").contains("remind")
+  example reminder_kept("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Bins\", \"remind\": 30}}", "remind me").contains("\"remind\": 30")
+  example reminder_kept("{\"action\": \"say\"}", "remind me") == "{\"action\": \"say\"}"
+  example json_str(reminder_kept(action_fit("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Bins\", \"at\": \"2026-12-21T23:30\"}}"), "remind me at 11:30"), "body", "").contains("\"remind\": 0")
+{
+    if json_str(a, "action", "") != "put" or json_str(a, "kind", "") != "event" or not asked.to_lower().contains("remind") { return a; }
+    // the body comes as JSON text once the action is fitted, or as an object
+    let raw = json_raw(a, "body");
+    let text = raw.starts_with("\"");
+    let body = if text { json_str(a, "body", "") } else { raw };
+    if not body.trim().starts_with("{") or not json_valid(body) or json_has(body, "remind") { return a; }
+    let kept = set_field(body, "remind", "0");
+    return set_field(a, "body", if text { json_quote(kept) } else { kept });
 }
 
 // kin looks, never touches: the front window of the app they were in (never kin's own), and only the latest look
@@ -2828,7 +2984,7 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
     if k == "fetch" and not from_them and known == "" and read == "" { return "search first: this is new, so look up what you need before fetching"; }
     if k == "fetch" and not from_them and not seen_address(json_str(a, "url", ""), f"{known}\n{read}") {
         let near = near_paths(json_str(a, "url", ""), f"{known}\n{read}", 6);
-        return if near == "" { "that address is not in anything read so far; use read on a search result to find the exact address" }
+        return if near == "" { f"that address is not in anything read so far; search for {url_host(json_str(a, "url", ""))}'s own API documentation and read it for the exact address" }
             else { f"that address is not in anything read so far; addresses read that start the same way: {near}" };
     }
     return "";
@@ -2842,15 +2998,18 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model {
     }
     t.active = false;
     // the person hears plainly what was found and what stood in the way, never only that it failed
-    let told = try_ask_system(out_of_steps(), f"They want: {t.outcome}\nFacts found:\n{join(t.facts, "\n")}\nLast steps:\n{last_lines(t.recent, RECENT_STEPS)}", "").trim();
-    let text = if told == "" { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { told };
+    let asked = f"They want: {t.outcome}\nFacts found:\n{join(t.facts, "\n")}\nLast steps:\n{last_lines(t.recent, RECENT_STEPS)}";
+    let first = try_ask_system(out_of_steps(), asked, "").trim();
+    // an answer that shows kin's workings (ids, documents, refusals) is asked for once more, from the facts alone
+    let told = if speaks_workings(first) { try_ask_system(out_of_steps(), f"They want: {t.outcome}\nFacts found:\n{join(t.facts, "\n")}", "").trim() } else { first };
+    let text = if told == "" or speaks_workings(told) { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { told };
     heard(t, text);
     t.screen = f"said: {clip(text, 300)}";
     return f"[{say_block(text)}]";
 }
 
 fn out_of_steps() -> str {
-    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as the facts allow, in at most 120 words: the plan, the pick, the figure, with anything you could not check given as a rough estimate and marked so. Write to them in plain sentences, with no headings or labels such as Plan:. Never describe your own steps or quote your own refusals. Only if the facts hold nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
+    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as the facts found allow, in at most 120 words: the plan, the pick, the figure. Never fill a gap with figures from memory for anything that changes (a forecast, a price, a score, the news): those come only from the facts found. Write to them in plain sentences, with no headings or labels such as Plan:. Never describe your own steps or quote your own refusals. Only if the facts hold nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
 }
 
 fn show_block(d: i64, mut t: Thread, kind: str, id: i64, line: str) -> str {

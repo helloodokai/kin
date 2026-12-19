@@ -509,7 +509,7 @@ body:has(#settings.on) #hand { opacity: 0; pointer-events: none; }
 #pins .pin[data-size="large"] { grid-row: span 2; flex-direction: column; align-items: flex-end; gap: 10px; }
 #pins .pin[data-link]:not([data-link=""]), #pins .pin[data-on]:not([data-on=""]) { cursor: pointer; }
 #pins .words { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
-#pins .k, #pins .v, #pins .s { max-width: 100%; overflow-wrap: anywhere; }
+#pins .k, #pins .v, #pins .s { max-width: 100%; overflow-wrap: break-word; text-wrap: balance; }
 #pins .pin.spill { display: none; }
 /* a pin's picture is a line icon in the ink, never in colour, at rest or under the hand */
 #pins .pic { display: none; flex: none; width: 52px; height: 52px; object-fit: contain;

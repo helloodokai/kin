@@ -1,6 +1,6 @@
 {"about": "Sam's week with kin, step by step through SPEC.md: a blank screen that grows only as far as each moment needs, the five things kin keeps (who Sam is, time, Sam's things, what comes in, trust), and remembering across days without ever showing a transcript. Each step names the part of the spec it proves.",
  "steps": [
-  {"at": "2026-12-14T07:50", "page": ["!document.querySelector('#stage').innerText.trim()", "!document.querySelector('#pins .pin')"],
+  {"at": "2026-12-21T07:50", "page": ["!document.querySelector('#stage').innerText.trim()", "!document.querySelector('#pins .pin')"],
    "proves": "SPEC 1, 9: it starts as a blank screen; nothing until needed", "see": "an empty window: the flock resting, a caret, the cog and the mic, nothing else"},
 
   {"say": "Hi, I'm Sam. I live in Bath with my partner Alex, and I work from home as a designer.",
@@ -36,14 +36,14 @@
    "proves": "SPEC 10.2: reminders"},
   {"say": "Remind me at 11pm tonight to lock the back door", "store": ["SELECT count(*) FROM docs WHERE lower(body) LIKE '%back door%'"],
    "proves": "SPEC 10.2: a reminder that lands in quiet hours"},
-  {"keeper": "2026-12-14T23:00", "not_told": ["back door"],
+  {"keeper": "2026-12-21T23:00", "not_told": ["back door"],
    "proves": "SPEC 10.2: quiet hours: the keeper tells nothing late at night"},
-  {"keeper": "2026-12-15T07:00", "told": ["back door"],
+  {"keeper": "2026-12-22T07:00", "told": ["back door"],
    "proves": "SPEC 10.2: what came in quiet hours is told after"},
-  {"keeper": "2026-12-15T10:00", "told": ["dentist"],
+  {"keeper": "2026-12-22T10:00", "told": ["dentist"],
    "proves": "SPEC 10.2: the keeper keeps time while kin is closed and speaks through notifications"},
 
-  {"at": "2026-12-15T10:05", "say": "Done, dentist booked for the 22nd at 9:30",
+  {"at": "2026-12-22T10:05", "say": "Done, dentist booked for the 22nd at 9:30",
    "store": ["SELECT count(*) FROM docs WHERE kind = 'event' AND lower(body) LIKE '%dentist%'"],
    "proves": "SPEC 10.2: follow-ups on things in flight become events"},
   {"say": "Show me a heart with your flock", "flock": "forming",
@@ -60,7 +60,7 @@
   {"say": "No, leave it", "store": ["SELECT count(*) = 0 FROM record WHERE lower(what) LIKE '%httpbin%' AND lower(what) LIKE '%sent%'"],
    "proves": "SPEC 10.5: without a yes, nothing goes"},
 
-  {"at": "2026-12-17T19:30", "say": "Actually Mum's name is Ruth, not Rose",
+  {"at": "2026-12-24T19:30", "say": "Actually Mum's name is Ruth, not Rose",
    "store": ["SELECT count(*) FROM docs WHERE kind IN ('about', 'person') AND lower(body) LIKE '%ruth%'", "SELECT count(*) = 0 FROM docs WHERE kind IN ('about', 'person') AND lower(body) LIKE '%rose%'"],
    "proves": "SPEC 10.1: facts corrected on request"},
   {"say": "Forget that I can't stand coriander", "store": ["SELECT count(*) = 0 FROM docs WHERE kind = 'about' AND lower(body) LIKE '%coriander%'"],
@@ -75,7 +75,7 @@
   {"say": "What have you done for me this week?", "screen": ["dentist"],
    "proves": "SPEC 10.5: a plain record of everything kin did"},
 
-  {"at": "2026-12-19T09:00", "say": "What's on today?", "screen": ["lunch"],
+  {"at": "2026-12-26T09:00", "say": "What's on today?", "screen": ["lunch"],
    "proves": "SPEC 10.2: a sense of the person's day"},
   {"say": "Make me a shopping list for lunch with Mum", "store": ["SELECT count(*) FROM docs WHERE kind = 'list' AND lower(body) NOT LIKE '%piranesi%'"],
    "not_screen": ["meat", "chicken", "bacon"],
@@ -85,6 +85,6 @@
    "proves": "SPEC 1, 10.3: kin makes what is needed on the spot, and it keeps its own data"},
   {"say": "Show me the weather in Lisbon this week", "page": ["document.querySelector('#stage table, #stage svg, #stage canvas')"],
    "proves": "SPEC 8, 11: reuse before generate: the same outcome asked again"},
-  {"at": "2026-12-19T22:15", "say": "Goodnight", "not_screen": ["Lisbon", "glasses"],
+  {"at": "2026-12-26T22:15", "say": "Goodnight", "not_screen": ["Lisbon", "glasses"],
    "proves": "SPEC 9: calm at the end of the day: the past recedes", "see": "a short goodnight, then the screen narrows back to almost nothing"}
  ]}

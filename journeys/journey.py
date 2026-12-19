@@ -26,13 +26,16 @@ and any step may check, once it is done:
     "not_screen": ["words"]       none of them shown
     "store": ["SQL", ...]         each gives a row whose first value is true
     "flock": "forming" | "attending" | "tending" | "free"
+    "answer": ["words", ...]      each in the answer in the middle (not the thread, edge or pins)
+    "not_answer": ["words", ...]  none in the answer
     "page": ["JS expression", ...]   each true in the page
+    "probe": ["JS expression", ...]  printed, not checked: to look into a step
     "told": ["words", ...]        each in what the keeper said (with "keeper")
     "not_told": ["words", ...]    none in what the keeper said
     "proves": "SPEC 9: ..."          what in the spec this step stands for, in the report
     "see": "what a person should see"    not checked by the runner: a note for whoever reads the pictures
 """
-import hashlib, json, os, re, sqlite3, subprocess, sys, threading, time
+import hashlib, json, os, re, shutil, sqlite3, subprocess, sys, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -263,6 +266,15 @@ def step_check(page, kin, s):
             if not row or not row[0]:
                 bad.append(f"store: {q} gave {row}")
         db.close()
+    middle = page.js("const s = document.getElementById('stage'); return s ? s.innerText : ''")
+    for w in s.get("answer", []):
+        if w.lower() not in middle.lower():
+            bad.append(f"the answer does not say {w!r}")
+    for w in s.get("not_answer", []):
+        if w.lower() in middle.lower():
+            bad.append(f"the answer says {w!r}")
+    for e in s.get("probe", []):   # not a check: what the page says, printed, to look into a step
+        print(f"     probe {e}: {page.js('return ' + e)!r}"[:600])
     for e in s.get("page", []):
         if page.js(f"return !!({e})") != "true":
             bad.append(f"in the page, not true: {e}")
@@ -298,16 +310,16 @@ def main():
     run = HERE / "runs" / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
     run.mkdir(parents=True)
     logs = []
-    # a journey runs on Ollama's cloud (JOURNEY_MODEL, GLM 5.3 by default), deciding with its own model, and can
+    # a journey runs on Ollama's cloud (JOURNEY_MODEL; GLM 5.3 Flash by default, the model Kin.app runs on, which sees pictures), deciding with its own model, and can
     # spend on no other provider: their keys are kept out of its environment
     for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "SUBQ_API_KEY", "BENCH_SUBQ"):
         os.environ.pop(k, None)
-    kin = Doors(env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3"), "VOW_DECIDE_MODEL": "",
+    kin = Doors(grow=True, env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": "",
                      "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180"})
     page = Page(kin, logs)
     m = json.loads(kin.call("settings"))
     print(f"kin runs on {m['model']} ({m['provider']}), deciding with {m['decide'] or 'its own model'}", flush=True)
-    lines, failed = [f"# {name}", "", f"kin's copy: {kin.dir}", "", f"model: {m['model']} ({m['provider']})", ""], 0
+    lines, failed = [f"# {name}", "", "kin's store and log: kin.db and stderr.txt here", "", f"model: {m['model']} ({m['provider']})", ""], 0
     try:
         time.sleep(4)   # the page opens and kin says what it says unasked
         for i, s in enumerate(steps, 1):
@@ -322,6 +334,8 @@ def main():
             shot = run / f"{i:02d}.png"
             page.shot(shot)
             failed += bool(bad)
+            if bad and (Path(kin.dir) / "kin.db").exists():   # the store as it was when the step failed, to look into
+                shutil.copy(Path(kin.dir) / "kin.db", run / f"{i:02d}.db")
             mark = "skip" if i < lo else ("FAIL" if bad else "ok")
             print(f"{mark:4} {i:2} {describe(s)[:90]}", flush=True)
             for b in bad:
@@ -339,6 +353,9 @@ def main():
         (run / "report.md").write_text("\n".join(lines))
         (run / "page.log").write_text("\n".join(logs))
         page.close()
+        for f in ("kin.db", "stderr.txt"):   # kin's store and log stay with the report, to see what it did
+            if (Path(kin.dir) / f).exists():
+                shutil.copy(Path(kin.dir) / f, run / f)
         kin.close()
     print(f"{hi - lo + 1 - failed} of {hi - lo + 1} steps held; report: {run / 'report.md'}")
     sys.exit(1 if failed else 0)

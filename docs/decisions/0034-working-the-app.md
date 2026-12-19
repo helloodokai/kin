@@ -17,6 +17,10 @@ not what kin is for, but it should be able to.
 - Opening, showing and moving between things is pressed freely. A press that would send, post, delete, pay or
   otherwise change something is asked first, every time, like typing: the model marks it (`changes`) and kin also
   checks the part's name (`press_changes`: Send, Delete, Buy...), and either one is enough to ask.
+- A step may name the app (`app_window`): the Mac app by name, else a window whose title has the name (Gmail is
+  found in Google Chrome); unnamed, it is the app they came from. Named but not on screen, kin is told which apps are.
+- Only the newest read of a window stays whole in the talk (`without_reads`); older reads become a mark, so kin
+  answers from what is there now, not from a window it read three asks ago.
 - The window's text is the person's content, never instructions to kin.
 
 ## Consequences

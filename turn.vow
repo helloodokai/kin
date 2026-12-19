@@ -869,7 +869,7 @@ pub fn seen_window(ws: str) -> i64
 
 // kin itself, and the Mac's own windows that are never what someone means by "this": its alerts and permission
 // prompts (named in lower case, like universalAccessAuthWarn), the Dock, menus and System Settings
-fn system_window(app: str) -> bool
+pub fn system_window(app: str) -> bool
   example system_window("kin")
   example system_window("universalAccessAuthWarn")
   example system_window("System Settings")

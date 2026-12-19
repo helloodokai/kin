@@ -135,7 +135,8 @@ answers for the place its words will land.
 
 Words form out of blur and dissolve back; nothing pops in. When the answer recedes the thread stays,
 fainter: where you were. Later, sight and video join the same places (what kin sees is context in the
-thread, what it shows is the answer); kin does not drive other apps.
+thread, what it shows is the answer). kin is always watching while it runs, sitting in the menu bar so the person
+knows, and offers help when it can; it types or presses in another app only on a yes to that one thing (ADR 0032).
 
 The thread is a conversation (ADR 0030). kin holds all of it, however long it runs, and the screen never shows it
 back; letting go starts a new one, and kin can be asked about, or taken back into, any it has had.

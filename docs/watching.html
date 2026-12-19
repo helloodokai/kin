@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>kin: watching, ready when you come back (mock-up)</title>
-<!-- A mock-up of kin watching (ADR 0032): while you work in other apps kin gathers quietly, bringing things to hand
+<!-- A mock-up of kin watching (ADR 0032): while you work in other apps kin gathers quietly, cueing things
      and pinning what you'll need, and offers nothing. Come back and it is ready; ask, and the help is already
      half done. The flock is the real one (ui/presence.js); the rest is drawn by hand. Arrows or the dots to move.
      ?at=N to open on a step, ?theme=light|dark -->
@@ -30,7 +30,7 @@ body.away #room { opacity: .8; }
 #note.swap { opacity: 0; }
 #mode { font-size: 11px; letter-spacing: .08em; text-transform: lowercase; color: var(--soft); margin-bottom: .35em; }
 
-/* the edge: things at hand, each as itself */
+/* the edge: the cues, each as itself */
 .at { position: fixed; left: 22px; display: flex; align-items: center; gap: 10px; opacity: 0; filter: blur(6px);
   transition: opacity .9s ease, filter .9s ease, top .9s cubic-bezier(.4,0,.2,1); z-index: 4; }
 .at.on { opacity: .55; filter: none; }
@@ -97,7 +97,7 @@ const $ = (id) => document.getElementById(id);
 const kin = Presence(document.body.appendChild(document.createElement("canvas")), { at: [innerWidth / 2, innerHeight / 2] });
 const W = () => innerWidth, H = () => innerHeight;
 
-// what kin gathers this afternoon: things it brings to hand, and pins it keeps in view
+// what kin gathers this afternoon: things it cues, and pins it keeps in view
 const THINGS = {
   ruth: { kind: "person", mark: "R", name: "Ruth" },
   lunch: { kind: "event", mark: "Sat", name: "Lunch at Ruth's, 12:30" },
@@ -112,11 +112,11 @@ const PINS = {
 const STEPS = [
   { title: "You're away; kin watches", away: true, app: "mail", mode: "watching", note: "writing back to Ruth about Saturday, in Mail",
     hand: ["ruth"], fresh: ["ruth"], pins: [],
-    why: "You're in Mail, and this is kin's screen meanwhile. It offers nothing. It notes what you're doing, and Ruth comes to hand: kin knows her. The flock is quiet and slow, taking it in." },
+    why: "You're in Mail, and this is kin's screen meanwhile. It offers nothing. It notes what you're doing, and Ruth is cued: kin knows her. The flock is quiet and slow, taking it in." },
 
   { title: "It joins things up", away: true, app: "mail", mode: "watching", note: "writing back to Ruth about Saturday, in Mail",
     hand: ["ruth", "lunch", "moved"], fresh: ["lunch", "moved"], pins: ["lunch"],
-    why: "Saturday's lunch is in your calendar, so it comes to hand and is pinned. Her email mentions their new flat, but your contact for her is the old address: kin notes the gap. Still nothing said to you." },
+    why: "Saturday's lunch is in your calendar, so it is cued and is pinned. Her email mentions their new flat, but your contact for her is the old address: kin notes the gap. Still nothing said to you." },
 
   { title: "You move on; it keeps up", away: true, app: "safari", mode: "watching", note: "looking at trains from Leeds to Bath for Saturday, in Safari",
     hand: ["ruth", "lunch", "moved", "trains"], fresh: ["trains"], pins: ["lunch", "train"],
@@ -124,7 +124,7 @@ const STEPS = [
 
   { title: "Something else catches its eye", away: true, app: "sheet", mode: "watching", note: "going through invoices in Numbers",
     hand: ["ruth", "lunch", "moved", "trains", "invoice"], fresh: ["invoice"], pins: ["lunch", "train"],
-    why: "Acme's October invoice is a month unpaid. kin brings it to hand, as something you may want, and moves on. It doesn't interrupt you about it." },
+    why: "Acme's October invoice is a month unpaid. kin cues it, as something you may want, and moves on. It doesn't interrupt you about it." },
 
   { title: "You come back: it's ready", away: false, mode: "", gist: "Saturday at Ruth's", note: "",
     hand: ["ruth", "lunch", "moved", "trains", "invoice"], pins: ["lunch", "train"],

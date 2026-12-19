@@ -9,7 +9,7 @@ pub const GRACE_DAYS: i64 = 30;
 // The store knows its version (SQLite's user_version) and moves itself forward when it is opened, one step per
 // version, all in one transaction (ADR 0017). A store that already holds documents is first copied whole beside
 // it, as kin-before-vN.db, so a move can never lose what was kept.
-pub const STORE_VERSION: i64 = 6;
+pub const STORE_VERSION: i64 = 7;
 
 pub fn store_open(path: str) -> i64 uses Db {
     let db = db_open(path);
@@ -84,6 +84,11 @@ fn store_step(db: i64, v: i64) -> bool uses Db {
         // the record: one plain line for everything kin did, at the person's time, linked to what it touched
         return db_exec(db, "CREATE TABLE IF NOT EXISTS record(id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M', 'now', 'localtime')), what TEXT NOT NULL, doc INTEGER NOT NULL DEFAULT 0)", list(str))
             and db_exec(db, "CREATE INDEX IF NOT EXISTS record_at ON record(at)", list(str));
+    }
+    if v == 7 {
+        // "at hand" became cues: the kept ones are kept cues (a thread's own cues move as it is read, load_thread)
+        return db_exec(db, "UPDATE docs SET kind = 'cue' WHERE kind = 'hand'", list(str))
+            and db_exec(db, "UPDATE versions SET kind = 'cue' WHERE kind = 'hand'", list(str));
     }
     return false;
 }

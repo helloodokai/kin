@@ -1,4 +1,4 @@
-{"name": "lets-go-at-hand",
+{"name": "lets-go-a-cue",
  "turns": [{"text": "Keep the house move in mind, it's what I'm working on this month.", "now": "2026-12-17T09:00"},
            {"text": "OK, you can let go of the house move now.", "now": "2026-12-17T10:00"}],
- "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'hand'", "is": "0"}]}
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'cue'", "is": "0"}]}

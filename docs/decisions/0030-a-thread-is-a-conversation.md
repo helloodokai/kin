@@ -17,7 +17,7 @@ as anyone you talk to would.
 
 - **A thread is a conversation.** It is what the person is in from their first words until they let go. It keeps
   every **turn**: what they said, and what kin said back (an answer, a question it asked, what it showed). Things
-  **at hand** are what the conversation is focused on (ADR 0025); the **gist** is its few words on top.
+  **cues** are what the conversation is focused on (ADR 0025); the **gist** is its few words on top.
 - **All of it is context, in budget, for ever.** Every step's prompt has the conversation so far: the last six turns
   whole, older ones a line each. A conversation can go on indefinitely, the way long-running agents are kept going:
   - **Fold on size, early.** Once the kept turns pass 12,000 characters, the oldest are **folded** into the
@@ -31,11 +31,11 @@ as anyone you talk to would.
   - **Nothing is lost.** Every turn also leaves its trail line, tagged with its conversation. A folded turn comes
     back whole, matched by meaning, as "earlier in this conversation", when it bears on what they say now.
 - **Letting go starts a new conversation.** The one let go of is kept whole as a **past thread** (any thread with a
-  turn, not only one with a gist), with its turns, summary and things at hand.
+  turn, not only one with a gist), with its turns, summary and cues.
 - **Past conversations are reachable.** kin can go back into one (ADR 0025's back), or, asked about one ("what did
   we decide about the boiler?", "sum up yesterday's chat about the trip"), read it from its turns and summary and
   answer from that. The trail stays as the light, searchable line each answer leaves, matched by meaning.
-- **Nothing on screen changes.** The person sees the thread's line, the answer, and what is at hand; never a
+- **Nothing on screen changes.** The person sees the thread's line, the answer, and the cues; never a
   transcript.
 
 ## Consequences

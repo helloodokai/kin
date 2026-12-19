@@ -19,7 +19,7 @@ front, stops the moment the person touches the keyboard or mouse, and stops on E
   seconds while it stays in front; nothing while paused or while kin is in front. Pictures are never kept: only the latest look, as before, and a day of those lines,
   which are what kin knows of what is on screen.
 - **Kin's screen observes.** While the person works elsewhere, kin's own screen is quieter: the flock watches, the
-  thread says what kin sees them doing, and each look brings what in view is theirs to hand (a person, an event, a
+  thread says what kin sees them doing, and each look cues what in view is theirs (a person, an event, a
   subject of their life) and, rarely, pins a fact they will want. When they come back it is ready, with any offer
   first among the composer's guesses.
 - **The perch.** kin sits in the macOS menu bar, one icon, whenever it is watching, so the person always knows. Its

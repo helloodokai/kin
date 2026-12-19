@@ -17,7 +17,7 @@ checks on what kin had done across turns.
 - **A conversation is a chat.** Each step sends the conversation as messages: every kept turn (what they said, what
   kin said back), then this ask's header and what they say, then this ask's steps: kin's action as its own message,
   and what came of it (done, refused and why, what was found) as theirs. The model reads its own work.
-- **The header is the only part built fresh**: now, what is at hand and pinned, what is on screen, about them, apps,
+- **The header is the only part built fresh**: now, the cues and pins, what is on screen, about them, apps,
   abilities, keys, what is known, what bears from before. It sits in this ask's message, so it is never repeated.
 - **This ask's steps are kept with the thread** (`Thread.talk`), and start again with a new ask; words that carry
   on (go on, a form's answers, a yes) join them. The newest steps go whole; past a budget older ones keep their

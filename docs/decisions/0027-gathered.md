@@ -10,7 +10,7 @@ kin keeps no history on screen, and should not: a person in a conversation remem
 never handed a list of everything said. But they can be asked, and a good friend can put things in front of you:
 "what were we talking about yesterday?", "show me the files we were working on", "what was I watching last
 night?". kin could only answer the first, in words, and only when its wording was recognised; asked for "an
-exhaustive list" it said it had no trail. And what was at hand was a name to kin: a dropped or pinned file was
+exhaustive list" it said it had no trail. And what was cued was a name to kin: a dropped or pinned file was
 forgotten after one turn.
 
 ## Decision
@@ -21,8 +21,8 @@ forgotten after one turn.
   and when; files and apps are a glimpse of themselves; photos are the pictures; films their stills.
 - **Picking one up.** A touch on a talk goes back to it (a revisit, ADR 0024). A touch on anything else puts it at
   hand (ADR 0025), where the flock greets it, and the next words work on it: "let's work on this file".
-- **At hand is in mind.** Each thing at hand is in kin's mind at every step, as itself: a file's words, an app's
-  page, a message, a thing's text; a photo at hand stays in view. Resting on one at the edge brings it to mind as
+- **Cues are in mind.** Each cue is in kin's mind at every step, as itself: a file's words, an app's
+  page, a message, a thing's text; a cued photo stays in view. Resting on one at the edge brings it to mind as
   it is: a page as the page, a file as its words, a photo large.
 - **Films are remembered.** Each film kin plays is kept as `watched` (its address, title and when), so "what was
   I watching last night" has an answer. Finding words at a time in a film ("what Dennis says 12 minutes in")
@@ -32,5 +32,5 @@ forgotten after one turn.
 
 - The past is never on screen unless asked for, and then only as things to pick up, not a log.
 - A gathering is one block in the middle, like a table: it recedes like any answer.
-- Holding things in mind costs prompt: each thing at hand is clipped (a few thousand characters; an app more, as
-  it is worked on whole), and at most seven are at hand.
+- Holding things in mind costs prompt: each cue is clipped (a few thousand characters; an app more, as
+  it is worked on whole), and there are at most seven cues.

@@ -74,7 +74,7 @@ The floor is a 12B local model. Design for it; better models only make it smooth
 Each step sends the conversation as a chat (ADR 0003, 0030, 0031):
 
 - every kept turn: what they said and what kin said back; a long conversation's oldest turns folded into a summary
-- this ask's header, built fresh from the store: now, what is at hand and pinned, what is on screen, what bears
+- this ask's header, built fresh from the store: now, the cues and pins, what is on screen, what bears
   about them, apps, abilities, keys and what is known
 - what they say now
 - this ask's steps: kin's actions, and what came of each (done, refused and why, what was found)
@@ -129,7 +129,7 @@ answers for the place its words will land.
 | Top left: the thread | the gist (what this is about and how it is going, kept by the model), firm; while kin works, what it is doing now, under it | kin's, firm |
 | Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
 | Right: pins | small live things kin keeps in view because the person asked (their next meeting, the weather), each a word, what it is now and a line, kept fresh; faint until looked at (ADR 0029) | none: they are your things |
-| Left: the edge | what is at hand (ADR 0025): what the conversation is about, and a few things kept beyond it, each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
+| Left: the edge | the cues (ADR 0025): what the conversation is about (at most 7), and a few kept cues beyond it (at most 5), each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
 | Bottom: the composer | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |
 | kin itself | a cloud of motes that works under the thread and rests in empty space, clear of anything you need | none |
 
@@ -143,7 +143,7 @@ back; letting go starts a new one, and kin can be asked about, or taken back int
 
 Nothing past stays on screen, but nothing is lost: every answer leaves a trail line kin can be asked back for by when
 as well as what ("what did you just say?", "back to what we were saying at lunchtime"; ADR 0024). Anything
-dropped on kin is understood and kept at hand, and a small presence of kin's own stays within reach outside its
+dropped on kin is understood and cued, and a small presence of kin's own stays within reach outside its
 window (ADR 0026).
 
 ## 10. The foundation (v1)

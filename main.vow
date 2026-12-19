@@ -136,17 +136,26 @@ pub fn decline_offer() -> str uses Db, Clock {
 
 // ---- asking from the perch (ADR 0033): a few words about the window they are in, answered in the perch or in kin ----
 
-// the window they are in, for the perch to show: its app and title, what kin last saw them doing, and a small
-// picture of it, seen now and never kept
+// the window they are in, for the perch to show the moment it opens: its app and title, and what kin last saw them
+// doing there. Its picture comes after (perch_picture), as taking one takes a moment
 pub fn perch_glance() -> str uses Screen, Db, Clock {
     let d = open();
     let ws = windows();
     let i = seen_window(ws);
     let st = watch_state(d);
-    if i < 0 { return f"{{\"app\": \"\", \"title\": \"\", \"doing\": {json_quote(json_str(st, "doing", ""))}, \"picture\": \"\"}}"; }
-    let app = json_str(ws, f"{i}.app", "");
-    let shot = screen_shot(app, 720);
-    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(clip(json_str(ws, f"{i}.title", ""), 90))}, \"doing\": {json_quote(if json_str(st, "app", "") == app { json_str(st, "doing", "") } else { "" })}, \"picture\": {json_quote(if shot == "" { "" } else { base64_encode(shot) })}}}";
+    let app = if i < 0 { "" } else { json_str(ws, f"{i}.app", "") };
+    let title = if i < 0 { "" } else { clip(json_str(ws, f"{i}.title", ""), 90) };
+    let doing = if app != "" and json_str(st, "app", "") == app { json_str(st, "doing", "") } else { "" };
+    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"doing\": {json_quote(doing)}}}";
+}
+
+// a small picture of the window they are in, seen now and never kept; "" when there is none or kin can't see
+pub fn perch_picture() -> str uses Screen {
+    let ws = windows();
+    let i = seen_window(ws);
+    if i < 0 { return ""; }
+    let shot = screen_shot(json_str(ws, f"{i}.app", ""), 720);
+    return if shot == "" { "" } else { base64_encode(shot) };
 }
 
 // they ask from the perch: kin looks at their window now, while it is still in front, and keeps the ask for kin's

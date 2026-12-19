@@ -91,13 +91,16 @@ fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Cam
 // what the perch shows: whether kin is watching, any pause, and what kin thinks they are doing
 pub fn perch() -> str uses Db, Clock {
     let d = open();
-    return perch_state(watch_state(d), now_local());
+    let st = watch_state(d);
+    db_close(d);
+    return perch_state(st, now_local());
 }
 
 // watching paused for this many minutes (0: until they resume)
 pub fn pause_watching(minutes: i64) -> str uses Db, Clock {
     let d = open();
     save_watch(d, set_field(watch_state(d), "until", json_quote(pause_until(now_local(), minutes))));
+    db_close(d);
     return perch();
 }
 
@@ -105,6 +108,7 @@ pub fn resume_watching() -> str uses Db, Clock {
     let d = open();
     let st = watch_state(d);
     save_watch(d, set_field(set_field(st, "until", "\"\""), "blind", "false"));
+    db_close(d);
     return perch();
 }
 
@@ -112,8 +116,8 @@ pub fn resume_watching() -> str uses Db, Clock {
 pub fn take_offer() -> str uses Db, Clock {
     let d = open();
     let st = watch_state(d);
-    if offer_standing(st, clock_secs(now_local())) == "" { return perch(); }
-    save_watch(d, set_field(set_field(st, "offer_taken", "true"), "offer_asked", "false"));
+    if offer_standing(st, clock_secs(now_local())) != "" { save_watch(d, set_field(set_field(st, "offer_taken", "true"), "offer_asked", "false")); }
+    db_close(d);
     return perch();
 }
 
@@ -121,8 +125,9 @@ pub fn take_offer() -> str uses Db, Clock {
 pub fn taken_offer() -> str uses Db {
     let d = open();
     let st = watch_state(d);
-    if not json_bool(st, "offer_taken", false) or json_bool(st, "offer_asked", true) { return ""; }
+    if not json_bool(st, "offer_taken", false) or json_bool(st, "offer_asked", true) { db_close(d); return ""; }
     save_watch(d, set_field(st, "offer_asked", "true"));
+    db_close(d);
     return json_str(st, "offer_ask", "");
 }
 
@@ -131,6 +136,7 @@ pub fn decline_offer() -> str uses Db, Clock {
     let d = open();
     let st = watch_state(d);
     save_watch(d, set_field(set_field(st, "offer_taken", "true"), "offer_asked", "true"));
+    db_close(d);
     return perch();
 }
 
@@ -138,7 +144,7 @@ pub fn decline_offer() -> str uses Db, Clock {
 
 // the window they are in, for the perch to show the moment it opens: its app and title, and what kin last saw them
 // doing there. Its picture comes after (perch_picture), as taking one takes a moment
-pub fn perch_glance() -> str uses Screen, Db, Clock {
+pub fn perch_glance() -> str uses Screen, Db {
     let d = open();
     let ws = windows();
     let i = seen_window(ws);
@@ -146,7 +152,51 @@ pub fn perch_glance() -> str uses Screen, Db, Clock {
     let app = if i < 0 { "" } else { json_str(ws, f"{i}.app", "") };
     let title = if i < 0 { "" } else { clip(json_str(ws, f"{i}.title", ""), 90) };
     let doing = if app != "" and json_str(st, "app", "") == app { json_str(st, "doing", "") } else { "" };
-    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"doing\": {json_quote(doing)}}}";
+    db_close(d);
+    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"doing\": {json_quote(doing)}, \"hint\": {json_quote(perch_hint(app, title))}}}";
+}
+
+// a likely ask for the window they are in, shown faintly on the perch's line until they type their own
+pub fn perch_hint(app: str, title: str) -> str uses Alloc
+  example perch_hint("Google Chrome", "Re: Friday - lewis@example.com - Gmail") == "Draft a reply to this email"
+  example perch_hint("Mail", "Inbox") == "Draft a reply to this email"
+  example perch_hint("Slack", "general") == "Draft a reply to this"
+  example perch_hint("Safari", "How tides work - Wikipedia") == "Sum up this page"
+  example perch_hint("Calendar", "December") == "What have I got today?"
+  example perch_hint("Code", "main.vow") == "Explain what this does"
+  example perch_hint("Notes", "Shopping") == "Tidy this up"
+  example perch_hint("Google Chrome", "Team calendar") == "What have I got today?"
+  example perch_hint("Google Chrome", "Plan - Google Docs") == "Tidy this up"
+  example perch_hint("Arc", "News") == "Sum up this page"
+  example perch_hint("", "") == "Ask kin about this"
+{
+    let a = app.to_lower();
+    let t = title.to_lower();
+    if among(a, "mail,outlook,spark,airmail") or has_any(t, "gmail,outlook,inbox") { return "Draft a reply to this email"; }
+    if among(a, "slack,messages,whatsapp,discord,microsoft teams,telegram,signal") { return "Draft a reply to this"; }
+    if among(a, "calendar,fantastical,busycal") or has_any(t, "calendar") { return "What have I got today?"; }
+    if among(a, "code,visual studio code,xcode,cursor,terminal,iterm2,zed") { return "Explain what this does"; }
+    if among(a, "notes,pages,microsoft word,obsidian,bear") or has_any(t, "google docs") { return "Tidy this up"; }
+    if among(a, "google chrome,safari,arc,firefox,microsoft edge,brave browser") { return "Sum up this page"; }
+    return "Ask kin about this";
+}
+
+// is s one of the comma-separated names
+fn among(s: str, names: str) -> bool
+  example among("arc", "safari,arc")
+  example not among("ar", "safari,arc")
+{
+    for n in names.split(",") { if n == s { return true; } }
+    return false;
+}
+
+// does s have any of the comma-separated words in it
+fn has_any(s: str, words: str) -> bool
+  example has_any("re: friday - gmail", "outlook,gmail")
+  example not has_any("notes", "outlook,gmail")
+{
+    for w in words.split(",") { if s.contains(w) { return true; } }
+    return false;
 }
 
 // a small picture of the window they are in, seen now and never kept; "" when there is none or kin can't see
@@ -160,9 +210,9 @@ pub fn perch_picture() -> str uses Screen {
 
 // they ask from the perch: kin looks at their window now, while it is still in front, and keeps the ask for kin's
 // window to take, which works it as its own and tells the perch the answer (perch_answer)
-pub fn perch_ask(text: str) -> bool uses Screen, Db, Clock {
-    let d = open();
+pub fn perch_ask(text: str) -> bool uses Screen, Db {
     if text.trim() == "" { return false; }
+    let d = open();
     let l = look(d);
     let ws = windows();
     let i = seen_window(ws);
@@ -171,6 +221,7 @@ pub fn perch_ask(text: str) -> bool uses Screen, Db, Clock {
     let st = watch_state(d);
     let asked = f"{{\"text\": {json_quote(text.trim())}, \"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"seen\": {if l.ok { json_i64(latest_doc(d, "seen"), "id", 0) } else { 0 }}}}";
     save_watch(d, set_field(set_field(set_field(st, "perch_ask", json_quote(asked)), "perch_taken", "false"), "perch_answer", "\"\""));
+    db_close(d);
     return true;
 }
 
@@ -178,8 +229,9 @@ pub fn perch_ask(text: str) -> bool uses Screen, Db, Clock {
 pub fn perch_asked() -> str uses Db {
     let d = open();
     let st = watch_state(d);
-    if json_bool(st, "perch_taken", true) { return ""; }
+    if json_bool(st, "perch_taken", true) { db_close(d); return ""; }
     save_watch(d, set_field(st, "perch_taken", "true"));
+    db_close(d);
     return json_str(st, "perch_ask", "");
 }
 
@@ -187,6 +239,7 @@ pub fn perch_asked() -> str uses Db {
 pub fn perch_answered(text: str) -> bool uses Db {
     let d = open();
     save_watch(d, set_field(watch_state(d), "perch_answer", json_quote(text)));
+    db_close(d);
     return true;
 }
 
@@ -196,6 +249,7 @@ pub fn perch_answer() -> str uses Db {
     let st = watch_state(d);
     let asked = json_str(st, "perch_ask", "");
     let answer = json_str(st, "perch_answer", "");
+    db_close(d);
     return f"{{\"asked\": {json_quote(json_str(asked, "text", ""))}, \"app\": {json_quote(json_str(asked, "app", ""))}, \"answer\": {json_quote(answer)}, \"working\": {if asked != "" and answer == "" { "true" } else { "false" }}}}";
 }
 
@@ -205,6 +259,7 @@ pub fn perch_type(text: str) -> bool uses Control, Db {
     let app = json_str(json_str(watch_state(d), "perch_ask", ""), "app", "");
     let typed = type_into(app, text);
     if typed { record(d, f"Typed into {app} with your yes, from the menu bar", 0); }
+    db_close(d);
     return typed;
 }
 
@@ -212,6 +267,7 @@ pub fn perch_type(text: str) -> bool uses Control, Db {
 pub fn perch_clear() -> bool uses Db {
     let d = open();
     save_watch(d, set_field(set_field(set_field(watch_state(d), "perch_ask", "\"\""), "perch_answer", "\"\""), "perch_taken", "true"));
+    db_close(d);
     return true;
 }
 

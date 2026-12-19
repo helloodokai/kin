@@ -32,6 +32,8 @@ async function glance() {
     if (app) { const b = document.createElement("b"); b.textContent = app; $("where").append(b, `${g.title ? ` · ${g.title}` : ""}${doing}`); }
     else $("where").textContent = "No other window in front";
     form($("where"), true);
+    hint = g.hint && g.hint !== "Ask kin about this" ? g.hint : "";
+    $("ask").placeholder = hint ? `${hint}  ⇥` : "Ask kin about this…";
     const picture = app ? await vow.perch_picture() : "";
     if (picture) { $("seen").src = `data:image/png;base64,${picture}`; $("seen").hidden = false; form($("seen"), true); }
     else { await form($("seen"), false); $("seen").hidden = true; }
@@ -72,7 +74,12 @@ async function clear() {
   $("ask").focus();
 }
 
-$("ask").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
+// the faint suggestion is theirs with Tab; typing anything else simply replaces it
+let hint = "";
+$("ask").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
+  else if (e.key === "Tab" && !e.shiftKey && !$("ask").value && hint) { e.preventDefault(); $("ask").value = hint; $("ask").dispatchEvent(new Event("input")); }
+});
 $("ask").addEventListener("input", () => { $("ask").style.height = "auto"; $("ask").style.height = `${$("ask").scrollHeight}px`; });
 $("take").onclick = () => vowWindow.show();
 $("copy").onclick = async () => { await navigator.clipboard.writeText(answer); $("copy").textContent = "Copied"; await wait(1400); $("copy").textContent = "Copy"; };

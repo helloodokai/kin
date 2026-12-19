@@ -918,12 +918,15 @@ pub fn send_words(a: str) -> str uses Alloc
   example send_words("{\"action\": \"fetch\", \"method\": \"DELETE\", \"url\": \"https://api.example.com/items/3\"}") == "Delete something at api.example.com"
   example send_words("{\"action\": \"use\", \"name\": \"send_mail\"}") == "Use send mail"
   example send_words("{\"action\": \"type\", \"app\": \"Mail\", \"text\": \"Hi Ruth\"}") == "Type it into Mail"
+  example send_words("{\"action\": \"press\", \"app\": \"Mail\", \"name\": \"Send\"}") == "Press Send in Mail"
+  example send_words("{\"action\": \"press\", \"app\": \"Mail\", \"name\": \"Send\", \"text\": \"Send your reply to Ruth\"}") == "Send your reply to Ruth"
   example send_words("{\"action\": \"put\", \"kind\": \"run\", \"body\": \"{\\\"ability\\\": \\\"read_mail\\\", \\\"every\\\": \\\"15 minutes\\\"}\"}") == "Run read mail every 15 minutes, even when my window is closed"
   example send_words("{\"action\": \"fetch\", \"method\": \"post\", \"url\": \"https://api.example.com/items\", \"text\": \"\"}") == "Send something to api.example.com"
 {
     if json_str(a, "action", "") == "type" { return f"Type it into {json_str(a, "app", "").trim()}"; }
     let said = json_str(a, "text", "").trim();
     if said != "" { return said; }
+    if json_str(a, "action", "") == "press" { return f"Press {json_str(a, "name", "").trim()} in {json_str(a, "app", "").trim()}"; }
     if json_str(a, "action", "") == "use" { return f"Use {json_str(a, "name", "").replace("_", " ")}"; }
     if json_str(a, "action", "") == "put" {
         let b = json_str(a, "body", "{}");
@@ -934,4 +937,22 @@ pub fn send_words(a: str) -> str uses Alloc
     if m == "DELETE" { return f"Delete something at {host}"; }
     if m == "PUT" or m == "PATCH" { return f"Change something at {host}"; }
     return f"Send something to {host}";
+}
+
+// whether pressing a part by this name would send, post, delete, pay or otherwise change something, so kin asks
+// first; opening, showing, expanding and moving between things are pressed freely (ADR 0034)
+pub fn press_changes(name: str) -> bool uses Alloc
+  example press_changes("Send")
+  example press_changes("Delete conversation")
+  example press_changes("Buy now")
+  example press_changes("Reply all")
+  example not press_changes("Show trimmed content")
+  example not press_changes("Inbox")
+  example not press_changes("Older")
+  example not press_changes("")
+{
+    let n = f" {name.to_lower()} ";
+    let words = ["send", "post", "reply", "forward", "delete", "remove", "trash", "archive", "submit", "buy", "pay", "order", "checkout", "purchase", "confirm", "sign", "publish", "share", "save", "accept", "decline", "unsubscribe", "transfer", "book", "install", "allow", "log out", "sign out", "move to", "mark as", "block", "report", "invite", "upload"];
+    for w in words { if n.contains(f" {w}") { return true; } }
+    return false;
 }

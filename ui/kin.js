@@ -77,7 +77,7 @@ async function go(input, picture = "") {
     const began = performance.now();
     for (let n = 0; blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
       const last = blocks[blocks.length - 1];
-      // work that takes time (learning something new, or anything past a few seconds) goes off as an offshoot,
+      // work that takes time (learning something new, or anything past half a minute) goes off as an offshoot,
       // and the composer is theirs again; it comes home with its answer
       if (last.type === "working" && (last.doing === "grow" || performance.now() - began > AWAY_AFTER)) {
         const id = Number(await vow.send_away());
@@ -88,7 +88,7 @@ async function go(input, picture = "") {
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
       if (last.type === "signin") { signing = true; document.body.classList.add("signing"); window.open(last.url); }
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
-      // forms as it is said; past a few seconds the work goes off as an offshoot, still waiting
+      // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
         const back = await hear(last.jobs, (m) => { if (m.saying) speakLive(m.saying); }, () => !liveEl && performance.now() - began > AWAY_AFTER);
         if (!back) {
@@ -1217,7 +1217,9 @@ function arrived(view, moment) {
 // in the same motions, one soft line under it, while the person carries on. When its work is done it waits,
 // breathing; it comes home (flies back into kin and its answer forms) when they are free and nothing else is on
 // screen, or when they click it (the look: offshoots)
-const AWAY_AFTER = 6000;
+// an ordinary answer takes kin 5 to 15 seconds (two quick choices and a step or two on the model), so only work
+// that runs past half a minute goes off; an ordinary ask stays with kin and answers in place
+const AWAY_AFTER = 30000;
 const offshoots = new Map();
 function sprout(id, word, state) {
   const c = document.createElement("canvas"), label = document.createElement("button");

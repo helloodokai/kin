@@ -28,7 +28,13 @@ find "$app/Contents/Resources/vow" -name __pycache__ -type d -prune -exec rm -rf
 xattr -cr "$app"
 # each program inside is signed on its own first: Kin-vow was signed as the app's main program before it moved aside
 for f in "$app/Contents/MacOS/"*; do codesign --force --sign - "$f"; done
-codesign --force --sign - "$app"
+# Kin-vow is the program macOS asks about the screen and the keyboard, but it allows the app (its front door, Kin), and
+# then checks Kin-vow against what it allowed. Both carry the app's name and say they are the app by that name alone, so
+# the allow fits Kin-vow and outlasts updates. The helpers keep names of their own, so what was allowed kin is never theirs
+same='designated => identifier "dev.vow.app.kin"'
+codesign --force --sign - --identifier dev.vow.app.kin -r="$same" "$app/Contents/MacOS/Kin-vow"
+codesign --force --sign - -r="$same" "$app"
+codesign -v -R="identifier \"dev.vow.app.kin\"" "$app/Contents/MacOS/Kin-vow"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent "$app" "$out/Kin-macos-arm64.zip"
 echo "built dist/Kin-macos-arm64.zip"

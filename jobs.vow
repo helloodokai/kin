@@ -58,11 +58,43 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let text = json_str(j, "text", "");
     let a = action_of(text);
     if a != "" { return a; }
+    // an action written as lines (action: put, kind: list...), as the shape is written, is that action
+    let lined = action_of(line_action(text));
+    if lined != "" { return lined; }
     let said = plain_say(text);
     if said != "" { return said; }
     let p = json_str(j, "about", "");
     if p == "" { return ""; }
     return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
+}
+
+// an action the model wrote as "field: value" lines, the way the shape it is given is written, as JSON; a value
+// that is JSON itself (an object, a list, a number, true) is kept as it is, any other is text. "" when it does
+// not begin with an action line
+pub fn line_action(text: str) -> str uses Alloc
+  example json_str(line_action("action: put\nkind: list\nbody: {\"title\": \"Sprouts\", \"items\": []}\nlinks: [{\"to\": 4, \"how\": \"about\"}]\ntext: Kept: four items."), "kind", "") == "list"
+  example json_str(json_str(line_action("action: put\nkind: list\nbody: {\"title\": \"Sprouts\"}"), "body", ""), "title", "") == "Sprouts"
+  example json_i64(line_action("action: put\nlinks: [{\"to\": 4}]"), "links.0.to", 0) == 4
+  example json_str(line_action("action: say\ntext: Hi: there"), "text", "") == "Hi: there"
+  example line_action("Hello there") == ""
+  example line_action("") == ""
+{
+    let t = text.trim();
+    if not t.starts_with("action:") { return ""; }
+    var out = "{}";
+    var key = "";
+    var value = "";
+    for line in f"{t}\nend: ".split("\n") {
+        let colon = line.find(": ");
+        let k = if colon > 0 { line[0..colon].trim() } else { "" };
+        let field = k != "" and not k.contains(" ") and not k.contains("\"") and k == k.to_lower();
+        if field {
+            if key != "" { let v = value.trim(); out = set_field(out, key, if json_valid(v) and not v.starts_with("\"") { v } else { json_quote(v) }); }
+            key = k;
+            value = line[colon + 2..line.len];
+        } else { value = f"{value}\n{line}"; }
+    }
+    return out;
 }
 
 // a reply in plain words, as a say; "" when it is JSON (or the start of some), a code fence, or nothing
@@ -72,9 +104,10 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("{\"action\": \"say\"") == ""
   example plain_say("```json\n{}") == ""
   example plain_say("  ") == ""
+  example plain_say("action: put\nkind: list") == ""
 {
     let t = text.trim();
-    if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.contains("\"action\"") { return ""; }
+    if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.contains("\"action\"") or t.starts_with("action:") { return ""; }
     return f"{{\"action\": \"say\", \"text\": {json_quote(t)}}}";
 }
 

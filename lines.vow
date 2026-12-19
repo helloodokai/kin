@@ -1,0 +1,48 @@
+// Lines of text kept in a JSON array, and the last lines of a log.
+
+// the strings of a JSON array at path, or none
+pub fn lines_at(json: str, path: str) -> List[str]
+  example lines_at("{\"pending\": [\"a\", \"b\"]}", "pending") == list_of(["a", "b"])
+  example lines_at("{}", "pending").len == 0
+  example lines_at("{\"pending\": null}", "pending").len == 0
+{
+    var out = list(str);
+    for i in 0..json_len(json, path) { out.push(json_str(json, f"{path}.{i}", "")); }
+    return out;
+}
+
+// lines as a JSON array
+pub fn lines_json(lines: List[str]) -> str
+  example lines_json(list_of(["a \"b\""])) == "[\"a \\\"b\\\"\"]"
+  example lines_json(list(str)) == "[]"
+{
+    var parts = list(str);
+    for f in lines { parts.push(json_quote(f)); }
+    return f"[{join(parts, ", ")}]";
+}
+
+// the last n lines of a log
+pub fn last_lines(log: str, n: i64) -> str
+  requires n >= 0
+  example last_lines("a\nb\nc\nd", 2) == "c\nd"
+  example last_lines("a", 3) == "a"
+  example last_lines("", 3) == ""
+{
+    if log == "" { return ""; }
+    let ls = log.split("\n");
+    var out = list(str);
+    let start = if ls.len > n { ls.len - n } else { 0 };
+    for i in start..ls.len { out.push(ls[i]); }
+    return join(out, "\n");
+}
+
+// the largest index <= n that starts a character
+fn cut_at(s: str, n: i64) -> i64
+  requires n >= 0 and n <= s.len
+  example cut_at("aé", 2) == 1
+{
+    var k = n;
+    while k > 0 and k < s.len and s[k] >= 128u8 and s[k] < 192u8 { k -= 1; }
+    return k;
+}
+

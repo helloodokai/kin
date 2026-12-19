@@ -1,7 +1,6 @@
-276c1fa122e4d541	Change 0.600000
-efe5a6e45fc9b48e	{"action": "say", "text": "Noted — Leeds it is. I'll keep that in mind whenever it's useful, like the weather or getting around.", "about": [{"fact": "They live in Leeds", "from": "told"}], "gist": "getting to know you: Leeds"}
-a94ebd05a3389c54	Change 0.850000
-f29dad8709015805	Correct 0.600000
-b8272e2d969b0266	{"action": "put", "doc": 5, "text": "Bath it is — I've updated where you live. I'll keep that in mind for weather, getting around, and anything local.", "what": "about", "about": [{"fact": "They live in Bath", "from": "told", "replaces": 5}], "kind": "about"}
-8823c268e320b35d	{"action":"about","about":[{"fact":"They live in Bath","from":"told","replaces":#5,"id":null}],"text":"Updated — Bath now! I'll keep that in mind for weather, places, getting around, all of it.","feel":"warm"}
-3c0baf98c70b0c37	{"action":"say","text":"Bath it is — I've updated that, so the old Leeds note is gone and Bath is what I'll go by for weather, travel and the like. Lovely city to land in.","feel":"warm","forget":[5],"gist":"updating where they live: Bath now"}
+276c1fa122e4d541	Task 0.600000
+d07cc4e8cda78bb3	{"action":"say","text":"Leeds it is — I'll keep that in mind. It'll quietly shape things from here on: weather if you ask, journeys, what's on nearby.","about":[{"fact":"They live in Leeds","from":"told"}],"feel":"warm"}
+a94ebd05a3389c54	Change 0.600000
+f29dad8709015805	Correct 0.900000
+4de1fdf309c9475c	{"action":"put","about":[{"fact":"They live in Bath","from":"told"}],"forget":[5],"feel":"warm","gist":"updated where you live — Bath now","hand":[{"what":"#5","why":"Where you live, kept so I get weather and journeys right."}],"kind":"about","text":"Done — I've swapped Leeds for Bath, so weather, journeys and the like will follow you there from now on."}
+5447b558fc48453e	{"action": "say", "feel": "warm", "forget": [5], "gist": "updated where you live — Bath now", "text": "Done — Bath it is. Weather, journeys and what's nearby will follow you there from now on."}

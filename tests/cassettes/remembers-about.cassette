@@ -1,3 +1,2 @@
-60cfa9a484886587	Change 0.550000
-b3f2fded6a3c1fc6	{"action": "put", "kind": "note", "doc": "", "text": "They're vegetarian", "links": [], "gist": "noting you're vegetarian"}
-04d45f0e50707832	{"action":"say","text":"Kept in mind — I'll cook with that from now on, and when you ask for recipes or restaurants I'll keep it vegetarian without needing to be told.","about":[{"fact":"They are vegetarian","from":"told"}],"feel":"warm","gist":"noting you're vegetarian"}
+60cfa9a484886587	Task 0.700000
+c267404abbc22aa5	{"action": "say", "about": [{"fact": "Vegetarian", "from": "told"}], "feel": "warm", "gist": "noting you're vegetarian", "text": "Kept — vegetarian, remembered from now on. Recipes, restaurants and the like will all come veggie first."}

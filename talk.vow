@@ -31,6 +31,85 @@ pub fn turn_asks(turns: List[str]) -> List[str] uses Alloc
     return out;
 }
 
+// how much of this ask's own steps the chat carries: the newest whole, older ones cut to their first line
+pub const TALK_MAX: i64 = 24000;
+const TALK_OLD: i64 = 300;
+
+// one message of the chat, from them ("user": what they said, and what came of kin's steps) or kin ("assistant")
+pub fn said_by(talk: List[str], role: str, text: str) -> List[str] uses Alloc
+  example said_by(list(str), "user", "a").len == 1
+  example json_str(said_by(said_by(list(str), "user", "a"), "user", "b")[0], "text", "") == "a\nb"
+  example said_by(list(str), "user", "  ").len == 0
+{
+    var out = list(str);
+    for m in talk { out.push(m); }
+    if text.trim() == "" { return out; }
+    // a chat goes back and forth: what comes from the same side in a row is one message
+    if out.len > 0 and json_str(out[out.len - 1], "role", "") == role {
+        out[out.len - 1] = f"{{\"role\": {json_quote(role)}, \"text\": {json_quote(f"{json_str(out[out.len - 1], "text", "")}\n{text.trim()}")}}}";
+    } else { out.push(f"{{\"role\": {json_quote(role)}, \"text\": {json_quote(text.trim())}}}"); }
+    return out;
+}
+
+// the chat for a step: the turns so far (the summary of a long one's start, then each turn whole), this ask's
+// header with what they say, and this ask's steps; the newest steps whole, older ones cut short, within TALK_MAX
+pub fn chat_messages(began: str, summary: str, turns: List[str], ask: str, talk: List[str]) -> List[str] uses Alloc
+  example chat_messages("", "", list(str), "They say: hi", list(str)).len == 1
+  example json_str(chat_messages("Plan Porto", "They chose a guesthouse.", list_of([turn_entry("", "Flights?", "From Bristol.")]), "They say: and trains?", list(str))[0], "text", "").starts_with("(They began: Plan Porto)\n(Since then, summed up: They chose a guesthouse.)\nFlights?")
+  example chat_messages("", "", list(str), "They say: hi", said_by(list(str), "assistant", "{}")).len == 2
+{
+    var m = list(str);
+    var lead = "";
+    if began.trim() != "" and summary.trim() != "" { lead = f"(They began: {began.trim()})\n"; }
+    if summary.trim() != "" { lead = f"{lead}(Since then, summed up: {summary.trim()})\n"; }
+    for t in turns {
+        m = said_by(m, "user", f"{lead}{json_str(t, "asked", "")}");
+        lead = "";
+        m = said_by(m, "assistant", json_str(t, "said", ""));
+    }
+    m = said_by(m, "user", f"{lead}{ask}");
+    var total = 0;
+    for x in talk { total += x.len; }
+    for i in 0..talk.len {
+        let x = talk[i];
+        let text = json_str(x, "text", "");
+        // past the budget, an older step keeps only its first line (what was done, and where it is kept)
+        let cut = total > TALK_MAX and i < talk.len - 4 and text.len > TALK_OLD;
+        if cut { total -= text.len - TALK_OLD; }
+        m = said_by(m, json_str(x, "role", ""), if cut { clip(text.lines()[0], TALK_OLD) } else { text });
+    }
+    return m;
+}
+
+// the chat as one text, for a call made whole (with a picture, or when the steps ran out)
+pub fn chat_text(messages: List[str]) -> str uses Alloc
+  example chat_text(said_by(said_by(list(str), "user", "hi"), "assistant", "hello")) == "They: hi\n\nYou: hello"
+{
+    var out = list(str);
+    for x in messages { out.push(f"{if json_str(x, "role", "") == "assistant" { "You" } else { "They" }}: {json_str(x, "text", "")}"); }
+    return join(out, "\n\n");
+}
+
+example "a long ask still fits" {
+    var talk = list(str);
+    for i in 0..40 { talk = said_by(talk, "assistant", f"{{\"action\": \"search\", \"query\": \"step {i}\"}}"); talk = said_by(talk, "user", f"step {i} fetched {"x".repeat(900)} end"); }
+    let m = chat_messages("", "", list(str), "They say: o", talk);
+    var total = 0;
+    for x in m { total += x.len; }
+    check total <= TALK_MAX;
+    check join(m, "").contains("step 39");
+    check not join(m, "").contains(f"step 10 fetched {"x".repeat(400)}");
+    check join(m, "").contains(f"step 39 fetched {"x".repeat(400)}");
+}
+
+example "a follow-up carries what came before, as turns" {
+    let m = chat_messages("", "", list_of([turn_entry("", "weather in Bath today", "Overcast, 11C.")]), "They say: what about the next few days?", list(str));
+    check m.len == 3;
+    check json_str(m[0], "role", "") == "user";
+    check json_str(m[1], "text", "") == "Overcast, 11C.";
+    check json_str(m[2], "text", "") == "They say: what about the next few days?";
+}
+
 // the conversation as the model reads it: how it began (kept word for word once folded, so summaries never drift
 // from it), the summary of what came after, older turns a line each, the last few whole
 pub fn talk_lines(began: str, summary: str, turns: List[str]) -> str uses Alloc

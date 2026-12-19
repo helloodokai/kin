@@ -1,5 +1,5 @@
-4f0c1833f5aa31a4	Change 0.600000
-6b0897b37cacc1cd	{\n  "gist": "the house move, your December focus",\n  "action": "say",\n  "text": "Kept. The house move is what we're working on this month — bring me any part of it whenever, and I'll have it at hand.",\n  "feel": "warm",\n  "keep": ["house move"],\n  "about": [\n    {"fact": "Moving house; the focus of December 2026", "from": "told"}\n  ]\n}
+4f0c1833f5aa31a4	Change 0.700000
+493457f860a1b67e	{"action": "say", "text": "I've got the house move at hand — it stays front and centre this month.", "feel": "warm", "gist": "Keeping the house move in mind this month", "keep": ["house move"], "hand": [{"what": "house move", "why": "You asked me to keep it in mind while you work on it this month."}]}
 72fdee0528c7f2a1	Change 0.950000
-a16f25d0e9b4bd4d	Correct 0.700000
-192f3ba52f665fae	{"action": "say", "text": "Let go. The house move is off my hands — say the word if you want it back.", "feel": "calm", "unhand": ["house move"], "forgot": false, "gist": "house move let go"}
+a16f25d0e9b4bd4d	NewAsk 0.750000
+fe1de15f108308d6	{"action":"say","text":"Let go — the house move is off my list. If it comes back, just say the word.","unhand":["house move"],"feel":"calm","gist":"house move set aside"}

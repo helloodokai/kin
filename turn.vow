@@ -13,19 +13,6 @@ pub fn form_line(input: str) -> str
     return f"the person filled in {title}: {if parts.len == 0 { "nothing" } else { join(parts, ", ") }}";
 }
 
-// what the person answered in a form, one fact each, so nothing they told kin is asked again
-pub fn form_facts(input: str) -> List[str]
-  example form_facts("{\"title\": \"Trip\", \"form\": {\"from\": \"Bath\", \"budget\": \"\"}}").len == 1
-  example form_facts("{\"title\": \"Trip\", \"form\": {\"from\": \"Bath\"}}")[0] == "They told us (Trip) from: Bath"
-{
-    let title = json_str(input, "title", "a form");
-    var out = list(str);
-    for k in json_keys(input, "form") {
-        let v = json_str(input, f"form.{k}", "").trim();
-        if v != "" { out.push(f"They told us ({title}) {k}: {v}"); }
-    }
-    return out;
-}
 
 // what a block shows, in a few words, for "On screen"
 pub fn block_line(b: str) -> str

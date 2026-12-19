@@ -13,7 +13,7 @@ import "keys";
 import "voice";
 import "turn";
 import "model";
-import "facts";
+import "lines";
 import "signin";
 import "jobs";
 import "film";
@@ -306,6 +306,18 @@ pub fn film_play(url: str, top: i64, side: i64, bottom: i64) -> bool uses Fs(rea
     write_file("film/spec.json", f"{{\"kind\": {json_quote(f.kind)}, \"address\": {json_quote(film_address(f, url))}, \"top\": {top}, \"side\": {side}, \"bottom\": {bottom}}}");
     write_file("film/want", "play");   // last: grow.sh starts on this
     return true;
+}
+
+// a thing whose text (a note's) takes small edits, whole with the edits made; "" when it has no text or an edit's
+// old text is not in it
+fn edited_text(body: str, edits: str) -> str uses Alloc
+  example json_str(edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- boots\", \"new\": \"- socks\\n- boots\"}]"), "text", "") == "- socks\n- boots"
+  example edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- hat\", \"new\": \"x\"}]") == ""
+  example edited_text("{\"title\": \"Books\", \"items\": []}", "[{\"old\": \"a\", \"new\": \"b\"}]") == ""
+{
+    if not json_has(body, "text") { return ""; }
+    let text = apply_edits(json_str(body, "text", ""), edits);
+    return if text == "" { "" } else { set_field(body, "text", json_quote(text)) };
 }
 
 // a network error without how long it took ("after 3 ms"), which says nothing to the person and would make the
@@ -1171,7 +1183,7 @@ fn web_pages(query: str) -> Sent uses Net, Secret, Model, Db {
 // Where a thread stands between door calls. The page calls turn once per step, so it can show what kin
 // is doing while it works; everything a step needs from the last one is here, kept to a fixed size.
 struct Thread {
-    outcome: str, facts: List[str], recent: str, read: str, screen: str,
+    outcome: str, talk: List[str], recent: str, read: str, screen: str,
     docs: str, steps: List[str], pending: List[str], misses: i64, count: i64, failed: bool, did: bool, sent: str, unshown: str,
     fresh: bool, active: bool, image: i64, unasked: bool, now: str, data: i64, ready: i64,
     at: str,   // the person's time as the page gave it, "2026-12-16T08:05"
@@ -1303,7 +1315,7 @@ fn past_thread(d: i64, said: str, when: str) -> str uses Db(read), Model, Alloc 
         let b = json_str(get_doc(d, id), "body", "{}");
         if windowed and not within(json_str(b, "at", ""), when) { continue; }
         ids.push(id);
-        options.push(f"{json_str(b, "gist", "")} (they asked: {json_str(b, "outcome", "")}; last talked about {json_str(b, "at", "earlier")})");
+        options.push(past_label(json_str(b, "gist", ""), json_str(b, "outcome", ""), json_str(b, "at", ""), options));
     }
     if ids.len == 0 { return ""; }
     // the one conversation from the time they named is the one they mean
@@ -1312,6 +1324,19 @@ fn past_thread(d: i64, said: str, when: str) -> str uses Db(read), Model, Alloc 
     let i = choose(said, options);
     if i < 0 or i >= ids.len { return ""; }
     return f"{ids[i]}";
+}
+
+// a past conversation as one short option to choose from: its gist, or what they asked when it has none; the
+// model must answer with an option word for word, so each is short, plain and unlike the others
+fn past_label(gist: str, outcome: str, at: str, taken: List[str]) -> str uses Alloc
+  example past_label("noting sister Jo's birthday", "My sister Jo's birthday is 3 May.", "", list(str)) == "noting sister Jo's birthday"
+  example past_label("null", "When is Jo's birthday?", "", list(str)) == "When is Jo's birthday?"
+  example past_label("trip", "Plan Porto", "2026-12-17T13:05", list_of(["trip"])) == "trip, 2026-12-17 13:05"
+{
+    let g = gist.trim();
+    let base = clip(if g == "" or g == "null" { outcome.trim() } else { g }, 120);
+    for o in taken { if o == base { return if at.len >= 16 { f"{base}, {at[0..10]} {at[11..16]}" } else { f"{base}, again" }; } }
+    return base;
 }
 
 fn any_past_in(d: i64, rows: str, when: str) -> bool uses Db(read), Alloc {
@@ -1427,11 +1452,18 @@ fn hand_key(what: str) -> str uses Alloc
   example hand_key("The house move.") == "the house move"
   example hand_key("") == ""
   example hand_key("0") == ""
+  example hand_key("#2 packing.md") == "#2"
+  example hand_key("#10 Jo") == "#10"
 {
     var w = what.trim();
     while w.ends_with(".") { w = w[0..w.len - 1].trim(); }
     if w == "" or w == "0" { return ""; }
-    if w.starts_with("#") { return w; }
+    // a thing named by its id and its name ("#2 packing.md") is the thing
+    if w.starts_with("#") {
+        var n = 1;
+        while n < w.len and w[n] >= 48u8 and w[n] <= 57u8 { n += 1; }
+        return if n > 1 { w[0..n] } else { w };
+    }
     if parse_i64(w, -1) > 0 { return f"#{w}"; }
     return w.to_lower();
 }
@@ -1444,8 +1476,6 @@ fn hand_entry(key: str, why: str, at: i64) -> str uses Alloc
     return f"{{\"key\": {json_quote(key)}, \"why\": {json_quote(why)}, \"at\": {at}}}";
 }
 
-// the conversation's things with one more come to hand, or one already there brought up to now: it keeps its place
-// on the edge and takes the newer why. Past HAND_MAX, the one least lately talked about goes
 // whether this key is at hand already
 fn hand_has(hand: List[str], key: str) -> bool
   example hand_has(list_of([hand_entry("#1", "a", 1)]), "#1")
@@ -1455,6 +1485,8 @@ fn hand_has(hand: List[str], key: str) -> bool
     return false;
 }
 
+// the conversation's things with one more come to hand, or one already there brought up to now: it keeps its place
+// on the edge and takes the newer why. Past HAND_MAX, the one least lately talked about goes
 fn handed(hand: List[str], key: str, why: str) -> List[str] uses Alloc
   example handed(list(str), "#1", "a").len == 1
   example handed(list(str), "", "a").len == 0
@@ -2089,12 +2121,12 @@ fn forget_ids(d: i64, mut t: Thread, a: str) uses Db {
         if k != "" and (k == "recipe" or k == "learned" or not internal_kind(k)) and drop_doc(d, id) {
             let b = json_str(doc, "body", "");
             record(d, if k == "about" { f"Forgot that {json_str(b, "fact", b)}" } else { record_words("Removed", k, b) }, id);
-            t.recent = add_step(t.recent, f"removed #{id} ({k}); it can be brought back with undo [{id}]"); t.did = true;
+            noted(t, f"removed #{id} ({k}); it can be brought back with undo [{id}]"); t.did = true;
         }
     }
     for i in 0..json_len(a, "undo") {
         let id = json_i64(a, f"undo.{i}", 0);
-        if undo_in(d, id) { t.recent = add_step(t.recent, f"put #{id} back"); t.did = true; }
+        if undo_in(d, id) { noted(t, f"put #{id} back"); t.did = true; }
     }
 }
 
@@ -2298,7 +2330,14 @@ fn let_go_in(d: i64) -> bool uses Db {
 
 // a conversation let go of is kept whole as a past thread, to go back to or read from (ADR 0030)
 fn put_away(d: i64, t: Thread) uses Db {
-    if t.turns.len > 0 or (t.gist != "" and t.gist != "null") { put_doc(d, "past", thread_json(t)); }
+    // a conversation put away keeps its turns; the last ask's own steps go with it no further
+    if t.turns.len > 0 or (t.gist != "" and t.gist != "null") { put_doc(d, "past", set_field(thread_json(t), "talk", "[]")); }
+}
+
+// what came of a step: kept in the thread's own log, and said back to the model in the chat
+fn noted(mut t: Thread, line: str) uses Alloc {
+    t.recent = add_step(t.recent, line);
+    t.talk = said_by(t.talk, "user", line);
 }
 
 // a turn heard: what they said this time and what kin said back, kept in the conversation; a long conversation's
@@ -2469,7 +2508,7 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Rand,
     if json_has(input, "keep") {
         let name = json_str(input, "keep", "");
         if not keep_ability(d, name) or not t.active { return "[]"; }
-        t.recent = add_step(t.recent, f"they kept the ability {name}: use it now to do what they asked");
+        noted(t, f"they kept the ability {name}: use it now to do what they asked");
     } else if json_has(input, "send") {
         // they said yes to the one send kin asked about: it goes now, exactly as it was asked, and the yes is spent
         let id = json_i64(input, "send", 0);
@@ -2481,7 +2520,7 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Rand,
         return out;
     } else if json_has(input, "signin") {
         if not t.active { return "[]"; }
-        t.recent = add_step(t.recent, signin_finish(d));
+        noted(t, signin_finish(d));
     } else if json_str(input, "event", "") == "tick" {
         let due = due_when(d, json_str(input, "now", ""));
         if due == "" { return "[]"; }
@@ -2544,7 +2583,7 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Rand,
             Task => { told = ""; }
         }
         begin(d, t, input);
-        if told != "" { t.facts = keep_facts(t.facts, list_of([told])); }
+        if told != "" { t.talk = said_by(t.talk, "user", told); }
         if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{lately(d)}\nWhat you did for them since yesterday, newest first (the record):\n{record_lines(d, date_add_days(day_of(t.now, now_local()), -1))}"; }
         if changes(ask) { t.docs = f"Everything you keep about them, with ids:\n{kept_lines(d, true)}"; }
         if looks_back(ask) { t.docs = looked_back_docs(d, typed, back_when(typed, t.at)); }
@@ -2566,7 +2605,7 @@ fn own_turn(d: i64, input: str) -> str uses Model, Net, Secret, Db, Clock, Rand,
     return out;
 }
 
-// a new message or form starts work: what was asked before, the facts and the screen carry over
+// a new message or form starts work: the conversation and the screen carry over
 fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities") {
     var typed = json_str(input, "text", "").trim();
     let given = json_i64(input, "given", 0);
@@ -2597,9 +2636,11 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
         if was_unasked and moves_on(f) and not same_outcome(typed, t.outcome) { passed_over(d, t.outcome); }
         t.outcome = typed;
         t.fresh = true;
+        t.talk = list(str);
+    } else if typed != "" and t.outcome != "" {
+        t.talk = said_by(t.talk, "user", typed);
     } else if json_has(input, "form") {
-        t.recent = add_step(t.recent, form_line(input));
-        t.facts = keep_facts(t.facts, form_facts(input));
+        noted(t, form_line(input));
     }
     t.docs = "";
     // what the person is looking at is what a follow-up is about: it comes along whole (a made page is
@@ -2636,8 +2677,8 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
             // a search only found the address a later fetch uses: the fetch alone is enough now
             if json_str(a, "action", "") == "search" and json_raw(recipe, "steps").contains("\"fetch\"") { continue; }
             let w = work(d, a, known_keys(d));
-            t.recent = add_step(t.recent, f"ran a known step: {w.line}");
-            if w.doc != "" { t.docs = w.doc; }
+            noted(t, f"ran a known step: {w.line}");
+            if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
             if w.ok and recipe_step(a) != "" { t.steps.push(recipe_step(a)); }
             if w.ok and json_str(a, "action", "") == "fetch" { t.data = json_i64(latest_doc(d, "fetched"), "id", 0); }
         }
@@ -2684,14 +2725,15 @@ fn step(d: i64, mut t: Thread) -> str uses Model, Net, Secret, Db, Clock, Rand, 
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and a new svg only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let p = step_prompt(Step { outcome: asked, talk: talk_lines(t.began, t.summary, t.turns), facts: join(t.facts, "\n"), recent: last_lines(t.recent, RECENT_STEPS), screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), pins: pin_lines(d, day_of(t.now, now_local())), });
+    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), hand: hand_lines(d, t.hand), pins: pin_lines(d, day_of(t.now, now_local())), });
+    let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo at hand is in view as long as it is at hand, as it would be on the table between two people.
     let seen = if t.image > 0 { t.image } else { hand_photo(d, t.hand) };
     if seen > 0 {
-        return act(d, t, fitted_action(try_ask_json_image(system_prompt(), p, action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), "")));
+        return act(d, t, fitted_action(try_ask_json_image(system_prompt(), chat_text(m), action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), "")));
     }
-    t.jobs = list_of([start_step(d, p)]);
+    t.jobs = list_of([start_step(d, m)]);
     return waiting_on("", "think", t.jobs);
 }
 
@@ -2708,10 +2750,10 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
         t.active = false;
         return f"[{say_block(unanswered_now())}]";
     }
+    if not yes { t.talk = said_by(t.talk, "assistant", a); }
     // what the model found out is kept even when its action is refused; what it learned about the person, at once
-    // letting go: they want to talk about something else, so this thread's earlier asks, facts and screen go
-    if json_bool(a, "let_go", false) { put_away(d, t); t.turns = list(str); t.summary = ""; t.began = ""; t.facts = list(str); t.screen = ""; t.docs = ""; t.gist = ""; t.hand = list(str); }
-    t.facts = keep_facts(t.facts, facts_at(a, "facts"));
+    // letting go: they want to talk about something else, so this thread's earlier asks, its steps and screen go
+    if json_bool(a, "let_go", false) { put_away(d, t); t.turns = list(str); t.summary = ""; t.began = ""; t.talk = list(str); t.screen = ""; t.docs = ""; t.gist = ""; t.hand = list(str); }
     let gist = json_str(a, "gist", "");
     if not t.unasked and t.pin == "" and gist != "" and gist != "null" { t.gist = gist; }
     forget_ids(d, t, a);
@@ -2720,15 +2762,15 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     pins_from(d, a, t.at);
     learn_about(d, a, t.outcome, day_of(t.now, now_local()));
     // learned notes wait for the work to succeed: a turn that failed must not teach the next one
-    for n in facts_at(a, "learned") { t.pending.push(n); }
+    for n in lines_at(a, "learned") { t.pending.push(n); }
     // what the person said (the request, earlier ones, their form answers) is a source too: an address they give may be fetched
-    let said = f"{t.outcome}\n{join(turn_asks(t.turns), "\n")}\n{join(t.facts, "\n")}\n{t.recent}";
+    let said = f"{t.outcome}\n{join(turn_asks(t.turns), "\n")}\n{t.recent}";
     // unasked, kin only looks and tells: it never changes anything, makes or asks
     let act = json_str(a, "action", "");
     if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look") { t.active = false; return "[]"; }
     // keeping a pin fresh, kin only looks: its answer is the pin, and a plain line without one is the pin's figure
     if t.pin != "" and act != "search" and act != "read" and act != "fetch" and act != "find" and act != "use" {
-        if act == "say" and json_len(a, "pin") == 0 { pins_from(d, f"{{\"pin\": [{{\"what\": {json_quote(t.pin)}, \"value\": {json_quote(clip(json_str(a, "text", ""), 60))}}}]}}", t.at); }
+        if act == "say" and json_has(a, "pin") and json_len(a, "pin") == 0 { pins_from(d, f"{{\"pin\": [{{\"what\": {json_quote(t.pin)}, \"value\": {json_quote(clip(json_str(a, "text", ""), 60))}}}]}}", t.at); }
         t.active = false;
         put_state(d, thread_json(t));
         return "[]";
@@ -2742,7 +2784,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
     if problem != "" {
-        t.recent = add_step(t.recent, f"refused ({problem})");
+        noted(t, f"refused ({problem})");
         t.misses += 1;
         return working("Trying another way", "retry");
     }
@@ -2801,12 +2843,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     if k == "signin" {
         let begun = signin_begin(d, a);
         if begun.problem != "" {
-            t.recent = add_step(t.recent, f"signin failed: {begun.problem}");
+            noted(t, f"signin failed: {begun.problem}");
             t.misses += 1;
             return working("Trying another way", "retry");
         }
         let site = json_str(a, "api_host", "");
-        t.recent = add_step(t.recent, f"opened the sign-in page for {site} in their browser and waited for it: {begun.url}");
+        noted(t, f"opened the sign-in page for {site} in their browser and waited for it: {begun.url}");
         return f"[{{\"type\": \"signin\", \"url\": {json_quote(begun.url)}, \"text\": {json_quote("Finish signing in in your browser")}}}]";
     }
     // a new ability takes a moment to make: the page hears that kin is growing one (an offshoot goes to make it),
@@ -2819,7 +2861,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Model, Net, S
     if asks_first(d, t.recent, a) and not yes {
         let id = put_doc(d, "asking", a);
         t.screen = f"asking whether to: {send_words(a)}";
-        t.recent = add_step(t.recent, f"asked them first: {send_words(a)}");
+        noted(t, f"asked them first: {send_words(a)}");
         return f"[{{\"type\": \"ask\", \"title\": {json_quote(f"{send_words(a)}?")}, \"fields\": [], \"submit\": \"Yes, do it\", \"send\": {id}}}]";
     }
     if asks_first(d, t.recent, a) and yes { record(d, f"With your yes: {send_words(a)}", 0); }
@@ -2876,18 +2918,18 @@ fn look(d: i64) -> Done uses Screen, Db {
     while old > 0 and drop_doc(d, old) { old = json_i64(latest_doc(d, "seen"), "id", 0); }
     put_doc(d, "seen", base64_encode(shot));
     let title = clip(json_str(ws, f"{i}.title", ""), 80);
-    return Done { line: f"looked at their screen: {app}, {title}. You can see it now; keep what matters in facts, the picture is gone after this turn", doc: "", ok: true, full: "", };
+    return Done { line: f"looked at their screen: {app}, {title}. You can see it now; say what matters, the picture is gone after this turn", doc: "", ok: true, full: "", };
 }
 
 // what an action's work came to, kept in the thread, and what kin does next
 fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
     let k = json_str(a, "action", "");
-    t.recent = add_step(t.recent, w.line);
+    noted(t, w.line);
     // what this ask tried to send, so a send is never tried twice on one yes
     if k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" { t.sent = f"{t.sent}\n{send_key(a)}"; }
     // what this ask changed or sent, so kin never says it did what it did not
     if w.ok and (did_keep(w.line) or (k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET") or k == "use") { t.did = true; }
-    t.docs = w.doc;
+    if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
     if k == "fetch" and w.ok { t.data = json_i64(latest_doc(d, "fetched"), "id", 0); }
     // changing what is on screen (or the data of the app on screen) redraws it at once
     let on = shown_doc(t.screen);
@@ -3011,6 +3053,8 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
         if kind == "app" and not data and json_len(a, "edits") < 1 { return "change an app with edits (exact old text and its new text), or make it again"; }
         if kind == "app" and not data and apply_edits(json_str(json_str(target, "body", ""), "html", ""), json_raw(a, "edits")) == "" { return "an edit's old text is not in the app's page exactly as written; copy it exactly"; }
         if data and not json_object(json_str(a, "body", "")) { return "an app's data must stay one JSON object: put it back whole with the change"; }
+        // anything else takes edits only to its text (a note's), never in place of its body
+        if kind != "app" and json_len(a, "edits") > 0 and json_str(a, "body", "") == "" and edited_text(json_str(target, "body", ""), json_raw(a, "edits")) == "" { return f"an edit's old text is not in #{json_i64(a, "doc", 0)}'s text exactly as written: put its whole body back with the change"; }
     }
     // a small model guesses; on something kin has not done before, it looks things up before fetching
     let from_them = k == "fetch" and their_host(json_str(a, "url", ""), said);
@@ -3031,10 +3075,10 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model {
     }
     t.active = false;
     // the person hears plainly what was found and what stood in the way, never only that it failed
-    let asked = f"They want: {t.outcome}\nFacts found:\n{join(t.facts, "\n")}\nLast steps:\n{last_lines(t.recent, RECENT_STEPS)}";
+    let asked = f"{chat_text(chat_messages(t.began, t.summary, list(str), f"They say: {t.outcome}", t.talk))}\n\nYour steps ran out. Answer them now.";
     let first = try_ask_system(out_of_steps(), asked, "").trim();
-    // an answer that shows kin's workings (ids, documents, refusals) is asked for once more, from the facts alone
-    let told = if speaks_workings(first) { try_ask_system(out_of_steps(), f"They want: {t.outcome}\nFacts found:\n{join(t.facts, "\n")}", "").trim() } else { first };
+    // an answer that shows kin's workings (ids, documents, refusals) is asked for once more, told never to
+    let told = if speaks_workings(first) { try_ask_system(out_of_steps(), f"{asked}\nNever name ids, documents, refusals or your own steps.", "").trim() } else { first };
     // it never tells them something is kept or set when nothing was this turn
     let text = if told == "" or speaks_workings(told) or (claims_done(told) and not t.did) { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { told };
     heard(t, text);
@@ -3043,11 +3087,11 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model {
 }
 
 fn out_of_steps() -> str {
-    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as the facts found allow, in at most 120 words: the plan, the pick, the figure. Never fill a gap with figures from memory for anything that changes (a forecast, a price, a score, the news): those come only from the facts found. Write to them in plain sentences, with no headings or labels such as Plan:. Never describe your own steps or quote your own refusals. Only if the facts hold nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
+    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as what you found allows, in at most 120 words: the plan, the pick, the figure. Never fill a gap with figures from memory for anything that changes (a forecast, a price, a score, the news): those come only from what you found. Write to them in plain sentences, with no headings or labels such as Plan:. Never describe your own steps or quote your own refusals. Only if what you found holds nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
 }
 
 fn show_block(d: i64, mut t: Thread, kind: str, id: i64, line: str) -> str {
-    if line != "" { t.recent = add_step(t.recent, line); }
+    if line != "" { noted(t, line); }
     let b = to_block(f"{{\"action\": \"show\", \"show_kind\": {json_quote(kind)}, \"doc\": {id}}}");
     t.screen = block_line(b);
     t.active = false;
@@ -3073,7 +3117,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"facts\": {facts_json(t.facts)}, \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {facts_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"hand\": [{join(t.hand, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"hand\": [{join(t.hand, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -3095,9 +3139,11 @@ fn load_thread(s: str) -> Thread {
     for i in 0..json_len(s, "hand") { hand.push(json_raw(s, f"hand.{i}")); }
     var turns = list(str);
     for i in 0..json_len(s, "turns") { turns.push(json_raw(s, f"turns.{i}")); }
-    return Thread { outcome: json_str(s, "outcome", ""), facts: facts_at(s, "facts"),
+    var talk = list(str);
+    for i in 0..json_len(s, "talk") { talk.push(json_raw(s, f"talk.{i}")); }
+    return Thread { outcome: json_str(s, "outcome", ""), talk: talk,
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
-        docs: json_str(s, "docs", ""), steps: steps, pending: facts_at(s, "pending"), misses: json_i64(s, "misses", 0),
+        docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
         fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), hand: hand, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), };
 }
@@ -3136,7 +3182,7 @@ fn fetch_headers(a: str) -> List[str] uses Alloc {
 // a search's queries: the one asked and up to three more looked up at the same time
 fn search_queries(a: str) -> List[str] uses Alloc {
     var qs = list_of([json_str(a, "query", "")]);
-    for q in facts_at(a, "also") { if qs.len < 4 { qs.push(q); } }
+    for q in lines_at(a, "also") { if qs.len < 4 { qs.push(q); } }
     return qs;
 }
 
@@ -3282,7 +3328,9 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(r
     }
     if k == "put" {
         let kind = put_kind(d, a);
-        let body = json_str(a, "body", "");
+        let given = json_str(a, "body", "");
+        // a repeat on a day of the month starts on that day, counted here, never by the model
+        let body = if kind == "event" and json_str(given, "every", "") != "" { set_field(given, "at", json_quote(on_its_day(json_str(given, "at", ""), json_str(given, "every", ""), minute_of(now_local())))) } else { given };
         // with a doc, put replaces that document whole (refusal has checked it may)
         let target = json_i64(a, "doc", 0);
         let was = json_str(get_doc(d, target), "kind", "");
@@ -3300,6 +3348,8 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(r
             return Done { line: f"changed app #{target}", doc: "", ok: true, full: "", };
         }
         if target > 0 {
+            // edits to a thing's text (a note's) change that text and keep the rest of it
+            let body = if body == "" and json_len(a, "edits") > 0 { edited_text(json_str(get_doc(d, target), "body", ""), json_raw(a, "edits")) } else { body };
             replace_doc(d, target, body);
             record(d, record_words("Changed", was, body), target);
             if json_has(a, "links") { set_links(d, target, kept_links(d, json_raw(a, "links"))); }
@@ -3408,11 +3458,11 @@ fn grow_held(d: i64, mut t: Thread, a: str) -> str uses Db, Clock, Fs(read, "abi
     let name = json_str(a, "name", "");
     let g = grow(name, json_str(a, "code", ""));
     if not g.ok {
-        t.recent = add_step(t.recent, f"grow {name}: the compiler refused it: {clip(g.problem, 900)}");
+        noted(t, f"grow {name}: the compiler refused it: {clip(g.problem, 900)}");
         return working("Learning to do this", "retry");
     }
     put_ability(d, name, g);
-    t.recent = add_step(t.recent, f"grew {name} ({g.card}); asked them whether to keep it");
+    noted(t, f"grew {name} ({g.card}); asked them whether to keep it");
     t.screen = f"asking whether to keep the ability {name}";
     let ask = f"I can learn to {g.about}. {plain_reach(g.card)} Keep it?";
     return f"[{{\"type\": \"ask\", \"title\": {json_quote(ask)}, \"fields\": [], \"submit\": \"Keep it\", \"keep\": {json_quote(name)}}}]";

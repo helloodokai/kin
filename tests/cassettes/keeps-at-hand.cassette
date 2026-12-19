@@ -1,7 +1,7 @@
-ff2d596566724550	Task 0.800000
-75e77b7c5d3c5834	{"action": "put", "kind": "person", "body": {"name": "Anna Price", "birthday": "--05-03"}, "text": "Anna Price is kept — her birthday, the 3rd of May. I'll keep an eye out as it comes near; want me to remind you a few days before?", "gist": "Keeping Anna Price's birthday", "feel": "warm"}
-f21d73b677ecf78b	Change 0.720000
-a39bea796fb0b2d5	NewAsk 0.900000
-d25bba3c4e448997	{"action": "say", "text": "Anna's staying close — I'll keep her in mind.", "hand": [{"what": "#6 Anna Price", "why": "You asked me to keep her in mind."}], "keep": ["#6"], "gist": "Keeping Anna Price in mind", "feel": "warm"}
-008e23d2deb9736f	Task 0.900000
-469bf93bebfde61e	{"action":"say","text":"The 3rd of May — just over four months away. I'll keep it in mind.","feel":"warm","hand":[{"what":"#6","why":"Her birthday, you asked."}],"formation":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.2\\"><rect x=\\"6\\" y=\\"5\\" width=\\"12\\" height=\\"15\\" rx=\\"2\\"/><line x1=\\"6\\" y1=\\"10\\" x2=\\"18\\" y2=\\"10\\"/><line x1=\\"9\\" y1=\\"3.5\\" x2=\\"9\\" y2=\\"6\\"/><line x1=\\"15\\" y1=\\"3.5\\" x2=\\"15\\" y2=\\"6\\"/></svg>"}
+ff2d596566724550	Task 0.700000
+61ac2fb09cf40c22	{"action": "put", "kind": "person", "body": {"name": "Anna Price", "relation": "friend", "birthday": "--05-03"}, "links": [], "text": "Kept her — I'll remember Anna Price's birthday, 3 May.", "hand": [{"what": "Anna Price", "why": "Added her birthday, 3 May."}], "gist": "Keeping Anna's birthday", "feel": "warm"}
+f21d73b677ecf78b	Task 0.750000
+a39bea796fb0b2d5	NewAsk 0.700000
+e15f353da5b035ba	{"action": "say", "text": "She's at hand; say the word when you want something done with her — a reminder, a card idea, a gift note.", "gist": "Anna Price kept close for whatever's next", "hand": [{"what": "#6", "why": "Anna herself, birthday 3 May, asked to keep in mind."}], "keep": ["#6"]}
+008e23d2deb9736f	Task 0.600000
+962420f3d5ee3aff	{"action":"say","text":"3 May — in 137 days, so in May next year. Plenty of time to think of something good.","feel":"warm","formation":"<svg viewBox=\\"0 0 24 24\\"><circle cx=\\"12\\" cy=\\"5\\" r=\\"3\\"/><path d=\\"M12 8v3M12 11l-4 4M12 11l4 4\\"/><path d=\\"M6 19h12\\"/><path d=\\"M17 22v-3m-5 3v-3m-5 3v-3\\"/></svg>","gist":"remembering Anna's birthday, 3 May","hand":[{"what":"#6 Anna Price","why":"Her birthday — you asked when it is."}]}

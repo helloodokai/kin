@@ -1,2 +1,2 @@
-a0064fde537555e2	Task 0.600000
-f173aed323cab80e	{"action":"put","kind":"event","text":"I've noted Anna's birthday on the 3rd of May, and I'll remember it from now on.","body":{"title":"Anna's birthday","at":"2027-05-03","every":"year"},"links":[{"how":"with","to":{"kind":"person","body":{"name":"Anna","relation":"sister","birthday":"--05-03"}}}],"about":[{"fact":"Their sister Anna's birthday is 3rd May","from":"told"}],"hand":[{"what":"Anna","why":"Her birthday is now kept with her card."}],"gist":"noting Anna's birthday, 3rd of May"}
+a0064fde537555e2	Change 0.600000
+d67bc81bf80e96fc	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister", "birthday": "--05-03"}, "text": "Kept — Anna's birthday, the 3rd of May, is with her card. I'll flag it when it's coming round.", "gist": "noting Anna's birthday, the 3rd of May", "about": [{"fact": "Sister Anna's birthday is 3 May", "from": "told"}]}

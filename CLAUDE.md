@@ -27,7 +27,7 @@ and page); it opens from Finder or the Dock. `VOWC=path/to/vowc.sh ./run.sh` ins
 the page, `kin.sh` and `grow.sh` every time, the Vow program only when its code changed (a rebuild is a new app to
 macOS, so Screen Recording must be allowed again). Its output is in `~/Library/Logs/kin.log`.
 
-    VOWC=path/to/vowc.sh      # Vow v0.54 or later (page keeps keys in the keychain; json_len 0 when missing, json_has tells missing from empty; model_set, now_local, --mcp...)
+    VOWC=path/to/vowc.sh      # Vow v0.56 or later (front_app and ui_text; page keeps keys in the keychain; json_len 0 when missing, json_has tells missing from empty; model_set, now_local, --mcp...)
     VOWC=... ./dev.sh         # while working: reinstalls and reopens Kin.app on every save (page: seconds; Vow: under a minute)
     ./test.sh                 # everything: check, every example, every conversation case; must pass
     RECORD=1 python3 tests/run.py NAME   # record a case's model answers (OLLAMA_API_KEY); only when what kin does in it changes:

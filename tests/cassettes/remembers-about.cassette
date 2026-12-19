@@ -1,3 +1,3 @@
-60cfa9a484886587	Task 0.600000
-5a6e0160d2aac93a	{"action":"put","kind":"note","text":"Noted — from now on I'll keep it in mind for anything we cook, plan or eat together.","title":"Vegetarian","gist":"Keeping your vegetarian diet in mind"}
-dbfec01988c73d96	{"action":"say","about":[{"fact":"Vegetarian","from":"told"}],"feel":"warm","text":"Got it — noted, and I'll keep it in mind for anything food, recipes or restaurant ideas from here on."}
+60cfa9a484886587	Change 0.550000
+b3f2fded6a3c1fc6	{"action": "put", "kind": "note", "doc": "", "text": "They're vegetarian", "links": [], "gist": "noting you're vegetarian"}
+04d45f0e50707832	{"action":"say","text":"Kept in mind — I'll cook with that from now on, and when you ask for recipes or restaurants I'll keep it vegetarian without needing to be told.","about":[{"fact":"They are vegetarian","from":"told"}],"feel":"warm","gist":"noting you're vegetarian"}

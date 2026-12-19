@@ -1,4 +1,5 @@
-3adce5bee8f7a73c	Task 0.600000
-966963317909087f	{"action": "say", "text": "I'll keep the packing list close — Lisbon trip, passport, adapter, sun cream. Say the word when you want to add to it.", "feel": "warm", "gist": "keeping your Lisbon packing list in mind", "hand": [{"what": "#2", "why": "You asked me to keep it in mind."}], "keep": ["#2"]}
+3adce5bee8f7a73c	Change 0.600000
+4b8e522dc1e56544	{"action":"say","text":"I'll keep the Lisbon packing list close — it stays at hand whenever you need it.","keep":["#2"],"gist":"keeping the Lisbon packing list in mind","hand":[{"what":"#2","why":"You asked me to keep it in mind."}]}
 b0cbd15319eee46e	Task 0.950000
-29d77c2725c73de1	{"action":"say","text":"passport\\nadapter\\nsun cream","feel":"calm","hand":[{"what":"#2","why":"Your Lisbon packing list."}]}
+3bc9f8a59add81de	{"action":"read","doc":2,"query":"- ","gist":"reading out your Lisbon packing list","hand":[{"what":"#2","why":"Your packing list, kept from yesterday."}]}
+00f3d75c713ea049	{"action":"say","text":"passport, adapter, sun cream.","feel":"warm","gist":"Lisbon packing list at hand","hand":[{"what":"#2","why":"The packing list you gave me."}]}

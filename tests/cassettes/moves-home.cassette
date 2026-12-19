@@ -1,8 +1,8 @@
-276c1fa122e4d541	Change 0.600000
-77618ebc0fd0b409	{"action":"say","text":"Leeds it is — noted for good. Ask me for anything local and I'll take it from there: weather, trains, what's on.","about":[{"fact":"lives in Leeds","from":"told"}],"feel":"warm"}
+276c1fa122e4d541	Task 0.700000
+e11b42c25066b5a3	{"action":"say","text":"Noted — Leeds it is. I'll keep it in mind when anything nearby comes up: trains, weather, places to go.","about":[{"fact":"Lives in Leeds","from":"told"}],"feel":"warm","gist":"getting to know you — Leeds"}
 a94ebd05a3389c54	Change 0.900000
-f29dad8709015805	Correct 0.700000
-e566a3c7859b4e8d	{"action": "say", "text": "Bath it is — I've updated where you live. All things local will now lean Bathward: weather, trains, what's on.", "feel": "warm", "about": [{"fact": "lives in Bath", "from": "told", "replaces": 5}], "gist": "you've moved to Bath — noted"}
-54534e90dab659c5	Change 0.950000
-7de0f0fb96752e73	Correct 0.900000
-92bf17b3493aa7f1	{"action": "say", "text": "Done — I've let both go (Leeds and Bath). Where you live is yours to keep.", "feel": "calm", "forget": [13]}
+f29dad8709015805	Correct 0.850000
+ade7f167ef9c26f5	{"action":"say","about":[{"fact":"Lives in Bath","from":"told","replaces":5}],"feel":"warm","text":"Bath it is — Leeds has been retired. I'll keep Bath in mind from now on: trains, weather, places nearby, all of it."}
+54534e90dab659c5	Change 1.000000
+7de0f0fb96752e73	Correct 0.800000
+437b66e12efdf185	{"action":"put","kind":"about","doc":13,"body":{"text":"# Updated"},"facts":[],"text":"Done — I've let Bath go too, so I won't assume anything about where you live."}

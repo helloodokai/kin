@@ -1,2 +1,2 @@
 b796fbb52f5dad4c	Task 0.950000
-04112cf661118c19	{"action":"put","kind":"event","body":{"title":"Put the bins out","at":"2026-12-21T19:00","every":"week","remind":0},"text":"Done — I'll nudge you every Monday at 7pm, first one this coming Monday.","gist":"weekly bins reminder set","feel":"warm"}
+9aea9364c1b8c0f2	{"action":"put","kind":"event","body":{"title":"Put the bins out","at":"2026-12-21T19:00","every":"week","remind":0},"text":"Done — I'll nudge you at 7pm every Monday, starting this Monday.","gist":"bins reminder","feel":"calm","hand":[{"what":"bins reminder","why":"just set it up"}]}

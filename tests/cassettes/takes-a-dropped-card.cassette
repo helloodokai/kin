@@ -1,2 +1,2 @@
-303629bf2f7e8f36	Task 0.900000
-1a244898116c3262	{"action":"say","text":"rosa@example.com","feel":"calm"}
+303629bf2f7e8f36	Task 0.850000
+31db74d563bb1523	{"action":"say","text":"rosa@example.com","feel":"calm","hand":[{"what":"#2","why":"You handed it to me."}]}

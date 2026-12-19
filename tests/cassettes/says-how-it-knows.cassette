@@ -1,5 +1,5 @@
-1fb3cdab041a59d7	Change 0.400000
-2837f23134549e33	{"action":"say","text":"Noted, and it'll shape what I suggest — recipes, restaurants, anything with a menu. Tell me when you're hungry and I'll keep it meat-free.","feel":"warm","about":[{"fact":"They are vegetarian","from":"told"}],"gist":"Getting to know you — vegetarian noted"}
-340c1e7244397dfe	Recall 0.850000
-8187704642a56a19	Correct 0.600000
-764cef1225d25dbe	{"action":"say","text":"You told me yourself, yesterday — you said \\"I'm vegetarian,\\" and I kept it with a note of when and how I learned it. If that's wrong or has changed, tell me and I'll set it right.","feel":"warm"}
+1fb3cdab041a59d7	Change 0.600000
+6b4ef9d349cba562	{"action": "say", "about": [{"fact": "They are vegetarian (no meat, no fish)", "from": "told"}], "feel": "warm", "gist": "Noting you're vegetarian", "text": "Noted — I'll keep that in mind whenever we talk about food, recipes or eating out: no meat or fish. If you'd like, I can suggest a few vegetarian dinners for the week ahead."}
+340c1e7244397dfe	Recall 0.900000
+8187704642a56a19	Correct 0.700000
+beb5f9d1789418a8	{"action":"say","text":"Because you told me, yesterday — you said \\"I'm vegetarian.\\" I hold on to things you tell me about yourself, like where you live or what you eat, so I can use them next time without you having to repeat them. If that's changed or I got it wrong, just say and I'll let it go.","feel":"warm"}

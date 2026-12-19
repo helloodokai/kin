@@ -1,5 +1,5 @@
-ccd6d01cf0eb02b1	Task 0.600000
-b45ca30dfbe5fb84	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister"}, "text": "Anna's kept — got it. Anything else about her, like a birthday or email, just tell me.", "gist": "Getting to know you: Anna, your sister", "feel": "warm"}
-02283a43d39f3aa2	Task 0.400000
-6d7de4e07c289a63	NewAsk 0.800000
-d2d286d933915ff5	{"action": "put", "kind": "event", "text": "Tea with Anna, Saturday at 4 — in with her.", "body": {"title": "Tea with Anna", "at": "2026-12-19T16:00", "links": [{"to": 6, "how": "with"}]}, "links": [{"to": 6, "how": "with"}], "hand": [{"what": "6", "why": "Your sister, tea with her on Saturday."}], "gist": "A day for tea with Anna", "feel": "warm"}
+ccd6d01cf0eb02b1	Task 0.500000
+f226f1d877aad781	{"action":"put","text":"Lovely — Anna's in. If you ever want her birthday, email or phone noted, just say the word.","kind":"person","body":{"name":"Anna","relation":"sister"},"about":[{"fact":"Their sister is called Anna","from":"told"}],"gist":"getting to know you — your sister Anna"}
+02283a43d39f3aa2	Task 0.600000
+6d7de4e07c289a63	Correct 0.300000
+187c415697ce3791	{"action":"put","kind":"event","body":{"title":"Tea with Anna","at":"2026-12-19T16:00","about":"Tea with my sister."},"links":[{"to":6,"how":"with"}],"gist":"tea with Anna on Saturday","text":"Tea with Anna, Saturday at 4 — it's in.","feel":"warm","hand":[{"what":"#6","why":"Your sister Anna, who the tea is with."}],"facts":["Saturday this week is 2026-12-19"]}

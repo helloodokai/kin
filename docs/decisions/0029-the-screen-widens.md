@@ -103,13 +103,11 @@ and 3D.
 
 - A pin has a **size**, small, medium or large, like a widget: one place, a row, or two rows of a two-place column
   down the right edge. Rule 9 holds: no box, fill or rim; space does the work.
-- A pin has a **picture**: an **icon** the model names from kin's drawn set (`ui/icons.js`, names in `pin_icons()`:
-  sun, rain, match, calendar, timer...), named again when how it looks changes on a fresh look (sun to rain), so the
-  same pin always looks the same and sits with the type. Only when nothing in the set fits does the model draw its own
-  SVG. That is the one place the model writes markup for the screen, so it is
-  kept narrow: the picture is kept only if it is a whole SVG with no script, handler, embedded page, image or outside
-  address (`safe_svg`), and the page shows it as an image, where nothing runs and nothing is fetched. It may animate
-  (a stopwatch's hand). It is a line icon in thin strokes of `currentColor`, which the page draws in kin's ink; it
-  is never in colour, and the page shows it without colour even if the model gives some.
+- A pin has a **picture**: an **icon** the model names by its Lucide name from the set kin carries (`ui/icons.js`,
+  a few hundred of Lucide's icons, ISC licence, bundled so nothing is fetched; names in `pin_icons()`: sun,
+  cloud-rain, volleyball, calendar, timer...), named again when how it looks changes on a fresh look (sun to
+  cloud-rain), so the same pin always looks the same. The model no longer draws its own (revised 2026-12-19: drawn
+  ones were louder than the type); names from before Lucide (rain, match, news) still map to theirs. It is drawn
+  thin, on Lucide's own 24 grid, in the label's grey, the height of the pin's main line and beside it.
 - A pin may keep the web page it comes from (`link`), opened when tapped, and a timer or countdown keeps `until`,
   which the page counts down to each second with no model call.

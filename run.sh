@@ -43,6 +43,10 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
   # signed with the "kin dev" certificate in the login keychain when there is one: macOS then knows a rebuilt kin
   # as the same app and keeps what was allowed it. Without it, each build is a new app (signed for this Mac only)
   if security find-certificate -c "kin dev" >/dev/null 2>&1; then
+    # Kin-vow first: it is the program macOS asks about the screen and the keyboard, so it carries the app's name and
+    # certificate (codesign on the app signs only its front door). The helpers keep names of their own, so what was
+    # allowed kin is never theirs
+    codesign --force --sign "kin dev" --identifier dev.vow.app.kin "$app/Contents/MacOS/Kin-vow" || exit 1
     codesign --force --sign "kin dev" "$app" || exit 1
   else
     codesign --force --sign - "$app" || exit 1

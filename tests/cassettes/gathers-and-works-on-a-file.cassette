@@ -1,6 +1,4 @@
-3adce5bee8f7a73c	Change 0.600000
-ab033f04d34d2de7	{"action": "put", "kind": "list", "text": "Kept — your Lisbon packing list is at hand, I won't let it slip.", "gist": "keeping the Lisbon packing list at hand", "hand": [{"what": "#2 packing.md", "why": "Your Lisbon packing list, kept in mind as you asked."}], "keep": ["#2 packing.md"]}
-057724555ed418f3	{"action": "say", "text": "Kept — your Lisbon packing list is in hand, I won't let it slip.", "gist": "keeping the Lisbon packing list in mind", "hand": [{"what": "#2 packing.md", "why": "Your Lisbon packing list, held close as you asked."}], "keep": ["#2 packing.md"], "feel": "warm"}
-36b42c8bee8dd47a	{"action": "put", "kind": "note", "body": {"title": "Packing for Lisbon", "text": "- passport\\n- adapter\\n- sun cream"}, "text": "Kept — your Lisbon packing list is held close, I won't let it slip.", "gist": "keeping the Lisbon packing list in mind", "hand": [{"what": "#2 packing.md", "why": "Your Lisbon packing list, kept in mind as you asked."}], "keep": ["#2 packing.md"], "feel": "warm"}
-b0cbd15319eee46e	Task 0.980000
-1d75cef4ab172217	{"action":"show","show_kind":"text","doc":2,"text":"Here it is, kept safe since yesterday.","gist":"showing your Lisbon packing list","formation":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><path d=\\"M7 3h8l2 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7z\\"/><path d=\\"M9 3v4h6\\"/><circle cx=\\"9\\" cy=\\"10\\" r=\\"0.5\\"/><path d=\\"M8 13h8M8 16h6\\"/></svg>","hand":[{"what":"#2","why":"Your packing list, kept since yesterday."}],"feel":"warm"}
+3adce5bee8f7a73c	Task 0.550000
+8e1e733e1ea4fc2d	{"action": "say", "text": "Holding on to your Lisbon packing list — I'll keep it close while you get ready.", "feel": "warm", "keep": ["#2 packing list", "Lisbon trip"], "hand": [{"what": "#2", "why": "You asked me to keep it in mind."}], "gist": "keeping the Lisbon packing list close"}
+b0cbd15319eee46e	Task 0.950000
+5e64b0806a50d36c	{"action":"show","show_kind":"text","doc":2,"text":"Kept safe since yesterday.","hand":[{"what":"#2","why":"Your Lisbon packing list, kept since yesterday."}]}

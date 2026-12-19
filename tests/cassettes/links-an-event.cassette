@@ -1,5 +1,5 @@
-ccd6d01cf0eb02b1	Task 0.900000
-76ea061b9060e9c7	{"action": "put", "kind": "person", "body": {"name": "Anna", "relation": "sister"}, "text": "Anna's with me now — I'll remember her.", "hand": [{"what": "Anna", "why": "Your sister, kept so I remember her."}]}
-02283a43d39f3aa2	Task 0.950000
-6d7de4e07c289a63	NewAsk 0.400000
-4c0cc841509789ba	{"action": "put", "kind": "event", "text": "Tea with Anna, Saturday at 4 — I've put it in and I'll remind you before.", "body": {"title": "Tea with Anna", "at": "2026-12-19T16:00", "about": "Tea with my sister Anna"}, "links": [{"to": 5, "how": "with"}], "gist": "tea with Anna, Saturday 4pm", "hand": [{"what": "#5", "why": "Your sister Anna, tea with her on Saturday."}]}
+ccd6d01cf0eb02b1	Task 0.600000
+0c0ed4972c39b616	{"action":"put","kind":"person","body":{"name":"Anna","relation":"sister"},"text":"Anna's with me now — I'll remember her as your sister.","feel":"warm","gist":"getting to know your sister Anna","hand":[{"what":"Anna","why":"Your sister, just told me — kept with your people."}]}
+02283a43d39f3aa2	Task 0.300000
+6d7de4e07c289a63	NewAsk 0.800000
+420a9d4f1aeb4b3d	{"action": "put", "kind": "event", "body": {"title": "Tea with Anna", "at": "2026-12-19T16:00", "about": "Tea with my sister"}, "links": [{"to": 6, "how": "with"}], "text": "Tea with Anna on Saturday at 4 is in your calendar — I'll remind you an hour before.", "hand": [{"what": "#6 Anna", "why": "Tea with her on Saturday"}], "gist": "Tea with Anna on Saturday at 4"}

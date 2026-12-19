@@ -1,5 +1,6 @@
-4f0c1833f5aa31a4	Change 0.700000
-493457f860a1b67e	{"action": "say", "text": "I've got the house move at hand — it stays front and centre this month.", "feel": "warm", "gist": "Keeping the house move in mind this month", "keep": ["house move"], "hand": [{"what": "house move", "why": "You asked me to keep it in mind while you work on it this month."}]}
+4f0c1833f5aa31a4	Task 0.600000
+529f1ff281b48d4b	{"action": "say", "text": "The house move is at hand, and I'll keep it close — it's what we're working on this month. When you want to plan a date, sort what's coming with you, or find who to tell, say the word.", "feel": "warm", "gist": "house move, the month's work", "hand": [{"what": "house move", "why": "what you're working on this month"}], "keep": ["house move"]}
 72fdee0528c7f2a1	Change 0.950000
-a16f25d0e9b4bd4d	NewAsk 0.750000
-fe1de15f108308d6	{"action":"say","text":"Let go — the house move is off my list. If it comes back, just say the word.","unhand":["house move"],"feel":"calm","gist":"house move set aside"}
+a16f25d0e9b4bd4d	NewAsk 0.700000
+8ce6e099276bd1a1	{"action":"say","text":"Done, the house move is let go.","unhand":["house move"],"gist":"house move set aside"}
+598c9973366f82f6	{"action": "say", "text": "Nothing to remove — the house move was only ever held in this conversation, never stored as a thing of yours, so it's simply gone now. Nothing kept about you mentions it.", "unhand": ["house move"], "let_go": true, "gist": "nothing kept, house move let go"}

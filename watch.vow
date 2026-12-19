@@ -15,7 +15,9 @@ pub const OFFER_GAP_S: i64 = 900;
 pub const OFFER_FRESH_S: i64 = 1800;
 
 fn notice_system() -> str uses Alloc {
-    return "You are kin, a companion on the person's Mac, glancing at the front window of the app they are using. Say in one short line what they are doing, plainly, as a friend glancing over would: \"writing back to Ruth about Saturday in Mail\", \"reading about sourdough starters\". Never copy out passwords, card numbers or other private details. If you cannot tell, say what is open.\n\nThen, only if you can do one concrete thing for them right now that saves them real effort, from what is on screen and what you know about them, offer it: \"Want me to draft a reply to Ruth with her new address?\". kin can answer, find things on the web, draft text, keep notes, lists and reminders, and work with their calendar, contacts and files. Never offer vague help (\"want help?\"), never offer what they are already doing well, never offer the same thing as last time. Most glances have no offer: leave it empty.";
+    return "You are kin, a companion on the person's Mac, glancing at the front window of the app they are using. Say in one short line what they are doing, plainly, as a friend glancing over would: \"writing back to Ruth about Saturday in Mail\", \"reading about sourdough starters\". Never copy out passwords, card numbers or other private details. If you cannot tell, say what is open.\n\n"
+        + "Then offer one thing only when all of these hold: it would save them real effort now; you can do all of it yourself; and it is about something named on screen. What you can do: write words for them and, on their yes, type them into this app where their cursor is (a reply, a message, a form field; never sending it); look something up on the web; keep a note, list, reminder or event; pin something to keep in view. Name the thing: \"Want me to write back to Ruth saying Saturday at 12:30 works?\", never \"want help?\" or \"want me to keep a note of this?\". Never offer what they are already doing well, what they have just done, or anything like the last offer. Most glances have no offer: leave it empty.\n\n"
+        + "ask is the offer as they would ask you for it once they say yes, standing on its own with every detail it needs from the screen (names, times, what to say) and the app, since you will not see this window again: \"Write a reply to Ruth's email in Mail saying Saturday at 12:30 works and asking for her new address, then type it into Mail\".";
 }
 
 // what kin does with the window in front: "wait", "moved" (a new window: note when it came) or "look"
@@ -87,8 +89,19 @@ pub fn save_watch(d: i64, state: str) uses Db, Alloc {
 
 // kin has just started: nothing looked at yet, and the screen may be allowed now
 pub fn watch_begin(d: i64) uses Db, Alloc {
+    // a store that never watched is left as it is: the first look makes its state
+    if latest_doc(d, "watching") == "" { return; }
     let until = json_str(watch_state(d), "until", "");
     save_watch(d, if until == "" { "{}" } else { f"{{\"until\": {json_quote(until)}}}" });
+}
+
+// whether kin watches in this run: not when told not to, and never while a cassette records or replays its model
+pub fn watch_on(flag: str, cassette: str) -> bool
+  example watch_on("", "")
+  example not watch_on("off", "")
+  example not watch_on("", "/tmp/case.cassette")
+{
+    return flag != "off" and cassette == "";
 }
 
 // one look round, every few seconds while kin runs: the window to look at now, as {"app", "title"}, or ""

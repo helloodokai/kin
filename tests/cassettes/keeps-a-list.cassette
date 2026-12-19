@@ -1,5 +1,5 @@
-602ff7c2c06c9e4e	Task 0.700000
-ba9aa43ffc4e3998	{"action": "put", "kind": "list", "body": "{\\"title\\": \\"Books to read\\", \\"items\\": [{\\"text\\": \\"Dune\\", \\"done\\": false}, {\\"text\\": \\"Emma\\", \\"done\\": false}]}", "text": "Kept: your reading list now has Dune and Emma on it — I'll add to it whenever you mention a book.", "gist": "starting your books to read list", "feel": "warm"}
-2feb8a9b42dad817	Task 0.700000
-a253f35c9ed7eb6b	Restyle 0.750000
-f0f84fc219b00348	{"action":"show","show_kind":"text","doc":6,"text":"Here it is.","gist":"your reading list, Dune and Emma so far","feel":"warm"}
+602ff7c2c06c9e4e	Task 0.950000
+6e32ce39ff9c94d9	{"action":"put","kind":"list","body":{"title":"Books to read","items":[{"text":"Dune","done":false},{"text":"Emma","done":false}]},"text":"Kept — Dune and Emma on your reading list, ready to grow.","hand":[{"what":"Books to read","why":"Your new reading list."}],"gist":"starting a reading list with Dune and Emma","feel":"warm","formation":"<svg viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"1.5\\"><path d=\\"M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4z\\"/><path d=\\"M20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z\\"/></svg>"}
+2feb8a9b42dad817	Task 0.850000
+a253f35c9ed7eb6b	Restyle 0.800000
+fab539635e7f7d24	{"action": "show", "doc": 6, "gist": "your reading list, Dune and Emma", "text": "Here it is, waiting for you to add more.", "show_kind": "text"}

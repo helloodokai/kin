@@ -1,6 +1,5 @@
-2349fb43dbc67732	Task 0.950000
-ccd89e60b0c658dc	{"action":"put","kind":"list","text":"Kept. Groceries is on your list with milk and eggs.","title":"Groceries","body":{"title":"Groceries","items":[{"text":"milk","done":false},{"text":"eggs","done":false}]}}
-d15e24d57c96893b	Recall 0.900000
-e52c5bf1de9d25bd	NewAsk 0.600000
-37eaa9c917e37261	Only one thing so far: I kept your Groceries list for you at nine o'clock — milk and eggs on it, ready whenever you need it.
-b6910f7831b257fa	{"content":[{"type":"text","text":"{\\"action\\":\\"say\\",\\"text\\":\\"Only one thing so far: I kept your Groceries list with milk and eggs on it. That's everything since this morning — we've only just started.\\",\\"feel\\":\\"warm\\",\\"gist\\":\\"keeping your Groceries list\\",\\"hand\\":[{\\"what\\":\\"#5\\",\\"why\\":\\"Your Groceries list, kept this morning.\\"}]}"}],"stop":"end_turn","in":8238,"out":73}
+2349fb43dbc67732	Task 1.000000
+749a8b0662b852cb	{"action": "put", "kind": "list", "body": {"title": "Groceries", "items": [{"text": "milk", "done": false}, {"text": "eggs", "done": false}]}, "text": "Groceries is started — milk and eggs on it.", "gist": "starting your Groceries list"}
+d15e24d57c96893b	Recall 1.000000
+e52c5bf1de9d25bd	NewAsk 0.800000
+1b28947c2080a7dd	{"action":"say","feel":"warm","gist":"your Groceries list, milk and eggs started","text":"Today I started your Groceries list — milk and eggs are on it, and that's the whole of it so far.","hand":[{"what":"#5 Groceries","why":"The list I just started for you."}]}

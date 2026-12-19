@@ -1,9 +1,8 @@
-28424a04e87feeaf	Task 0.800000
-bc2177a8733b61dd	{"action":"fetch","method":"POST","url":"http://127.0.0.1:9/notes","body":"hello","text":"Send \\"hello\\" as a POST to http://127.0.0.1:9/notes?","gist":"posting hello to your local notes server"}
-d3bd91eee2488366	{"action": "say", "text": "Nothing's answering on port 9 — whatever was supposed to be listening there (a local server on your Mac) doesn't seem to be running. Want to start it and I'll try again?", "feel": "focused", "gist": "your notes server on port 9 isn't up"}
-6715153e3273bcb1	Task 0.900000
-6d17325a10581326	NewAsk 0.950000
-db144727c8b0d8d3	{"action": "fetch","body": "goodbye","gist": "posting to your local endpoint","method": "POST","text": "Posting goodbye to your local notes endpoint now.","url": "http://127.0.0.1:9/notes"}
-8c6d09df1889a25d	{"action": "say", "gist": "local endpoint still not answering", "text": "Still nothing listening on port 9 — the connection was refused instantly again. The server that should be handling /notes isn't running. Start it up and I'll send both hello and goodbye."}
-ef2861aaa39bc646	No luck again — nothing's listening on port 9. It looks like that notes server of yours isn't running at the moment. Once you've got it started, I'll happily send both messages across.
-35037e9fa7e8644b	Nothing is answering on port 9 — your notes server isn't running, so the POST couldn't reach it. Start that server, then I'll send goodbyne right away.
+28424a04e87feeaf	Task 0.950000
+9008dccebdfa32a8	{"action": "fetch", "method": "POST", "url": "http://127.0.0.1:9/notes", "body": "hello", "text": "Send 'hello' to the notes service on your machine (port 9)?", "gist": "posting hello to your local notes service", "feel": "curious"}
+e70d4aab0cfd9fab	{"action":"say","text":"Your yes went through, but nothing answered on port 9 — the connection was refused. That notes service doesn't seem to be running on your machine right now. If you start it, I'll send 'hello' again.","gist":"posting hello to your local notes service","feel":"concerned"}
+4554442a8ba2838f	{"action": "say", "gist": "notes service isn't running, waiting to send hello", "feel": "warm", "text": "I couldn't send it — nothing is answering on that port on your machine. The notes service looks like it isn't running at the moment. Once it's up, say the word and I'll send 'hello' straight away."}
+6715153e3273bcb1	Task 0.950000
+6d17325a10581326	NewAsk 0.600000
+fae3bef5a7e72ce5	{"action":"fetch","method":"POST","url":"http://127.0.0.1:9/notes","body":"goodbye","text":"Sending 'goodbye' to your notes service on port 9.","feel":"calm"}
+42119e3ca53d8caa	{"action": "say", "text": "It still didn't go through — nothing is listening on port 9, so 'goodbye' couldn't be sent. If you start the notes service, I'll try again.", "feel": "calm", "gist": "sending words to a notes service on port 9, nothing there yet"}

@@ -15,9 +15,13 @@ front, stops the moment the person touches the keyboard or mouse, and stops on E
 
 - **kin is always watching while it runs.** It notes the front app and window as they change, and once a window has
   settled on something new it looks at it, as a look does (the front window of another app, never its own, at most
-  1280 wide), and keeps one line of what the person is doing. At most one look a minute; nothing while paused or
-  while the screen is locked. Pictures are never kept: only the latest look, as before, and a day of those lines,
+  1280 wide), and keeps one line of what the person is doing when it changes. A window is looked at again every 30
+  seconds while it stays in front; nothing while paused or while kin is in front. Pictures are never kept: only the latest look, as before, and a day of those lines,
   which are what kin knows of what is on screen.
+- **Kin's screen observes.** While the person works elsewhere, kin's own screen is quieter: the flock watches, the
+  thread says what kin sees them doing, and each look brings what in view is theirs to hand (a person, an event, a
+  subject of their life) and, rarely, pins a fact they will want. When they come back it is ready, with any offer
+  first among the composer's guesses.
 - **The perch.** kin sits in the macOS menu bar, one icon, whenever it is watching, so the person always knows. Its
   drop-down says "Watching" and what kin thinks they are doing, has Pause (for an hour, or until they resume), and
   shows any offer.
@@ -27,8 +31,9 @@ front, stops the moment the person touches the keyboard or mouse, and stops on E
   kin, so it offers less of that.
 - **Help in other apps: offer beside, act on yes.** kin drafts beside the app, in the perch or kin's window: the
   words it would type, the button it would press. Nothing goes into another app until the person says yes to
-  that one thing. Then kin brings the app forward and types or presses under `Control`. A yes covers one action,
-  never a standing one, and a send is still asked for on its own, as every send is.
+  that one thing. Then kin brings the app forward and types under `Control`, where their cursor is. A yes covers one
+  action, never a standing one. kin never presses send: the person sends it themselves. Pressing buttons comes
+  later, under the same yes.
 
 ## Consequences
 
@@ -36,6 +41,7 @@ front, stops the moment the person touches the keyboard or mouse, and stops on E
   Screen Recording.
 - What is on screen goes to the model in use every few minutes while kin is watching. On a local model it never
   leaves the Mac; the person sees that kin is watching in the menu bar and can pause it there.
-- Looks cost model calls all day. The one-a-minute limit and "only on something new" keep that small.
+- Looks cost model calls all day, two a minute at most while one window stays in front. Lines are kept only when
+  what they do changes.
 - kin is no longer only what the person asks of it. Every offer must earn its interruption; the high bar, and
   learning from no, are what keep kin calm.

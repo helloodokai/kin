@@ -1,2 +1,2 @@
-476358fc41c896d7	Task 0.400000
-e949acfed38b2589	{"action":"say","text":"7:30 at the Lantern, and she'll bring the café beans.","feel":"warm","hand":[{"what":"#2","why":"Rosa's message about Friday supper."}],"gist":"Supper with Rosa on Friday at 7:30"}
+476358fc41c896d7	Task 0.600000
+4c5dfeedd9ce79ac	{"action":"say","text":"Half past seven — 7:30 at the Lantern, and she's bringing the café beans.","feel":"warm","formation":"<svg viewBox=\\"0 0 24 24\\"><circle cx=\\"8\\" cy=\\"9\\" r=\\"2\\"/><circle cx=\\"14\\" cy=\\"6\\" r=\\"2\\"/><circle cx=\\"12\\" cy=\\"14\\" r=\\"2\\"/><circle cx=\\"6\\" cy=\\"15\\" r=\\"1.5\\"/><path d=\\"M9 11 L11 13 M13 8 L11.5 12.5\\"/><circle cx=\\"18\\" cy=\\"12\\" r=\\"1.5\\"/><path d=\\"M16 13 L17 16\\"/><circle cx=\\"17\\" cy=\\"18\\" r=\\"1.2\\"/></svg>","hand":[{"what":"#2","why":"Rosa's message, your supper ask."}],"gist":"Supper with Rosa on Friday, 7:30 at the Lantern"}

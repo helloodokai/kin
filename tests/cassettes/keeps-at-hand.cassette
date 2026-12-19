@@ -1,7 +1,7 @@
-ff2d596566724550	Task 0.700000
-61ac2fb09cf40c22	{"action": "put", "kind": "person", "body": {"name": "Anna Price", "relation": "friend", "birthday": "--05-03"}, "links": [], "text": "Kept her — I'll remember Anna Price's birthday, 3 May.", "hand": [{"what": "Anna Price", "why": "Added her birthday, 3 May."}], "gist": "Keeping Anna's birthday", "feel": "warm"}
-f21d73b677ecf78b	Task 0.750000
-a39bea796fb0b2d5	NewAsk 0.700000
-e15f353da5b035ba	{"action": "say", "text": "She's at hand; say the word when you want something done with her — a reminder, a card idea, a gift note.", "gist": "Anna Price kept close for whatever's next", "hand": [{"what": "#6", "why": "Anna herself, birthday 3 May, asked to keep in mind."}], "keep": ["#6"]}
-008e23d2deb9736f	Task 0.600000
-962420f3d5ee3aff	{"action":"say","text":"3 May — in 137 days, so in May next year. Plenty of time to think of something good.","feel":"warm","formation":"<svg viewBox=\\"0 0 24 24\\"><circle cx=\\"12\\" cy=\\"5\\" r=\\"3\\"/><path d=\\"M12 8v3M12 11l-4 4M12 11l4 4\\"/><path d=\\"M6 19h12\\"/><path d=\\"M17 22v-3m-5 3v-3m-5 3v-3\\"/></svg>","gist":"remembering Anna's birthday, 3 May","hand":[{"what":"#6 Anna Price","why":"Her birthday — you asked when it is."}]}
+ff2d596566724550	Change 0.600000
+d04d639850c44b8d	{"action": "put", "kind": "person", "body": {"name": "Anna Price", "birthday": "--05-03", "relation": "friend"}, "hand": [{"what": "Anna Price", "why": "You told me her birthday."}], "gist": "keeping Anna's birthday", "text": "Kept — Anna Price's birthday is 3 May, I'll remind you when it comes round.", "feel": "warm"}
+f21d73b677ecf78b	Change 0.700000
+a39bea796fb0b2d5	NewAsk 0.900000
+b337d17ecb65456b	{"action": "say", "text": "Anna's at hand — I'll keep her close for now.", "keep": ["#6"], "gist": "remembering Anna Price's birthday, 3 May", "feel": "warm"}
+008e23d2deb9736f	Task 0.850000
+7eae31e2824e0486	{"action":"say","text":"3 May — so in just over four and a half months.","feel":"warm","gist":"Anna Price, birthday 3 May","hand":[{"what":"#6","why":"Anna — you told me her birthday."}]}

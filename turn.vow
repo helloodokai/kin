@@ -917,9 +917,11 @@ pub fn send_words(a: str) -> str uses Alloc
   example send_words("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://gmail.googleapis.com/x\", \"text\": \"Email Tom: Lunch on Friday\"}") == "Email Tom: Lunch on Friday"
   example send_words("{\"action\": \"fetch\", \"method\": \"DELETE\", \"url\": \"https://api.example.com/items/3\"}") == "Delete something at api.example.com"
   example send_words("{\"action\": \"use\", \"name\": \"send_mail\"}") == "Use send mail"
+  example send_words("{\"action\": \"type\", \"app\": \"Mail\", \"text\": \"Hi Ruth\"}") == "Type it into Mail"
   example send_words("{\"action\": \"put\", \"kind\": \"run\", \"body\": \"{\\\"ability\\\": \\\"read_mail\\\", \\\"every\\\": \\\"15 minutes\\\"}\"}") == "Run read mail every 15 minutes, even when my window is closed"
   example send_words("{\"action\": \"fetch\", \"method\": \"post\", \"url\": \"https://api.example.com/items\", \"text\": \"\"}") == "Send something to api.example.com"
 {
+    if json_str(a, "action", "") == "type" { return f"Type it into {json_str(a, "app", "").trim()}"; }
     let said = json_str(a, "text", "").trim();
     if said != "" { return said; }
     if json_str(a, "action", "") == "use" { return f"Use {json_str(a, "name", "").replace("_", " ")}"; }

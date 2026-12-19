@@ -21,8 +21,10 @@ allow Fs(read, "Downloads");
 allow Fs(write, "Downloads");
 allow Open;
 // sight (ADR 0015, 0032): kin may look at the window the person is in, when they ask and while it watches, never its own.
-// It may not control the computer: there is no Control here, so kin cannot click, type or bring an app forward
 allow Screen;
+// typing in another app (ADR 0032): on a yes to that one thing, kin brings the app forward and types words there.
+// It never clicks; the step that does it asks every time, and Vow waits while the person is using the keyboard
+allow Control;
 // watching (ADR 0032): kin tells the person, as Kin, when it can help with what it sees
 allow Notify;
 // documents the person keeps as PDFs: kin leaves each page in print/, and grow.sh prints it to their Downloads

@@ -1,6 +1,5 @@
-276c1fa122e4d541	Task 0.600000
-d07cc4e8cda78bb3	{"action":"say","text":"Leeds it is — I'll keep that in mind. It'll quietly shape things from here on: weather if you ask, journeys, what's on nearby.","about":[{"fact":"They live in Leeds","from":"told"}],"feel":"warm"}
-a94ebd05a3389c54	Change 0.600000
+276c1fa122e4d541	Change 0.200000
+871158331ef7d8c4	{"action": "say", "text": "Noted — I've put down that you live in Leeds. There was nothing else kept about you yet, so nothing to forget; if you meant something else, just name it.", "about": [{"fact": "Lives in Leeds", "from": "told"}], "feel": "warm"}
+a94ebd05a3389c54	Change 0.950000
 f29dad8709015805	Correct 0.900000
-4de1fdf309c9475c	{"action":"put","about":[{"fact":"They live in Bath","from":"told"}],"forget":[5],"feel":"warm","gist":"updated where you live — Bath now","hand":[{"what":"#5","why":"Where you live, kept so I get weather and journeys right."}],"kind":"about","text":"Done — I've swapped Leeds for Bath, so weather, journeys and the like will follow you there from now on."}
-5447b558fc48453e	{"action": "say", "feel": "warm", "forget": [5], "gist": "updated where you live — Bath now", "text": "Done — Bath it is. Weather, journeys and what's nearby will follow you there from now on."}
+95ffdc09ac7e1a6d	{"action": "say", "text": "Updated — I've noted you live in Bath now.", "about": [{"fact": "Lives in Bath", "from": "told", "replaces": 5}], "feel": "warm", "gist": "settling in Bath"}

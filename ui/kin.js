@@ -469,9 +469,12 @@ setInterval(() => {
 }, 1000);
 // a pin from the world looked up again in a quiet lane of its own, steps taken one at a time like an offshoot's,
 // with nothing on screen but the pin catching its breath
+// when each pin was last looked up here, so one that comes back with nothing waits before it is tried again
+const freshened = new Map();
 async function freshen(p) {
-  if (freshening.has(p.id)) return;
+  if (freshening.has(p.id) || Date.now() - (freshened.get(p.id) || 0) < 120000) return;
   freshening.add(p.id);
+  freshened.set(p.id, Date.now());
   const el = pinsEl.querySelector(`.pin[data-id="${p.id}"]`);
   if (el) el.classList.add("looking");
   let lane = 0;

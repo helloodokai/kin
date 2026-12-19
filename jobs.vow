@@ -105,9 +105,24 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("```json\n{}") == ""
   example plain_say("  ") == ""
   example plain_say("action: put\nkind: list") == ""
+  example json_str(plain_say("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", \"feel\": \"warm\"}"), "text", "") == "Ruth is visiting on Tuesday."
+  example json_str(plain_say("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", \"feel\": \"warm\"}"), "gist", "") == "Ruth"
+  example plain_say("Words.\n{\"action\": \"fetch\", \"url\": \"https://a.b\"}") == ""
 {
     let t = text.trim();
-    if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.contains("\"action\"") or t.starts_with("action:") { return ""; }
+    if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.starts_with("action:") { return ""; }
+    // words, then the rest of the action as an object after them (gist, feel, cue...): the words are its text
+    let tail = t.find("\n{");
+    if tail > 0 and t.ends_with("}") {
+        let o = t[tail + 1..t.len];
+        let words = t[0..tail].trim();
+        if json_valid(o) and words != "" and not words.contains("\"action\"") {
+            let k = json_str(o, "action", "say");
+            if k != "say" { return ""; }
+            return set_field(set_field(o, "action", "\"say\""), "text", json_quote(words));
+        }
+    }
+    if t.contains("\"action\"") { return ""; }
     return f"{{\"action\": \"say\", \"text\": {json_quote(t)}}}";
 }
 

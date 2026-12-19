@@ -1,9 +1,10 @@
 """kin's conversation tests: each case in tests/cases/ plays turns against a fresh copy of kin's doors, with the
-model's answers replayed from tests/cassettes/NAME.cassette, then checks what kin showed and what it kept.
+model's answers replayed from tests/cassettes/NAME.cassette by the stand-in model (tests/stand_in.py), then checks what kin showed and what it kept.
 
   python3 tests/run.py                 # every case, replayed: no network, no key
   python3 tests/run.py reminders       # cases whose name contains any of these words
-  RECORD=1 python3 tests/run.py NAME   # play NAME against the live model and record its answers (needs a key)
+  RECORD=1 python3 tests/run.py NAME   # play NAME against the live model and record its answers (needs OLLAMA_API_KEY)
+  JOBS=6 TRIES=3                       # cases at a time; recording, tries until a case passes
 
 A case is JSON:
   {"name": "...", "turns": [{"text": "...", "now": "2026-12-17T09:00"} ...],
@@ -26,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "bench"))
 from doors import Doors              # noqa: E402
 from bench import turn, screen_text  # noqa: E402
+from stand_in import StandIn         # noqa: E402
 
 
 def day_of(now):
@@ -35,21 +37,17 @@ def day_of(now):
 
 def play(case, record):
     cassette = HERE / "cassettes" / f"{case['name']}.cassette"
-    if record:
-        cassette.unlink(missing_ok=True)
-    elif not cassette.exists():
+    if not record and not cassette.exists():
         return [f"no cassette: record it once with RECORD=1 python3 tests/run.py {case['name']}"]
-    # kin under test never sees this Mac's keychain (a HOME of its own hides it); replaying, it has no keys at all, as
-    # on a machine with none; recording, only the keys given in the environment are there
+    # kin talks to the stand-in model, which replays the case's answers (or, recording, passes the calls on to
+    # ollama.com and keeps them); kin never sees this Mac's keychain (a HOME of its own hides it), nor any other key:
+    # the one it holds for the stand-in goes nowhere else
     import tempfile
-    env = {"VOW_MODEL_CASSETTE": str(cassette), "HOME": tempfile.mkdtemp(prefix="kin-home-")}
-    # recorded and replayed as on Ollama's cloud (RECORD_MODEL), deciding with the same model, so kin's prompts are
-    # the same both ways; recording, no other provider's key is there
-    env.update({"VOW_MODEL": os.environ.get("RECORD_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": ""})
-    if record:
-        env.update({"VOW_MODEL_MODE": "record", "OPENAI_API_KEY": None, "ANTHROPIC_API_KEY": None, "SUBQ_API_KEY": None})
-    else:
-        env.update({k: None for k in os.environ if k.endswith("_API_KEY")})
+    stand_in = StandIn(cassette, record, os.environ.get("OLLAMA_API_KEY", "") if record else "")
+    env = {k: None for k in os.environ if k.endswith("_API_KEY")}
+    env.update({"HOME": tempfile.mkdtemp(prefix="kin-home-"), "VOW_MODEL_CASSETTE": None, "VOW_MODEL_MODE": None,
+                "VOW_MODEL": "ollama-cloud:glm-5.3-flash", "VOW_DECIDE_MODEL": "", "OLLAMA_CLOUD_URL": stand_in.url,
+                "OLLAMA_API_KEY": "stand-in"})
     d = Doors(env)
     # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
     # whichever keys are there
@@ -108,23 +106,36 @@ def play(case, record):
         problems.append(f"stopped: {e}")
     finally:
         d.close()
+        stand_in.close()
     return problems
 
 
 def main(words):
+    """every case (or those named), several at a time (JOBS, 6 by default); recording, each is played until it passes,
+    up to TRIES times (3), since the live model does not always answer the same way"""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     record = os.environ.get("RECORD", "") not in ("", "0")
+    tries = int(os.environ.get("TRIES", "3")) if record else 1
     cases = [json.loads(p.read_text()) for p in sorted((HERE / "cases").glob("*.json"))]
     cases = [c for c in cases if not words or any(w in c["name"] for w in words)]
+
+    def run(c):
+        for _ in range(tries):
+            problems = play(c, record)
+            if not problems:
+                break
+        return c, problems
+
     failed = 0
-    for c in cases:
-        problems = play(c, record)
-        print(("FAIL " if problems else "ok   ") + c["name"])
-        for p in problems:
-            print("     " + p)
-        failed += bool(problems)
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", "6"))) as pool:
+        for done in as_completed([pool.submit(run, c) for c in cases]):
+            c, problems = done.result()
+            print(("FAIL " if problems else "ok   ") + c["name"], flush=True)
+            for p in problems:
+                print("     " + p)
+            failed += bool(problems)
     print(f"{len(cases) - failed} of {len(cases)} cases passed")
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

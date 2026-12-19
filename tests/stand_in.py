@@ -1,0 +1,92 @@
+"""The stand-in model: what kin talks to under test, in place of Ollama's cloud.
+
+kin is pointed at it (OLLAMA_CLOUD_URL), so every model call a case makes comes here. Replaying, it answers each call
+from the case's cassette; recording, it passes the call on to ollama.com and keeps the answer.
+
+A call is matched by what kind of call it is and how many of that kind came before it in the case, never by its
+words: kin's prompts can change (a line added, a rule reworded) and every recording still plays. A recording only
+needs making again when what kin does in the case changes: a call more or fewer, or a different answer wanted.
+
+A call's kind is the first six words of its instructions ("Classify the text: pick the Ask", "You are kin, on the
+person's"), whether it streams, and its answer's shape. The cassette is one JSON line per answer:
+{"kind": ..., "n": ..., "type": ..., "body": ...}, body exactly as the model sent it.
+"""
+import http.server, json, threading, urllib.request
+from pathlib import Path
+
+CLOUD = "https://ollama.com"
+
+
+def call_kind(path, req):
+    """what kind of call this is: its path, the first line of its instructions, whether it streams, its answer's shape"""
+    msgs = req.get("messages") or []
+    first = next((m.get("content") for m in msgs if m.get("role") == "system"), "") or ""
+    if not isinstance(first, str):
+        first = json.dumps(first)
+    shape = ((req.get("response_format") or {}).get("json_schema") or {}).get("name", "")
+    return f"{path} | {opening(first)} | {'stream' if req.get('stream') else 'whole'} | {shape}"
+
+
+def opening(instructions):
+    """the first six words of a call's instructions: enough to tell its kind ("Classify the text: pick the Ask",
+    "You are kin, on the person's"), little enough that rewording the prompt leaves it alone"""
+    return " ".join(instructions.split()[:6])
+
+
+class StandIn:
+    """a model server on a free local port for one case; url is what kin is given"""
+
+    def __init__(self, cassette, record, key=""):
+        self.cassette, self.record, self.key = Path(cassette), record, key
+        self.seen = {}
+        self.lock = threading.Lock()
+        self.answers = {}
+        if not record and self.cassette.exists():
+            for line in self.cassette.read_text().splitlines():
+                if line.strip():
+                    a = json.loads(line)
+                    self.answers[(a["kind"], a["n"])] = a
+        if record:
+            self.cassette.unlink(missing_ok=True)
+        me = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                kind = call_kind(self.path, json.loads(raw or b"{}"))
+                with me.lock:
+                    n = me.seen.get(kind, 0)
+                    me.seen[kind] = n + 1
+                if me.record:
+                    req = urllib.request.Request(CLOUD + self.path, data=raw, headers={"Content-Type": "application/json", "Authorization": f"Bearer {me.key}"})
+                    try:
+                        with urllib.request.urlopen(req, timeout=600) as r:
+                            status, typ, body = r.status, r.headers.get("Content-Type", "application/json"), r.read()
+                    except urllib.error.HTTPError as e:
+                        status, typ, body = e.code, e.headers.get("Content-Type", "application/json"), e.read()
+                    if status == 200:
+                        with me.lock, open(me.cassette, "a") as f:
+                            f.write(json.dumps({"kind": kind, "n": n, "type": typ, "body": body.decode("utf-8")}) + "\n")
+                else:
+                    got = me.answers.get((kind, n))
+                    if got:
+                        status, typ, body = 200, got["type"], got["body"].encode("utf-8")
+                    else:
+                        status, typ = 500, "application/json"
+                        body = json.dumps({"error": {"message": f"no recorded answer for call {n + 1} of this kind ({kind}): record the case again"}}).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", typ)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()

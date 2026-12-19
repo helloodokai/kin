@@ -12,7 +12,7 @@ to carry on, and see that the work is still going, without any interface for job
 ## Decision
 
 - Work that takes time MAY go off as an **offshoot**: when kin starts growing an ability, or its work has
-  gone on past six seconds, the page sends the thread away (`send_away`). The thread becomes an `away`
+  gone on past half a minute (it was six seconds, which sent ordinary answers away: those take kin 5 to 15), the page sends the thread away (`send_away`). The thread becomes an `away`
   document and the person's own thread starts empty; their line is free at once.
 - The Vow app runs one page call at a time, and kin works one step per call, so no new concurrency is
   needed: the page runs the offshoot's steps (`turn` with `away`) and the person's own, and they take turns.

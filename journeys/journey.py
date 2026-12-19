@@ -13,6 +13,8 @@ A step (journeys/NAME.json):
     {"at": "2026-12-19T08:10"}                     the journey's clock from here on (the page's Date)
     {"say": "words"}                               typed and sent; the step waits until kin is free again
     {"tap": "CSS selector"}                        clicked ("maybe": true, only if it is there)
+    {"tap_text": "Yes, do it"}                     the visible button or link with those words, clicked
+    {"key": "Escape"}                              a key pressed on the page
     {"js": "code"}                                 run in the page
     {"wait": 5}                                    seconds
     {"reload": true}                               the page opened afresh (kin's program goes on)
@@ -211,6 +213,14 @@ def step_do(page, kin, s):
     if "tap" in s:   # "maybe": true taps only if it is there (kin may have answered another way)
         page.js(f"const e = document.querySelector({json.dumps(s['tap'])}); if (e) e.click(); "
                 f"else if (!{json.dumps(bool(s.get('maybe')))}) throw new Error('nothing to tap: ' + {json.dumps(s['tap'])});")
+    if "tap_text" in s:   # the visible button or link whose words hold this ("maybe": true, only if it is there)
+        page.js("const want = " + json.dumps(s["tap_text"].lower()) + "; const seen = (e) => { const r = e.getBoundingClientRect(); "
+                "return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }; "
+                "const e = [...document.querySelectorAll('button, a, [role=button], .pin, .offshoot-word')]"
+                ".filter(seen).find((x) => x.innerText.toLowerCase().includes(want)); if (e) e.click(); "
+                f"else if (!{json.dumps(bool(s.get('maybe')))}) throw new Error('nothing to tap that says ' + want);")
+    if "key" in s:   # a key pressed on the page: "Escape"
+        page.js(f"document.dispatchEvent(new KeyboardEvent('keydown', {{key: {json.dumps(s['key'])}, bubbles: true}}));")
     if "js" in s:
         page.js(s["js"])
     if "fill" in s:   # the answer's form, its fields in order
@@ -224,7 +234,7 @@ def step_do(page, kin, s):
         page.told = kin.keep_minute(s["keeper"])
     if "wait" in s:
         time.sleep(s["wait"])
-    if "say" in s or "tap" in s or "drop" in s or "fill" in s:   # until kin is free again: busy came and went, and the screen settled
+    if any(k in s for k in ("say", "tap", "tap_text", "drop", "fill")):   # until kin is free again: busy came and went, and the screen settled
         time.sleep(1.5)
         began = time.time()
         while (busy(page) or working(kin)) and time.time() - began < s.get("limit", 300):
@@ -272,7 +282,7 @@ def step_check(page, kin, s):
 
 
 def describe(s):
-    for k in ("say", "drop", "fill", "keeper", "tap", "js", "at", "wait", "reload"):
+    for k in ("say", "drop", "fill", "keeper", "tap", "tap_text", "key", "js", "at", "wait", "reload"):
         if k in s:
             return f"{k}: {s[k]}"
     return "check"
@@ -288,9 +298,16 @@ def main():
     run = HERE / "runs" / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
     run.mkdir(parents=True)
     logs = []
-    kin = Doors()
+    # a journey runs on Ollama's cloud (JOURNEY_MODEL, GLM 5.3 by default), deciding with its own model, and can
+    # spend on no other provider: their keys are kept out of its environment
+    for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "SUBQ_API_KEY", "BENCH_SUBQ"):
+        os.environ.pop(k, None)
+    kin = Doors(env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3"), "VOW_DECIDE_MODEL": "",
+                     "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180"})
     page = Page(kin, logs)
-    lines, failed = [f"# {name}", "", f"kin's copy: {kin.dir}", ""], 0
+    m = json.loads(kin.call("settings"))
+    print(f"kin runs on {m['model']} ({m['provider']}), deciding with {m['decide'] or 'its own model'}", flush=True)
+    lines, failed = [f"# {name}", "", f"kin's copy: {kin.dir}", "", f"model: {m['model']} ({m['provider']})", ""], 0
     try:
         time.sleep(4)   # the page opens and kin says what it says unasked
         for i, s in enumerate(steps, 1):

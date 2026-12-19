@@ -1327,7 +1327,7 @@ fn wanted(context: str) -> f64 uses Model, Alloc
 
 // what a typed request is to kin itself: most are things to do; some are about what kin keeps
 union Ask {
-    Recall 'they ask what kin knows, remembers or keeps about them (never about the world), their habits, how it does things, or what kin itself has done for them',
+    Recall 'they ask what kin knows, remembers or keeps about them (never about the world), their habits, how it does things, how it knows something it told them (how do you know that?), or what kin itself has done for them',
     Change 'they tell kin to forget, stop, drop or correct something it keeps about them or does for them by habit',
     LookBack 'they ask what was said or talked about with kin at some time before, to hear it, not to carry on with it: what kin just said, what they talked about yesterday or this morning. Not a question about a thing they gave or showed kin, which is a task',
     Revisit 'they want to go back to something they talked about with kin before and carry on with it',
@@ -1338,6 +1338,7 @@ fn asks(said: str) -> Ask uses Model, Alloc
   example asks("what do you know about me?") == Ask.Recall
   example asks("what do you usually do for me in the morning") == Ask.Recall
   example asks("what have you done today?") == Ask.Recall
+  example asks("How do you know that?") == Ask.Recall
   example asks("forget that I live in Bath") == Ask.Change
   example asks("stop showing me the weather when I open you") == Ask.Change
   example asks("what were we saying about the Lisbon trip?") == Ask.Revisit
@@ -2312,7 +2313,7 @@ fn moves_on(f: Follow) -> bool {
 union Follow {
     Restyle 'they want the same answer shown another way: fewer columns, only some fields, shorter, a chart',
     Correct 'they say the answer was wrong or not what they meant',
-    NewAsk 'they want something new or more, not a different look at the same thing',
+    NewAsk 'they want something new or more, not a different look at the same thing; asking how kin knows it is new',
 }
 
 fn restyles(f: Follow) -> bool {
@@ -2328,6 +2329,7 @@ fn follow(said: str, before: str) -> Follow uses Model, Alloc
   example follow("show it as just who it is from and the subject", "my latest emails") == Follow.Restyle
   example follow("no, I meant this weekend", "weather in Lisbon") == Follow.Correct
   example follow("and what about Porto?", "weather in Lisbon") == Follow.NewAsk
+  example follow("How do you know that?", "When is my sister's birthday?") == Follow.NewAsk
 {
     return classify(Follow, f"They asked: {before}\nThen, with that answer on screen: {said}", Follow.NewAsk);
 }
@@ -2475,9 +2477,33 @@ pub fn let_go() -> bool uses Db {
 
 // let_go, with the store already open
 fn let_go_in(d: i64) -> bool uses Db {
-    put_away(d, load_thread(json_str(latest_doc(d, "state"), "body", "{}")));
-    put_state(d, "{}");
+    let body = json_str(latest_doc(d, "state"), "body", "{}");
+    put_away(d, load_thread(body));
+    // the clear state keeps the mark of the conversation let go of, so work still under way in it (a slow step, an
+    // offshoot) cannot bring it back when it ends
+    put_state(d, f"{{\"gone\": {json_quote(thread_mark(body))}}}");
     return true;
+}
+
+// what tells one conversation from another: its first words and when it began; "" for none
+fn thread_mark(body: str) -> str uses Alloc
+  example thread_mark("{\"began\": \"hi\", \"at\": \"09:00\"}") == "hi|09:00"
+  example thread_mark("{}") == ""
+{
+    let began = json_str(body, "began", "");
+    if began == "" { return ""; }
+    return f"{began}|{json_str(body, "at", "")}";
+}
+
+// a state written by work from a conversation already let go of: the screen is clear, marked as that one gone
+fn stale_state(body: str, now: str) -> bool uses Alloc
+  example stale_state("{\"began\": \"bike\", \"at\": \"12:00\"}", "{\"gone\": \"bike|12:00\"}")
+  example not stale_state("{\"began\": \"neck\", \"at\": \"12:05\"}", "{\"gone\": \"bike|12:00\"}")
+  example not stale_state("{\"began\": \"bike\", \"at\": \"12:00\"}", "{\"began\": \"bike\", \"at\": \"12:00\"}")
+  example not stale_state("{\"gone\": \"\"}", "{\"gone\": \"\"}")
+{
+    let mark = thread_mark(body);
+    return mark != "" and mark == json_str(now, "gone", "");
 }
 
 // a conversation let go of is kept whole as a past thread, to go back to or read from (ADR 0030)
@@ -3315,7 +3341,9 @@ fn load_thread(s: str) -> Thread {
 
 // the state is one document, replaced each step
 fn put_state(d: i64, body: str) uses Db {
-    let old = json_i64(latest_doc(d, "state"), "id", 0);
+    let had = latest_doc(d, "state");
+    if stale_state(body, json_str(had, "body", "{}")) { return; }
+    let old = json_i64(had, "id", 0);
     put_doc(d, "state", body);
     if old > 0 { drop_doc(d, old); }
 }

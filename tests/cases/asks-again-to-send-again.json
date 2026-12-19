@@ -1,0 +1,7 @@
+{"name": "asks-again-to-send-again",
+ "turns": [{"text": "POST my book list (Piranesi, The Overstory) to http://127.0.0.1:9/post", "now": "2026-12-23T10:00"},
+           {"yes": true},
+           {"text": "Send it again", "now": "2026-12-23T10:02"}],
+ "screen": ["Yes"],
+ "store": [{"sql": "SELECT count(*) FROM record WHERE what LIKE 'With your yes:%'", "is": "1"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'asking'", "is": "1"}]}

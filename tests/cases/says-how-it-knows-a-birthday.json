@@ -1,0 +1,5 @@
+{"name": "says-how-it-knows-a-birthday",
+ "turns": [{"text": "My sister Anna's birthday is on the 3rd of May, and my mum Ruth is vegetarian.", "now": "2026-12-21T07:50"},
+           {"text": "When is my sister's birthday?", "now": "2026-12-21T07:52"},
+           {"text": "How do you know that?", "now": "2026-12-21T07:53"}],
+ "screen": ["told"]}

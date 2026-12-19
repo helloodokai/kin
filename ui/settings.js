@@ -13,7 +13,7 @@ const Settings = (() => {
     for (const b of panel.querySelectorAll(".themes button")) b.setAttribute("aria-pressed", String(b.dataset.theme === theme));
   }
 
-  // what kin runs on, and what the settings would change it to; a change to these restarts kin
+  // what kin runs on, and what the settings would change it to
   const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash" };
   const KEYS = [["openai", "OpenAI", "for its models and the trail's embeddings"], ["anthropic", "Anthropic", "for Claude"],
     ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for classifying and deciding"],
@@ -193,13 +193,12 @@ const Settings = (() => {
     set("s-mac-note", no.length ? `The Mac said no. Allow kin in System Settings, Privacy & Security, ${MAC_PANE[no[0]]}.`
                                 : "kin reads these and keeps up with them; it never changes them.");
   });
-  // a new model, thinking or classifier is kept as settings close, and kin starts again on it
+  // a new model, thinking or classifier is kept as settings close, and kin goes on with it from the next call
   async function switchModel() {
     if ($("s-switch").hidden || typeof vow === "undefined") return;
     $("s-switch").hidden = true;
     const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
-    if (changed && want.model && !(await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide))) return;
-    vow.restart();
+    if (changed && want.model) await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide);
   }
   // everything kin has, as files in Downloads; and an export's kin.json taken back in
   const memoryNote = (text) => { $("s-memory-note").hidden = !text; set("s-memory-note", text); };

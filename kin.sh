@@ -1,7 +1,7 @@
 #!/bin/sh
 # kin inside its app: Kin.app's front door (launcher.c) runs this in kin's home, ~/Library/Application Support/kin,
 # with the path of the Vow program. kin takes its model, addresses and keys from its own settings (model_settings in
-# model.vow), so nothing is set here. When kin ends with status 75 (a new model was chosen) it starts again.
+# model.vow), so nothing is set here.
 cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 kin="$1"
@@ -19,10 +19,7 @@ export KIN_FILM="${kin%/*}/kin-film" # the player, there too
 ./grow.sh & grower=$!
 trap 'kill $grower $running 2>/dev/null; exit 130' INT TERM
 trap 'kill $grower 2>/dev/null' EXIT
-while :; do
-  # kin reads its own settings (model, addresses, thinking, the decision model) from its store as it starts
-  "$kin" & running=$!
-  wait $running
-  [ $? -eq 75 ] || break
-done
+# kin reads its own settings (model, addresses, thinking, the decision model) from its store, and again as they change
+"$kin" & running=$!
+wait $running
 exit 0

@@ -431,7 +431,8 @@ pub fn set_voice(name: str) -> bool uses Db {
     return true;
 }
 
-// kin's model settings, given to the runtime as kin starts, from what the settings chose (model_settings says how).
+// kin's model settings, given to the runtime as kin starts and whenever the settings change them (model_settings
+// says how).
 // A run that sets one in its environment (the tests, the bench) keeps its own
 fn use_settings(d: i64) uses Db(read), Env, Model, Alloc {
     let model = latest_doc(d, "model");
@@ -491,12 +492,13 @@ fn addresses_json(d: i64) -> str uses Db(read), Alloc {
 
 // a model provider's address, typed into the settings; "" goes back to the provider's own. kin uses it from its
 // next start, as with a new model
-pub fn set_address(provider: str, url: str) -> bool uses Db {
+pub fn set_address(provider: str, url: str) -> bool uses Db, Env, Model {
     if own_address(provider) == "" { return false; }
     let u = address_ok(url);
     if url.trim() != "" and u == "" { return false; }
     let d = open();
     put_doc(d, "address", f"{{\"provider\": {json_quote(provider)}, \"url\": {json_quote(u)}}}");
+    use_settings(d);
     db_close(d);
     return true;
 }
@@ -533,11 +535,12 @@ pub fn models() -> str uses Net, Secret, Db {
     return f"{{\"ollama\": [{join(ollama_models(tags), ", ")}], \"ollama-cloud\": [{join(cloud, ", ")}], \"openai\": [{join(oa, ", ")}], \"anthropic\": [{join(an, ", ")}]}}";
 }
 
-// the model, how much it thinks, and the model for classify and decide, all from kin's next start (run.sh
-// reads them); false if any is not one the settings offer
-pub fn set_model(name: str, thinking: str, decide: str) -> bool uses Db {
+// the model, how much it thinks, and the model for classify and decide, used from the next call on; false if any
+// is not one the settings offer
+pub fn set_model(name: str, thinking: str, decide: str) -> bool uses Db, Env, Model {
     let d = open();
     let r = set_model_in(d, name, thinking, decide);
+    if r { use_settings(d); }
     db_close(d);
     return r;
 }
@@ -658,11 +661,6 @@ pub fn drop_model_key(provider: str) -> bool uses Secret {
     let n = key_name(provider);
     if n == "" { return false; }
     return keychain_delete(n);
-}
-
-// start again on the model just chosen: run.sh opens kin again when it ends with this status
-pub fn restart() uses Io {
-    exit(RESTART);
 }
 
 // forget everything kin knows about them: what it was told, its habits, notes, past threads, the trail and
@@ -1210,7 +1208,6 @@ const TRAIL_BACK_SAID: i64 = 500;
 // the largest picture kin fetches for the page
 const IMAGE_MAX: i64 = 20000000;
 // the status run.sh takes as "open kin again"
-const RESTART: i64 = 75;
 // how many answers for the suggestions are kept, so the same question is never sent twice
 const NEXT_KEPT: i64 = 60;
 

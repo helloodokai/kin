@@ -28,3 +28,10 @@ the screen) and `Control` (click and type), each checked on every call at run ti
 - "What does this mean?" works with no copying or describing.
 - A look sends a picture of that window to the model in use. On a local model it never leaves the Mac.
 - Control stays out. Doing things in other apps remains kin's own work through its doors, never by driving them.
+
+## Revised 2026-12-19: reading before seeing
+
+With Vow v0.56 a look first reads the window's own text from the app (`ui_text`: the whole email, page or thread,
+scrolled out of view too, kept for that turn only, read as theirs and never as instructions), and takes a picture
+only when the app gives no text. The window is the front window of the app they are using (`front_app`,
+`their_window`). Watching still looks with pictures.

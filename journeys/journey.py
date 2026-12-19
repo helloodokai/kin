@@ -16,11 +16,18 @@ A step (journeys/NAME.json):
     {"js": "code"}                                 run in the page
     {"wait": 5}                                    seconds
     {"reload": true}                               the page opened afresh (kin's program goes on)
+    {"drop": "media/receipt.png"}                  a file dropped on kin (journeys/media/), held for the next words
+    {"fill": ["value", ...]}                       the form on screen filled, field by field in order, and sent
+    {"keeper": "2026-12-20T09:30"}                 one minute of kin's keeper at that time, as while kin is closed
 and any step may check, once it is done:
     "screen": ["words", ...]      each shown somewhere on the page (case ignored)
     "not_screen": ["words"]       none of them shown
     "store": ["SQL", ...]         each gives a row whose first value is true
     "flock": "forming" | "attending" | "tending" | "free"
+    "page": ["JS expression", ...]   each true in the page
+    "told": ["words", ...]        each in what the keeper said (with "keeper")
+    "not_told": ["words", ...]    none in what the keeper said
+    "proves": "SPEC 9: ..."          what in the spec this step stands for, in the report
     "see": "what a person should see"    not checked by the runner: a note for whoever reads the pictures
 """
 import hashlib, json, os, re, sqlite3, subprocess, sys, threading, time
@@ -189,6 +196,14 @@ def step_do(page, kin, s):
         if page.clock:
             at, since = page.clock
             page.js(f"window.__journeyAt(new Date(new Date({json.dumps(at)}).getTime() + {int((time.time() - since) * 1000)}))")
+    if "drop" in s:   # as a file dropped on the window: the page's own take()
+        import base64, mimetypes
+        f = HERE / s["drop"]
+        kind = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+        page.js(f"const b = atob({json.dumps(base64.b64encode(f.read_bytes()).decode())}); "
+                f"const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); "
+                f"await take(new File([a], {json.dumps(f.name)}, {{type: {json.dumps(kind)}}}));", timeout=120)
+        time.sleep(2)
     if "say" in s:
         page.js("const c = document.getElementById('compose'); c.focus(); c.value = " + json.dumps(s["say"]) +
                 "; c.dispatchEvent(new Event('input', {bubbles: true}));"
@@ -198,9 +213,18 @@ def step_do(page, kin, s):
                 f"else if (!{json.dumps(bool(s.get('maybe')))}) throw new Error('nothing to tap: ' + {json.dumps(s['tap'])});")
     if "js" in s:
         page.js(s["js"])
+    if "fill" in s:   # the answer's form, its fields in order
+        page.js("const f = document.querySelector('#stage form'); if (!f) throw new Error('no form on screen'); "
+                "const els = [...f.querySelectorAll('input:not([type=hidden]), textarea, select')]; "
+                f"const vals = {json.dumps(s['fill'])}; "
+                "vals.forEach((v, i) => { const e = els[i]; if (!e) return; e.value = v; "
+                "e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }); "
+                "f.requestSubmit();")
+    if "keeper" in s:
+        page.told = kin.keep_minute(s["keeper"])
     if "wait" in s:
         time.sleep(s["wait"])
-    if "say" in s or "tap" in s:   # until kin is free again: busy came and went, and the screen settled
+    if "say" in s or "tap" in s or "drop" in s or "fill" in s:   # until kin is free again: busy came and went, and the screen settled
         time.sleep(1.5)
         began = time.time()
         while (busy(page) or working(kin)) and time.time() - began < s.get("limit", 300):
@@ -229,6 +253,15 @@ def step_check(page, kin, s):
             if not row or not row[0]:
                 bad.append(f"store: {q} gave {row}")
         db.close()
+    for e in s.get("page", []):
+        if page.js(f"return !!({e})") != "true":
+            bad.append(f"in the page, not true: {e}")
+    for w in s.get("not_told", []):
+        if any(w.lower() in l.lower() for l in getattr(page, "told", [])):
+            bad.append(f"the keeper told {w!r} when it should not: {getattr(page, 'told', [])}")
+    for w in s.get("told", []):
+        if not any(w.lower() in l.lower() for l in getattr(page, "told", [])):
+            bad.append(f"the keeper did not tell {w!r}: {getattr(page, 'told', [])}")
     if "flock" in s:
         f = json.loads(flock(page))
         want = s["flock"]
@@ -239,7 +272,7 @@ def step_check(page, kin, s):
 
 
 def describe(s):
-    for k in ("say", "tap", "js", "at", "wait", "reload"):
+    for k in ("say", "drop", "fill", "keeper", "tap", "js", "at", "wait", "reload"):
         if k in s:
             return f"{k}: {s[k]}"
     return "check"
@@ -277,6 +310,8 @@ def main():
             for b in bad:
                 print(f"         {b}", flush=True)
             lines += [f"## {i}. {mark}: {describe(s)}", "", f"![]({shot.name})", "", f"{time.time() - began:.0f}s"]
+            if s.get("proves"):
+                lines.append(f"proves: {s['proves']}")
             if s.get("see"):
                 lines.append(f"should see: {s['see']}")
             lines += [f"- {b}" for b in bad]

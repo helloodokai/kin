@@ -374,7 +374,7 @@ function pinsFit() {
 }
 addEventListener("resize", pinsFit);
 // one pin, a widget with no box: a small, medium or large place on the right edge holding its word, what it is now,
-// the line under it and the picture kin drew for it (an image, so nothing in it runs). Tapped, it opens the page it
+// the line under it, and its icon beside what it is now, the height of that line (an image, so nothing in it runs). Tapped, it opens the page it
 // comes from; under the hand, a soft way to take it down
 function pinThing(p) {
   const el = Blocks.el("div", "pin");
@@ -382,7 +382,10 @@ function pinThing(p) {
   const pic = Blocks.el("img", "pic");
   pic.alt = "";
   const words = Blocks.el("div", "words");
-  words.append(Blocks.el("span", "k", p.what), Blocks.el("span", "v", ""), Blocks.el("span", "s", ""));
+  // the icon sits on the main line, beside what it is now, never centred on the whole pin
+  const main = Blocks.el("div", "main");
+  main.append(Blocks.el("span", "v", ""), pic);
+  words.append(Blocks.el("span", "k", p.what), main, Blocks.el("span", "s", ""));
   const drop = Blocks.el("button", "drop", "take down");
   drop.type = "button";
   drop.addEventListener("click", async (e) => {
@@ -401,12 +404,12 @@ function pinThing(p) {
     keepCues();
   });
   words.append(drop);
-  el.append(pic, words);
+  el.append(words);
   pinDressed(el, p);
   return el;
 }
-// a pin's picture: the icon kin named from the set, else the one it drew, else none
-const pinPicture = (p) => Icons.svg(p.icon || "") || p.svg || "";
+// a pin's picture: the icon kin named from the set (Lucide), else none
+const pinPicture = (p) => Icons.svg(p.icon || "");
 // a pin's size, picture, link and countdown, and its words
 function pinDressed(el, p) {
   el.dataset.size = p.size || "medium";
@@ -418,11 +421,12 @@ function pinDressed(el, p) {
   el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
   el.querySelector(".s").textContent = p.line;
 }
-// a pin's picture in kin's ink: inside an image currentColor is black, so it is drawn in the ink of the theme now
+// a pin's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
 function pinInk(el) {
   const pic = el.querySelector(".pic"), svg = el.dataset.svg;
-  const ink = getComputedStyle(document.body).getPropertyValue("--ink").trim() || "#e8e8e8";
-  if (svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(Formations.fit(svg).replace(/currentColor/gi, ink));
+  const ink = getComputedStyle(document.body).getPropertyValue("--soft").trim() || "#8a8984";
+  // drawn on its own 24 grid, as Lucide made it, so every icon sits the same size
+  if (svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/currentColor/gi, ink));
   else pic.removeAttribute("src");
   el.classList.toggle("pictured", !!svg);
 }
@@ -443,9 +447,10 @@ function pinNow(el, p) {
 function left(until) {
   const s = Math.max(0, Math.round((new Date(until) - Date.now()) / 1000));
   const two = (n) => String(n).padStart(2, "0");
-  const d = Math.floor(s / 86400), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  if (d) return `${d}d ${h % 24}h`;
-  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  // a day or more away it is a day and a time (Sat 15:00); hours away, hours and minutes; only the last hour ticks
+  if (s >= 86400) { const t = new Date(until); return `${t.toLocaleDateString("en-GB", { weekday: "short" })} ${two(t.getHours())}:${two(t.getMinutes())}`; }
+  return h ? `${h}h ${two(m)}m` : `${m}:${two(s % 60)}`;
 }
 // a countdown pin ticks each second; once it is up it says done, and a while after it dissolves by itself, its
 // work over (kin has told them at the time)

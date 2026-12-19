@@ -17,19 +17,26 @@ function show(p) {
 // something forms in, or dissolves out, never pops
 async function form(el, on) { el.classList.toggle("gone", !on); if (!on) await wait(FADE); }
 
-// the window in front of them: a picture, its app and title, and what kin saw them doing
-let app = "";
+// the window in front of them, the moment the perch opens: its app and title at once, then a picture of it
+let app = "", glancing = false;
 async function glance() {
-  let g = {};
-  try { g = JSON.parse(await vow.perch_glance()); } catch (_) { return; }
-  app = g.app || "";
-  if (g.picture) { $("seen").src = `data:image/png;base64,${g.picture}`; $("seen").hidden = false; form($("seen"), true); }
-  else { await form($("seen"), false); $("seen").hidden = true; }
-  const doing = g.doing ? ` · ${g.doing[0].toUpperCase()}${g.doing.slice(1)}` : "";
-  $("where").innerHTML = "";
-  if (app) { const b = document.createElement("b"); b.textContent = app; $("where").append(b, `${g.title ? ` · ${g.title}` : ""}${doing}`); }
-  else $("where").textContent = "No other window in front";
-  form($("where"), true);
+  if (glancing) return;
+  glancing = true;
+  try {
+    const g = JSON.parse(await vow.perch_glance());
+    // another window than last time: the old picture dissolves rather than standing in for it
+    if ((g.app || "") !== app) form($("seen"), false);
+    app = g.app || "";
+    const doing = g.doing ? ` · ${g.doing[0].toUpperCase()}${g.doing.slice(1)}` : "";
+    $("where").replaceChildren();
+    if (app) { const b = document.createElement("b"); b.textContent = app; $("where").append(b, `${g.title ? ` · ${g.title}` : ""}${doing}`); }
+    else $("where").textContent = "No other window in front";
+    form($("where"), true);
+    const picture = app ? await vow.perch_picture() : "";
+    if (picture) { $("seen").src = `data:image/png;base64,${picture}`; $("seen").hidden = false; form($("seen"), true); }
+    else { await form($("seen"), false); $("seen").hidden = true; }
+  } catch (_) { /* kin is starting */ }
+  glancing = false;
 }
 
 // what kin says back, as it comes; the ask mulls while kin works
@@ -87,6 +94,8 @@ async function opened() {
   refresh(); listen();
   if (!$("ask").disabled) { glance(); $("ask").focus(); }
 }
+// each time the perch opens it looks again at the window they were in: the popover becoming key is a focus
 opened();
+addEventListener("focus", opened);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) opened(); });
 setInterval(() => { if (!document.hidden) { refresh(); listen(); } }, 800);

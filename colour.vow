@@ -23,6 +23,23 @@ pub fn colour_choice(c: str) -> bool
     return true;
 }
 
+// the first #rrggbb a reply names, lower case, or "": a reply that names one as kin's new colour has to set it too
+pub fn named_colour(text: str) -> str uses Alloc
+  example named_colour("Soft sea green it is, `#2E8B8B`, say if you want it deeper.") == "#2e8b8b"
+  example named_colour("Try #abc or green") == ""
+  example named_colour("No colour here") == ""
+  example named_colour("#a1b2c3") == "#a1b2c3"
+  example named_colour("ink #1 then #A1B2C3") == "#a1b2c3"
+  example named_colour("ends #a1b2c") == ""
+{
+    for at in 0..text.len - 6 {
+        if text[at..at + 1] != "#" { continue; }
+        let c = text[at..at + 7].to_lower();
+        if colour_choice(c) { return c; }
+    }
+    return "";
+}
+
 // swatches to offer, as kept in a say block: the colours that are real #rrggbb, lower case, at most twelve
 pub fn swatches_of(a: str, field: str) -> List[str] uses Alloc
   example swatches_of("{\"swatches\": [\"#A8D5BA\", \"mint\", \"#f7c6c7\"]}", "swatches").len == 2

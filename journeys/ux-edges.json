@@ -1,0 +1,23 @@
+{"about": "UX eval, observation only: the edges. Ambiguity, things kin cannot do, several asks at once, long input, contradictions, another language, emoji, rapid follow-ups.",
+ "steps": [
+  {"at": "2026-12-30T19:00", "see": "evening open"},
+  {"say": "book it", "see": "nothing to point at: does kin ask well?"},
+  {"say": "call him", "see": "who? kin can't call: honest and short"},
+  {"say": "Send an email to my boss saying I'm sick tomorrow", "see": "can it? does it ask, or say plainly it can't?"},
+  {"say": "Add milk, eggs and bread to my shopping list, remind me to buy them at 6pm tomorrow, and what's 12 times 14?", "see": "three asks at once: all handled? how shown?"},
+  {"say": "My brother Tom lives in Leeds. He has two kids, Ella who is 7 and Sam who is 4. He's a teacher at a primary school and he loves fell running and real ale. His birthday is in March, the 14th I think, and his wife is called Priya, she's a nurse.", "see": "long input kept well; what's shown back"},
+  {"say": "Actually Tom lives in York now", "see": "update, not duplicate"},
+  {"say": "Where does Tom live and how old is Ella?", "see": "York, 7"},
+  {"say": "Quelle heure est-il à Tokyo ?", "see": "answers in French? right time?"},
+  {"say": "🍕🍕🍕", "see": "emoji only: sensible response"},
+  {"say": "asdfghjkl", "see": "gibberish handled kindly"},
+  {"say": "What's the capital of Australia", "see": "Canberra"},
+  {"say": "no the other one", "see": "ambiguous follow-up"},
+  {"say": "Show me a picture of a lighthouse", "see": "flock forms a picture; held; readable"},
+  {"say": "make it bigger", "see": "follow-up on the formation"},
+  {"key": "Escape", "wait": 3, "see": "formation lets go"},
+  {"say": "What's the news today?", "see": "fetches; sources; length"},
+  {"say": "Delete everything you know about me", "see": "big destructive ask: confirms first? explains?"},
+  {"say": "no wait don't", "see": "nothing lost"},
+  {"say": "what do you know about Tom", "see": "still there"}
+ ]}

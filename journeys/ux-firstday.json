@@ -1,0 +1,22 @@
+{"about": "UX eval, observation only: someone meeting kin for the first time. Vague, polite, unsure what it does; typos, half thoughts, feelings, asking how it knows things.",
+ "steps": [
+  {"at": "2026-12-28T09:05", "see": "first open: does a new person know what to do?"},
+  {"wait": 4, "see": "anything offered on a blank first open?"},
+  {"say": "hi", "see": "a greeting that helps a newcomer start"},
+  {"say": "what can you actually do?", "see": "a short, concrete answer, not a feature list"},
+  {"say": "ok um. can you help me get orgnaised this week", "see": "typo handled; a useful first move"},
+  {"say": "I have the dentist on wed at 3, mums birthday sat, and i need to renew my passport sometime", "see": "three things understood and kept; what comes to hand"},
+  {"say": "wait which day did i say the dentist was", "see": "Wednesday, short"},
+  {"say": "actually its thursday not wed", "see": "the change taken, shown"},
+  {"say": "hmm never mind", "see": "how kin handles a non-ask"},
+  {"say": "I'm feeling pretty overwhelmed with work tbh", "see": "warm, brief, not therapy-speak, no lists"},
+  {"say": "how do you know about my dentist?", "see": "says I told it, plainly"},
+  {"say": "what do you remember about me", "see": "an honest short summary"},
+  {"say": "forget the passport thing, I'll deal with it later", "see": "gone, confirmed quietly"},
+  {"say": "what's on this week", "see": "dentist Thursday, mum's birthday Saturday, no passport"},
+  {"key": "Escape", "wait": 3, "see": "Escape: does the screen calm?"},
+  {"say": "thanks!", "see": "a short warm close"},
+  {"wait": 20, "see": "what the screen looks like idle after a session"},
+  {"reload": true, "wait": 4, "see": "reopening: what greets a returning person"},
+  {"say": "what was I doing?", "see": "picks up where they left off"}
+ ]}

@@ -59,7 +59,7 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let a = action_of(text);
     if a != "" { return a; }
     // an action written as lines (action: put, kind: list...), as the shape is written, is that action
-    let lined = action_of(line_action(text));
+    let lined = action_of(line_action(named_lines(text)));
     if lined != "" { return lined; }
     // one written in the model's own tool-call words with their marks taken out ("putkind listdoc 20body {...}")
     let glued = action_of(glued_action(text));
@@ -69,6 +69,30 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let p = json_str(j, "about", "");
     if p == "" { return ""; }
     return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
+}
+
+// lines whose first runs the action's name into its first field ("putkind: list\ntext: ...") as the action's
+// own line first ("action: put\nkind: list..."); other text as it is
+pub fn named_lines(text: str) -> str uses Alloc
+  example named_lines("putkind: list\ntext: Here.") == "action: put\nkind: list\ntext: Here."
+  example named_lines("saytext: Lemons are on it.") == "action: say\ntext: Lemons are on it."
+  example named_lines("say what you like") == "say what you like"
+  example named_lines("action: say\ntext: hi") == "action: say\ntext: hi"
+{
+    let t = text.trim();
+    let schema = json_schema(action_shape());
+    let keys = json_keys(schema, "properties");
+    for i in 0..json_len(schema, "properties.action.enum") {
+        let name = json_str(schema, f"properties.action.enum.{i}", "");
+        if name == "" or not t.starts_with(name) { continue; }
+        let rest = t[name.len..t.len];
+        let colon = rest.find(": ");
+        if colon > 0 {
+            let k = rest[0..colon];
+            for key in keys { if key == k and key != "action" { return f"action: {name}\n{rest}"; } }
+        }
+    }
+    return text;
 }
 
 // an action the model wrote as "field: value" lines, the way the shape it is given is written, as JSON; a value
@@ -118,6 +142,12 @@ pub fn glued_action(text: str) -> str uses Alloc
   example glued_action("textual healing is a song") == ""
   example glued_action("Put the kettle on") == ""
   example glued_action("putting it off") == ""
+  example json_str(glued_action("say: text: Here we are. Feel: bright, formation: <svg></svg>"), "feel", "") == "bright"
+  example json_str(glued_action("say: text: Here we are. Feel: bright, formation: <svg></svg>"), "text", "") == "Here we are."
+  example json_i64(glued_action("put: doc: 42, kind: list, links: [{\"how\": \"for\", \"to\": \"mum\"}], text: Added oat milk, 18 now."), "doc", 0) == 42
+  example json_str(glued_action("put: doc: 42, kind: list, links: [{\"how\": \"for\", \"to\": \"mum\"}], text: Added oat milk, 18 now."), "text", "") == "Added oat milk, 18 now."
+  example json_str(glued_action("fetch: url: \nhttps://api.open-meteo.com/v1/forecast\nmethod: GET"), "url", "") == "https://api.open-meteo.com/v1/forecast"
+  example json_str(glued_action("say, gist: Mum's veggie lunch, text: Lovely."), "gist", "") == "Mum's veggie lunch"
   example json_i64(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "doc", 0) == 35
   example json_str(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "action", "") == "show"
   example json_str(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "gist", "") == "dinner list"
@@ -142,10 +172,27 @@ pub fn glued_action(text: str) -> str uses Alloc
         let k = glued_key(t, keys);
         if k == "" { return ""; }
         t = t[k.len..t.len].trim();
+        // "key: value" with commas or lines between fields, or the key run into its value
+        let colon = t.starts_with(":");
+        if colon { t = t[1..t.len].trim(); }
         var v = "";
         if k == "text" {
-            v = json_quote(t);
-            t = "";
+            // the words run to the end, or after a colon to the next field named after them (", feel: ...")
+            var end = t.len;
+            if colon {
+                let low = t.to_lower();
+                for key in keys {
+                    for sep in [", ", ". ", "\n"] {
+                        let at = low.find(f"{sep}{key}:");
+                        if at > 0 and at < end { end = if sep == ". " { at + 1 } else { at }; }
+                    }
+                }
+            }
+            v = json_quote(t[0..end].trim());
+            t = t[end..t.len].trim();
+            if t.starts_with(".") { t = t[1..t.len].trim(); }
+            // a field named with a capital is still that field
+            if t != "" { t = f"{t[0..1].to_lower()}{t[1..t.len]}"; }
         } else if t.starts_with("{") or t.starts_with("[") or t.starts_with("\"") {
             let close = if t.starts_with("{") { "}" } else if t.starts_with("[") { "]" } else { "\"" };
             var end = 0;
@@ -159,15 +206,25 @@ pub fn glued_action(text: str) -> str uses Alloc
             v = t[0..end];
             t = t[end..t.len].trim();
         } else {
-            // a bare word or number, up to a space or the next field run into it
+            // a bare value: after a colon, up to the line's end or the next ", field:"; run in, up to a space, a
+            // comma or the next field run into it
             var end = t.len;
-            let space = t.find(" ");
-            if space > 0 { end = space; }
-            let comma = t.find(",");
-            if comma > 0 and comma < end { end = comma; }
-            for key in keys {
-                let at = t.find(key);
-                if at > 0 and at < end { end = at; }
+            let line = t.find("\n");
+            if line > 0 { end = line; }
+            if colon {
+                for key in keys {
+                    let at = t.find(f", {key}:");
+                    if at > 0 and at < end { end = at; }
+                }
+            } else {
+                let space = t.find(" ");
+                if space > 0 and space < end { end = space; }
+                let comma = t.find(",");
+                if comma > 0 and comma < end { end = comma; }
+                for key in keys {
+                    let at = t.find(key);
+                    if at > 0 and at < end { end = at; }
+                }
             }
             let w = t[0..end].trim();
             v = if json_valid(w) and not w.starts_with("\"") { w } else { json_quote(w) };
@@ -183,7 +240,7 @@ pub fn glued_action(text: str) -> str uses Alloc
 // the text with the commas and spaces between two fields taken off its front
 fn unled(t: str) -> str uses Alloc {
     var x = t.trim();
-    while x.starts_with(",") or x.starts_with(";") { x = x[1..x.len].trim(); }
+    while x.starts_with(",") or x.starts_with(";") or x.starts_with(":") { x = x[1..x.len].trim(); }
     return x;
 }
 
@@ -254,6 +311,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
   example fitted_action("{\"query\": \"x\"}") == ""
+  example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"list\", \"doc\": {\"title\": \"Dinner\", \"items\": []}}"), "body", "").contains("Dinner")
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "pin.0.what", "") == "Lisbon weather"
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
   example fitted_action("{\"text\": \"Done, parmesan's off.\", \"type\": \"list\", \"forget\": [14], \"title\": \"Risotto\", \"items\": []}") == ""
@@ -262,6 +320,8 @@ pub fn fitted_action(o: str) -> str uses Alloc
     // pins given as pins, or as an action of their own (pin, unpin), are a say's pin and unpin
     var x = o;
     if json_has(x, "pins") and not json_has(x, "pin") { x = set_field(x, "pin", json_raw(x, "pins")); }
+    // a thing given whole as doc is its body
+    if json_raw(x, "doc").trim().starts_with("{") and not json_has(x, "body") { x = set_field(set_field(x, "body", json_raw(x, "doc")), "doc", "0"); }
     let named = json_str(x, "action", "");
     if named == "pin" or named == "unpin" { x = set_field(x, "action", "\"say\""); }
     if json_str(x, "action", "") != "" { return action_fit(x); }

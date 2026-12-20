@@ -186,7 +186,7 @@ async function present(blocks, asked = "", picture = "") {
   drewSubject = !!drawn;
   if (drawn) showHeld(drawn.formation, drawn.held);
   // the answer arrives as a voice: the cloud streams into a line, then gives way to the words
-  if (nodes.length && !live) { kin.set("speaking"); await wait(1100); }
+  if (nodes.length && !live) { kin.set("speaking"); await wait(600); }
   thinking.classList.remove("on");
   kin.set("resting");
   feelNow();

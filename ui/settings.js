@@ -227,7 +227,7 @@ const Settings = (() => {
     cog.setAttribute("aria-expanded", String(open));
     // kin becomes the cog in the corner while they are open, and flows back out after (kin.js)
     queueMicrotask(() => dispatchEvent(new Event("settings")));
-    if (open) { panel.hidden = false; panel.getBoundingClientRect(); panel.classList.add("on"); load(); }
+    if (open) { panel.classList.remove("more"); $("s-more-show").setAttribute("aria-expanded", "false"); panel.hidden = false; panel.getBoundingClientRect(); panel.classList.add("on"); load(); }
     else {
       switchModel();
       panel.classList.remove("on");
@@ -237,6 +237,8 @@ const Settings = (() => {
     }
   }
 
+  // the rest of the settings open in place, under what you'd change most days
+  $("s-more-show").addEventListener("click", () => { panel.classList.add("more"); $("s-more-show").setAttribute("aria-expanded", "true"); });
   cog.addEventListener("click", () => toggle(cog.getAttribute("aria-expanded") !== "true"));
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && cog.getAttribute("aria-expanded") === "true") toggle(false); });
   for (const b of panel.querySelectorAll(".themes button")) {

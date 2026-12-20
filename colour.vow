@@ -1,0 +1,50 @@
+// The colour: kin's colour is the person's to change, by asking (ADR 0035). One background colour, named or picked,
+// and the page draws everything else from it (the ink, the soft grey, the accent, the flock, the icons); "feeling" lets
+// the background follow how kin feels; "default" gives it back to the theme. kin can offer colours to pick from as
+// swatches under an answer: a click on one is the choice, with no turn in between.
+
+// a colour kin can be set to: #rrggbb, feeling or default
+pub fn colour_choice(c: str) -> bool
+  example colour_choice("#a8d5ba")
+  example colour_choice("#FFFFFF")
+  example colour_choice("feeling")
+  example colour_choice("default")
+  example not colour_choice("green")
+  example not colour_choice("#abc")
+  example not colour_choice("#12345g")
+  example not colour_choice("")
+{
+    if c == "feeling" or c == "default" { return true; }
+    if c.len != 7 or not c.starts_with("#") { return false; }
+    let hex = "0123456789abcdefABCDEF";
+    for i in 1..7 {
+        if not hex.contains(c[i..i + 1]) { return false; }
+    }
+    return true;
+}
+
+// swatches to offer, as kept in a say block: the colours that are real #rrggbb, lower case, at most twelve
+pub fn swatches_of(a: str, field: str) -> List[str] uses Alloc
+  example swatches_of("{\"swatches\": [\"#A8D5BA\", \"mint\", \"#f7c6c7\"]}", "swatches").len == 2
+  example swatches_of("{}", "swatches").len == 0
+{
+    var out = list(str);
+    for i in 0..json_len(a, field) {
+        let c = json_str(a, f"{field}.{i}", "").to_lower();
+        if c.len == 7 and colour_choice(c) and out.len < 12 { out.push(c); }
+    }
+    return out;
+}
+
+// a say block with the swatches to pick from added, when kin offered any; the block as it was otherwise
+pub fn with_swatches(block: str, a: str) -> str uses Alloc
+  example with_swatches("{\"type\": \"say\", \"text\": \"Some pastels\"}", "{}") == "{\"type\": \"say\", \"text\": \"Some pastels\"}"
+  example json_len(with_swatches("{\"type\": \"say\", \"text\": \"Some pastels\"}", "{\"swatches\": [\"#a8d5ba\", \"#f7c6c7\"]}"), "swatches") == 2
+  example json_str(with_swatches("{\"type\": \"say\", \"text\": \"Some pastels\"}", "{\"swatches\": [\"#A8D5BA\"]}"), "swatches.0", "") == "#a8d5ba"
+{
+    let cs = swatches_of(a, "swatches");
+    if cs.len == 0 or json_str(block, "type", "") != "say" { return block; }
+    var quoted = list(str);
+    for c in cs { quoted.push(json_quote(c)); }
+    return f"{block[0..block.len - 1]}, \"swatches\": [{join(quoted, ", ")}]}}";
+}

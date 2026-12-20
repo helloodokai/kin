@@ -103,7 +103,8 @@ pub fn line_action(text: str) -> str uses Alloc
 }
 
 // an action a model wrote in its own tool-call words, their marks taken out on the way: its name run into its
-// first field, each field run into its value ("putkind listdoc 20body {...}textKept."), as JSON (with no action
+// first field, each field run into its value ("putkind listdoc 20body {...}textKept.", or with commas between
+// them: "show, doc 35, feel warm"), as JSON (with no action
 // when none was named); "" unless it is at least two fields, so plain words that start like a field stay words
 pub fn glued_action(text: str) -> str uses Alloc
   example json_str(glued_action("putkind listdoc 20body {\"title\": \"Risotto\"}text Kept: no parmesan."), "kind", "") == "list"
@@ -117,6 +118,10 @@ pub fn glued_action(text: str) -> str uses Alloc
   example glued_action("textual healing is a song") == ""
   example glued_action("Put the kettle on") == ""
   example glued_action("putting it off") == ""
+  example json_i64(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "doc", 0) == 35
+  example json_str(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "action", "") == "show"
+  example json_str(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "gist", "") == "dinner list"
+  example json_str(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "feel", "") == "warm"
 {
     let schema = json_schema(action_shape());
     let keys = json_keys(schema, "properties");
@@ -125,14 +130,15 @@ pub fn glued_action(text: str) -> str uses Alloc
     // the action's name, when it comes first and runs straight into a field
     for i in 0..json_len(schema, "properties.action.enum") {
         let name = json_str(schema, f"properties.action.enum.{i}", "");
-        if name != "" and t.starts_with(name) and glued_key(t[name.len..t.len], keys) != "" {
+        if name != "" and t.starts_with(name) and glued_key(unled(t[name.len..t.len]), keys) != "" {
             out = set_field(out, "action", json_quote(name));
-            t = t[name.len..t.len];
+            t = unled(t[name.len..t.len]);
             break;
         }
     }
     var fields = 0;
     while t != "" {
+        t = unled(t);
         let k = glued_key(t, keys);
         if k == "" { return ""; }
         t = t[k.len..t.len].trim();
@@ -157,6 +163,8 @@ pub fn glued_action(text: str) -> str uses Alloc
             var end = t.len;
             let space = t.find(" ");
             if space > 0 { end = space; }
+            let comma = t.find(",");
+            if comma > 0 and comma < end { end = comma; }
             for key in keys {
                 let at = t.find(key);
                 if at > 0 and at < end { end = at; }
@@ -170,6 +178,13 @@ pub fn glued_action(text: str) -> str uses Alloc
     }
     if fields < 2 { return ""; }
     return out;
+}
+
+// the text with the commas and spaces between two fields taken off its front
+fn unled(t: str) -> str uses Alloc {
+    var x = t.trim();
+    while x.starts_with(",") or x.starts_with(";") { x = x[1..x.len].trim(); }
+    return x;
 }
 
 // the longest of the action's fields that the text starts with, or ""

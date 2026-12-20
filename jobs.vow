@@ -278,6 +278,7 @@ fn promises_work(text: str) -> bool uses Alloc
 pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("(put as a list)Added oat milk to the list") == ""
   example plain_say("(search) Bath weather today") == ""
+  example plain_say("search{'query': 'capital of Portugal'}") == ""
   example plain_say("# Risotto for four\n\nI've turned it into a mushroom risotto.") == ""
   example plain_say("(Just a thought) the rain clears by noon.") != ""
   example json_str(plain_say("£9.72, a tenth plus half of that."), "text", "") == "£9.72, a tenth plus half of that."
@@ -297,6 +298,15 @@ pub fn plain_say(text: str) -> str uses Alloc
     // an action named in brackets before words ("(put as a list)Added oat milk") or a document's heading is a
     // muddled action, not words: it is asked for again
     if t.starts_with("# ") { return ""; }
+    // an action's name run into its fields written another way ("search{'query': ...}")
+    let brace = t.find("{");
+    if brace > 1 and brace < 12 {
+        let named = t[0..brace].trim();
+        let schema = json_schema(action_shape());
+        for i in 0..json_len(schema, "properties.action.enum") {
+            if json_str(schema, f"properties.action.enum.{i}", "") == named { return ""; }
+        }
+    }
     if t.starts_with("(") {
         let close = t.find(")");
         let schema = json_schema(action_shape());
@@ -330,6 +340,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
   example fitted_action("{\"query\": \"x\"}") == ""
+  example json_str(fitted_action("{\"pin\": [{\"what\": \"rice\"}], \"say\": \"Timer's up.\"}"), "text", "") == "Timer's up."
   example fitted_action("{\"kind\": \"note\", \"text\": \"Add oat milk to the list (id 58).\"}") == ""
   example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"list\", \"doc\": {\"title\": \"Dinner\", \"items\": []}}"), "body", "").contains("Dinner")
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "pin.0.what", "") == "Lisbon weather"
@@ -340,6 +351,8 @@ pub fn fitted_action(o: str) -> str uses Alloc
     // pins given as pins, or as an action of their own (pin, unpin), are a say's pin and unpin
     var x = o;
     if json_has(x, "pins") and not json_has(x, "pin") { x = set_field(x, "pin", json_raw(x, "pins")); }
+    // words given under the action's own name ("say": "Timer's up") are a say's text
+    if json_str(x, "action", "") == "" and json_str(x, "say", "") != "" and not json_has(x, "text") { x = set_field(set_field(x, "text", json_quote(json_str(x, "say", ""))), "action", "\"say\""); }
     let named = json_str(x, "action", "");
     if named == "pin" or named == "unpin" { x = set_field(x, "action", "\"say\""); }
     if json_str(x, "action", "") != "" { return action_fit(x); }

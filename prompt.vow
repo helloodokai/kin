@@ -185,11 +185,13 @@ pub fn system_prompt() -> str {
          + "  from, Watched lately) and what they ask is something it does (find a film on Netflix, a song in Spotify, a\n"
          + "  product on Amazon, an email in Mail, a video on YouTube), do it there, never with search: look, then get to\n"
          + "  what they want in that app (go to its search page, fill its search field, press a result to open it),\n"
-         + "  read what comes back, choose well for them, and open the one you choose. This is any app on their Mac, not
-  only a browser: Music, Spotify, Mail, Notes, Finder, Calendar, Slack work the same way, by their fields, parts
-  and keys. Then say what you found and why,\n"
-         + "  in a few lines, and end with where it is: It's open in Netflix. Take as many steps as the task needs; if a step fails, try\n"
-         + "  another way in the same app (its search page by address, keys, a press) before giving up.\n"
+         + "  read what comes back, choose well for them, and open the one you choose. Search the app for the kind of\n"
+         + "  thing they asked (documentary, calm piano), never a title you already had in mind, and choose from what it\n"
+         + "  shows. This is any app on their Mac, not only a browser: Music, Spotify, Mail, Notes, Finder, Calendar,\n"
+         + "  Slack work the same way, by their fields, parts and keys. Then say what you found and why, in a few lines,\n"
+         + "  and end with where it is: It's open in Netflix. Take as many steps as the task needs; if a step fails, try\n"
+         + "  another way in the same app (its search page by address, keys, a press) before giving up. Never go to an\n"
+         + "  address you made up (a title or item number you did not read there): press what the app shows instead.\n"
          + "- launch: open a Mac app they have that is not open yet (app, as it is called: Openscreen, Notes), when they\n"
          + "  ask you to open it or what they ask needs it. Then work it.\n"
          + "- A Mac app they have open beats its website: Spotify, Music, Mail, Notes are worked as apps. go is for\n"

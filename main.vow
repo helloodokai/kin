@@ -2164,7 +2164,9 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
         let merged = pin_merged(kept, fixed, at);
         // one from the world given no words to look it up again is looked up by its own words
         let asked = if json_str(merged, "on", "") == "" and json_str(merged, "ask", "") == "" and json_str(merged, "until", "") == "" { set_field(merged, "ask", json_quote(f"{json_str(merged, "what", "")} {json_str(merged, "line", "")}".trim())) } else { merged };
-        let body = set_field(asked, "tell", f"{tell}");
+        // one from the world with a line but no value shows the line as its value
+        let valued = if json_str(asked, "ask", "") != "" and json_str(asked, "until", "") == "" and pin_unknown(json_str(asked, "value", "")) and json_str(asked, "line", "") != "" and not pin_unknown(json_str(asked, "line", "")) { set_field(set_field(asked, "value", json_quote(json_str(asked, "line", ""))), "line", "\"\"") } else { asked };
+        let body = set_field(valued, "tell", f"{tell}");
         if id > 0 { replace_doc(d, id, body); } else { put_doc(d, "pin", body); }
     }
     // a pin given again in the same step is changed, not taken down: a model sometimes unpins what it re-pins

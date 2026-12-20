@@ -482,7 +482,8 @@ async function freshen(p) {
     lane = Number(await vow.pin_fresh(p.id));
     if (lane) {
       let blocks = JSON.parse(await vow.turn(JSON.stringify({ text: p.ask, pin: p.what, away: lane, ...clock() })));
-      for (let n = 0; n < 8 && blocks.length && blocks[blocks.length - 1].type === "working"; n++) {
+      // kin ends the lane itself (its own step limit), so the page follows it to the end
+      while (blocks.length && blocks[blocks.length - 1].type === "working") {
         const l = blocks[blocks.length - 1];
         if (l.jobs && l.jobs.length) await hear(l.jobs);
         blocks = JSON.parse(await vow.turn(JSON.stringify({ next: true, away: lane })));

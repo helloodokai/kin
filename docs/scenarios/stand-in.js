@@ -13,7 +13,7 @@
   K.saved = K.saved || {};            // conversations let go of, by gist, to come back to
   K.pins = K.pins || [];              // down the right: [{id, what, on, ask, value, line, size, svg, link, until, stale}]
   K.fresh = K.fresh || {};            // what a pin from the world reads when looked up again: {what: {value, line}}
-  const CUES_MAX = 7, KEPT_MAX = 5, PIN_PLACES = 8, PLACES = { small: 1, medium: 2, large: 4 };
+  const CUES_MAX = 7, KEPT_MAX = 5, PIN_MAX = 16;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // as cued() in main.vow: a cue already there keeps its place and is refreshed; past 7 the least recent goes
@@ -47,9 +47,8 @@
     const kept = i >= 0 ? K.pins[i] : { id: ++pinId, what, on: "", ask: "", value: "", line: "" };
     const next = { ...kept, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)), what, stale: false };
     if (i >= 0) K.pins[i] = next; else K.pins.push(next);
-    // as pins_over(): past the room on the right edge, the oldest go, never the newest
-    const room = () => K.pins.reduce((n, e) => n + (PLACES[e.size] || 2), 0);
-    while (room() > PIN_PLACES && K.pins.length > 1) K.pins.shift();
+    // as pins_over(): past PIN_MAX the oldest go, never the newest
+    while (K.pins.length > PIN_MAX) K.pins.shift();
   }
   // as pin_now(): one on their own thing reads from it (an event its time over its name, a list how many are left)
   function pinFace(p) {

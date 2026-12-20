@@ -2457,6 +2457,23 @@ fn changes(a: Ask) -> bool {
 
 // only what kin keeps about the person, its habits and how-to notes can be forgotten, never their documents
 // words that tell the person something was kept, set, removed or will be told: true only for a claim of a change
+// a plain question (When is Ruth coming?), not a change asked politely (Can you set a timer?): an answer to it may
+// say what was done before
+fn asks_question(said: str) -> bool uses Alloc
+  example asks_question("When is Ruth coming?")
+  example asks_question("What have you got in mind for me?")
+  example not asks_question("Can you set a timer for 10 minutes?")
+  example not asks_question("Could you take the rice timer down?")
+  example not asks_question("Remind me at 5")
+{
+    let w = said.to_lower().trim();
+    if not w.ends_with("?") { return false; }
+    for c in ["can you", "could you", "would you", "will you", "can u", "please", "could i", "can i", "would it be"] {
+        if w.starts_with(c) { return false; }
+    }
+    return true;
+}
+
 fn claims_done(text: str) -> bool uses Alloc
   example claims_done("Noted. I'll remind you an hour before.")
   example claims_done("Deleted, the packing list is gone.")
@@ -3294,7 +3311,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     let problem = if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
-        else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "show") and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and json_len(a, "uncue") <= 0 and json_len(a, "keep") <= 0 and claims_done(json_str(a, "text", "")) and not t.did { "you say it is done, but nothing was kept, changed or removed this turn. If they asked for that change, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id), then say so; if it was done before, or they asked something else, answer what they asked without saying you did anything" }
+        else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "show") and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and json_len(a, "uncue") <= 0 and json_len(a, "keep") <= 0 and claims_done(json_str(a, "text", "")) and not t.did and not asks_question(t.outcome) { "you say it is done, but nothing was kept, changed or removed this turn. If they asked for that change, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id), then say so; if it was done before, or they asked something else, answer what they asked without saying you did anything" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
     if problem != "" {
@@ -3642,7 +3659,7 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model {
     // an answer that shows kin's workings (ids, documents, refusals) is asked for once more, told never to
     let told = if speaks_workings(first) { try_ask_system(out_of_steps(), f"{asked}\nNever name ids, documents, refusals or your own steps.", "").trim() } else { first };
     // it never tells them something is kept or set when nothing was this turn
-    let text = if told == "" or speaks_workings(told) or (claims_done(told) and not t.did) { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { told };
+    let text = if told == "" or speaks_workings(told) or (claims_done(told) and not t.did and not asks_question(t.outcome)) { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { told };
     heard(t, text);
     t.screen = f"said: {clip(text, 300)}";
     return f"[{say_block(text)}]";

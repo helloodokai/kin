@@ -73,17 +73,19 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
 
 // an action the model wrote as "field: value" lines, the way the shape it is given is written, as JSON; a value
 // that is JSON itself (an object, a list, a number, true) is kept as it is, any other is text. "" when it does
-// not begin with an action line
+// not begin with an action line (or a pin or unpin line)
 pub fn line_action(text: str) -> str uses Alloc
   example json_str(line_action("action: put\nkind: list\nbody: {\"title\": \"Sprouts\", \"items\": []}\nlinks: [{\"to\": 4, \"how\": \"about\"}]\ntext: Kept: four items."), "kind", "") == "list"
   example json_str(json_str(line_action("action: put\nkind: list\nbody: {\"title\": \"Sprouts\"}"), "body", ""), "title", "") == "Sprouts"
   example json_i64(line_action("action: put\nlinks: [{\"to\": 4}]"), "links.0.to", 0) == 4
   example json_str(line_action("action: say\ntext: Hi: there"), "text", "") == "Hi: there"
   example line_action("Hello there") == ""
+  example json_str(line_action("pin: [{\"what\": \"weather in London\", \"ask\": \"the weather in London today\"}]"), "pin.0.what", "") == "weather in London"
   example line_action("") == ""
 {
     let t = text.trim();
-    if not t.starts_with("action:") { return ""; }
+    // most start with the action; one that only keeps or takes down a pin may start with that
+    if not (t.starts_with("action:") or t.starts_with("pin: [") or t.starts_with("unpin: [")) { return ""; }
     var out = "{}";
     var key = "";
     var value = "";

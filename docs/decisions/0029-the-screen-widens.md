@@ -93,8 +93,8 @@ and 3D.
 - Learned pins: on opening, a habit that only reads, asked for at about this hour at least three times, not pinned
   and never offered, is offered as a pin in one line, decided with no model. The offer is a turn of the
   conversation, so "yes" pins it; it is marked on the habit so it is never offered again.
-- Spots: pins keep the order they came in and never shuffle; past the room (eight places: small one, medium two,
-  large four) the oldest go, never the newest.
+- Spots: pins keep the order they came in and never shuffle; past sixteen pins the oldest go, never the newest.
+  Where the window is too short for them all, the oldest step out of view (still kept) until the rest fit.
 - A timer pin keeps an event at its end with `remind: 0`, so the keeper tells them it is up even when kin is
   closed; the event goes when the pin goes.
 - Tapped, a pin with a link opens it, and one on their own thing is cued in the conversation.

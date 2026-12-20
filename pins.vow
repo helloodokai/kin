@@ -2,9 +2,9 @@ import "things";
 // Pins (ADR 0029): small live things kin keeps in view down the right edge because the person asked to keep them
 // there. These are the pure parts: what a pin is, and how one on their own thing reads now.
 
-// how much room the right edge has: two places to a row, four rows. A small pin takes one place, a medium a row, a
-// large two rows; past the room, the oldest go
-pub const PIN_PLACES: i64 = 8;
+// how many pins kin keeps; past that the oldest go. Where the window is too short for them all, the oldest step
+// out of view (still kept) until the rest fit
+pub const PIN_MAX: i64 = 16;
 // how old, in minutes, a pin from the world may get before it is looked up again
 pub const PIN_FRESH: i64 = 15;
 // the most of a picture a pin keeps; a bigger one is left out
@@ -16,6 +16,32 @@ pub fn pin_word(s: str) -> str uses Alloc
   example pin_word("weather") == "weather"
 {
     return s.trim().to_lower();
+}
+
+// two pins' words name the same thing: the same words in any order, small words aside ("weather in Lisbon" and
+// "Lisbon weather")
+pub fn pin_same(a: str, b: str) -> bool uses Alloc
+  example pin_same("weather in lisbon", "lisbon weather")
+  example pin_same("rice", "rice")
+  example not pin_same("weather", "lisbon weather")
+  example not pin_same("london weather", "lisbon weather")
+  example not pin_same("", "")
+{
+    let x = pin_words(a);
+    let y = pin_words(b);
+    if x == " " or y == " " { return false; }
+    for w in x.trim().split(" ") { if not y.contains(f" {w} ") { return false; } }
+    for w in y.trim().split(" ") { if not x.contains(f" {w} ") { return false; } }
+    return true;
+}
+
+fn pin_words(s: str) -> str uses Alloc {
+    var out = " ";
+    for w in pin_word(s).replace(",", " ").split(" ") {
+        if w == "" or w == "in" or w == "the" or w == "at" or w == "for" or w == "of" or w == "on" or w == "a" or w == "my" or w == "today" or w == "now" { continue; }
+        out = f"{out}{w} ";
+    }
+    return out;
 }
 
 // a pin as it is kept: its word, the #id of one of their things it shows (or ""), the words that look it up again
@@ -194,34 +220,13 @@ fn minutes_of(t: str) -> i64 uses Alloc
     return days * 1440 + parse_i64(t[11..13], 0) * 60 + parse_i64(t[14..16], 0);
 }
 
-// how many places a pin of this size takes on the right edge
-pub fn pin_places(size: str) -> i64 uses Alloc
-  example pin_places("small") == 1
-  example pin_places("medium") == 2
-  example pin_places("large") == 4
-  example pin_places("") == 2
+// how many of the oldest pins must go so the rest fit, of so many kept; the newest always stays
+pub fn pins_over(count: i64) -> i64
+  example pins_over(16) == 0
+  example pins_over(17) == 1
+  example pins_over(3) == 0
 {
-    let s = pin_size(size);
-    if s == "small" { return 1; }
-    if s == "large" { return 4; }
-    return 2;
-}
-
-// how many of the oldest pins must go so the rest fit the room, the sizes given oldest first; the newest always stays
-pub fn pins_over(sizes: List[str]) -> i64 uses Alloc
-  example pins_over(list_of(["medium", "medium", "medium", "medium"])) == 0
-  example pins_over(list_of(["large", "large", "small"])) == 1
-  example pins_over(list_of(["small", "small", "small", "small", "small", "small", "small", "small", "small"])) == 1
-  example pins_over(list_of(["large"])) == 0
-{
-    var total = 0;
-    for s in sizes { total += pin_places(s); }
-    var n = 0;
-    while total > PIN_PLACES and n < sizes.len - 1 {
-        total -= pin_places(sizes[n]);
-        n += 1;
-    }
-    return n;
+    return if count > PIN_MAX { count - PIN_MAX } else { 0 };
 }
 
 // the reminder a timer pin keeps so kin tells them when it is up, even when closed: an event at its end, told at

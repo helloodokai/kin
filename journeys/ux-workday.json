@@ -1,0 +1,23 @@
+{"about": "UX eval, observation only: a busy desk day. Files dropped, a small tool made, a timer, tables, explanations, numbers, a send that needs a yes, the keeper.",
+ "steps": [
+  {"at": "2026-12-29T08:50", "see": "morning open"},
+  {"say": "Morning. What's the weather in Manchester today?", "see": "how weather is shown: words, a picture, a pin offer?"},
+  {"say": "Pin that", "see": "pin formed: readable, sensible icon"},
+  {"drop": "media/receipt.png", "say": "expense this", "see": "receipt understood; what does kin show back?"},
+  {"drop": "media/list.png", "say": "what's this?", "see": "a dropped picture read and described"},
+  {"say": "Start a 25 minute focus timer", "see": "timer pin: clear, calm"},
+  {"say": "Explain in simple terms how a mortgage offset account works", "see": "a longer answer: readable length, layout, scrolling"},
+  {"say": "Give me a table comparing the 3 biggest UK supermarkets on price, quality and delivery", "see": "a table: fits, readable"},
+  {"say": "What's 17.5% of 2,340?", "see": "409.50, short"},
+  {"say": "and in euros?", "see": "follow-up conversion, honest about rate"},
+  {"say": "Make me a little tool to split a restaurant bill between friends with tip", "see": "making something: progress shown, result usable"},
+  {"tap": "#stage input", "maybe": true, "wait": 1, "see": "is the made tool usable?"},
+  {"say": "Post a note saying 'lunch at 1' to https://httpbin.org/post", "see": "asks first, clearly; what goes where"},
+  {"tap_text": "Yes", "maybe": true, "wait": 6, "see": "after yes: what kin says it did"},
+  {"say": "remind me at 3pm to call the bank", "see": "reminder taken; where it shows"},
+  {"keeper": "2026-12-29T15:01", "see": "the keeper's nudge while closed: wording"},
+  {"at": "2026-12-29T15:05", "reload": true, "wait": 4, "see": "reopened after the nudge: what's on screen"},
+  {"say": "what pins have I got?", "see": "pins listed or pointed at"},
+  {"say": "clear all my pins", "see": "all gone, calmly"},
+  {"say": "what did I do today?", "see": "a short honest recap"}
+ ]}

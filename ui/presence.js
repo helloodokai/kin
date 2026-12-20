@@ -83,7 +83,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
   const bend = (t) => { const m = 1 - t; return [2 * m * t * 0.38 + t * t * 0.82 - 0.4, m * m * 0.37 - 2 * m * t * 0.37 + t * t * 0.17]; };
   function theTurn(i, t, grow) {
-    const L = U * 230 * grow, along = hash(i + 0.5), [x0, y0] = bend(Math.max(0, along - 0.01)), [x1, y1] = bend(Math.min(1, along + 0.01));
+    const L = U * 170 * grow, along = hash(i + 0.5), [x0, y0] = bend(Math.max(0, along - 0.01)), [x1, y1] = bend(Math.min(1, along + 0.01));
     const len = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
     // across the stroke: most near its middle line, fewer at its edges, as a bank of birds is densest in its core
     const across = (hash(i * 3.7) + hash(i * 9.1) + hash(i * 1.3) - 1.5) / 1.5;

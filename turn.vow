@@ -582,6 +582,8 @@ pub fn doing(a: str) -> str
   example doing("{\"action\": \"put\", \"kind\": \"table\"}") == "Writing it down"
   example doing("{\"action\": \"use\", \"name\": \"day_events\"}") == "Using day events"
   example doing("{\"action\": \"look\"}") == "Looking at your screen"
+  example doing("{\"action\": \"go\", \"app\": \"Google Chrome\", \"url\": \"https://www.netflix.com/search?q=documentary\"}") == "Opening Netflix"
+  example doing("{\"action\": \"fill\", \"app\": \"Spotify\", \"name\": \"Search\", \"text\": \"Bowie\"}") == "Searching in Spotify"
 {
     let k = json_str(a, "action", "");
     if k == "search" {
@@ -594,6 +596,10 @@ pub fn doing(a: str) -> str
     }
     if k == "read" { return "Reading closely"; }
     if k == "look" { return "Looking at your screen"; }
+    if k == "launch" { return f"Opening {json_str(a, "app", "").trim()}"; }
+    if k == "go" { return f"Opening {service_name(url_host(json_str(a, "url", "")))}"; }
+    if k == "fill" { return f"Searching in {json_str(a, "app", "").trim()}"; }
+    if k == "press" or k == "scroll" or k == "keys" { return f"Working in {json_str(a, "app", "").trim()}"; }
     if k == "put" { return "Writing it down"; }
     if k == "grow" { return "Learning to do this"; }
     if k == "use" { return f"Using {json_str(a, "name", "").replace("_", " ")}"; }
@@ -927,6 +933,8 @@ pub fn send_words(a: str) -> str uses Alloc
     let said = json_str(a, "text", "").trim();
     if said != "" { return said; }
     if json_str(a, "action", "") == "press" { return f"Press {json_str(a, "name", "").trim()} in {json_str(a, "app", "").trim()}"; }
+    if json_str(a, "action", "") == "fill" { return f"Type into {json_str(a, "name", "").trim()} in {json_str(a, "app", "").trim()}"; }
+    if json_str(a, "action", "") == "keys" { return f"Press {json_str(a, "keys", "").trim()} in {json_str(a, "app", "").trim()}"; }
     if json_str(a, "action", "") == "use" { return f"Use {json_str(a, "name", "").replace("_", " ")}"; }
     if json_str(a, "action", "") == "put" {
         let b = json_str(a, "body", "{}");
@@ -937,6 +945,101 @@ pub fn send_words(a: str) -> str uses Alloc
     if m == "DELETE" { return f"Delete something at {host}"; }
     if m == "PUT" or m == "PATCH" { return f"Change something at {host}"; }
     return f"Send something to {host}";
+}
+
+// whether a field is for searching or finding, so filling it and pressing Return only looks something up and is
+// done freely; any other field (a message, a form) is asked first (ADR 0037)
+pub fn searches(name: str) -> bool uses Alloc
+  example searches("Search")
+  example searches("Titles, people, genres")
+  example searches("Search mail")
+  example searches("Filter")
+  example not searches("Message")
+  example not searches("To")
+{
+    let n = f" {name.to_lower()} ";
+    for w in ["search", "find", "filter", "look up", "titles, people", "what do you want to", "address and search", "go to"] { if n.contains(w) { return true; } }
+    return false;
+}
+
+// keys to press in an app, as press_keys takes them, one combination per word ("mod+f", "down down enter"); "" when
+// they are fine, else what is wrong
+pub fn keys_problem(keys: str) -> str uses Alloc
+  example keys_problem("mod+f") == ""
+  example keys_problem("down down enter") == ""
+  example keys_problem("shift+tab") == ""
+  example keys_problem("mod+q") == "kin never quits, closes or hides an app with keys"
+  example keys_problem("") == "keys needs keys, e.g. mod+f or down enter"
+  example keys_problem("hyper+x") == "no key hyper"
+{
+    if keys.trim() == "" { return "keys needs keys, e.g. mod+f or down enter"; }
+    let known = ",mod,cmd,ctrl,alt,option,shift,enter,return,tab,space,escape,backspace,delete,home,end,pageup,pagedown,left,right,up,down,f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,";
+    for combo in keys.to_lower().split(" ") {
+        if combo == "" { continue; }
+        if combo == "mod+q" or combo == "mod+w" or combo == "mod+h" or combo == "mod+m" or combo == "cmd+q" or combo == "cmd+w" { return "kin never quits, closes or hides an app with keys"; }
+        for k in combo.split("+") {
+            if k.len == 1 { continue; }
+            if not known.contains(f",{k},") { return f"no key {k}"; }
+        }
+    }
+    return "";
+}
+
+// whether keys could send, submit or delete something where the cursor is, so they are asked first
+pub fn keys_change(keys: str) -> bool uses Alloc
+  example keys_change("mod+enter")
+  example keys_change("down enter")
+  example keys_change("backspace")
+  example not keys_change("mod+f")
+  example not keys_change("down down")
+{
+    let k = f" {keys.to_lower().replace("+", " ")} ";
+    return k.contains(" enter ") or k.contains(" return ") or k.contains(" backspace ") or k.contains(" delete ");
+}
+
+// whether an ask is a task to work through rather than a question: hunting something down across places, comparing,
+// or getting it done, so kin has the steps for it (ADR 0037)
+pub fn is_task(ask: str) -> bool uses Alloc
+  example is_task("find me somewhere that has the Sony XM6 in stock for less than £300")
+  example is_task("compare flights to Lisbon in May and pick the cheapest")
+  example is_task("track down a copy of Dune in hardback under £15")
+  example not is_task("what's the capital of Peru?")
+  example not is_task("remind me to call Mum at 6")
+{
+    let w = f" {ask.to_lower()} ";
+    for c in ["in stock", "less than", "cheaper than", "under £", "under $", "under €", "cheapest", "compare", "best price", "track down", "hunt down", "shop around", "find somewhere", "find me somewhere", "find a place", "book me", "sort out", "work out which", "go through"] {
+        if w.contains(c) { return true; }
+    }
+    return false;
+}
+
+// the app or site an ask wants something done in ("find me a documentary on Netflix", "play Bowie in Spotify"),
+// as the ask names it, or "" when it names none or only asks about it; apps: the apps on their screen, by comma
+// (ADR 0037)
+pub fn in_app(ask: str, apps: str) -> str uses Alloc
+  example in_app("Find me something intelligent on Netflix, a documentary", "") == "netflix"
+  example in_app("play some Bowie in Spotify", "Spotify, Google Chrome") == "spotify"
+  example in_app("search my Notes for the alarm code", "Notes") == "notes"
+  example in_app("open the BBC News website in Chrome", "Google Chrome") == "chrome"
+  example in_app("what's the best documentary on Netflix?", "") == "netflix"
+  example in_app("is Netflix worth it?", "") == ""
+  example in_app("I watched it on Netflix last night", "") == ""
+  example in_app("find me a recipe", "Google Chrome") == ""
+  example in_app("show me the weather in Leeds", "") == ""
+{
+    let w = f" {ask.to_lower().replace("?", " ").replace(",", " ").replace(".", " ")} ";
+    var doing = false;
+    for v in ["find", "search", "look for", "look up", "play", "open", "put on", "watch", "listen", "show me", "get me", "pick", "choose", "best", "start", "go to", "take me"] {
+        if w.contains(f" {v} ") { doing = true; }
+    }
+    if not doing { return ""; }
+    var places = list(str);
+    for p in ["netflix", "youtube", "spotify", "apple music", "music", "amazon", "prime video", "iplayer", "disney+", "bbc", "chrome", "safari", "arc", "firefox", "mail", "gmail", "outlook", "notes", "finder", "calendar", "slack", "maps", "photos", "podcasts", "tv", "reddit", "ebay", "twitch", "github", "notion", "whatsapp", "messages"] { places.push(p); }
+    for a in apps.to_lower().split(",") { if a.trim() != "" { places.push(a.trim()); } }
+    for p in places {
+        if w.contains(f" on {p} ") or w.contains(f" in {p} ") or w.contains(f" in my {p} ") or w.contains(f" my {p} ") or w.contains(f" on my {p} ") or w.contains(f" in google {p} ") { return p; }
+    }
+    return "";
 }
 
 // whether pressing a part by this name would send, post, delete, pay or otherwise change something, so kin asks

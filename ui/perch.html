@@ -11,52 +11,81 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--ink); font: 300 14px/1.5 system-ui, -apple-system, sans-serif;
-    padding: 18px 20px 14px; display: flex; flex-direction: column; gap: 10px; -webkit-user-select: none; user-select: none; }
+  body { background: var(--bg); color: var(--ink); font: 300 15px/1.5 system-ui, -apple-system, sans-serif;
+    /* one margin all round, as the eye sees it: the last row of icons sits in a hit area of its own, so the padding
+     under it is less by that much */
+    --edge: 28px; --hit: 34px; --icon: 19px;
+    padding: var(--edge) var(--edge) calc(var(--edge) - (var(--hit) - var(--icon)) / 2); display: flex; flex-direction: column; gap: 16px; overflow: hidden; -webkit-user-select: none; user-select: none; }
   /* things form out of a soft blur and dissolve back into it, never popping in (the look: motion) */
   .forms { transition: opacity var(--fade) ease, filter var(--fade) ease; }
   .forms.gone { opacity: 0; filter: blur(6px); }
-  #state { font-size: 12px; color: var(--soft); letter-spacing: .01em; }
-  /* the window they are in, small, as a picture sits in kin: soft corners, no frame */
-  #seen { width: 100%; max-height: 190px; object-fit: cover; object-position: top; border-radius: 8px; display: block; }
+  #state { font-size: 13px; color: var(--soft); letter-spacing: .01em; }
+  /* the window they are in, as a picture sits in kin: soft corners, no frame. Its place is kept while there is no
+     picture yet (or none to show), and kin's flock wheels there instead */
+  #shot { position: relative; flex: 0 1 290px; min-height: 120px; }
+  #seen { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 10px; display: block; }
+  /* the flocks: one in the picture's place while there is no picture, a small one at the end of the line while kin works */
+  .flock { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); opacity: 0; transition: opacity .6s ease; }
+  .flock.on { opacity: .9; }
   #where { color: var(--soft); min-height: 1.5em; }
   #where b { color: var(--ink); font-weight: 400; }
   /* the line to ask on: kin's composer, smaller; borderless, the words are the only thing there */
-  #ask { width: 100%; font: inherit; font-size: 17px; font-weight: 400; color: var(--ink); background: transparent; border: 0;
-    border-top: 1px solid var(--line); padding: 10px 0 4px; outline: none; resize: none; line-height: 1.45; min-height: 2.2em; max-height: 6em; }
+  #ask { width: 100%; font: inherit; font-size: 20px; font-weight: 400; color: var(--ink); background: transparent; border: 0;
+    border-top: 1px solid var(--line); padding: 14px 44px 6px 0; outline: none; resize: none; line-height: 1.45; min-height: calc(4 * 1.45em + 20px); max-height: calc(12 * 1.45em + 20px); caret-color: var(--ink); }
   #ask::placeholder { color: var(--soft); opacity: .7; }
-  #ask.mulling { animation: mulling 2.8s ease-in-out infinite; }
-  @keyframes mulling { 0%, 100% { opacity: .4; } 50% { opacity: .8; } }
-  #answer { flex: 1; overflow-y: auto; font-size: 15px; line-height: 1.55; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
-  nav { display: flex; gap: 16px; font-size: 12px; flex-wrap: wrap; }
-  button { all: unset; cursor: default; color: var(--soft); transition: color var(--fade) ease; }
-  button:hover { color: var(--ink); }
-  .lead { color: var(--ink); font-weight: 600; }
-  #watch { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
-  #offer { border-top: 1px solid var(--line); padding-top: 8px; }
-  #offered { margin: 0 0 6px; font-weight: 400; }
+  /* once asked, the line is just their words, and the answer forms close under it */
+  #ask:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: .55; min-height: 0; }
+  /* the answer scrolls in its own space: the page never does, so the choices stay anchored at the bottom */
+  #answer { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-bottom: 24px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); font-size: 16px; line-height: 1.6; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+  /* every choice is a thin icon in grey, ink on hover; its words form above it as a tooltip, never pop */
+  /* icons line up with the words' edge: their hit area reaches past it, the drawing does not */
+  nav { display: flex; gap: 6px; align-items: center; flex: none; margin: 0 calc((var(--icon) - var(--hit)) / 2); }
+  #ask, #where, #state, #offer { flex: none; }
+  button { all: unset; position: relative; width: var(--hit); height: var(--hit); display: grid; place-items: center; border-radius: 8px;
+    cursor: default; color: var(--soft); transition: color var(--fade) ease, background-color var(--fade) ease; }
+  button svg { width: var(--icon); height: var(--icon); }
+  button:hover, button:focus-visible { color: var(--ink); background: color-mix(in srgb, var(--line) 55%, transparent); }
+  button.lead { color: var(--ink); }
+  button::after { content: attr(aria-label); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    white-space: nowrap; font-size: 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+    padding: 3px 8px; opacity: 0; filter: blur(4px); pointer-events: none; transition: opacity .25s ease .35s, filter .25s ease .35s; }
+  button:hover::after, button:focus-visible::after { opacity: 1; filter: blur(0); }
+  button.start::after { left: 0; transform: none; }
+  button.end::after { left: auto; right: 0; transform: none; }
+  .gap { flex: 1; }
+  #done { margin-top: -8px; }
+  /* its hairline keeps to the words' edge, as the one above the line does, though its icons reach past it */
+  #watch { margin-top: auto; padding-top: 10px; position: relative; }
+  #watch::before { content: ""; position: absolute; top: 0; left: calc((var(--hit) - var(--icon)) / 2); right: calc((var(--hit) - var(--icon)) / 2); border-top: 1px solid var(--line); }
+  #offer { border-top: 1px solid var(--line); padding-top: 12px; display: flex; align-items: center; gap: 12px; }
+  #offered { margin: 0; flex: 1; font-weight: 400; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<canvas id="looking" class="flock" aria-hidden="true"></canvas>
+<canvas id="busy" class="flock" aria-hidden="true"></canvas>
 <div id="state"></div>
-<img id="seen" class="forms gone" alt="">
+<div id="shot"><img id="seen" class="forms gone" alt=""></div>
 <div id="where" class="forms gone"></div>
-<textarea id="ask" rows="1" placeholder="Ask kin about this…"></textarea>
+<textarea id="ask" rows="4" autofocus placeholder="Ask kin about this…"></textarea>
 <div id="answer" class="forms gone"></div>
 <nav id="done" class="forms gone" hidden>
-  <button id="take" class="lead">Take it to kin</button>
-  <button id="copy">Copy</button>
-  <button id="type" hidden></button>
-  <button id="clear">Done</button>
+  <button id="take" class="lead start" aria-label="Take it to kin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></button>
+  <button id="copy" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+  <button id="type" aria-label="Type it in" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg></button>
+  <span class="gap"></span>
+  <button id="clear" class="end" aria-label="Done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
 </nav>
-<div id="offer" hidden><p id="offered"></p><nav><button id="yes" class="lead">Yes</button><button id="no">Not now</button></nav></div>
+<div id="offer" hidden><p id="offered"></p><nav><button id="yes" class="lead" aria-label="Yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button><button id="no" class="end" aria-label="Not now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></nav></div>
 <nav id="watch">
-  <button id="pause">Pause for an hour</button>
-  <button id="stop">Pause</button>
-  <button id="resume" hidden>Watch again</button>
-  <button id="open">Open kin</button>
+  <button id="pause" class="start" aria-label="Pause for an hour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg></button>
+  <button id="stop" aria-label="Pause until I say"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg></button>
+  <button id="resume" class="start" aria-label="Watch again" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <span class="gap"></span>
+  <button id="open" class="end" aria-label="Open kin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg></button>
 </nav>
+<script src="presence.js"></script>
 <script src="perch.js"></script>
 </body>
 </html>

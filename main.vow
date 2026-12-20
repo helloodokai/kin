@@ -3080,7 +3080,7 @@ fn own_turn(d: i64, input: str) -> str uses Control, Model, Net, Secret, Db, Clo
         var told = "";
         match ask {
             Recall => { told = ""; }
-            Change => { told = "They asked you to forget, stop or change something you keep (listed in Documents with ids): put the id of each thing to remove in forget; if only part of a line should go, also put the rest back in about. Then confirm in one short line. If nothing fits, say so."; }
+            Change => { told = "They asked you to forget, stop or change something you keep (listed in Documents with ids): a pin is taken down with its word in unpin; otherwise put the id of each thing to remove in forget; if only part of a line should go, also put the rest back in about. Then confirm in one short line. If nothing fits, say so."; }
             LookBack => {
                 // "what did you just say?" is answered at once, with kin's own words, no model
                 if back_when(typed, json_str(input, "now", "")) == "just" {
@@ -3629,6 +3629,9 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
         let kind = json_str(target, "kind", "");
         if target == "" or internal_kind(kind) { return f"there is no document #{json_i64(a, "doc", 0)} to change"; }
         let data = kind == "data" or (kind == "app" and json_str(a, "kind", "") == "data");
+        // one of their things keeps its kind: a list is never written over an event
+        let given = json_str(a, "kind", "");
+        if given != "" and given != kind and kind != "app" and not data { return f"#{json_i64(a, "doc", 0)} is a {kind}, not a {given}: change it as a {kind}, or put the {given} as a new thing with no doc"; }
         if kind == "app" and not data and json_len(a, "edits") < 1 { return "change an app with edits (exact old text and its new text), or make it again"; }
         if kind == "app" and not data and apply_edits(json_str(json_str(target, "body", ""), "html", ""), json_raw(a, "edits")) == "" { return "an edit's old text is not in the app's page exactly as written; copy it exactly"; }
         if data and not json_object(json_str(a, "body", "")) { return "an app's data must stay one JSON object: put it back whole with the change"; }

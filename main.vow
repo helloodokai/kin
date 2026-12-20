@@ -3305,9 +3305,37 @@ fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Cloc
     return waiting_on("", "think", t.jobs);
 }
 
+// a question that only asks what is there (what's on the list? when is she coming?), never one that suggests a
+// change (what if we add lemons?)
+fn asks_what(said: str) -> bool uses Alloc
+  example asks_what("And what's on the dinner list?")
+  example asks_what("When is Ruth coming?")
+  example not asks_what("What if we add lemons?")
+  example not asks_what("Add lemons")
+  example not asks_what("Can you take the parmesan off?")
+{
+    let w = plain_words(said.to_lower());
+    let text = f" {join(w, " ")} ";
+    if not asks_question(said) or has_any(text, " if , instead , add , swap , change , remove , take , put , make ") { return false; }
+    for q in [" what ", " when ", " where ", " who ", " which ", " how many ", " how much "] {
+        if text.contains(q) { return true; }
+    }
+    return false;
+}
+
+// a plain question changes nothing: one of their things put again in answer to it is shown as it is
+fn shown_not_put(a: str) -> str uses Alloc
+  example json_str(shown_not_put("{\"action\": \"put\", \"doc\": 33, \"kind\": \"list\", \"body\": \"{}\", \"text\": \"Here it is.\"}"), "action", "") == "show"
+  example json_i64(shown_not_put("{\"action\": \"put\", \"doc\": 33, \"kind\": \"list\", \"body\": \"{}\"}"), "doc", 0) == 33
+  example json_str(shown_not_put("{\"action\": \"put\", \"kind\": \"list\", \"body\": \"{}\"}"), "action", "") == "put"
+{
+    if json_str(a, "action", "") != "put" or json_i64(a, "doc", 0) <= 0 or json_len(a, "edits") > 0 { return a; }
+    return f"{{\"action\": \"show\", \"show_kind\": \"text\", \"doc\": {json_i64(a, "doc", 0)}, \"text\": {json_quote(json_str(a, "text", ""))}, \"gist\": {json_quote(json_str(a, "gist", ""))}}}";
+}
+
 // the model's chosen action for this step, checked and carried out
 fn act(d: i64, mut t: Thread, a: str) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
-    return carry_out(d, t, a, false);
+    return carry_out(d, t, if t.pin == "" and asks_what(t.outcome) { shown_not_put(a) } else { a }, false);
 }
 
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)

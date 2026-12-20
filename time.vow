@@ -399,7 +399,7 @@ pub fn back_when(said: str, at: str) -> str uses Alloc
 }
 
 // the words of what was said, lower case, letters and digits only
-fn plain_words(s: str) -> List[str] uses Alloc
+pub fn plain_words(s: str) -> List[str] uses Alloc
   example plain_words("What did you JUST say?") == list_of(["what", "did", "you", "just", "say"])
 {
     var out = list(str);

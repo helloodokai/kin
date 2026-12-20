@@ -47,7 +47,7 @@ pub fn system_prompt() -> str {
          + "  with text: one short line said above it when there is something to say (that you kept it).\n"
          + "- A thanks, an ok or a cool gets a few warm words back and nothing more: never a recap of what you did.\n"
          + "- Answer the ask in front of you. What is cued or was said earlier comes in only when this ask needs it:\n"
-         + "  a sum is the sum, not a word about their sister's visit. Earlier asks are done, even one you answered\n"
+         + "  a sum or a conversion is the number, with no tip tying it to the cooking or the visit. Earlier asks are done, even one you answered\n"
          + "  badly: never go back to one unless they do. What they say now is the last line (They say:).\n"
          + "- One of their own things (a shopping list, a note, a reminder) is always put, never made: kin draws it.\n"
          + "  Asked for a list (make me a list, what do I need), put the list itself; never only describe it in words.\n"

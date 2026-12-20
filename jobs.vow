@@ -313,6 +313,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
   example fitted_action("{\"query\": \"x\"}") == ""
+  example fitted_action("{\"kind\": \"note\", \"text\": \"Add oat milk to the list (id 58).\"}") == ""
   example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"list\", \"doc\": {\"title\": \"Dinner\", \"items\": []}}"), "body", "").contains("Dinner")
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "pin.0.what", "") == "Lisbon weather"
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
@@ -330,8 +331,9 @@ pub fn fitted_action(o: str) -> str uses Alloc
     if not x.trim().starts_with("{") { return ""; }
     // a thing's kind and body with no action is that thing put
     if json_has(x, "kind") and json_has(x, "body") { return action_fit(f"{{\"action\": \"put\", {x.trim()[1..x.trim().len]}"); }
-    // a thing's own fields loose in it (title, items) with no action is a muddled put, not words: ask again
-    for k in ["items", "rows", "columns", "type"] {
+    // a thing's own fields loose in it (title, items, a kind with no body) with no action is a muddled put, not
+    // words: ask again
+    for k in ["items", "rows", "columns", "type", "kind"] {
         if json_has(x, k) { return ""; }
     }
     for k in ["text", "pin", "unpin", "forget", "undo", "about", "keep", "formation"] {

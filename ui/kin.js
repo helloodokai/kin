@@ -278,6 +278,7 @@ function cueThing(it) {
   el.dataset.key = String(it.key);
   el.it = it;
   el.classList.toggle("kept", !!it.kept);
+  el.classList.toggle("due", !!it.due);
   const face = Blocks.el("button", `face ${it.kind}`);
   face.type = "button";
   face.title = `${it.label}: bring it in`;
@@ -314,6 +315,7 @@ const cueMark = (it) => it.kind === "person" ? initials(it.label) : it.mark || "
 function cueNow(el, it) {
   el.it = it;
   el.classList.toggle("kept", !!it.kept);
+  el.classList.toggle("due", !!it.due);
   const name = el.querySelector(".name"), face = el.querySelector(".face");
   const mark = it.photo ? face.textContent : cueMark(it);
   if (name.textContent === it.label && face.textContent === mark) return;
@@ -420,6 +422,13 @@ function pinDressed(el, p) {
   pinInk(el);
   el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
   el.querySelector(".s").textContent = p.line;
+  requestAnimationFrame(() => pinFits(el));
+}
+// a word too long for its pin is set a little smaller until it fits, never cut
+function pinFits(el) {
+  const v = el.querySelector(".v");
+  v.style.fontSize = "";
+  for (let size = parseFloat(getComputedStyle(v).fontSize); v.scrollWidth > v.clientWidth + 1 && size > 12; size -= 1) v.style.fontSize = `${size - 1}px`;
 }
 // a pin's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
 function pinInk(el) {
@@ -459,6 +468,8 @@ setInterval(() => {
   for (const el of pinsEl.querySelectorAll(".pin[data-until]:not([data-until=''])")) {
     const over = Date.now() - new Date(el.dataset.until);
     el.querySelector(".v").textContent = over >= 0 ? "done" : left(el.dataset.until);
+    // the moment a timer ends the flock goes to it, so a glance at the screen shows it is up
+    if (over >= 0 && !el.classList.contains("done")) notice(el.getBoundingClientRect(), 4200);
     el.classList.toggle("done", over >= 0);
     if (over > TIMER_RESTS && !el.dataset.going) {
       el.dataset.going = "1";
@@ -748,7 +759,24 @@ function note(text) {
   });
 }
 
+// a grave question (forgetting a lot): the room darkens a shade, the pins and cues step back, and the flock comes
+// to the question and stays with it; any answer, or none, brings the room back as it was
+let graveHeld = 0;
+function grave(on) {
+  if (document.body.classList.contains("grave") === on) return;
+  document.body.classList.toggle("grave", on);
+  clearTimeout(graveHeld);
+  if (!on) { kin.attend(null); feelNow(); return; }
+  kin.feel(FEELS.concerned);
+  graveHeld = setTimeout(() => {
+    const q = document.querySelector("form.ask");
+    if (q && document.body.classList.contains("grave")) kin.attend(q.getBoundingClientRect());
+  }, FADE + 200);
+}
+document.addEventListener("kin:later", () => grave(false));
+
 async function draw(b) {
+  grave(b.type === "ask" && !!b.grave);
   // keeping an ability kin grew is one yes: the turn hears only which one
   if (b.type === "ask") return Blocks.ask(b, b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
   if (b.type === "show") {
@@ -1011,22 +1039,31 @@ function aside(drift = false) {
   if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #cog, #voice, #held, #gist, #note, #settings.on .group, #cues .at, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [nx, ny] = kin.at(), m = 60;
-  let best = [nx, ny], bestScore = -1e9;
+  // with no open place (a full screen, a small window), the one furthest from any words, never where it was
+  let best = [nx, ny], bestScore = -1e9, roomiest = [nx, ny], room = -1;
   for (let i = 0; i <= 14; i++) for (let j = 0; j <= 10; j++) {
     const x = m + (innerWidth - 2 * m) * i / 14, y = m + (innerHeight - 2 * m) * j / 10;
     const near = rects.length ? Math.min(...rects.map((r) => gap(x, y, r))) : 400;
+    if (near > room) { room = near; roomiest = [x, y]; }
     if (near < 90) continue;   // never on or beside words
     const travel = Math.hypot(x - nx, y - ny);
     // open space counts most; a drift wants somewhere new, a nudge somewhere close
     const score = Math.min(near, 260) + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
     if (score > bestScore) { bestScore = score; best = [x, y]; }
   }
+  if (bestScore === -1e9) best = roomiest;
   kin.to(best[0], best[1]);
 }
+// an answer that grows or shrinks (a list filling in, a picture loading) moves kin off it once it settles
+let reflow = 0;
+new ResizeObserver(() => {
+  clearTimeout(reflow);
+  reflow = setTimeout(() => { if (!document.body.classList.contains("busy")) aside(); }, 300);
+}).observe(stage);
 // now and then, while kin is not working and the pointer is still, it drifts somewhere else that is open
 setInterval(() => {
   if (!document.body.classList.contains("busy") && performance.now() - pointer.at > 4000) aside(true);
@@ -1045,7 +1082,7 @@ if (typeof vow !== "undefined") {
   keepUp(); setInterval(keepUp, 15 * 60 * 1000);
   unasked("opened").then(() => { if (!stage.childElementCount) suggest(); });
   keepGist().then(() => { if (!stage.childElementCount) gistEl.classList.add("faded"); });
-  setInterval(() => { if (free()) unasked("tick"); }, 60000);
+  setInterval(() => { if (free()) unasked("tick"); keepCues(); }, 60000);
 }
 
 // opened as a plain page, there are no doors to call

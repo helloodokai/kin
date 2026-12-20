@@ -201,13 +201,33 @@ pub fn event_due(body: str, now: str, quiet: bool) -> str uses Alloc
 }
 
 // minutes from a to b (negative when b is before a); a day alone counts as 9am
-fn minutes_between(a: str, b: str) -> i64 uses Alloc {
+pub fn minutes_between(a: str, b: str) -> i64 uses Alloc {
     let x = minus_minutes(a, 0);
     let y = minus_minutes(b, 0);
     return (date_days(y[0..10]) - date_days(x[0..10])) * 1440 + (parse_i64(y[11..13], 0) - parse_i64(x[11..13], 0)) * 60 + parse_i64(y[14..16], 0) - parse_i64(x[14..16], 0);
 }
 
 // the event once it has been told: it remembers which time it was told for, so it is told once
+// the minute a reminder came due that kin, open, has yet to say on its screen ("" when there is none): its
+// reminder time came within the last few minutes (within), it is not done, and the page has not said it ("shown")
+pub fn due_to_say(body: str, now: str, within: i64) -> str uses Alloc
+  example due_to_say("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T09:01", 10) == "2026-12-18T09:00"
+  example due_to_say("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T08:59", 10) == ""
+  example due_to_say("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T09:20", 10) == ""
+  example due_to_say("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30, \"shown\": \"2026-12-18T09:00\"}", "2026-12-18T09:01", 10) == ""
+  example due_to_say("{\"title\": \"Call Mum\", \"at\": \"2026-12-18T18:00\", \"remind\": 0, \"snoozed\": \"2026-12-18T18:10\"}", "2026-12-18T18:10", 10) == "2026-12-18T18:10"
+  example due_to_say("{\"title\": \"Call Mum\", \"at\": \"2026-12-18T18:00\", \"remind\": 0, \"done\": true}", "2026-12-18T18:00", 10) == ""
+  example due_to_say("{\"title\": \"Lunch\", \"at\": \"2026-12-18T13:00\"}", "2026-12-18T13:00", 10) == ""
+{
+    if not json_has(body, "remind") or json_bool(body, "done", false) { return ""; }
+    let at = json_str(body, "at", "");
+    if at.len != 16 { return ""; }
+    let snoozed = json_str(body, "snoozed", "");
+    let when = if snoozed != "" { snoozed } else { minus_minutes(at, json_i64(body, "remind", 0)) };
+    if when > now or minutes_between(when, now) >= within or json_str(body, "shown", "") == when { return ""; }
+    return when;
+}
+
 pub fn event_told(body: str) -> str uses Alloc {
     let snoozed = json_str(body, "snoozed", "");
     return set_text(body, "told", if snoozed != "" { snoozed } else { json_str(body, "at", "") });

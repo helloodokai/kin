@@ -73,7 +73,7 @@ pub fn without_workings(text: str) -> str uses Alloc
 // the inside of a bracket that is kin's workings, not words
 fn workings(inside: str) -> bool uses Alloc {
     let w = inside.trim().to_lower();
-    for k in ["feel ", "feel:", "cue:", "cue ", "formation", "gist:", "action:", "asked them", "asking them", "uncue", "keep:"] {
+    for k in ["feel ", "feel:", "cue:", "cue ", "formation", "gist:", "action:", "asked them", "asking them", "kin offered", "uncue", "keep:"] {
         if w.starts_with(k) { return true; }
     }
     return false;

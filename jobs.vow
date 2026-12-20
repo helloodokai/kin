@@ -64,11 +64,63 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     // one written in the model's own tool-call words with their marks taken out ("putkind listdoc 20body {...}")
     let glued = action_of(glued_action(text));
     if glued != "" { return glued; }
+    // one written loosely, with bare keys and words ("(action: say, text: \"Canberra.\", feel: calm)")
+    let loose = action_of(loose_object(text));
+    if loose != "" { return loose; }
     let said = plain_say(text);
     if said != "" { return said; }
     let p = json_str(j, "about", "");
     if p == "" { return ""; }
     return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
+}
+
+// an action written as a loose object, in brackets or braces, its keys and some words left bare and its text in
+// single or double quotes, as JSON; "" when it is not one
+pub fn loose_object(text: str) -> str uses Alloc
+  example json_str(loose_object("(action: say, text: \"Tom lives in York.\", feel: \"calm\", gist: \"Tom\")"), "text", "") == "Tom lives in York."
+  example json_str(loose_object("(action: say, text: \"Tom lives in York.\", feel: \"calm\")"), "action", "") == "say"
+  example json_str(loose_object("{action: quiet, gist: 'pizza, apparently'}"), "action", "") == "quiet"
+  example json_str(loose_object("(action: ask, text: \"Which one?\", title: \"Which one?\", submit: \"That's it\")"), "submit", "") == "That's it"
+  example json_str(loose_object("(action: search, query: \"lighthouse\", gist: \"lighthouse pictures\")"), "query", "") == "lighthouse"
+  example loose_object("Canberra.") == ""
+  example loose_object("(Just a thought) the rain clears by noon.") == ""
+{
+    var t = text.trim();
+    if t.starts_with("(") and t.ends_with(")") { t = t[1..t.len - 1].trim(); }
+    if t.starts_with("{") and t.ends_with("}") { t = t[1..t.len - 1].trim(); }
+    if not t.starts_with("action:") and not t.starts_with("action :") { return ""; }
+    var out = "{";
+    var i = 0;
+    while i < t.len {
+        let c = t[i];
+        if c == 34u8 {
+            // a double-quoted text, as it is
+            var j = i + 1;
+            while j < t.len and t[j] != 34u8 { if t[j] == 92u8 { j += 2; } else { j += 1; } }
+            if j >= t.len { return ""; }
+            out = f"{out}{t[i..j + 1]}";
+            i = j + 1;
+        } else if c == 39u8 {
+            // a single-quoted text, as a double-quoted one
+            var j = i + 1;
+            while j < t.len and t[j] != 39u8 { j += 1; }
+            if j >= t.len { return ""; }
+            out = f"{out}{json_quote(t[i + 1..j])}";
+            i = j + 1;
+        } else if (c >= 97u8 and c <= 122u8) or (c >= 65u8 and c <= 90u8) or c == 95u8 {
+            // a bare word: a key before a colon, true, false or null, or a word to quote
+            var j = i;
+            while j < t.len and ((t[j] >= 97u8 and t[j] <= 122u8) or (t[j] >= 65u8 and t[j] <= 90u8) or (t[j] >= 48u8 and t[j] <= 57u8) or t[j] == 95u8 or t[j] == 45u8) { j += 1; }
+            let w = t[i..j];
+            if w == "true" or w == "false" or w == "null" { out = f"{out}{w}"; } else { out = f"{out}{json_quote(w)}"; }
+            i = j;
+        } else {
+            out = f"{out}{t[i..i + 1]}";
+            i += 1;
+        }
+    }
+    out = f"{out}}}";
+    return if json_valid(out) { out } else { "" };
 }
 
 // lines whose first runs the action's name into its first field ("putkind: list\ntext: ...") as the action's
@@ -293,8 +345,13 @@ pub fn plain_say(text: str) -> str uses Alloc
   example json_str(plain_say("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", \"feel\": \"warm\"}"), "text", "") == "Ruth is visiting on Tuesday."
   example json_str(plain_say("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", \"feel\": \"warm\"}"), "gist", "") == "Ruth"
   example plain_say("Words.\n{\"action\": \"fetch\", \"url\": \"https://a.b\"}") == ""
+  example plain_say("Event {\"title\": \"Mum's birthday\", \"at\": \"2027-01-02\"}\n\nsay: It's in.") == ""
+  example json_str(plain_say("Here's Tom.\n(cue: [{what: \"#42\"}])"), "text", "") == "Here's Tom."
+  example json_str(plain_say("Canberra. (feel calm)"), "text", "") == "Canberra."
+  example plain_say("I'll put it on {a list} for you") != ""
 {
-    let t = text.trim();
+    // kin's own workings in brackets at either end ("(feel calm)") come off first: the words around them stand
+    let t = without_workings(text.trim());
     if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.starts_with("action:") { return ""; }
     // words that only promise a look ("I'll check...") are not an answer: the action itself is asked for again
     if promises_work(t) { return ""; }
@@ -337,7 +394,17 @@ pub fn plain_say(text: str) -> str uses Alloc
             return set_field(set_field(o, "action", "\"say\""), "text", json_quote(words));
         }
     }
-    if t.contains("\"action\"") { return ""; }
+    if t.contains("\"action\"") or t.contains("action:") { return ""; }
+    // a thing written as its kind and its fields ("Event {\"title\": ...}"), or a line naming the action ("say: ..."),
+    // is a muddled action, never words to show
+    for line in t.split("\n") {
+        let l = line.trim();
+        let brace = l.find(" {");
+        if brace > 0 and brace < 12 and not l[0..brace].contains(" ") { return ""; }
+        if l.starts_with("say:") or l.starts_with("say :") { return ""; }
+    }
+    // fields of an action left inside the words: asked for again, never shown
+    if t.contains("cue: [") or t.contains("gist: \"") or t.contains("feel: \"") or t.contains("formation: '") { return ""; }
     return trailing_fields(t);
 }
 

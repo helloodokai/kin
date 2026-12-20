@@ -2155,17 +2155,46 @@ fn cue_photo(d: i64, cues: List[str]) -> i64 uses Db(read), Alloc {
 // cues: the cues, for the edge of the screen, kept things first and then the conversation's:
 // [{key, label, kind, mark, photo, recall, page, why, kept, at, since}]; `at` says when a thing of the conversation was
 // last part of it, so the page can light what the newest answer touched
+// an event whose time has come and is not done yet: its cue shows it, until it is ticked or moved
+// what kin said, as a list of past talks shows it: words only, never the JSON or status of a reply or a thing
+fn said_plainly(said: str) -> str uses Alloc
+  example said_plainly("Lunch at 1 is on its way.") == "Lunch at 1 is on its way."
+  example said_plainly("{\"note\": \"lunch at 1\"}, status 200") == ""
+  example said_plainly("[{\"columns\": [\"a\"]}]") == ""
+  example said_plainly("Sent. {\"ok\": true}") == "Sent."
+{
+    let t = said.trim();
+    if t.starts_with("{") or t.starts_with("[") { return ""; }
+    let brace = t.find("{");
+    return if brace > 0 { t[0..brace].trim() } else { t };
+}
+
+fn cue_due(body: str, now: str) -> bool uses Alloc
+  example cue_due("{\"title\": \"Call the bank\", \"at\": \"2026-12-18T15:00\"}", "2026-12-18T15:05")
+  example not cue_due("{\"title\": \"Call the bank\", \"at\": \"2026-12-18T15:00\"}", "2026-12-18T14:55")
+  example not cue_due("{\"title\": \"Call the bank\", \"at\": \"2026-12-18T15:00\", \"done\": true}", "2026-12-18T15:05")
+  example not cue_due("{\"title\": \"Party\", \"at\": \"2026-12-18\"}", "2026-12-18T15:05")
+{
+    let at = json_str(body, "at", "");
+    return at.len == 16 and at <= now and not json_bool(body, "done", false) and minutes_between(at, now) < 12 * 60;
+}
+
 pub fn cues() -> str uses Db, Clock {
     let d = open();
     let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     let year = today_utc()[0..4];
     let today = day_of(t.now, now_local());
+    let minute = minute_of(now_local());
     var out = list(str);
     for e in cues_all(d, t.cues) {
         let key = json_str(e, "key", "");
-        let it = cue_item(d, key, year, CUE_RECALL);
+        let item = cue_item(d, key, year, CUE_RECALL);
+        // a photo is named by what kin said it shows (its why), so two dropped pictures are never both "the photo"
+        let why = json_str(e, "why", "").trim();
+        let names = why != "" and why.len <= 48 and not why.ends_with(".") and not why.starts_with("You ");
+        let it = if item[1] == "photo" and names { list_of([why, item[1], item[2], item[3]]) } else { item };
         let body = if key.starts_with("#") { json_str(get_doc(d, parse_i64(key[1..key.len], 0)), "body", "") } else { "" };
-        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"mark\": {json_quote(cue_mark(it[1], body, today))}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(cue_page(d, key))}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": {if json_bool(e, "kept", false) { "true" } else { "false" }}, \"at\": {json_i64(e, "at", 0)}, \"since\": {json_quote(json_str(e, "since", ""))}}}");
+        out.push(f"{{\"key\": {json_quote(key)}, \"label\": {json_quote(it[0])}, \"kind\": {json_quote(it[1])}, \"mark\": {json_quote(cue_mark(it[1], body, today))}, \"photo\": {it[2]}, \"recall\": {json_quote(it[3])}, \"page\": {json_quote(cue_page(d, key))}, \"why\": {json_quote(json_str(e, "why", ""))}, \"kept\": {if json_bool(e, "kept", false) { "true" } else { "false" }}, \"at\": {json_i64(e, "at", 0)}, \"since\": {json_quote(json_str(e, "since", ""))}, \"due\": {if it[1] == "event" and cue_due(body, minute) { "true" } else { "false" }}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -2208,7 +2237,8 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
         if word == "" { continue; }
         let on = cue_named(d, cue_key(json_str(given, "on", f"{json_i64(given, "on", 0)}")));
         let fixed = if on.starts_with("#") and cue_real(d, on) { set_field(given, "on", json_quote(on)) } else { set_field(given, "on", "\"\"") };
-        let id = pin_id(d, word);
+        // one already pinned under another word for the same thing (the weather in Manchester, twice) is that pin
+        let id = if pin_id(d, word) > 0 { pin_id(d, word) } else { pin_asking(d, json_str(given, "ask", "")) };
         let kept = if id > 0 { json_str(get_doc(d, id), "body", "{}") } else { "" };
         var tell = json_i64(kept, "tell", 0);
         let alarm = pin_alarm(word, json_str(given, "until", "").trim());
@@ -2248,6 +2278,18 @@ fn pin_gone(d: i64, id: i64) uses Db {
 // a timer's reminder dropped, when it is still one
 fn pin_untell(d: i64, tell: i64) uses Db {
     if tell > 0 and json_str(get_doc(d, tell), "kind", "") == "event" and json_bool(json_str(get_doc(d, tell), "body", "{}"), "pin", false) { drop_doc(d, tell); }
+}
+
+// the id of the pin that looks up the same thing (its ask, in any case and spacing), or 0
+fn pin_asking(d: i64, ask: str) -> i64 uses Db(read), Alloc {
+    let want = join(plain_words(ask), " ");
+    if want == "" { return 0; }
+    let all = docs_of_kind(d, "pin", 50);
+    for i in 0..json_len(all, "") {
+        let id = json_i64(all, f"{i}.id", 0);
+        if join(plain_words(json_str(json_str(get_doc(d, id), "body", "{}"), "ask", "")), " ") == want { return id; }
+    }
+    return 0;
 }
 
 // the id of the pin with this word, or 0
@@ -2354,7 +2396,7 @@ fn gathered(d: i64, what: str, said: str, now: str) -> str uses Db(read), Alloc 
             let gist = json_str(b, "gist", "").trim();
             if gist == "" or seen.has(gist.to_lower()) or not within_window(json_str(b, "at", ""), win[0], win[1]) { continue; }
             seen.set(gist.to_lower(), true);
-            items.push(f"{{\"kind\": \"talk\", \"label\": {json_quote(gist)}, \"at\": {json_quote(json_str(b, "at", ""))}, \"said\": {json_quote(clip(json_str(b, "said", ""), 180))}}}");
+            items.push(f"{{\"kind\": \"talk\", \"label\": {json_quote(gist)}, \"at\": {json_quote(json_str(b, "at", ""))}, \"said\": {json_quote(clip(said_plainly(json_str(b, "said", "")), 180))}}}");
             if items.len >= GATHER_MAX { break; }
         }
     } else {
@@ -2561,6 +2603,40 @@ fn asks_question(said: str) -> bool uses Alloc
     return true;
 }
 
+// the question before a send, in words that say what will happen: the model's own line when it asks, never one
+// that reads as done already ("Posted your note")
+fn asking_words(a: str) -> str uses Alloc
+  example asking_words("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://httpbin.org/post\", \"text\": \"Posted your note to httpbin.org\"}") == "Send this to httpbin.org"
+  example asking_words("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://httpbin.org/post\", \"text\": \"Post a note saying lunch at 1 to httpbin.org\"}") == "Post a note saying lunch at 1 to httpbin.org"
+  example asking_words("{\"action\": \"type\", \"app\": \"Mail\", \"text\": \"Hi\"}") == "Type it into Mail"
+{
+    let said = send_words(a);
+    if json_str(a, "action", "") == "type" { return said; }
+    if not claims_done(said) { return said; }
+    if json_str(a, "action", "") == "fetch" { return f"Send this to {url_host(json_str(a, "url", ""))}"; }
+    return send_words(set_field(a, "text", "\"\""));
+}
+
+// words that promise to keep, add or set something later instead of doing it now ("Next I'll add Mum's birthday");
+// a reminder already set may say it will remind
+fn promises_keeping(text: str) -> bool uses Alloc
+  example promises_keeping("Dentist's in. Next I'll add Mum's birthday.")
+  example promises_keeping("I'll pop the passport on a to-do list.")
+  example promises_keeping("Mum's birthday is still to go in.")
+  example promises_keeping("Say the word and I'll set that up, doing it straight after.")
+  example not promises_keeping("Done. I'll remind you an hour before.")
+  example not promises_keeping("I'll give you a heads-up the day before.")
+  example not promises_keeping("Your reading list is kept: Dune and Emma on it, and I'll add to it whenever you want.")
+  example not promises_keeping("It's 5 degrees in Manchester.")
+{
+    let w = text.to_lower().replace("’", "'");
+    // only words that put the keeping off; "I'll add to it whenever you want" is an offer, not a promise
+    for c in ["next i'll", "then i'll add", "i'll pop", "i'll pencil", "i'll jot", "i'll make a note", "i'll set that up", "still to go in", "doing it straight after", "i'll get that in", "i'll get it in", "say the word and i'll"] {
+        if w.contains(c) { return true; }
+    }
+    return false;
+}
+
 fn claims_done(text: str) -> bool uses Alloc
   example claims_done("Noted. I'll remind you an hour before.")
   example claims_done("Deleted, the packing list is gone.")
@@ -2673,6 +2749,34 @@ fn kept_from_cues(a: str) -> str uses Alloc
 
 // what they asked kin to forget or remove goes (kept as a version, so it can come back for 30 days), and what they
 // asked to have back comes back; each is a step the turn remembers, so "bring it back" finds it
+// forgetting that is asked first: three things or more, or any when they asked to forget everything or all
+fn wipes(n: i64, said: str) -> bool uses Alloc
+  example wipes(3, "forget Tom")
+  example wipes(1, "Delete everything you know about me")
+  example not wipes(1, "forget the passport thing")
+  example not wipes(0, "forget everything")
+  example not wipes(2, "take down the weather pins")
+{
+    if n >= 3 { return true; }
+    let w = f" {said.to_lower()} ";
+    return n >= 1 and has_any(w, "everything, all of, all my, all you, all about, wipe, erase, clean slate");
+}
+
+// one of their things in a few words, as a list of what would go shows it
+fn thing_label(doc: str) -> str uses Alloc
+  example thing_label("{\"kind\": \"person\", \"body\": \"{\\\"name\\\": \\\"Tom\\\"}\"}") == "Tom"
+  example thing_label("{\"kind\": \"about\", \"body\": \"{\\\"fact\\\": \\\"Lives in Bath\\\"}\"}") == "Lives in Bath"
+  example thing_label("{\"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"Shopping\\\"}\"}") == "the list Shopping"
+  example thing_label("") == "something already gone"
+{
+    if doc == "" { return "something already gone"; }
+    let k = json_str(doc, "kind", "");
+    let b = json_str(doc, "body", "");
+    let name = json_str(b, "name", json_str(b, "fact", json_str(b, "title", json_str(b, "what", ""))));
+    if k == "person" or k == "about" { return clip(if name == "" { k } else { name }, 80); }
+    return clip(if name == "" { f"a {k}" } else { f"the {k} {name}" }, 80);
+}
+
 fn forget_ids(d: i64, mut t: Thread, a: str) uses Db {
     for i in 0..json_len(a, "forget") {
         let id = json_i64(a, f"forget.{i}", 0);
@@ -2773,6 +2877,38 @@ fn diary_lines(d: i64, today: str) -> str uses Db(read), Alloc {
     var lines = list(str);
     for l in out { lines.push(l.split("\t")[1]); }
     return join(lines, "\n");
+}
+
+// a reminder coming due while kin is open is said on its screen as well as in the Mac's notification, once, with no
+// model: "Dentist at 09:30, in 30 minutes" ("[]" when none is due)
+fn due_reminder(d: i64, now: str, within: i64) -> str uses Db, Alloc {
+    if now.len != 16 { return "[]"; }
+    let rows = docs_of_kind(d, "event", 1000);
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let body = json_str(get_doc(d, id), "body", "{}");
+        let when = due_to_say(body, now, within);
+        if when == "" { continue; }
+        replace_doc(d, id, set_field(body, "shown", json_quote(when)));
+        let title = json_str(body, "title", "your reminder").trim();
+        let line = if within > 10 and minutes_between(when, now) > 10 { f"While I was closed: {title}, at {json_str(body, "at", "")[11..16]}." } else { reminder_words(body, now) };
+        return f"[{say_block(line)}]";
+    }
+    return "[]";
+}
+
+// a reminder as it is said when it comes due
+fn reminder_words(body: str, now: str) -> str uses Alloc
+  example reminder_words("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T09:00") == "Dentist at 09:30, in 30 minutes."
+  example reminder_words("{\"title\": \"Call the bank\", \"at\": \"2026-12-18T15:00\", \"remind\": 0}", "2026-12-18T15:00") == "Time to call the bank."
+  example reminder_words("{\"title\": \"Bins out\", \"at\": \"2026-12-18T19:00\", \"remind\": 60}", "2026-12-18T18:00") == "Bins out at 19:00, in an hour."
+{
+    let title = json_str(body, "title", "Your reminder").trim();
+    let at = json_str(body, "at", "");
+    let left = if at.len == 16 and at > now { minutes_between(now, at) } else { 0 };
+    if left <= 0 { return f"Time to {title[0..1].to_lower()}{title[1..title.len]}."; }
+    let span = if left == 60 { "an hour" } else if left % 60 == 0 { f"{left / 60} hours" } else { f"{left} minutes" };
+    return f"{title} at {at[11..16]}, in {span}.";
 }
 
 // the first "when" whose time has come by now ("2026-12-16T14:05", the person's time), or ""
@@ -2879,7 +3015,7 @@ fn marks_in(d: i64, now: str) -> str uses Db {
 }
 
 fn next_system() -> str {
-    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. Short, plain, specific to what is on screen. Never repeat what they just asked.";    // what the person last saw for a habit, kept to tell what is ne;
+    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. Short, plain, specific to what is on screen, in British spelling. Never repeat what they just asked, and never a goodbye or a thanks.";    // what the person last saw for a habit, kept to tell what is ne;
 }
 
 // what the person might say next, as a JSON list of short lines in their own words, formed faintly in the composer
@@ -2988,11 +3124,30 @@ pub fn next(now: str) -> str uses Db, Model, Clock {
     return f"[{json_quote(offer)}, {rest}";
 }
 
+// a guess worth forming in their line: a few words of their own, never an action's bare name ("put") or a goodbye
+fn guess_ok(line: str) -> bool uses Alloc
+  example guess_ok("Add milk to the list")
+  example guess_ok("Weather tomorrow?")
+  example not guess_ok("put")
+  example not guess_ok("say")
+  example not guess_ok("will do, talk later")
+  example not guess_ok("")
+{
+    let w = plain_words(line);
+    if w.len < 2 { return false; }
+    let l = f" {line.to_lower()} ";
+    return not has_any(l, "talk later, bye, thanks, thank you, cheers, see you");
+}
+
 // next, with the store already open
 fn next_in(d: i64, now: str) -> str uses Db, Model {
     let st = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     var habit = list(str);
-    for r in habits(d, now) { if habit.len < 3 { habit.push(json_quote(json_str(r, "outcome", ""))); } }
+    for r in habits(d, now) { if habit.len < 3 and guess_ok(json_str(r, "outcome", "")) { habit.push(json_quote(json_str(r, "outcome", ""))); } }
+    // someone new, with nothing said yet: three things to try, formed faintly in the empty line one after another
+    if habit.len == 0 and st.outcome == "" and json_len(docs_of_kind(d, "trail", 1), "") == 0 {
+        return "[\"What's the weather tomorrow?\", \"Remind me at 6 to call Mum\", \"Start a shopping list\"]";
+    }
     if st.screen == "" or st.screen == "nothing" or st.outcome == "" { return f"[{join(habit, ", ")}]"; }
     let on = shown_doc(st.screen);
     let seen = if on > 0 { clip(json_str(get_doc(d, on), "body", ""), NEXT_SEEN) } else { st.screen };
@@ -3013,7 +3168,7 @@ fn next_in(d: i64, now: str) -> str uses Db, Model {
     var out = list(str);
     for i in 0..json_len(a, "next") {
         let line = json_str(a, f"next.{i}", "").trim();
-        if line != "" and out.len < 3 { out.push(json_quote(line)); }
+        if guess_ok(line) and out.len < 3 { out.push(json_quote(line)); }
     }
     return f"[{join(out, ", ")}]";
 }
@@ -3131,12 +3286,15 @@ fn own_turn(d: i64, input: str) -> str uses Control, Model, Net, Secret, Db, Clo
         noted(t, signin_finish(d));
     } else if json_str(input, "event", "") == "tick" {
         let due = due_when(d, json_str(input, "now", ""));
-        if due == "" { return "[]"; }
+        if due == "" { return due_reminder(d, json_str(input, "now", ""), 10); }
         let ask = json_str(json_str(due, "body", "{}"), "ask", "");
         move_on(d, due, json_str(input, "now", ""));
         begin(d, t, f"{{\"text\": {json_quote(f"(asked earlier, due now) {ask}")}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}");
     } else if json_str(input, "event", "") == "opened" {
         warm_embeddings();
+        // a reminder that came while kin was closed is said first, so nothing passed unseen
+        let missed = due_reminder(d, json_str(input, "now", ""), 12 * 60);
+        if missed != "[]" { return missed; }
         // what they keep asking for at this hour is offered as a pin, once; their yes pins it
         let offer = pin_offer(d, json_str(input, "now", ""));
         if offer != "" {
@@ -3402,6 +3560,18 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         return f"[{say_block(unanswered_now())}]";
     }
     if not yes { t.talk = said_by(t.talk, "assistant", a); }
+    // forgetting a lot, or everything, is asked first, gravely: the screen clears to the question, and only their
+    // yes forgets (it comes back as a send, as any yes does)
+    if not yes and not t.unasked and wipes(json_len(a, "forget"), t.outcome) {
+        let id = put_doc(d, "asking", a);
+        var gone = list(str);
+        for i in 0..json_len(a, "forget") { gone.push(thing_label(get_doc(d, json_i64(a, f"forget.{i}", 0)))); }
+        let n = json_len(a, "forget");
+        let q = if n == 1 { f"Forget {gone[0]}?" } else { f"Forget these {n} things?" };
+        t.screen = f"asking whether to forget: {join(gone, "; ")}";
+        noted(t, f"asked them first whether to forget {join(gone, "; ")}");
+        return f"[{{\"type\": \"ask\", \"grave\": true, \"title\": {json_quote(q)}, \"text\": {json_quote(clip(f"{join(gone, "\n")}\n\nYou can ask for them back within 30 days.", 1600))}, \"fields\": [], \"submit\": \"Yes, forget\", \"send\": {id}}}]";
+    }
     // what the model found out is kept even when its action is refused; what it learned about the person, at once
     // letting go: they want to talk about something else, so this thread's earlier asks, its steps and screen go
     if json_bool(a, "let_go", false) { put_away(d, t); t.turns = list(str); t.summary = ""; t.began = ""; t.talk = list(str); t.screen = ""; t.docs = ""; t.gist = ""; t.cues = list(str); }
@@ -3433,6 +3603,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "show") and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and json_len(a, "uncue") <= 0 and json_len(a, "keep") <= 0 and (claims_done(json_str(a, "text", "")) or asks_keeping(t.outcome)) and not t.did and not asks_question(t.outcome) { "you say it is done, but nothing was kept, changed or removed this turn. If they asked for that change, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id), then say so; if it was done before, or they asked something else, answer what they asked without saying you did anything" }
+        else if (act == "say" or act == "show" or act == "put") and not t.unasked and promises_keeping(json_str(a, "text", "")) { "you promise to keep something later: keep each thing they asked for now (a put each, one per step), and only once all are in say so; never promise to do it next" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
     if problem != "" {
@@ -3462,7 +3633,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         let shown = if k == "show" and json_str(a, "show_kind", "") == "table" { json_i64(a, "doc", 0) } else { 0 };
         answered(d, t, shown, seen_of(d, a));
     } else if k == "ask" and not t.unasked and t.pin == "" {
-        heard(t, f"(asked them, with a form) {json_str(a, "title", "")}");
+        // kin's own words, as it put them, so the model never learns to write its workings as words
+        heard(t, if json_str(a, "text", "") != "" { json_str(a, "text", "") } else { json_str(a, "title", "") });
     }
     if k == "make" {
         let id = put_doc(d, "app", f"{{\"title\": {json_quote(json_str(a, "title", ""))}, \"html\": {json_quote(json_str(a, "html", ""))}}}");
@@ -3512,9 +3684,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     // sending or changing something outside kin is asked first, each time: the yes comes back as its own input
     if asks_first(d, t.recent, a) and not yes {
         let id = put_doc(d, "asking", a);
-        t.screen = f"asking whether to: {send_words(a)}";
-        noted(t, f"asked them first: {send_words(a)}");
-        return f"[{{\"type\": \"ask\", \"title\": {json_quote(f"{send_words(a)}?")}, \"fields\": [], \"submit\": \"Yes, do it\", \"send\": {id}}}]";
+        let q = asking_words(a);
+        t.screen = f"asking whether to: {q}";
+        noted(t, f"asked them first: {q}");
+        // what goes, word for word, is shown under the question: the draft typed, the note sent
+        let draft = if k == "type" { json_str(a, "text", "") } else if k == "fetch" { json_str(a, "body", "") } else { "" };
+        return f"[{{\"type\": \"ask\", \"title\": {json_quote(f"{q}?")}, \"text\": {json_quote(clip(draft, 1200))}, \"fields\": [], \"submit\": \"Yes, do it\", \"send\": {id}}}]";
     }
     if asks_first(d, t.recent, a) and yes { record(d, f"With your yes: {send_words(a)}", 0); }
     // a fetch or a search runs in the background: the step waits on it, and worked() goes on when it is back

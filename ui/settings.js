@@ -15,7 +15,7 @@ const Settings = (() => {
 
   // what kin runs on, and what the settings would change it to
   const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash" };
-  const KEYS = [["openai", "OpenAI", "for its models and the trail's embeddings"], ["anthropic", "Anthropic", "for Claude"],
+  const KEYS = [["openai", "OpenAI", "for its models, and for matching by meaning"], ["anthropic", "Anthropic", "for Claude"],
     ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for classifying and deciding"],
     ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
   let now = {}, want = {}, lists = null, have = {}, addresses = {}, moved = false;
@@ -129,7 +129,7 @@ const Settings = (() => {
     input.addEventListener("change", save);
     row.append(b, input);
     const k = MODEL_KEY[p];
-    const key = k ? keyRow(k, "Key", have[k] ? "kept" : "needed for its models") : Object.assign(document.createElement("div"), { className: "row note", textContent: "No key: Ollama on this Mac needs none." });
+    const key = k ? keyRow(k, "Key", have[k] ? "saved" : "needed for its models") : Object.assign(document.createElement("div"), { className: "row note", textContent: "No key: Ollama on this Mac needs none." });
     $("s-provider").replaceChildren(row, said, key);
   }
 
@@ -139,7 +139,7 @@ const Settings = (() => {
   function keyRow(p, label, why) {
       const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
       row.className = "row"; b.textContent = label;
-      note.textContent = saved === p ? "Saved" : have[p] && why !== "kept" ? `kept, ${why}` : why;
+      note.textContent = saved === p ? "Saved" : have[p] && why !== "saved" ? `saved, ${why}` : why;
       const act = document.createElement("button"); act.className = "quiet"; act.textContent = have[p] ? "Replace" : "Add";
       act.addEventListener("click", () => {
         if (row.nextElementSibling && row.nextElementSibling.classList.contains("paste")) return;

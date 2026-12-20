@@ -58,6 +58,9 @@ body.busy #leave { opacity: 0; pointer-events: none; }
 @keyframes gist-out { from { opacity: 1; filter: none; transform: none; } to { opacity: 0; filter: blur(7px); transform: translate(var(--dx), var(--dy)); } }
 /* centred while it fits; a long answer starts at the top and scrolls, never cut off above */
 main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 150px; overflow-y: auto; scrollbar-gutter: stable both-edges; }
+/* a long answer scrolls under the line you type into: it fades out above it, never runs beneath its words */
+main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px)); }
 #centre { width: min(640px, 100%); display: grid; margin: auto; }
 #stage, #thinking { grid-area: 1 / 1; }
 /* while kin works the middle stays empty and keeps its place, so nothing jumps */
@@ -109,6 +112,7 @@ body.dragging #composer { opacity: 1; }
   text-decoration-color: color-mix(in srgb, var(--accent) 30%, transparent); transition: text-decoration-color var(--fade) ease; }
 .say a:hover, td a:hover { text-decoration-color: var(--accent); }
 .ask h2, .show h2 { font-size: 22px; font-weight: 300; color: var(--ink); letter-spacing: -.01em; margin: 0 0 1em; }
+.ask .draft { color: var(--soft); white-space: pre-wrap; max-height: 14em; overflow: auto; margin: -.4em 0 1.4em; font-size: 15px; line-height: 1.5; }
 .ask label { display: block; margin: 0 0 1.1em; }
 .ask label span { display: block; font-size: 14px; color: var(--soft); margin-bottom: .3em; }
 .ask input, .ask textarea, .ask select {
@@ -394,6 +398,9 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 #cues .at.on { opacity: .55; filter: blur(0); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
 /* what the newest answer was about stands out until the next */
 #cues .at.on.lit, #cues .at.on:hover { opacity: 1; }
+/* an event whose time has come: full strength, its mark in the accent, until it is ticked */
+#cues .at.on.due { opacity: 1; }
+#cues .at.due .face { color: var(--accent); border-color: var(--accent); transition: color var(--fade) ease, border-color var(--fade) ease; }
 /* under the hand a thing comes forward: its name in kin's ink, its ring a little firmer */
 #cues .at.on:hover .name, #cues .at.minded .name { color: var(--ink); }
 #cues .at.on:hover .face.marked:not(.photo), #cues .at.minded .face.marked:not(.photo) { box-shadow: inset 0 0 0 1px var(--soft); }
@@ -500,7 +507,7 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
    form out of blur and dissolve back; a change re-forms in place; a pin being looked up again breathes softly. */
 /* pins sit like widgets with no box: two columns down the right edge, small taking one place, medium a row, large
    two rows; margins and space do the work a frame would */
-#pins { position: fixed; right: 28px; top: 50%; transform: translateY(-50%); width: 236px; display: grid;
+#pins { position: fixed; right: 28px; top: 50%; transform: translateY(-50%); width: 264px; display: grid;
   grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(84px, auto); grid-auto-flow: row dense; gap: 26px 20px;
   z-index: 4; pointer-events: none; }
 #pins .pin { grid-column: span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right;
@@ -509,7 +516,8 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 #pins .pin[data-size="large"] { grid-row: span 2; flex-direction: column; align-items: flex-end; gap: 10px; }
 #pins .pin[data-link]:not([data-link=""]), #pins .pin[data-on]:not([data-on=""]) { cursor: pointer; }
 #pins .words { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
-#pins .k, #pins .v, #pins .s { max-width: 100%; overflow-wrap: break-word; text-wrap: balance; }
+/* words wrap whole: a word is never cut in two ("overca…"); one too long for the pin shrinks to fit instead */
+#pins .k, #pins .v, #pins .s { max-width: 100%; overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance; }
 /* the main line is a reading, a headline at most: two lines, then it ends */
 #pins .v { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #pins .pin.spill { display: none; }
@@ -523,7 +531,8 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 #pins .pin[data-size="small"] .v { font-size: 17px; }
 #pins .pin[data-size="large"] .v { font-size: 28px; }
 #pins .pin[data-until]:not([data-until=""]) .v { font-variant-numeric: tabular-nums; }
-#pins .pin.done .v { color: var(--soft); }
+#pins .pin.done .v { color: var(--accent); }
+#pins .pin.done.on { opacity: 1; }
 #pins .pin.on { opacity: .55; filter: blur(0); }
 #pins .pin.on:hover { opacity: 1; }
 body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover) { opacity: .22; }
@@ -549,3 +558,19 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover) { opacity: .22;
 /* watching (ADR 0032): while they work elsewhere the room is a little quieter, the thread saying what kin sees them
    doing; it comes back to full as they return */
 body.away main, body.away #composer { opacity: .5; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
+
+/* a grave question (forgetting a lot): the room a shade darker and warmer, the pins and cues stepped back; all of it
+   comes back as it was once the question is answered or put away */
+body.grave { background: color-mix(in srgb, var(--bg) 92%, rgb(150 70 50)); transition: background-color 900ms ease; }
+#pins, #cues { transition: opacity var(--fade) ease, filter var(--fade) ease; }
+body.grave #pins, body.grave #cues, body:has(#settings.on) #pins, body:has(#settings.on) #cues,
+body:has(#settings.on) #thread { opacity: 0; filter: blur(6px); }
+body.grave #pins *, body.grave #cues * { pointer-events: none !important; }
+body.grave .ask .draft { color: var(--ink); opacity: .7; }
+
+/* a ticked item on a list: struck through and faded, still readable */
+.say li.done { color: var(--soft); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--soft) 70%, transparent); }
+
+/* a guess is kin's suggestion, not their words: a small key after it says Tab takes it */
+#guess:not(.echo):not(.sent):not(:empty)::after { content: "tab"; margin-left: .6em; padding: 0 .4em; font-size: 11px; letter-spacing: .04em;
+  vertical-align: .25em; color: var(--soft); border: 1px solid var(--line); border-radius: 4px; }

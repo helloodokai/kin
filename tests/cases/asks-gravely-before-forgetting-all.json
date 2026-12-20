@@ -1,0 +1,50 @@
+{
+ "name": "asks-gravely-before-forgetting-all",
+ "turns": [
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Lives in Bath",
+     "from": "told"
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Has a cat called Miso",
+     "from": "told"
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Works as a nurse",
+     "from": "told"
+    }
+   }
+  },
+  {
+   "text": "Delete everything you know about me",
+   "now": "2026-12-17T09:00"
+  },
+  {
+   "yes": true
+  }
+ ],
+ "screen": [],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'about'",
+   "is": "0"
+  },
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'asking'",
+   "is": "0"
+  }
+ ]
+}

@@ -444,13 +444,15 @@ pub fn model_key(provider: str) -> str
 pub fn unanswered(provider: str, key_missing: bool, address: str) -> str
   example unanswered("ollama-cloud", true, "") == "Ollama cloud needs its key. Add it in the settings, under the provider, then say go on."
   example unanswered("ollama", false, "http://127.0.0.1:11434") == "Ollama on this Mac did not answer. Check that it is running, then say go on."
+  example unanswered("ollama-cloud", false, "http://127.0.0.1:11434/v1/embeddings") == "Ollama on this Mac did not answer. Check that it is running, then say go on."
   example unanswered("openai", false, "https://api.groq.com/openai/v1/chat/completions") == "The model at api.groq.com did not answer. Check its address and key in the settings, then say go on."
   example unanswered("ollama-cloud", false, "https://ollama.com/v1/chat/completions") == "Ollama cloud did not answer. Check its key in the settings, then say go on."
   example unanswered("openai", false, "https://api.openai.com") == "OpenAI did not answer. Check its key in the settings, then say go on."
 {
     if key_missing { return f"{provider_name(provider)} needs its key. Add it in the settings, under the provider, then say go on."; }
     let at = host_label(address);
-    if at == "this Mac" { return f"{provider_name(provider)} on this Mac did not answer. Check that it is running, then say go on."; }
+    // what runs here is always Ollama on this Mac, whichever provider answers the rest (matching by meaning can be)
+    if at == "this Mac" { return "Ollama on this Mac did not answer. Check that it is running, then say go on."; }
     if at == host_label(own_address(provider)) { return f"{provider_name(provider)} did not answer. Check its key in the settings, then say go on."; }
     return f"The model at {at} did not answer. Check its address and key in the settings, then say go on.";
 }

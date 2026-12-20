@@ -68,7 +68,9 @@ const Blocks = (() => {
       if (item) {
         endPara();
         if (!list) { list = el(/^\s*\d/.test(line) ? "ol" : "ul"); box.append(list); }
-        const li = el("li"); inline(li, item[1]); list.append(li);
+        // a ticked item ("Eggs (done)", "[x] Eggs") looks ticked, struck through and faded, not written so
+        const ticked = item[1].match(/^\[[xX]\]\s+(.*)$/) || item[1].match(/^(.*?)\s*\((?:done|ticked)\)$/i);
+        const li = el("li", ticked ? "done" : null); inline(li, ticked ? ticked[1] : item[1].replace(/^\[ \]\s+/, "")); list.append(li);
         continue;
       }
       list = null;
@@ -441,6 +443,8 @@ const Blocks = (() => {
     const form = el("form", "ask");
     // a short title is a heading; a long one (often steps with links) is read like an answer
     if (b.title) form.append(b.title.length > 90 || b.title.includes("](") ? rich("say", b.title) : el("h2", null, b.title));
+    // what goes, word for word (a draft to type, a note to send), under the question
+    if (b.text && !(b.fields || []).length) form.append(el("p", "draft", b.text));
     const inputs = [];
     for (const f of b.fields || []) {
       const label = el("label");

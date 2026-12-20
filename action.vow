@@ -25,11 +25,14 @@ pub fn action_fit(o: str) -> str uses Alloc
   example action_fit("{\"action\": \"say\", \"text\": \"Hi\", \"odd\": {\"a\": 1}}") == "{\"action\": \"say\", \"text\": \"Hi\", \"odd\": {\"a\": 1}}"
   example json_str(action_fit("{\"action\": \"put\", \"kind\": \"table\", \"doc\": {\"columns\": [\"a\"], \"rows\": []}}"), "body", "") == "{\"columns\": [\"a\"], \"rows\": []}"
   example json_i64(action_fit("{\"action\": \"put\", \"kind\": \"table\", \"doc\": {\"columns\": [\"a\"], \"rows\": []}}"), "doc", 0) == 0
+  example json_str(action_fit("{\"action\": \"make\", \"title\": \"A smile\", \"formation\": \"<svg></svg>\"}"), "action", "") == "say"
 {
     // the thing itself written where its number goes ("doc": {...}) is its body
     let thing = json_raw(o, "doc").trim();
     let o2 = if thing.starts_with("{") and json_raw(o, "body") == "" { set_field(set_field(o, "body", thing), "doc", "null") } else { o };
-    return kind_guessed(fitted(o2, json_schema(action_shape())));
+    // a make with a formation and no page is the flock forming it: a say
+    let o3 = if json_str(o2, "action", "") == "make" and json_str(o2, "formation", "") != "" and json_str(o2, "html", "") == "" { set_field(o2, "action", "\"say\"") } else { o2 };
+    return kind_guessed(fitted(o3, json_schema(action_shape())));
 }
 
 // a new thing put with no kind is given the one its shape plainly is: a time is an event, items a list

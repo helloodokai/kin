@@ -18,7 +18,8 @@ that changes how kin looks or moves follows it, and changes it in the same commi
 Low to zero interface: a blank screen that grows only as far as the moment needs (SPEC section 9).
 Things form and dissolve, never pop in. kin can look at the window you were in when you ask
 (ADR 0015), and while it runs it is always watching, from its perch in the menu bar, and offers help when it can (ADR 0032).
-Video comes later, in the same places on the screen. kin acts in another app only on a yes to that one thing.
+Video comes later, in the same places on the screen. kin uses the person's apps as they would to do what they ask (search, open, find; ADR 0037), and sends, posts or
+changes anything in another app only on a yes to that one thing.
 
 ## The loop
 

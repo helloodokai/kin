@@ -223,13 +223,17 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings .made svg { width: 10px; height: 10px; overflow: visible; fill: none; stroke-width: 8.57; }
 #settings .made .ink { stroke: currentColor; }
 #settings .made .arc { stroke: var(--accent); }
-/* the settings take the whole window, as an app does: the groups (thinking, what kin reaches, you) share its width
-   side by side, one under another when narrow, and the window scrolls only when they are taller than it */
+/* the settings take the whole window, as an app does, in one calm column: what you'd change most days, then
+   More, which opens the rest in place; the window scrolls only when they are taller than it */
 #settings dl {
-  margin: 0; padding: clamp(56px, 9vh, 112px) clamp(28px, 6vw, 112px) clamp(64px, 9vh, 112px); box-sizing: border-box; font-size: 15px;
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 0 clamp(32px, 5vw, 96px); align-content: start; align-items: start;
+  margin: 0 auto; width: min(520px, 100%); padding: clamp(56px, 11vh, 120px) clamp(28px, 6vw, 48px) clamp(64px, 9vh, 112px); box-sizing: border-box; font-size: 15px;
 }
-#settings .group > dt:first-child { margin-top: 0; }
+#settings dl > dt:first-child { margin-top: 0; }
+#settings .more { margin-top: 1.8em; }
+#s-more { display: none; }
+#settings.more #s-more { display: block; animation: more-in var(--fade) ease both; }
+#settings.more .more { display: none; }
+@keyframes more-in { from { opacity: 0; transform: translateY(-4px); } }
 #settings dt { color: var(--soft); font-size: 13px; margin-top: 1.1em; }
 #settings dd { margin: .15em 0 0; overflow-wrap: anywhere; }
 #settings .hint { color: var(--soft); font-size: 13px; margin-top: 2em; }

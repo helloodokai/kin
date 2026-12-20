@@ -349,6 +349,9 @@ pub fn plain_say(text: str) -> str uses Alloc
   example json_str(plain_say("Here's Tom.\n(cue: [{what: \"#42\"}])"), "text", "") == "Here's Tom."
   example json_str(plain_say("Canberra. (feel calm)"), "text", "") == "Canberra."
   example plain_say("I'll put it on {a list} for you") != ""
+  example plain_say("kindfetch, urlhttps://feeds.bbci.co.uk/news/rss.xml") == ""
+  example plain_say("actionsearch, queryUK supermarkets") == ""
+  example plain_say("The kind thing is to fetch it for her.") != ""
 {
     // kin's own workings in brackets at either end ("(feel calm)") come off first: the words around them stand
     let t = without_workings(text.trim());
@@ -358,12 +361,15 @@ pub fn plain_say(text: str) -> str uses Alloc
     // an action named in brackets before words ("(put as a list)Added oat milk") or a document's heading is a
     // muddled action, not words: it is asked for again
     if t.starts_with("# ") { return ""; }
-    // an action's name leading fields that could not be read ("fetch: url: ...", "fetch\nurl: ...")
+    // an action's name leading fields that could not be read ("fetch: url: ...", "fetch\nurl: ..."), or an action
+    // with all its quotes, colons and braces lost ("kindfetch, urlhttps://...")
     let schema0 = json_schema(action_shape());
     for i in 0..json_len(schema0, "properties.action.enum") {
         let name = json_str(schema0, f"properties.action.enum.{i}", "");
         if name != "" and name != "say" and (t.starts_with(f"{name}:") or t.starts_with(f"{name}\n") or t.starts_with(f"{name},")) { return ""; }
+        if name != "" and (t.starts_with(f"kind{name}") or t.starts_with(f"action{name}")) { return ""; }
     }
+    if t.contains("urlhttp") { return ""; }
     // an action's name run into its fields written another way ("search{'query': ...}")
     let brace = t.find("{");
     if brace > 1 and brace < 12 {

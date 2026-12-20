@@ -21,7 +21,14 @@ html, body { height: 100%; margin: 0; }
    room that feels a little warmer or cooler */
 @property --mood { syntax: "<color>"; inherits: true; initial-value: rgb(128 128 128); }
 @property --mood-amt { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-:root { transition: --mood 6s ease, --mood-amt 6s ease; }
+/* kin's colour (ADR 0035): its five colours are registered so a change of colour is a slow glide, the whole room
+   at once, never a cut */
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #f6f5f2; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #1d1d1b; }
+@property --soft { syntax: "<color>"; inherits: true; initial-value: #8a8984; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #e2e0da; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #3d6b5a; }
+:root { transition: --mood 6s ease, --mood-amt 6s ease, --bg 1.6s ease, --ink 1.6s ease, --soft 1.6s ease, --line 1.6s ease, --accent 1.6s ease; }
 body {
   background: var(--bg);
   background: color-mix(in srgb, var(--bg) calc(100% - var(--mood-amt)), var(--mood)); color: var(--ink);
@@ -78,7 +85,8 @@ main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), t
 #stage.in { opacity: 0; transform: translateY(6px); transition: none; }
 /* kin's presence lives on the whole screen, above everything and touching nothing: a breathing cloud of motes
    that moves out of the way of what you need. The person's marks are crisp and solid; kin's are soft. */
-#kin { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5; }
+#kin { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5;
+  transition: opacity 1.4s cubic-bezier(.4, 0, .2, 1); }
 #composer { position: relative; }
 #held { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translate(-50%, 6px); display: flex; align-items: center; gap: 10px;
   font-size: 13px; color: var(--soft); opacity: 0; transition: opacity var(--fade) ease, transform var(--fade) ease; white-space: nowrap; }
@@ -435,7 +443,7 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 /* close by: the name over its why, level with the thing, forming out of blur; the others never move */
 #cues .words { display: grid; gap: 2px; max-width: 260px; opacity: 0; filter: blur(4px); transform: translateX(-6px); pointer-events: none;
   transition: opacity .22s ease, filter .22s ease, transform .22s ease; }
-#cues .at.on:hover .words, #cues .at.on:focus-within .words { opacity: 1; filter: none; transform: none; pointer-events: auto;
+#cues .at.on:hover .words, #cues .at.on:focus-within .words, #cues .at.on.pointed .words { opacity: 1; filter: none; transform: none; pointer-events: auto;
   transition: opacity .4s ease .06s, filter .4s ease .06s, transform .5s cubic-bezier(.2, .7, .2, 1) .06s; }
 /* opened: the detail says all of it, so the words beside the thing stand down */
 #cues .at.minded .words, #cues .at.minded .drop { opacity: 0 !important; pointer-events: none; }
@@ -562,7 +570,7 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
   transition: opacity .22s ease, filter .22s ease, transform .22s ease; }
 /* the headline drifts out from its icon a breath after the pointer arrives, so sweeping down the column does not
    flash every one; it goes quicker than it comes */
-#pins .pin.on:hover .words, #pins .pin.on:focus-within .words, #pins .pin.on.done .words { opacity: 1; filter: none; transform: none;
+#pins .pin.on:hover .words, #pins .pin.on:focus-within .words, #pins .pin.on.done .words, #pins .pin.on.pointed .words { opacity: 1; filter: none; transform: none;
   transition: opacity .4s ease .06s, filter .4s ease .06s, transform .5s cubic-bezier(.2, .7, .2, 1) .06s; }
 #pins .pin.minded .words { opacity: 0 !important; }
 #pins .k { font-size: 12px; letter-spacing: .02em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -610,3 +618,21 @@ body.grave .ask .draft { color: var(--ink); opacity: .7; }
 /* a guess is kin's suggestion, not their words: a small key after it says Tab takes it */
 #guess:not(.echo):not(.sent):not(:empty)::after { content: "tab"; margin-left: .6em; padding: 0 .4em; font-size: 11px; letter-spacing: .04em;
   vertical-align: .25em; color: var(--soft); border: 1px solid var(--line); border-radius: 4px; }
+/* swatches kin offers (ADR 0035): soft round colours a margin under its words, forming one after another out of
+   blur; near, one lifts a little and gains a fine ring; picked, the ring stays, in ink */
+.swatches { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 22px; }
+.swatch { all: unset; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; background: var(--c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), 0 0 0 0 var(--bg), 0 0 0 0 transparent;
+  animation: swatch-in .7s cubic-bezier(.2, .7, .2, 1) calc(120ms + var(--i, 0) * 60ms) both;
+  transition: transform .45s cubic-bezier(.2, .7, .2, 1), box-shadow .35s ease; }
+@keyframes swatch-in { from { opacity: 0; filter: blur(4px); transform: translateY(4px) scale(.92); } }
+.swatch:hover, .swatch:focus-visible { transform: scale(1.08);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), 0 0 0 3px var(--bg), 0 0 0 4px var(--soft); }
+.swatch.picked { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), 0 0 0 3px var(--bg), 0 0 0 4.5px var(--ink); }
+.swatch:active { transform: scale(.96); transition-duration: .12s; }
+/* the flock's setting (ADR 0036): a hairline in soft with a small round in ink, nothing more */
+#settings .flock input[type=range] { -webkit-appearance: none; appearance: none; width: 180px; height: 18px; background: none; margin: 0; cursor: pointer; }
+#settings .flock input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--soft); }
+#settings .flock input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5.5px;
+  border-radius: 50%; background: var(--ink); transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+#settings .flock input[type=range]:hover::-webkit-slider-thumb, #settings .flock input[type=range]:active::-webkit-slider-thumb { transform: scale(1.2); }

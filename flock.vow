@@ -1,0 +1,67 @@
+// The flock's own settings and temper, and where it points (ADR 0036). How visible it is (opacity, 0 to 100) and
+// how big (small, medium, standard, large) are the person's, by asking or in the settings. Its temper (pace, spread,
+// curl, hidden away) is the model's to set when they ask ("calm down", "cheer up", "hide"), over the feeling and
+// the activity, which still move it. And it is useful: asked where something is, it flies there and points.
+
+// the sizes the flock can be
+pub fn flock_size(s: str) -> bool
+  example flock_size("small")
+  example flock_size("standard")
+  example not flock_size("huge")
+{
+    return s == "small" or s == "medium" or s == "standard" or s == "large";
+}
+
+fn clamped(v: f64, lo: f64, hi: f64) -> f64
+  example clamped(5.0, 0.2, 3.0) == 3.0
+  example clamped(0.1, 0.2, 3.0) == 0.2
+  example clamped(1.5, 0.2, 3.0) == 1.5
+{
+    if v < lo { return lo; }
+    if v > hi { return hi; }
+    return v;
+}
+
+// the flock changes in an object (the model's `flock`, or the page's whole setting), made safe: only known parts,
+// each in its range; "" when there is none
+pub fn flock_of(a: str, field: str) -> str uses Alloc
+  example flock_of("{\"flock\": {\"opacity\": 140, \"size\": \"large\"}}", "flock") == "{\"opacity\": 100, \"size\": \"large\"}"
+  example flock_of("{\"flock\": {\"pace\": 9.0, \"hide\": true}}", "flock") == "{\"pace\": 3.0, \"hide\": true}"
+  example flock_of("{\"flock\": {\"size\": \"huge\"}}", "flock") == ""
+  example flock_of("{}", "flock") == ""
+{
+    var out = list(str);
+    if json_has(a, f"{field}.opacity") {
+        let o = json_i64(a, f"{field}.opacity", 100);
+        out.push(f"\"opacity\": {if o < 0 { 0 } else if o > 100 { 100 } else { o }}");
+    }
+    let size = json_str(a, f"{field}.size", "");
+    if flock_size(size) { out.push(f"\"size\": {json_quote(size)}"); }
+    if json_has(a, f"{field}.pace") { out.push(f"\"pace\": {clamped(json_f64(a, f"{field}.pace", 1.0), 0.2, 3.0)}"); }
+    if json_has(a, f"{field}.wide") { out.push(f"\"wide\": {clamped(json_f64(a, f"{field}.wide", 1.0), 0.5, 2.0)}"); }
+    if json_has(a, f"{field}.bend") { out.push(f"\"bend\": {clamped(json_f64(a, f"{field}.bend", 1.0), 0.5, 2.0)}"); }
+    if json_has(a, f"{field}.hide") { out.push(f"\"hide\": {if json_bool(a, f"{field}.hide", false) { "true" } else { "false" }}"); }
+    if json_bool(a, f"{field}.reset", false) { out.push("\"reset\": true"); }
+    if out.len == 0 { return ""; }
+    return f"{{{join(out, ", ")}}}";
+}
+
+// a say block with the flock's change and where it points added, when the model gave them; as it was otherwise
+pub fn with_flock(block: str, a: str) -> str uses Alloc
+  example with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{}") == "{\"type\": \"say\", \"text\": \"There\"}"
+  example json_str(with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{\"point\": \"weather\", \"open\": true}"), "point", "") == "weather"
+  example json_bool(with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{\"point\": \"weather\", \"open\": true}"), "open", false)
+  example json_i64(with_flock("{\"type\": \"say\", \"text\": \"Fainter\"}", "{\"flock\": {\"opacity\": 40}}"), "flock.opacity", 0) == 40
+{
+    if json_str(block, "type", "") != "say" { return block; }
+    var more = list(str);
+    let f = flock_of(a, "flock");
+    if f != "" { more.push(f"\"flock\": {f}"); }
+    let point = json_str(a, "point", "").trim();
+    if point != "" and point.len <= 80 {
+        more.push(f"\"point\": {json_quote(point)}");
+        if json_bool(a, "open", false) { more.push("\"open\": true"); }
+    }
+    if more.len == 0 { return block; }
+    return f"{block[0..block.len - 1]}, {join(more, ", ")}}}";
+}

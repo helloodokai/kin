@@ -25,7 +25,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   layer.width = layer.height = BOX * dpr;
   // U spaces the flock; D sizes each bird and the soft body's blur, so the flock can spread wide with birds
   // that stay small
-  const U = 3.2 * dpr * scale, D = 1.8 * dpr * scale;
+  // both scale with the flock's size (ADR 0036), eased, so a change of size is a slow swell or settling, never a jump
+  const U0 = 3.2 * dpr * scale, D0 = 1.8 * dpr * scale;
+  let U = U0, D = D0, big = 1, bigWant = 1;
   // the soft body: the motes blurred by about r pixels, on a canvas of its own just under this one. WebKit, which
   // draws kin's window, has no canvas blur filter, but blurs any element with CSS: a true soft blur, the same in
   // every engine. It follows this canvas's place and opacity, and goes when kin stops.
@@ -187,6 +189,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     then = now;
     const ease = (c) => 1 - Math.pow(1 - c, step), dt = step / 60;
     if (++frame % 60 === 0) ink = inkNow();
+    big = glide("big", big, bigWant, 1.6, dt); U = U0 * big; D = D0 * big;
     k = glide("k", k, want[0], 1.2, dt);
     o = glide("o", o, want[1], 0.8, dt);
     d = glide("d", d, want[2], want[2] > d ? 6 : 0.8, dt);   // loosening is slow, gathering is quick
@@ -523,6 +526,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       dashing = { from: [hx, hy], t0: performance.now(), ms: Math.min(600, 340 + Math.hypot(x - hx, y - hy) * 0.18) };
       homeX = x; homeY = y; quick = 1; rush();
     },
+    // how big the flock is (ADR 0036): 1 as it was made, smaller or larger, eased in
+    size(s) { bigWant = s; grown(Math.round(900 * scale * Math.max(1, s))); },
     // a share of the flock (0 to 1) is away in parts that split off, so that much of it fades here; 0 when all are home
     lend(share) { lent = share; },
     stop() { alive = false; removeEventListener("resize", fit); soft.remove(); },

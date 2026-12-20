@@ -382,6 +382,21 @@ async function pinFormation(el, svg) {
   const r = el.getBoundingClientRect();
   formation(await Formations.matrix(svg, r.left - 120, r.top + r.height / 2, 96), 2600);
 }
+// the column changes (one taken down, one arriving, one stepping out of view): the rest glide to their new places
+// rather than jumping there
+function pinsGlide(change) {
+  const was = new Map([...pinsEl.querySelectorAll(".pin")].map((el) => [el, el.getBoundingClientRect().top]));
+  change();
+  for (const el of pinsEl.querySelectorAll(".pin")) {
+    if (!was.has(el)) continue;
+    const dy = was.get(el) - el.getBoundingClientRect().top;
+    if (Math.abs(dy) < 1) continue;
+    el.style.transition = "none";
+    el.style.transform = `translateY(${dy}px)`;
+    el.getBoundingClientRect();
+    el.style.transition = el.style.transform = "";
+  }
+}
 async function keepPins() {
   if (typeof vow === "undefined") return;
   let items = [];
@@ -389,15 +404,16 @@ async function keepPins() {
   const ids = new Set(items.map((p) => String(p.id)));
   for (const el of pinsEl.querySelectorAll(".pin:not(.going)")) {
     if (ids.has(el.dataset.id)) continue;
+    if (recalling === el) outOfMind();
     el.classList.add("going");
     el.classList.remove("on");
-    setTimeout(() => el.remove(), FADE);
+    setTimeout(() => pinsGlide(() => { el.remove(); pinsFit(); }), FADE);
   }
   for (const p of items) {
     let el = pinsEl.querySelector(`.pin[data-id="${p.id}"]:not(.going)`);
     if (el) pinNow(el, p);
     else {
-      el = pinThing(p); pinsEl.append(el); el.getBoundingClientRect(); el.classList.add("on");
+      el = pinThing(p); pinsGlide(() => pinsEl.append(el)); el.getBoundingClientRect(); el.classList.add("on");
       if (pinsKnown && pinPicture(p)) pinFormation(el, pinPicture(p));
     }
     if (p.stale) freshen(p);
@@ -415,45 +431,66 @@ function pinsFit() {
   }
 }
 addEventListener("resize", pinsFit);
-// one pin, a widget with no box: a small, medium or large place on the right edge holding its word, what it is now,
-// the line under it, and its icon beside what it is now, the height of that line (an image, so nothing in it runs). Tapped, it opens the page it
-// comes from; under the hand, a soft way to take it down
+// one pin, as a cue is on the other edge: at rest only its icon; come near, a peek forms beside it (what it is, what
+// it is now, and the line that says the most about it: the rain stopping at 3, who scored, who wrote), enough to
+// know without opening it; clicked anywhere, it opens beside it with all it knows and its choices
 function pinThing(p) {
   const el = Blocks.el("div", "pin");
   el.dataset.id = String(p.id);
+  const face = Blocks.el("button", "face");
+  face.type = "button";
+  face.setAttribute("aria-label", `${p.what}: open`);
   const pic = Blocks.el("img", "pic");
   pic.alt = "";
-  const words = Blocks.el("div", "words");
-  // the icon sits on the main line, beside what it is now, never centred on the whole pin
-  const main = Blocks.el("div", "main");
-  main.append(Blocks.el("span", "v", ""), pic);
-  words.append(Blocks.el("span", "k", p.what), main, Blocks.el("span", "s", ""));
-  const drop = Blocks.el("button", "drop", "take down");
-  drop.type = "button";
-  drop.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    el.classList.remove("on");
-    await wait(700);
-    await vow.unpin(p.id);
-    keepPins();
-  });
-  // tapped: the page it comes from opens; one on their own thing is cued in the conversation instead
-  el.addEventListener("click", async () => {
-    if (el.dataset.link) return window.open(el.dataset.link);
-    if (!el.dataset.on) return;
-    notice(el, 1600);
-    await vow.cue(Number(el.dataset.on.slice(1)));
-    keepCues();
-  });
-  words.append(drop);
-  el.append(words);
+  face.append(pic);
+  const words = Blocks.el("span", "words");
+  words.append(Blocks.el("span", "k", p.what), Blocks.el("span", "v", ""), Blocks.el("span", "s", ""));
+  el.append(words, face);
+  el.addEventListener("click", () => { if (recalling === el) outOfMind(); else pinToMind(el); });
   pinDressed(el, p);
   return el;
+}
+// a pin opened: what it is, what it is now, the line under it and where it comes from, then its choices. Open asks kin
+// for the whole of it now (the weather in full, every score, the latest mail), as if they had asked
+function pinToMind(el) {
+  const p = el.p;
+  markMinded(el);
+  recallEl.className = "pinned";
+  const parts = [Blocks.el("p", "why", p.what), Blocks.el("p", "title", el.querySelector(".v").textContent)];
+  if (p.line) parts.push(Blocks.el("p", "facts", p.line));
+  if (p.link) {
+    const from = Blocks.el("a", "from", new URL(p.link, location.href).hostname.replace(/^www\./, ""));
+    from.href = p.link;
+    from.addEventListener("click", (ev) => { ev.preventDefault(); window.open(p.link); });
+    parts.push(from);
+  }
+  const nav = Blocks.el("nav", "choices");
+  nav.append(
+    choice("drop", `Take ${p.what} down`, () => takeDown(el)),
+    Blocks.el("span", "gap"),
+    choice("open", "Open in kin", () => { outOfMind(); openPin(el); }),
+    choice("shut", "Close", outOfMind));
+  parts.push(nav);
+  placeRecall(el, parts, "right");
+}
+// opened in kin: one on their own thing is cued in the conversation; anything else is asked for again, in full
+async function openPin(el) {
+  const p = el.p;
+  if (el.dataset.on) { notice(el, 1600); await vow.cue(Number(el.dataset.on.slice(1))); return keepCues(); }
+  if (!composing.disabled) go({ text: p.ask ? `${p.ask}, in full` : `Show me ${p.what} in full` });
+}
+async function takeDown(el) {
+  if (recalling === el) outOfMind();
+  el.classList.remove("on");
+  await wait(700);
+  await vow.unpin(Number(el.dataset.id));
+  keepPins();
 }
 // a pin's picture: the icon kin named from the set (Lucide), else none
 const pinPicture = (p) => Icons.svg(p.icon || "");
 // a pin's size, picture, link and countdown, and its words
 function pinDressed(el, p) {
+  el.p = p;
   el.dataset.size = p.size || "medium";
   el.dataset.link = p.link || "";
   el.dataset.until = p.until || "";
@@ -461,14 +498,7 @@ function pinDressed(el, p) {
   el.dataset.on = p.on || "";
   pinInk(el);
   el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
-  el.querySelector(".s").textContent = p.line;
-  requestAnimationFrame(() => pinFits(el));
-}
-// a word too long for its pin is set a little smaller until it fits, never cut
-function pinFits(el) {
-  const v = el.querySelector(".v");
-  v.style.fontSize = "";
-  for (let size = parseFloat(getComputedStyle(v).fontSize); v.scrollWidth > v.clientWidth + 1 && size > 12; size -= 1) v.style.fontSize = `${size - 1}px`;
+  el.querySelector(".s").textContent = p.line || "";
 }
 // a pin's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
 function pinInk(el) {
@@ -485,8 +515,8 @@ new MutationObserver(reInk).observe(document.documentElement, { attributes: true
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 // a pin as it is now: what changed dissolves and forms again in place
 function pinNow(el, p) {
-  const v = el.querySelector(".v"), s = el.querySelector(".s");
-  const same = (p.until ? el.dataset.until === p.until : v.textContent === p.value) && s.textContent === p.line;
+  const v = el.querySelector(".v");
+  const same = (p.until ? el.dataset.until === p.until : v.textContent === p.value) && (el.p.line || "") === (p.line || "");
   if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
   el.classList.add("changing");
   setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); }, 320);
@@ -514,6 +544,7 @@ setInterval(() => {
     if (over > TIMER_RESTS && !el.dataset.going) {
       el.dataset.going = "1";
       el.classList.remove("on");
+      if (recalling === el) outOfMind();
       setTimeout(async () => { await vow.unpin(Number(el.dataset.id)); keepPins(); }, 700);
     }
   }
@@ -614,9 +645,13 @@ function looked(m) {
 // the page's own colour, with close and let go beneath; it stays until closed, Esc, or a click elsewhere
 const recallEl = document.getElementById("recall");
 let recalling = null;
-function bringToMind(at, it) {
+// the one opened, cue or pin, is marked so its hover words step aside for the detail
+function markMinded(at) {
   recalling = at;
-  for (const el of cuesEl.querySelectorAll(".at")) el.classList.toggle("minded", el === at);
+  for (const el of document.querySelectorAll("#cues .at, #pins .pin")) el.classList.toggle("minded", el === at);
+}
+function bringToMind(at, it) {
+  markMinded(at);
   // first, in kin's soft voice, why it is here: what kin wrote when it was cued, or that it is kept
   const parts = [];
   const why = whyOf(it);
@@ -663,6 +698,7 @@ function bringToMind(at, it) {
 // its choices, thin icons that say their words as they are come near; the cross always means let go
 const ICON = {
   close: '<path d="m15 18-6-6 6-6"/>',
+  shut: '<path d="m9 18 6-6-6-6"/>',
   open: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
   drop: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
@@ -683,16 +719,24 @@ function showRecall(at, parts) {
     Blocks.el("span", "gap"),
     choice("drop", `Let go of ${it.label}`, () => letGoOf(at)));
   parts.push(nav);
+  placeRecall(at, parts, "left");
+}
+// the detail beside the one opened, cue on the left edge or pin on the right, its why level with it so the eye goes
+// straight across. Its words start (or, on the right, end) where the hover words did, so opening it moves nothing the
+// eye was on, and the conversation makes room on that side
+function placeRecall(at, parts, side) {
+  parts.forEach((el, i) => el.style.setProperty("--i", i));
   recallEl.replaceChildren(...parts);
   recallEl.hidden = false;
-  // beside the things, its why level with the one opened, so the eye goes straight across
-  const a = at.getBoundingClientRect(), h = recallEl.offsetHeight;
-  // its words start on the same line as the name did under the pointer, so opening it moves nothing the eye was on
-  const from = at.querySelector(".words").getBoundingClientRect().left;
-  recallEl.style.left = `${Math.round(from - parseFloat(getComputedStyle(recallEl).paddingLeft))}px`;
+  const a = at.getBoundingClientRect(), h = recallEl.offsetHeight, cs = getComputedStyle(recallEl);
+  const words = at.querySelector(".words").getBoundingClientRect();
+  if (side === "left") recallEl.style.left = `${Math.round(words.left - parseFloat(cs.paddingLeft))}px`;
+  else recallEl.style.left = `${Math.round(words.right + parseFloat(cs.paddingRight) - recallEl.offsetWidth)}px`;
   recallEl.style.top = `${Math.max(16, Math.min(innerHeight - h - 16, a.top - 24))}px`;
-  document.body.style.setProperty("--clear", `${Math.ceil(recallEl.getBoundingClientRect().right + 24)}px`);
-  document.body.classList.add("opened");
+  const r = recallEl.getBoundingClientRect();
+  if (side === "left") document.body.style.setProperty("--clear", `${Math.ceil(r.right + 24)}px`);
+  else document.body.style.setProperty("--clear-r", `${Math.ceil(innerWidth - r.left + 24)}px`);
+  document.body.classList.add(side === "left" ? "opened" : "opened-r");
   recallEl.getBoundingClientRect();
   recallEl.classList.add("on");
   // the flock moves off into the nearest open space, clear of these words and the answer's
@@ -703,9 +747,9 @@ function showRecall(at, parts) {
 function outOfMind() {
   if (!recalling) return;
   recalling = null;
-  for (const el of cuesEl.querySelectorAll(".minded")) el.classList.remove("minded");
+  for (const el of document.querySelectorAll(".minded")) el.classList.remove("minded");
   recallEl.classList.remove("on");
-  document.body.classList.remove("opened");
+  document.body.classList.remove("opened", "opened-r");
   setTimeout(() => { if (!recalling) recallEl.hidden = true; }, FADE + 200);
   clearTimeout(noticing); kin.attend(null); aside();
 }
@@ -1197,7 +1241,7 @@ document.addEventListener("keydown", (ev) => {
 });
 document.getElementById("note").addEventListener("click", giveUp);
 // an opened cue closes on Esc, or on a click anywhere but it and the cues
-document.addEventListener("pointerdown", (ev) => { if (recalling && !recallEl.contains(ev.target) && !cuesEl.contains(ev.target)) outOfMind(); });
+document.addEventListener("pointerdown", (ev) => { if (recalling && !recallEl.contains(ev.target) && !cuesEl.contains(ev.target) && !pinsEl.contains(ev.target)) outOfMind(); });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && recalling) return outOfMind();
   if (ev.key === "Escape" && holding) return release();

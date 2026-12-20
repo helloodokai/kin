@@ -58,9 +58,10 @@ body.busy #leave { opacity: 0; pointer-events: none; }
 @keyframes gist-out { from { opacity: 1; filter: none; transform: none; } to { opacity: 0; filter: blur(7px); transform: translate(var(--dx), var(--dy)); } }
 /* centred while it fits; a long answer starts at the top and scrolls, never cut off above */
 main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 150px; overflow-y: auto; scrollbar-gutter: stable both-edges;
-  transition: opacity var(--fade) ease, filter var(--fade) ease, padding-left .6s ease; }
-/* an opened cue takes its own room: the answer moves over only as far as it must to stay clear of it */
+  transition: opacity var(--fade) ease, filter var(--fade) ease, padding-left .6s ease, padding-right .6s ease; }
+/* an opened cue or pin takes its own room: the answer moves over only as far as it must to stay clear of it */
 body.opened main { padding-left: max(8vw, var(--clear, 0px)); }
+body.opened-r main { padding-right: max(8vw, var(--clear-r, 0px)); }
 /* a long answer scrolls under the line you type into: it fades out above it, never runs beneath its words */
 main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px));
   mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px)); }
@@ -432,9 +433,10 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 #cues .face.photo { border-radius: 10px; box-shadow: none; }
 #cues .face:not(.marked) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 17px; }
 /* close by: the name over its why, level with the thing, forming out of blur; the others never move */
-#cues .words { display: grid; gap: 2px; max-width: 260px; opacity: 0; filter: blur(4px); pointer-events: none;
-  transition: opacity .3s ease, filter .3s ease; }
-#cues .at.on:hover .words, #cues .at.on:focus-within .words { opacity: 1; filter: none; pointer-events: auto; }
+#cues .words { display: grid; gap: 2px; max-width: 260px; opacity: 0; filter: blur(4px); transform: translateX(-6px); pointer-events: none;
+  transition: opacity .22s ease, filter .22s ease, transform .22s ease; }
+#cues .at.on:hover .words, #cues .at.on:focus-within .words { opacity: 1; filter: none; transform: none; pointer-events: auto;
+  transition: opacity .4s ease .06s, filter .4s ease .06s, transform .5s cubic-bezier(.2, .7, .2, 1) .06s; }
 /* opened: the detail says all of it, so the words beside the thing stand down */
 #cues .at.minded .words, #cues .at.minded .drop { opacity: 0 !important; pointer-events: none; }
 #cues .name { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -455,6 +457,11 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
   opacity: 0; filter: blur(8px);
   transform: translateX(-8px); transition: opacity .6s ease, filter .6s ease, transform .6s ease; }
 #recall.on { opacity: 1; filter: blur(0); transform: none; pointer-events: auto; }
+/* its lines form one after another, top to bottom, a few beats apart, so the eye is led down it; closing, they go
+   together */
+#recall > * { opacity: 0; filter: blur(3px); transform: translateY(3px); transition: opacity .25s ease, filter .25s ease, transform .25s ease; }
+#recall.on > * { opacity: 1; filter: none; transform: none; transition: opacity .5s ease, filter .5s ease, transform .6s cubic-bezier(.2, .7, .2, 1);
+  transition-delay: calc(80ms + var(--i, 0) * 55ms); }
 /* an opened cue's choices: thin icons a margin under it, their words forming below them as they are come near, in the
    open space under the detail, never over its own words */
 #recall .choices { display: flex; align-items: center; gap: 6px; margin: 18px -7.5px 0; }
@@ -527,53 +534,57 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 .gathered .things .when { margin-top: 2px; font-size: 12px; color: var(--soft); letter-spacing: .02em; }
 .gathered .got.picked .when::after { content: " · in mind"; }
 
-/* pins (ADR 0029): small live things kept in view down the right edge. A word in the soft voice, what it is now in
-   ink, a line under it; faint at rest, clear under the hand, stepping further back while an answer is read. They
+/* pins (ADR 0029): small live things kept in view down the right edge, the cues' mirror. Three states, as a cue has:
+   present, only its icon, a quiet column down the edge; come near, its headline forms to the left of it, what it is
+   in the soft voice over what it is now in ink; clicked anywhere, it opens in #recall beside it with its choices.
+   A timer that is up shows its headline by itself. Nothing dims or lights: spacing and alignment do the work. They
    form out of blur and dissolve back; a change re-forms in place; a pin being looked up again breathes softly. */
-/* pins sit like widgets with no box: two columns down the right edge, small taking one place, medium a row, large
-   two rows; margins and space do the work a frame would */
-#pins { position: fixed; right: 28px; top: 50%; transform: translateY(-50%); width: 264px; display: grid;
-  grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(84px, auto); grid-auto-flow: row dense; gap: 26px 20px;
-  z-index: 4; pointer-events: none; }
-#pins .pin { grid-column: span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right;
-  opacity: 0; filter: blur(6px); transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
-#pins .pin[data-size="small"] { grid-column: span 1; flex-direction: column; align-items: flex-end; gap: 6px; }
-#pins .pin[data-size="large"] { grid-row: span 2; flex-direction: column; align-items: flex-end; gap: 10px; }
-#pins .pin[data-link]:not([data-link=""]), #pins .pin[data-on]:not([data-on=""]) { cursor: pointer; }
-#pins .words { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
-/* words wrap whole: a word is never cut in two ("overca…"); one too long for the pin shrinks to fit instead */
-#pins .k, #pins .v, #pins .s { max-width: 100%; overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance; }
-/* the main line is a reading, a headline at most: two lines, then it ends */
-#pins .v { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#pins { position: fixed; right: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column;
+  align-items: flex-end; gap: 18px; z-index: 4; pointer-events: none; }
+#pins .pin { display: flex; align-items: center; gap: 14px; min-height: 42px; cursor: pointer; pointer-events: auto;
+  opacity: 0; filter: blur(6px); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
+#pins .pin.on { opacity: .7; filter: blur(0); }
+#pins .pin.on:hover, #pins .pin.on.minded, #pins .pin.on.done { opacity: 1; }
+body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):not(.done) { opacity: .22; }
+#pins .pin.going { pointer-events: none; }
 #pins .pin.spill { display: none; }
-/* a pin's icon (Lucide, thin) sits on its main line, beside what it is now: the height of that line, in the label's
-   grey, never the loudest thing in the pin and never centred on the whole pin */
-#pins .main { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; max-width: 100%; }
-#pins .pic { display: none; flex: none; width: 22px; height: 22px; object-fit: contain; opacity: .9; }
+/* the icon: Lucide, thin, in the label's grey, on a 42px place so the column lines up with the cues' faces; a pin
+   kin gave no icon is a small dot, as an unmarked cue is */
+#pins .face { all: unset; flex: none; width: 42px; height: 42px; display: grid; place-items: center; cursor: pointer; }
+#pins .pic { transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+#pins .pin.on:hover .pic, #pins .pin.minded .pic { transform: scale(1.06); }
+#pins .pic { width: 22px; height: 22px; object-fit: contain; display: none; }
 #pins .pin.pictured .pic { display: block; }
-#pins .pin[data-size="small"] .pic { width: 17px; height: 17px; }
-#pins .pin[data-size="large"] .pic { width: 28px; height: 28px; }
-#pins .pin[data-size="small"] .v { font-size: 17px; }
-#pins .pin[data-size="large"] .v { font-size: 28px; }
+#pins .pin:not(.pictured) .face::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--soft); opacity: .7; }
+/* the headline, right-aligned to the icon so its words end where the detail's will */
+#pins .words { display: grid; justify-items: end; gap: 2px; max-width: 250px; text-align: right; opacity: 0;
+  filter: blur(4px); transform: translateX(6px); pointer-events: none;
+  transition: opacity .22s ease, filter .22s ease, transform .22s ease; }
+/* the headline drifts out from its icon a breath after the pointer arrives, so sweeping down the column does not
+   flash every one; it goes quicker than it comes */
+#pins .pin.on:hover .words, #pins .pin.on:focus-within .words, #pins .pin.on.done .words { opacity: 1; filter: none; transform: none;
+  transition: opacity .4s ease .06s, filter .4s ease .06s, transform .5s cubic-bezier(.2, .7, .2, 1) .06s; }
+#pins .pin.minded .words { opacity: 0 !important; }
+#pins .k { font-size: 12px; letter-spacing: .02em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#pins .v { font-size: 18px; font-weight: 300; line-height: 1.25; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* the line that makes it a peek: up to two lines, balanced, never cut mid-word */
+#pins .s { margin-top: 1px; font-size: 13px; line-height: 1.4; color: var(--soft); max-width: 100%; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#pins .s:empty { display: none; }
 #pins .pin[data-until]:not([data-until=""]) .v { font-variant-numeric: tabular-nums; }
 #pins .pin.done .v { color: var(--accent); }
-#pins .pin.done.on { opacity: 1; }
-#pins .pin.on { opacity: .55; filter: blur(0); }
-#pins .pin.on:hover { opacity: 1; }
-body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover) { opacity: .22; }
-#pins .pin.going { pointer-events: none; }
-#pins .k { font-size: 12px; letter-spacing: .06em; color: var(--soft); text-transform: lowercase; }
-#pins .v { font-size: 22px; font-weight: 300; line-height: 1.25; margin-top: 2px; color: var(--ink); }
-#pins .s { font-size: 13px; color: var(--soft); }
-#pins .s:empty { display: none; }
 #pins .v, #pins .s, #pins .pin.pictured .pic { transition: filter .3s ease, opacity .3s ease; }
 #pins .pin.changing .v, #pins .pin.changing .s, #pins .pin.changing .pic { filter: blur(5px); opacity: 0; }
-#pins .pin.looking .v { animation: pin-looking 2.4s ease-in-out infinite; }
-@keyframes pin-looking { 50% { opacity: .45; } }
-#pins .drop { margin-top: 4px; border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--soft);
-  cursor: pointer; opacity: 0; transition: opacity .4s ease; }
-#pins .pin:hover .drop { opacity: 1; }
-#pins .drop:hover { color: var(--ink); }
+#pins .pin.looking .pic, #pins .pin.looking:not(.pictured) .face::before { animation: pin-looking 2.4s ease-in-out infinite; }
+@keyframes pin-looking { 50% { opacity: .35; } }
+/* a pin opened: the detail on its left, set right so its edge meets the headline's; its choices mirrored, the cross
+   alone at the far side and close nearest the pin */
+#recall.pinned { text-align: right; width: 300px; transform: translateX(8px); }
+#recall.pinned.on { transform: none; }
+#recall.pinned .title { font-size: 26px; font-weight: 300; }
+#recall.pinned .why { margin-bottom: 6px; font-size: 13px; }
+#recall .from { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--soft); text-decoration: none; }
+#recall .from:hover { color: var(--ink); }
 /* while the flock holds a formation they asked to see, the words step back */
 #stage.behind { opacity: .08; filter: blur(2px); }
 /* a key being pasted: the field takes the room, Save stays on one line beside it */

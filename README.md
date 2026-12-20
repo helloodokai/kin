@@ -36,3 +36,11 @@ The release workflow tests kin, builds Kin.app with `release.sh` and publishes i
 - Names for every part: [docs/vocabulary.md](docs/vocabulary.md)
 
 kin is always written in lower case.
+
+## Licence
+
+Copyright © 2026 Odokai. kin is free software under the [GNU Affero General Public License v3.0](LICENSE): you can use,
+change and share it, and if you ship or host a changed kin you must share your changes under the same licence.
+For other terms, such as using kin inside a closed product, ask Odokai for a commercial licence.
+
+The provider marks in ui/ are MIT, see [ui/icons-LICENSE.txt](ui/icons-LICENSE.txt). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).

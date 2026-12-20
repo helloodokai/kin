@@ -2102,12 +2102,37 @@ pub fn cues() -> str uses Db, Clock {
 
 // ---- pins (ADR 0029) ----
 
+// a pin's value that is not one yet: nothing, or a placeholder a model put in its place
+pub fn pin_unknown(value: str) -> bool uses Alloc
+  example pin_unknown("")
+  example pin_unknown("checking now")
+  example pin_unknown("Loading…")
+  example not pin_unknown("13° clear")
+{
+    let v = value.to_lower().trim();
+    return v == "" or v.starts_with("checking") or v.starts_with("loading") or v.starts_with("looking") or v == "…" or v == "..." or v == "?";
+}
+
+// a pin as the model gave it, its word in what: a model sometimes names it word, name, title or label instead
+pub fn pin_named(given: str) -> str uses Alloc
+  example json_str(pin_named("{\"word\": \"rice\", \"until\": \"2026-12-20T09:11\"}"), "what", "") == "rice"
+  example json_str(pin_named("{\"what\": \"bread\", \"name\": \"x\"}"), "what", "") == "bread"
+  example json_str(pin_named("{\"value\": \"9°\"}"), "what", "") == ""
+{
+    if json_str(given, "what", "").trim() != "" { return given; }
+    for k in ["word", "name", "title", "label"] {
+        let w = json_str(given, k, "").trim();
+        if w != "" { return set_field(given, "what", json_quote(w)); }
+    }
+    return given;
+}
+
 // a step's pin and unpin, kept: a pin given again by its word is that pin, freshened; past the room on the right
 // edge the oldest go. A pin on one of their things must name a thing still in the store. A timer keeps a reminder
 // at its end, so kin tells them it is up even when closed
 fn pins_from(d: i64, a: str, at: str) uses Db {
     for i in 0..json_len(a, "pin") {
-        let given = json_raw(a, f"pin.{i}");
+        let given = pin_named(json_raw(a, f"pin.{i}"));
         let word = pin_word(json_str(given, "what", ""));
         if word == "" { continue; }
         let on = cue_named(d, cue_key(json_str(given, "on", f"{json_i64(given, "on", 0)}")));
@@ -2123,8 +2148,13 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
         let body = set_field(pin_merged(kept, fixed, at), "tell", f"{tell}");
         if id > 0 { replace_doc(d, id, body); } else { put_doc(d, "pin", body); }
     }
+    // a pin given again in the same step is changed, not taken down: a model sometimes unpins what it re-pins
+    var given = "";
+    for i in 0..json_len(a, "pin") { given = f"{given}\n{pin_word(json_str(pin_named(json_raw(a, f"pin.{i}")), "what", ""))}\n"; }
     for i in 0..json_len(a, "unpin") {
-        let id = pin_id(d, pin_word(json_str(a, f"unpin.{i}", "")));
+        let word = pin_word(json_str(a, f"unpin.{i}", ""));
+        if given.contains(f"\n{word}\n") { continue; }
+        let id = pin_id(d, word);
         if id > 0 { pin_gone(d, id); }
     }
     let all = docs_of_kind(d, "pin", 50);
@@ -2196,7 +2226,7 @@ pub fn pins(now: str) -> str uses Db, Clock {
         let body = json_str(get_doc(d, id), "body", "{}");
         let face = pin_now(d, body, today);
         // one pinned before it was looked up (nothing to show yet) is looked up at once
-        let stale = json_str(body, "on", "") == "" and (pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now) or (json_str(body, "ask", "") != "" and json_str(body, "value", "") == "" and json_str(body, "until", "") == ""));
+        let stale = json_str(body, "on", "") == "" and (pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now) or (json_str(body, "ask", "") != "" and pin_unknown(json_str(body, "value", "")) and json_str(body, "until", "") == ""));
         out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
     }
     db_close(d);
@@ -2430,9 +2460,13 @@ fn claims_done(text: str) -> bool uses Alloc
   example not claims_done("Want me to remind you?")
   example claims_done("Done")
   example not claims_done("Settled, then: Lisbon in May.")
+  example claims_done("It's pinned — twenty minutes on the risotto, counting down.")
+  example claims_done("Timer's down.")
+  example claims_done("Taken down — the rice timer's off your screen.")
+  example not claims_done("Pinned notes are on the right.")
 {
     let w = text.to_lower().replace("’", "'").trim();
-    for c in ["i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", " is set", "'s set", " are set", " is saved", " is kept", " is noted", " is booked", "setting a reminder"] {
+    for c in ["it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", " is set", "'s set", " are set", " is saved", " is kept", " is noted", " is booked", "setting a reminder"] {
         if w.contains(c) { return true; }
     }
     // or it opens by saying so: Noted. Done, ... Gone ... Deleted ...
@@ -3236,7 +3270,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     let problem = if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
-        else if json_str(a, "action", "") == "say" and json_len(a, "forget") <= 0 and json_len(a, "undo") <= 0 and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and claims_done(json_str(a, "text", "")) and not t.did { "you say it is done, but nothing was kept, changed or removed this turn: do it first (put an event with remind for a reminder, put a list or note, forget or undo with the #id), then say so" }
+        else if json_str(a, "action", "") == "say" and json_len(a, "forget") <= 0 and json_len(a, "undo") <= 0 and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and claims_done(json_str(a, "text", "")) and not t.did { "you say it is done, but nothing was kept, changed or removed this turn: do it first (put an event with remind for a reminder, put a list or note, forget or undo with the #id), then say so" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
     if problem != "" {

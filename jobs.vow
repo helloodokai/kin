@@ -61,6 +61,9 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     // an action written as lines (action: put, kind: list...), as the shape is written, is that action
     let lined = action_of(line_action(text));
     if lined != "" { return lined; }
+    // one written in the model's own tool-call words with their marks taken out ("putkind listdoc 20body {...}")
+    let glued = action_of(glued_action(text));
+    if glued != "" { return glued; }
     let said = plain_say(text);
     if said != "" { return said; }
     let p = json_str(j, "about", "");
@@ -97,6 +100,104 @@ pub fn line_action(text: str) -> str uses Alloc
     return out;
 }
 
+// an action a model wrote in its own tool-call words, their marks taken out on the way: its name run into its
+// first field, each field run into its value ("putkind listdoc 20body {...}textKept."), as JSON (with no action
+// when none was named); "" unless it is at least two fields, so plain words that start like a field stay words
+pub fn glued_action(text: str) -> str uses Alloc
+  example json_str(glued_action("putkind listdoc 20body {\"title\": \"Risotto\"}text Kept: no parmesan."), "kind", "") == "list"
+  example json_i64(glued_action("putkind listdoc 20body {\"title\": \"Risotto\"}text Kept: no parmesan."), "doc", 0) == 20
+  example json_str(glued_action("putkind listdoc 20body {\"title\": \"Risotto\"}text Kept: no parmesan."), "body.title", "") == "Risotto"
+  example json_str(glued_action("putkind listdoc 20body {\"title\": \"Risotto\"}text Kept: no parmesan."), "text", "") == "Kept: no parmesan."
+  example json_str(glued_action("putkind eventbody {\"title\": \"Stock\"}links [{\"to\": 20}]textI'll nudge you."), "action", "") == "put"
+  example json_i64(glued_action("putkind eventbody {\"title\": \"Stock\"}links [{\"to\": 20}]textI'll nudge you."), "links.0.to", 0) == 20
+  example json_str(glued_action("unpin[\"risotto\"]textTimer's down."), "unpin.0", "") == "risotto"
+  example json_str(fitted_action(glued_action("unpin[\"risotto\"]textTimer's down.")), "action", "") == "say"
+  example glued_action("textual healing is a song") == ""
+  example glued_action("Put the kettle on") == ""
+  example glued_action("putting it off") == ""
+{
+    let schema = json_schema(action_shape());
+    let keys = json_keys(schema, "properties");
+    var t = text.trim();
+    var out = "{}";
+    // the action's name, when it comes first and runs straight into a field
+    for i in 0..json_len(schema, "properties.action.enum") {
+        let name = json_str(schema, f"properties.action.enum.{i}", "");
+        if name != "" and t.starts_with(name) and glued_key(t[name.len..t.len], keys) != "" {
+            out = set_field(out, "action", json_quote(name));
+            t = t[name.len..t.len];
+            break;
+        }
+    }
+    var fields = 0;
+    while t != "" {
+        let k = glued_key(t, keys);
+        if k == "" { return ""; }
+        t = t[k.len..t.len].trim();
+        var v = "";
+        if k == "text" {
+            v = json_quote(t);
+            t = "";
+        } else if t.starts_with("{") or t.starts_with("[") or t.starts_with("\"") {
+            let close = if t.starts_with("{") { "}" } else if t.starts_with("[") { "]" } else { "\"" };
+            var end = 0;
+            var from = 1;
+            while end == 0 {
+                let at = t[from..t.len].find(close);
+                if at < 0 { return ""; }
+                let e = from + at + 1;
+                if json_valid(t[0..e]) { end = e; } else { from = e; }
+            }
+            v = t[0..end];
+            t = t[end..t.len].trim();
+        } else {
+            // a bare word or number, up to a space or the next field run into it
+            var end = t.len;
+            let space = t.find(" ");
+            if space > 0 { end = space; }
+            for key in keys {
+                let at = t.find(key);
+                if at > 0 and at < end { end = at; }
+            }
+            let w = t[0..end].trim();
+            v = if json_valid(w) and not w.starts_with("\"") { w } else { json_quote(w) };
+            t = t[end..t.len].trim();
+        }
+        out = set_field(out, k, v);
+        fields = fields + 1;
+    }
+    if fields < 2 { return ""; }
+    return out;
+}
+
+// the longest of the action's fields that the text starts with, or ""
+fn glued_key(text: str, keys: List[str]) -> str uses Alloc {
+    var best = "";
+    for k in keys {
+        if k != "action" and text.starts_with(k) and k.len > best.len { best = k; }
+    }
+    return best;
+}
+
+// words that say kin is about to go and find something out, or is changing something, in place of doing it:
+// a change is only ever made by the action itself
+fn promises_work(text: str) -> bool uses Alloc
+  example promises_work("I'll check the driving distance with a routing service rather than guess it.")
+  example promises_work("Let me look that up.")
+  example promises_work("One moment, checking the forecast.")
+  example not promises_work("Lisbon is about 630 km from Madrid.")
+  example not promises_work("I'll remind you at 7.")
+  example promises_work("Clearing it now — the countdown comes off the screen.")
+  example promises_work("Pinning it now.")
+  example not promises_work("Settled, then: Lisbon in May.")
+{
+    let w = text.to_lower().replace("’", "'").trim();
+    for c in ["i'll check", "i will check", "i'll look", "i will look", "i'll find", "i'll search", "i'll fetch", "i'll get that", "let me check", "let me look", "let me find", "let me search", "let me get", "one moment", "checking ", "looking that up", "looking it up", "clearing", "removing", "deleting", "pinning", "unpinning", "taking it down", "taking that down", "adding", "setting it", "setting that", "setting a", "updating", "saving"] {
+        if w.starts_with(c) { return true; }
+    }
+    return false;
+}
+
 // a reply in plain words, as a say; "" when it is JSON (or the start of some), a code fence, or nothing
 pub fn plain_say(text: str) -> str uses Alloc
   example json_str(plain_say("£9.72, a tenth plus half of that."), "text", "") == "£9.72, a tenth plus half of that."
@@ -111,6 +212,8 @@ pub fn plain_say(text: str) -> str uses Alloc
 {
     let t = text.trim();
     if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.starts_with("action:") { return ""; }
+    // words that only promise a look ("I'll check...") are not an answer: the action itself is asked for again
+    if promises_work(t) { return ""; }
     // words, then the rest of the action as an object after them (gist, feel, cue...): the words are its text
     let tail = t.find("\n{");
     if tail > 0 and t.ends_with("}") {
@@ -134,9 +237,17 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
   example fitted_action("{\"query\": \"x\"}") == ""
+  example fitted_action("{\"text\": \"Done, parmesan's off.\", \"type\": \"list\", \"forget\": [14], \"title\": \"Risotto\", \"items\": []}") == ""
+  example json_str(fitted_action("{\"kind\": \"list\", \"doc\": 26, \"body\": {\"title\": \"Risotto\", \"items\": []}, \"text\": \"Parmesan is off.\"}"), "action", "") == "put"
 {
     if json_str(o, "action", "") != "" { return action_fit(o); }
     if not o.trim().starts_with("{") { return ""; }
+    // a thing's kind and body with no action is that thing put
+    if json_has(o, "kind") and json_has(o, "body") { return action_fit(f"{{\"action\": \"put\", {o.trim()[1..o.trim().len]}"); }
+    // a thing's own fields loose in it (title, items) with no action is a muddled put, not words: ask again
+    for k in ["items", "rows", "columns", "type"] {
+        if json_has(o, k) { return ""; }
+    }
     for k in ["text", "pin", "unpin", "forget", "undo", "about", "keep", "formation"] {
         if json_has(o, k) { return action_fit(f"{{\"action\": \"say\", {o.trim()[1..o.trim().len]}"); }
     }

@@ -66,6 +66,18 @@ async function glance() {
 
 // what kin says back, as it comes; the ask mulls while kin works
 let answer = "";
+// the answer as words to copy or type into another app: no markdown marks
+const plain = (t) => t.replace(/\*\*|__|`/g, "");
+// the answer drawn in the perch: **words** are bold, nothing else is read as markup
+function drawn(t) {
+  const f = document.createDocumentFragment();
+  t.replace(/`/g, "").split("**").forEach((part, i) => {
+    if (!part) return;
+    if (i % 2) { const b = document.createElement("strong"); b.textContent = part; f.append(b); }
+    else f.append(part);
+  });
+  return f;
+}
 async function listen() {
   let a = {};
   try { a = JSON.parse(await vow.perch_answer()); } catch (_) { return; }
@@ -75,7 +87,7 @@ async function listen() {
   if (a.answer === answer) return;
   answer = a.answer;
   $("ask").value = a.asked; $("ask").disabled = true; fitLine();
-  $("answer").textContent = answer;
+  $("answer").replaceChildren(drawn(answer));
   label($("type"), `Type it into ${a.app}`);
   $("type").hidden = !a.app;
   $("done").hidden = false;
@@ -109,9 +121,9 @@ $("ask").addEventListener("input", fitLine);
 $("take").onclick = () => vowWindow.show();
 // a button says what it does in its tooltip, and what it did there too, for a moment
 const label = (b, words) => b.setAttribute("aria-label", words);
-$("copy").onclick = async () => { await navigator.clipboard.writeText(answer); label($("copy"), "Copied"); await wait(1400); label($("copy"), "Copy"); };
+$("copy").onclick = async () => { await navigator.clipboard.writeText(plain(answer)); label($("copy"), "Copied"); await wait(1400); label($("copy"), "Copy"); };
 // typed only on this click, into the app they asked from, where their cursor is; never sent
-$("type").onclick = async () => { const ok = await vow.perch_type(answer); label($("type"), ok ? "Typed" : `Couldn't reach ${app}`); };
+$("type").onclick = async () => { const ok = await vow.perch_type(plain(answer)); label($("type"), ok ? "Typed" : `Couldn't reach ${app}`); };
 $("clear").onclick = clear;
 
 $("pause").onclick = async () => show(JSON.parse(await vow.pause_watching(60)));

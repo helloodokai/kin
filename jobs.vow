@@ -338,7 +338,39 @@ pub fn plain_say(text: str) -> str uses Alloc
         }
     }
     if t.contains("\"action\"") { return ""; }
-    return f"{{\"action\": \"say\", \"text\": {json_quote(t)}}}";
+    return trailing_fields(t);
+}
+
+// words with the action's fields written as lines after them ("It's 36.\n\nfeel: bright\ngist: ..."): a say with
+// those fields, the words its text
+fn trailing_fields(t: str) -> str uses Alloc
+  example json_str(trailing_fields("It's 36.\n\nfeel: bright\n\ngist: Ruth's visit"), "text", "") == "It's 36."
+  example json_str(trailing_fields("It's 36.\n\nfeel: bright\n\ngist: Ruth's visit"), "gist", "") == "Ruth's visit"
+  example json_str(trailing_fields("It's 36.\n\nfeel: bright"), "feel", "") == "bright"
+  example json_str(trailing_fields("Two things:\nfirst: the bread"), "text", "") == "Two things:\nfirst: the bread"
+{
+    let keys = json_keys(json_schema(action_shape()), "properties");
+    let lines = t.split("\n");
+    var out = "{\"action\": \"say\"}";
+    var end = lines.len;
+    while end > 0 {
+        let l = lines[end - 1].trim();
+        if l == "" { end = end - 1; continue; }
+        let colon = l.find(": ");
+        if colon < 1 { break; }
+        let k = l[0..colon].to_lower();
+        var known = false;
+        for key in keys { if key == k and key != "text" and key != "action" { known = true; } }
+        if not known { break; }
+        let v = l[colon + 2..l.len].trim();
+        out = set_field(out, k, if json_valid(v) and not v.starts_with("\"") and (v.starts_with("[") or v.starts_with("{")) { v } else { json_quote(v) });
+        end = end - 1;
+    }
+    var words = list(str);
+    for i in 0..end { words.push(lines[i]); }
+    let text = join(words, "\n").trim();
+    if text == "" { return ""; }
+    return set_field(out, "text", json_quote(text));
 }
 
 // an answer asked for whole, fitted as a streamed one is, or "" when it is not an action. One with no action that
@@ -349,6 +381,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
   example fitted_action("{\"query\": \"x\"}") == ""
+  example json_str(fitted_action("{\"title\": \"Veggie lunch\", \"items\": [{\"text\": \"squash\"}]}"), "kind", "") == "list"
   example json_str(fitted_action("{\"pin\": [{\"what\": \"rice\"}], \"say\": \"Timer's up.\"}"), "text", "") == "Timer's up."
   example fitted_action("{\"kind\": \"note\", \"text\": \"Add oat milk to the list (id 58).\"}") == ""
   example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"list\", \"doc\": {\"title\": \"Dinner\", \"items\": []}}"), "body", "").contains("Dinner")
@@ -370,6 +403,8 @@ pub fn fitted_action(o: str) -> str uses Alloc
     if json_has(x, "kind") and json_has(x, "body") { return action_fit(f"{{\"action\": \"put\", {x.trim()[1..x.trim().len]}"); }
     // a thing's own fields loose in it (title, items, a kind with no body) with no action is a muddled put, not
     // words: ask again
+    // a whole list on its own, its title and items and nothing else, is that list put
+    if json_has(x, "title") and json_has(x, "items") and json_keys(x, "").len == 2 { return action_fit(f"{{\"action\": \"put\", \"kind\": \"list\", \"body\": {x.trim()}}}"); }
     for k in ["items", "rows", "columns", "type", "kind"] {
         if json_has(x, k) { return ""; }
     }

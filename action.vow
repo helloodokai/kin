@@ -26,13 +26,57 @@ pub fn action_fit(o: str) -> str uses Alloc
   example json_str(action_fit("{\"action\": \"put\", \"kind\": \"table\", \"doc\": {\"columns\": [\"a\"], \"rows\": []}}"), "body", "") == "{\"columns\": [\"a\"], \"rows\": []}"
   example json_i64(action_fit("{\"action\": \"put\", \"kind\": \"table\", \"doc\": {\"columns\": [\"a\"], \"rows\": []}}"), "doc", 0) == 0
   example json_str(action_fit("{\"action\": \"make\", \"title\": \"A smile\", \"formation\": \"<svg></svg>\"}"), "action", "") == "say"
+  example json_str(json_str(action_fit("{\"action\": \"put\", \"kind\": \"event\", \"event\": {\"title\": \"Bank\", \"at\": \"2026-12-20T15:00\"}}"), "body", ""), "title", "") == "Bank"
 {
-    // the thing itself written where its number goes ("doc": {...}) is its body
+    // the thing itself written where its number goes ("doc": {...}), or under its kind's name ("event": {...}), is its body
     let thing = json_raw(o, "doc").trim();
-    let o2 = if thing.starts_with("{") and json_raw(o, "body") == "" { set_field(set_field(o, "body", thing), "doc", "null") } else { o };
+    let kind = json_str(o, "kind", "");
+    let named = if kind != "" and kind != "body" and kind != "doc" { json_raw(o, kind).trim() } else { "" };
+    let o1 = if named.starts_with("{") and json_raw(o, "body") == "" { set_field(o, "body", named) } else { o };
+    let o2 = if thing.starts_with("{") and json_raw(o1, "body") == "" { set_field(set_field(o1, "body", thing), "doc", "null") } else { o1 };
     // a make with a formation and no page is the flock forming it: a say
     let o3 = if json_str(o2, "action", "") == "make" and json_str(o2, "formation", "") != "" and json_str(o2, "html", "") == "" { set_field(o2, "action", "\"say\"") } else { o2 };
-    return kind_guessed(fitted(o3, json_schema(action_shape())));
+    let a = kind_guessed(fitted(o3, json_schema(action_shape())));
+    let text = json_str(a, "text", "");
+    let clean = without_workings(text);
+    return if clean == text { a } else { set_field(a, "text", json_quote(clean)) };
+}
+
+// words with kin's own workings taken off their ends: a feeling, a cue, a formation, an action written in
+// brackets ("Canberra. (feel calm)", "(asked them, with a form) Who is him?"), which are never said
+pub fn without_workings(text: str) -> str uses Alloc
+  example without_workings("Canberra. (feel calm)") == "Canberra."
+  example without_workings("Here. (feel warm)(cue: id 44, why: his card)") == "Here."
+  example without_workings("(asked them, with a form) Who is him?") == "Who is him?"
+  example without_workings("(asking them, with a form) Which one?") == "Which one?"
+  example without_workings("Tea's up (and it's hot).") == "Tea's up (and it's hot)."
+  example without_workings("(Just a thought) the rain clears by noon.") == "(Just a thought) the rain clears by noon."
+  example without_workings("Done.\n(cue: [])") == "Done."
+{
+    var t = text.trim();
+    var changed = true;
+    while changed {
+        changed = false;
+        if t.ends_with(")") {
+            var open = t.len - 1;
+            while open >= 0 and t[open] != 40u8 { open -= 1; }
+            if open >= 0 and workings(t[open + 1..t.len]) { t = t[0..open].trim(); changed = true; }
+        }
+        if t.starts_with("(") {
+            let close = t.find(")");
+            if close > 0 and workings(t[1..close]) { t = t[close + 1..t.len].trim(); changed = true; }
+        }
+    }
+    return t;
+}
+
+// the inside of a bracket that is kin's workings, not words
+fn workings(inside: str) -> bool uses Alloc {
+    let w = inside.trim().to_lower();
+    for k in ["feel ", "feel:", "cue:", "cue ", "formation", "gist:", "action:", "asked them", "asking them", "uncue", "keep:"] {
+        if w.starts_with(k) { return true; }
+    }
+    return false;
 }
 
 // a new thing put with no kind is given the one its shape plainly is: a time is an event, items a list

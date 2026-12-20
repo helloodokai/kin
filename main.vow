@@ -787,6 +787,15 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Alloc {
     give("timeout", "VOW_MODEL_TIMEOUT", "60");
 }
 
+// the embedding model on this Mac loads on first use (seconds) and unloads after minutes idle: asked to stay
+// loaded, it is ready by the time a turn needs it. Nothing waits on this call
+fn warm_embeddings() uses Net, Model, Alloc {
+    let m = model_setting("embed_model");
+    if not m.starts_with("ollama:") { return; }
+    let host = if model_setting("ollama_host") != "" { model_setting("ollama_host") } else { "http://127.0.0.1:11434" };
+    let id = http_start("POST", f"{host}/api/embed", list_of(["Content-Type: application/json"]), f"{{\"model\": {json_quote(m[7..m.len])}, \"input\": \"\", \"keep_alive\": \"30m\"}}");
+}
+
 // one model setting, unless the environment already has it
 fn give(setting: str, env_name: str, value: str) uses Env, Model {
     if env(env_name, "<unset>") == "<unset>" { let ok = model_set(setting, value); }
@@ -1471,7 +1480,9 @@ fn firecrawl_headers() -> List[str] uses Secret, Alloc {
 // asked for pictures, Firecrawl's image search runs alongside its web search
 fn firecrawl_search_body(query: str) -> str uses Alloc {
     let sources = if wants_pictures(query) { "[{\"type\": \"web\"}, {\"type\": \"images\"}]" } else { "[{\"type\": \"web\"}]" };
-    return f"{{\"query\": {json_quote(query)}, \"limit\": 5, \"sources\": {sources}, \"scrapeOptions\": {{\"formats\": [\"markdown\"], \"onlyMainContent\": true}}}}";
+    // results only, no pages read with them: reading five pages per search took seconds; kin reads the one page it
+    // needs, when it needs it
+    return f"{{\"query\": {json_quote(query)}, \"limit\": 5, \"sources\": {sources}}}";
 }
 
 // read a page with Firecrawl's browser, in the background
@@ -1571,6 +1582,22 @@ fn wanted(context: str) -> f64 uses Model, Alloc
     return decide("Would they want to be told this right now, unasked, before they ask for anything? Yes only when it is new, matters today and changes what they do.", context);
 }
 
+// words that could make a request about kin itself (what it keeps, what was said, a change to undo): without any,
+// it is a task, and no model is asked
+fn about_kin(said: str) -> bool uses Alloc
+  example about_kin("what do you know about me?")
+  example about_kin("forget that I live in Bath")
+  example about_kin("back to what we were saying at lunchtime")
+  example about_kin("what have you done today?")
+  example about_kin("Delete everything you know about me")
+  example not about_kin("What's the weather in Manchester today?")
+  example not about_kin("Give me a table comparing the 3 biggest UK supermarkets")
+  example not about_kin("Start a 25 minute focus timer")
+{
+    let w = f" {join(plain_words(said.to_lower().replace("’", "'")), " ")} ";
+    return has_any(w, " know, knew, remember, forget, forgot, delete, remove, erase, wipe, clear, stop, change, wrong, correct, update, instead, actually, never, longer, don't, dont, drop, undo, said, say, saying, told, tell, talk, talked, talking, discuss, back, earlier, yesterday, before, ago, last, again, done, did, usually, always, habit, about me, kept, keep, mean, meant, gone, other, not ");
+}
+
 // what a typed request is to kin itself: most are things to do; some are about what kin keeps
 union Ask {
     Recall 'they ask what kin knows, remembers or keeps about them (never about the world), their habits, how it does things, how it knows something it told them (how do you know that?), or what kin itself has done for them',
@@ -1587,7 +1614,7 @@ fn asks(said: str) -> Ask uses Model, Alloc
   example asks("How do you know that?") == Ask.Recall
   example asks("forget that I live in Bath") == Ask.Change
   example asks("stop showing me the weather when I open you") == Ask.Change
-  example asks("what were we saying about the Lisbon trip?") == Ask.Revisit
+  example asks("let's pick the Lisbon trip back up") == Ask.Revisit
   example asks("go back to the boiler quotes from yesterday") == Ask.Revisit
   example asks("back to what we were saying at lunchtime") == Ask.Revisit
   example asks("what did you just say?") == Ask.LookBack
@@ -1596,6 +1623,8 @@ fn asks(said: str) -> Ask uses Model, Alloc
   example asks("what's the weather in Lisbon this weekend") == Ask.Task
   example asks("what do you know about the Manchester Compact?") == Ask.Task
 {
+    // most requests are plainly things to do: only words that could be about kin itself are worth a model call
+    if not about_kin(said) { return Ask.Task; }
     let a = classify(Ask, said, Ask.Task);
     // a change names what to undo; telling kin something new is a task, however a model reads it
     match a {
@@ -3084,6 +3113,7 @@ fn own_turn(d: i64, input: str) -> str uses Control, Model, Net, Secret, Db, Clo
         move_on(d, due, json_str(input, "now", ""));
         begin(d, t, f"{{\"text\": {json_quote(f"(asked earlier, due now) {ask}")}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}");
     } else if json_str(input, "event", "") == "opened" {
+        warm_embeddings();
         // what they keep asking for at this hour is offered as a pin, once; their yes pins it
         let offer = pin_offer(d, json_str(input, "now", ""));
         if offer != "" {
@@ -3114,6 +3144,7 @@ fn own_turn(d: i64, input: str) -> str uses Control, Model, Net, Secret, Db, Clo
         }
     } else if not (json_has(input, "next") and t.active) {
         let typed = json_str(input, "text", "").trim();
+        warm_embeddings();
         let ask = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks(typed) } else { Ask.Task };
         var told = "";
         match ask {
@@ -3185,7 +3216,8 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     // what they hand kin is cued in the conversation (ADR 0026)
     if given > 0 and cue_real(d, f"#{given}") { t.cues = cued(t.cues, f"#{given}", "You handed it to me.", room(d)); }
     if typed != "" and not carry_on(typed) {
-        let f = if t.outcome != "" and t.screen != "" and t.screen != "nothing" { follow(typed, t.outcome) } else { Follow.NewAsk };
+        // a restyle or a correction is said in a few words (just the titles, no the other one); a long request is new
+        let f = if t.outcome != "" and t.screen != "" and t.screen != "nothing" and plain_words(typed).len <= 12 { follow(typed, t.outcome) } else { Follow.NewAsk };
         t.restyle = restyles(f);
         // what kin got wrong is doubted; what it said unasked and they moved past counts against saying it again
         if corrects(f) { doubt(d, t.outcome); }
@@ -3711,8 +3743,10 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
         // anything else takes edits only to its text (a note's), never in place of its body
         if kind != "app" and json_len(a, "edits") > 0 and json_str(a, "body", "") == "" and edited_text(json_str(target, "body", ""), json_raw(a, "edits")) == "" { return f"an edit's old text is not in #{json_i64(a, "doc", 0)}'s text exactly as written: put its whole body back with the change"; }
     }
-    // a small model guesses; on something kin has not done before, it looks things up before fetching
-    let from_them = k == "fetch" and their_host(json_str(a, "url", ""), said);
+    // a read goes straight to the address the model knows (a wrong one fails fast, and its failure says to look
+    // it up); a send, which changes something, only ever goes to an address read or given
+    let sends = json_str(a, "method", "GET").to_upper() != "GET";
+    let from_them = k == "fetch" and (not sends or their_host(json_str(a, "url", ""), said));
     if k == "fetch" and not from_them and known == "" and read == "" { return f"nothing has been read yet, so search first: search for {url_host(json_str(a, "url", ""))}'s own API documentation, read it, then fetch the exact address"; }
     if k == "fetch" and not from_them and not seen_address(json_str(a, "url", ""), f"{known}\n{read}") {
         let near = near_paths(json_str(a, "url", ""), f"{known}\n{read}", 6);
@@ -3930,10 +3964,11 @@ fn fetched(d: i64, a: str, url: str, first: Sent, keys: Map[str, str]) -> Done u
             if renew(d, name) { s = send(json_str(a, "method", "GET"), url, hs, json_str(a, "body", ""), keys); break; }
         }
     }
-    if s.problem != "" { return Done { line: f"fetch {url} failed: {s.problem}", doc: "", ok: false, full: "", }; }
+    if s.problem != "" { return Done { line: f"fetch {url} failed: {s.problem}; if that address was a guess, search for the service's own docs for the right one", doc: "", ok: false, full: "", }; }
     let body = page_text(s.body, url);
     let id = put_doc(d, "fetched", body);
-    return Done { line: f"fetched {url}: status {s.status}, stored as #{id}", doc: doc_line(id, "fetched", content_of(body), FETCHED_MAX), ok: s.status < 400, full: if s.status < 400 { body } else { "" }, };
+    let hint = if s.status >= 400 { "; if that address was a guess, search for the service's own docs for the right one" } else { "" };
+    return Done { line: f"fetched {url}: status {s.status}, stored as #{id}{hint}", doc: doc_line(id, "fetched", content_of(body), FETCHED_MAX), ok: s.status < 400, full: if s.status < 400 { body } else { "" }, };
 }
 
 // whether this action sends or changes something outside kin, so it waits for their yes: a fetch that is not a

@@ -12,7 +12,7 @@ const noteEl = document.getElementById("note");
 const FADE = 420;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // kin's presence: one cloud on the whole screen that comes to where it is working and steps aside after
-const kin = Presence(document.getElementById("kin"));
+const kin = Presence(document.getElementById("kin"), { mark: true });
 // while the settings are open kin stays the cog in the top left, whatever else asks it to move; it dashes there
 // and back, never a slow drift
 {
@@ -310,7 +310,17 @@ async function keepCues(answered = false) {
 }
 
 // one thing on the edge, as itself: a face or initials for a person, a picture for a photo, a time or a day for an
-// event, a sender for a message, a soft dot for the rest; its name beside it; the small cross lets it go
+// event, a sender for a message, a soft dot for the rest. Three states: present (just the thing), close by (under the
+// pointer: its name, why it is here and the cross that lets it go), and opened (a click: all of it, with close and let go)
+const whyOf = (it) => it.kept ? (sinceWords(it.since) || "Kept in mind").replace(/^in mind/, "Kept in mind") : it.why || "";
+async function letGoOf(el) {
+  if (recalling === el) outOfMind();
+  notice(beside(el), 1500);
+  el.classList.remove("lit");
+  await wait(700);
+  await vow.let_go_of(String(el.dataset.key));
+  keepCues();
+}
 function cueThing(it) {
   const el = Blocks.el("div", `at ${it.kind}`);
   el.dataset.key = String(it.key);
@@ -319,7 +329,7 @@ function cueThing(it) {
   el.classList.toggle("due", !!it.due);
   const face = Blocks.el("button", `face ${it.kind}`);
   face.type = "button";
-  face.title = `${it.label}: bring it in`;
+  face.setAttribute("aria-label", `${it.label}: open`);
   if (it.photo) {
     const img = document.createElement("img");
     img.alt = "";
@@ -327,23 +337,15 @@ function cueThing(it) {
     face.append(img);
   } else face.textContent = cueMark(it);
   face.classList.toggle("marked", !!face.textContent || !!it.photo);
-  face.addEventListener("click", () => { outOfMind(); if (!composing.disabled) go({ text: `Show me ${el.it.label}` }); });
-  const name = Blocks.el("span", "name", it.label);
+  // the whole cue opens it, the mark and its words alike; only the cross does something else
+  el.addEventListener("click", (ev) => { if (ev.target.closest(".drop")) return; if (recalling === el) outOfMind(); else bringToMind(el, el.it); });
+  const words = Blocks.el("span", "words");
+  words.append(Blocks.el("span", "name", it.label), Blocks.el("span", "why", whyOf(it)));
   const drop = Blocks.el("button", "drop", "×");
   drop.type = "button";
-  drop.title = `Let go of ${it.label}`;
-  drop.addEventListener("click", async () => {
-    outOfMind();
-    notice(beside(el), 1500);
-    el.classList.remove("lit");
-    await wait(700);
-    await vow.let_go_of(String(el.dataset.key));
-    keepCues();
-  });
-  let resting = 0;
-  el.addEventListener("pointerenter", () => { resting = setTimeout(() => bringToMind(el, el.it), 450); });
-  el.addEventListener("pointerleave", () => { clearTimeout(resting); outOfMind(); });
-  el.append(face, name, drop);
+  drop.setAttribute("aria-label", `Let go of ${it.label}`);
+  drop.addEventListener("click", (ev) => { ev.stopPropagation(); letGoOf(el); });
+  el.append(face, words, drop);
   return el;
 }
 const cueMark = (it) => it.kind === "person" ? initials(it.label) : it.mark || "";
@@ -607,18 +609,17 @@ function looked(m) {
   if (m.pin) keepPins();
 }
 
-// resting on a cue brings it to mind beside it, the way it would come back to you: the picture with
-// soft edges, a person's details, a list's first lines, a subject's words, and when they kept it. No box: it forms
-// out of blur on a soft fall of the page's own colour, and the flock gathers round it while it is in mind
+// a click on a cue brings it to mind beside it, the way it would come back to you: the picture with soft edges, a
+// person's details, a list's first lines, a subject's words, and when they kept it. No box: it forms out of blur on
+// the page's own colour, with close and let go beneath; it stays until closed, Esc, or a click elsewhere
 const recallEl = document.getElementById("recall");
 let recalling = null;
 function bringToMind(at, it) {
   recalling = at;
-  cuesEl.classList.add("minding");
   for (const el of cuesEl.querySelectorAll(".at")) el.classList.toggle("minded", el === at);
   // first, in kin's soft voice, why it is here: what kin wrote when it was cued, or that it is kept
   const parts = [];
-  const why = it.kept ? (sinceWords(it.since) || "Kept in mind").replace(/^in mind/, "Kept in mind") : it.why || "";
+  const why = whyOf(it);
   if (why) parts.push(Blocks.el("p", "why", why));
   // a page (an app, an HTML file) comes to mind as itself; a file's words as words, set as kin sets them
   recallEl.className = it.page ? "page" : it.kind === "file" ? "doc" : it.photo ? "photo" : "";
@@ -659,14 +660,39 @@ function bringToMind(at, it) {
   }
   showRecall(at, parts);
 }
+// its choices, thin icons that say their words as they are come near; the cross always means let go
+const ICON = {
+  close: '<path d="m15 18-6-6 6-6"/>',
+  open: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+  drop: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+};
+function choice(name, words, act) {
+  const b = Blocks.el("button", name);
+  b.type = "button";
+  b.setAttribute("aria-label", words);
+  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+  b.addEventListener("click", act);
+  return b;
+}
 function showRecall(at, parts) {
+  const nav = Blocks.el("nav", "choices");
+  const it = at.it;
+  nav.append(
+    choice("close", "Close", outOfMind),
+    choice("open", "Bring it in", () => { outOfMind(); if (!composing.disabled) go({ text: `Show me ${it.label}` }); }),
+    Blocks.el("span", "gap"),
+    choice("drop", `Let go of ${it.label}`, () => letGoOf(at)));
+  parts.push(nav);
   recallEl.replaceChildren(...parts);
   recallEl.hidden = false;
-  // beside the names, its why level with the thing, so the eye goes straight across
+  // beside the things, its why level with the one opened, so the eye goes straight across
   const a = at.getBoundingClientRect(), h = recallEl.offsetHeight;
-  const names = Math.max(...[...cuesEl.querySelectorAll(".at.on .name")].map((n) => n.getBoundingClientRect().right));
-  recallEl.style.left = `${Math.round(Math.max(214, names + 24))}px`;
+  // its words start on the same line as the name did under the pointer, so opening it moves nothing the eye was on
+  const from = at.querySelector(".words").getBoundingClientRect().left;
+  recallEl.style.left = `${Math.round(from - parseFloat(getComputedStyle(recallEl).paddingLeft))}px`;
   recallEl.style.top = `${Math.max(16, Math.min(innerHeight - h - 16, a.top - 24))}px`;
+  document.body.style.setProperty("--clear", `${Math.ceil(recallEl.getBoundingClientRect().right + 24)}px`);
+  document.body.classList.add("opened");
   recallEl.getBoundingClientRect();
   recallEl.classList.add("on");
   // the flock moves off into the nearest open space, clear of these words and the answer's
@@ -677,9 +703,9 @@ function showRecall(at, parts) {
 function outOfMind() {
   if (!recalling) return;
   recalling = null;
-  cuesEl.classList.remove("minding");
   for (const el of cuesEl.querySelectorAll(".minded")) el.classList.remove("minded");
   recallEl.classList.remove("on");
+  document.body.classList.remove("opened");
   setTimeout(() => { if (!recalling) recallEl.hidden = true; }, FADE + 200);
   clearTimeout(noticing); kin.attend(null); aside();
 }
@@ -846,15 +872,16 @@ const FEELS = {
   tender: { pace: 0.7, bend: 0.9, wide: 1.15, hue: "rgb(222 130 150)", amt: 3 },
   concerned: { pace: 0.8, bend: 0.75, wide: 0.85, hue: "rgb(130 120 170)", amt: 2 },
 };
-let grown = 0, felt = "", drewSubject = false;
+let grown = 0, felt = null, drewSubject = false;
 // how kin's face shows each feeling, when it changes
 const FACE = { calm: "calm", warm: "happy", bright: "happy", playful: "playful", curious: "curious", focused: "focused", tender: "calm", concerned: "concerned" };
 async function feelNow() {
   let f = null;
   try { f = JSON.parse(await vow.feeling()); } catch (_) { return; }
-  // a feeling that changed with this answer shows for a moment as a face of dots, where kin is
-  if (f.now && f.now !== felt && FACE[f.now] && !drewSubject) { const [x, y] = kin.at(); formation(Formations.face(FACE[f.now], x, y), 2400); }
-  if (f.now) felt = f.now;
+  // a feeling that changed with this answer shows for a moment as a face of dots, where kin is; never as kin opens,
+  // when the feeling it opens with is only noted (it opens as its mark, the turn)
+  if (felt !== null && f.now && f.now !== felt && FACE[f.now] && !drewSubject) { const [x, y] = kin.at(); formation(Formations.face(FACE[f.now], x, y), 2400); }
+  felt = f.now || felt || "";
   const word = f.now || f.often, m = FEELS[word] || FEELS.calm;
   const root = document.documentElement.style;
   root.setProperty("--mood", m.hue);
@@ -1169,7 +1196,10 @@ document.addEventListener("keydown", (ev) => {
   giveUp();
 });
 document.getElementById("note").addEventListener("click", giveUp);
+// an opened cue closes on Esc, or on a click anywhere but it and the cues
+document.addEventListener("pointerdown", (ev) => { if (recalling && !recallEl.contains(ev.target) && !cuesEl.contains(ev.target)) outOfMind(); });
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && recalling) return outOfMind();
   if (ev.key === "Escape" && holding) return release();
   if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) recede();
 });

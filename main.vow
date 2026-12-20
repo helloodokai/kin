@@ -2520,11 +2520,12 @@ fn claims_done(text: str) -> bool uses Alloc
   example claims_done("I've let the kitchen refit go.")
   example claims_done("Timer's cleared — your screen is free of it.")
   example claims_done("Just Anna's birthday now — the kitchen refit is let go.")
+  example claims_done("I've cued up the kitchen refit for you.")
   example not claims_done("Let go of what, exactly?")
   example not claims_done("Anna is kept with her birthday, and the drizzle's set in over London.")
 {
     let w = text.to_lower().replace("’", "'").trim();
-    for c in ["on your pin", "hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "cleared", "free of it", " is let go", "'s let go", "i've dropped", "dropped it", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've turned", "i've swapped", "i've made it", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", "reminder is set", "reminder's set", "it's set", "that's set", "all set", "it's saved", "that's saved", "it's kept", "that's kept", "it's noted", "that's noted", " is booked", "setting a reminder"] {
+    for c in ["on your pin", "hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "cleared", "free of it", " is let go", "'s let go", "i've cued", "cued up", "i've dropped", "dropped it", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've turned", "i've swapped", "i've made it", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", "reminder is set", "reminder's set", "it's set", "that's set", "all set", "it's saved", "that's saved", "it's kept", "that's kept", "it's noted", "that's noted", " is booked", "setting a reminder"] {
         if w.contains(c) { return true; }
     }
     // or it opens by saying so: Noted. Done, ... Gone ... Deleted ...

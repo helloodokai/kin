@@ -1,7 +1,0 @@
-{"name": "holds-the-conversation",
- "turns": [{"text": "I'm comparing two flats. The first is on Mill Road, £1,150 a month, two bedrooms.", "now": "2026-12-18T09:00"},
-           {"text": "The second is on Elm Street, £1,240, two bedrooms and a garden.", "now": "2026-12-18T09:02"},
-           {"text": "Which is better value per bedroom?", "now": "2026-12-18T09:03"},
-           {"text": "How much more is the second a year?", "now": "2026-12-18T09:04"},
-           {"text": "Thanks. So remind me, what was the first one's road and rent?", "now": "2026-12-18T09:06"}],
- "screen": ["Mill Road", "1,150"]}

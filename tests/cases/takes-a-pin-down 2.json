@@ -1,5 +1,0 @@
-{"name": "takes-a-pin-down",
- "turns": [{"text": "Make me a shopping list with eggs, milk and bread, and keep it pinned on my screen.", "now": "2026-12-17T09:00"},
-           {"text": "Thanks. You can take the shopping pin down now.", "now": "2026-12-17T11:00"}],
- "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'pin'", "is": "0"},
-           {"sql": "SELECT count(*) FROM docs WHERE kind = 'list'", "is": "1"}]}

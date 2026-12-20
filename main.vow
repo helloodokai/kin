@@ -339,22 +339,67 @@ fn press_named(app: str, name: str) -> bool uses Control, Screen, Alloc {
     return mouse_click(json_i64(found, f"{last}.x", 0) + json_i64(found, f"{last}.width", 0) / 2, json_i64(found, f"{last}.y", 0) + json_i64(found, f"{last}.height", 0) / 2);
 }
 
-// of found parts, the index of the last one named exactly this when more than one is, else -1
+// of found parts, the one to press when more than one shown is named exactly this, else -1: the clearly biggest (a
+// page's own Play over the small one in a playing bar), else the last (a dialog over a page comes after it); parts
+// too small to see are not there
 pub fn last_named(found: str, name: str) -> i64 uses Alloc
-  example last_named("[{\"name\": \"Play\", \"width\": 80}, {\"name\": \"Play 13TH\", \"width\": 80}, {\"name\": \"play\", \"width\": 60}]", "Play") == 2
-  example last_named("[{\"name\": \"Play\", \"width\": 80}, {\"name\": \"More info\", \"width\": 80}]", "Play") == -1
-  example last_named("[{\"name\": \"Play\", \"width\": 80}, {\"name\": \"Play\", \"width\": 0}]", "Play") == -1
+  example last_named("[{\"name\": \"Play\", \"width\": 80, \"height\": 40}, {\"name\": \"Play 13TH\", \"width\": 80, \"height\": 40}, {\"name\": \"play\", \"width\": 60, \"height\": 40}]", "Play") == 2
+  example last_named("[{\"name\": \"Play\", \"width\": 80, \"height\": 40}, {\"name\": \"More info\", \"width\": 80, \"height\": 40}]", "Play") == -1
+  example last_named("[{\"name\": \"Play\", \"width\": 80, \"height\": 40}, {\"name\": \"Play\", \"width\": 0, \"height\": 40}]", "Play") == -1
+  example last_named("[{\"name\": \"Play\", \"width\": 32, \"height\": 33}, {\"name\": \"Play\", \"width\": 56, \"height\": 56}, {\"name\": \"Play\", \"width\": 16, \"height\": 1}]", "Play") == 1
+  example last_named("[{\"name\": \"Play\", \"width\": 56, \"height\": 56}, {\"name\": \"Play\", \"width\": 32, \"height\": 33}]", "Play") == 0
+  example last_named("[{\"name\": \"Play\", \"width\": 50, \"height\": 40}, {\"name\": \"Play\", \"width\": 50, \"height\": 45}]", "Play") == 1
 {
     let want = name.trim().to_lower();
     var n = 0;
     var last = -1;
+    var big = -1;
+    var big_area = 0;
+    var next_area = 0;
     for i in 0..json_len(found, "") {
-        if json_str(found, f"{i}.name", "").trim().to_lower() == want and json_i64(found, f"{i}.width", 0) > 0 {
-            n = n + 1;
-            last = i;
-        }
+        let w = json_i64(found, f"{i}.width", 0);
+        let h = json_i64(found, f"{i}.height", 0);
+        if json_str(found, f"{i}.name", "").trim().to_lower() != want or w < 8 or h < 8 { continue; }
+        n = n + 1;
+        last = i;
+        if w * h > big_area { next_area = big_area; big_area = w * h; big = i; }
+        else if w * h > next_area { next_area = w * h; }
     }
-    return if n > 1 { last } else { -1 };
+    if n < 2 { return -1; }
+    return if big_area * 2 >= next_area * 3 { big } else { last };
+}
+
+// the window kin read last in this turn, as it read it ("" when it read none)
+pub fn last_window(recent: str) -> str uses Alloc
+  example last_window("pressed X; <<window\nold\n... <<window\nnew page") == "new page"
+  example last_window("searched the web") == ""
+  example last_window("<<window\nx") == "x"
+{
+    let parts = recent.split("<<window");
+    return if parts.len < 2 { "" } else { parts[parts.len - 1].trim() };
+}
+
+// the window the step just taken read, whole, with its parts ("" when that step read none)
+fn just_read(talk: List[str]) -> str uses Alloc {
+    return if talk.len == 0 { "" } else { last_window(json_str(talk[talk.len - 1], "text", "")) };
+}
+
+// whether, by what the app's window shows now, what they asked for has been done: the model judges, never a rule
+// about one app
+fn goal_met(outcome: str, window: str) -> bool uses Model, Alloc {
+    return decide("They asked kin to do something in an app on their Mac. Going only by what the app's window shows now, has what they asked for actually happened (not only been found or opened on the way)?", f"They asked: {outcome}\nThe window now, all of it:\n{clip(window, 30000)}") >= 0.5;
+}
+
+// whether the step just taken pressed this same part, so pressing it again would only undo it or do nothing
+pub fn pressed_last(recent: str, name: str, app: str) -> bool uses Alloc
+  example pressed_last("Gogol 2:02\n\npressed Gogol in Spotify; its window now is above", "Gogol", "Spotify")
+  example not pressed_last("pressed Gogol in Spotify; its window now is above\n\nscrolled Spotify", "Gogol", "Spotify")
+  example not pressed_last("pressed Solo Piano in Spotify; its window now is above", "Gogol", "Spotify")
+  example not pressed_last("", "Gogol", "Spotify")
+{
+    let lines = recent.trim().split("\n");
+    let line = if lines.len == 0 { "" } else { lines[lines.len - 1] };
+    return name != "" and line.to_lower().starts_with(f"pressed {name} in {app}".to_lower());
 }
 
 // pressing the part nearest a name that was not quite its own, as ui_find finds it
@@ -3837,6 +3882,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not colour_choice(json_str(a, "colour", "").to_lower()) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour, or offer swatches to pick from; then say so" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "show") and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and json_len(a, "uncue") <= 0 and json_len(a, "keep") <= 0 and not colour_choice(json_str(a, "colour", "").to_lower()) and flock_of(a, "flock") == "" and json_str(a, "point", "") == "" and (claims_done(json_str(a, "text", "")) or asks_keeping(t.outcome)) and not t.did and not asks_question(t.outcome) { "you say it is done, but nothing was kept, changed or removed this turn. If they asked for that change, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id, open or play it in their app with go, fill or press), then say so; if it was done before, or they asked something else, answer what they asked without saying you did anything" }
         else if act == "say" and not t.unasked and not t.did and t.misses < 2 and in_app(t.outcome, apps_on_screen()) != "" { f"they asked you to do this in {in_app(t.outcome, apps_on_screen())}: do it there now, never from memory or a web search: look (app), or go to its search page in their browser, fill its search field, press what you choose to open it; then say what you found and that it is open there" }
+        else if act == "say" and not t.unasked and t.misses < 2 and just_read(t.talk) != "" and not goal_met(t.outcome, just_read(t.talk)) { "by what the app shows now it is not done yet: read it again, take the step that does what they asked, and only then say so" }
+        else if act == "press" and t.misses < 2 and pressed_last(t.recent, json_str(a, "name", "").trim(), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
         else if act == "say" and not t.unasked and t.misses < 2 and promises_going_on(json_str(a, "text", "")) { "you say what you will do next: do that step now instead of saying it, and speak once it is done" }
         else if (act == "say" or act == "show" or act == "put") and not t.unasked and promises_keeping(json_str(a, "text", "")) { "you promise to keep something later: keep each thing they asked for now (a put each, one per step), and only once all are in say so; never promise to do it next" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
@@ -3990,6 +4037,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         let app = json_str(ws, f"{i}.app", "");
         let name = json_str(a, "name", "").trim();
         let done = if k == "scroll" { ui_scroll(app, max(-20, min(20, json_i64(a, "pages", 1)))) } else { press_named(app, name) or press_near(app, name) };
+        if done and k == "press" { sleep_ms(1200); }   // an app answers a press a moment later: read it once it has
         if done and k == "press" and asks_first(d, t.recent, a) { record(d, f"Pressed {name} in {app} with your yes", 0); }
         if not done {
             return worked(d, t, a, Done { line: if k == "scroll" { f"could not scroll {app}" } else { f"could not press {name} in {app}: it is not there or would not press. Parts there with like names: {names_like(ui_find(app, first_part(name)))}" }, doc: "", ok: false, full: "", });

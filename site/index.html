@@ -132,6 +132,11 @@ section { position: relative; z-index: 2; }
 .company h2 { margin: 0 0 .9em; font-size: clamp(32px, 4.6vw, 62px); font-weight: 300; letter-spacing: -.03em; line-height: 1.08; }
 .company p { max-width: 560px; margin: 0 0 1.2em; color: var(--soft); font-size: 18px; line-height: 1.6; }
 .company p.strong { color: var(--ink); margin-top: .6em; }
+.film { padding: 14vh 0 10vh; }
+.film .lead { text-align: center; margin: 0 auto 8vh; padding: 0 6vw; }
+.film .lead h2 { margin: 0; font-size: clamp(30px, 4.2vw, 56px); font-weight: 300; letter-spacing: -.028em; line-height: 1.1; }
+.film .lead p { margin: 1em auto 0; color: var(--soft); font-size: 17px; }
+.shot iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 12px; outline: 1px solid var(--line); background: #000; }
 .screens .lead { text-align: center; margin: 0 auto 12vh; padding: 0 6vw; }
 .screens .lead h2 { margin: 0; font-size: clamp(30px, 4.2vw, 56px); font-weight: 300; letter-spacing: -.028em; line-height: 1.1; }
 .screens .lead p { margin: 1em auto 0; color: var(--soft); font-size: 17px; }
@@ -207,6 +212,14 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
     <p class="form">Most assistants are a box you type into. A stranger with no name, waiting for you to start, forgetting you the moment you close it.</p>
     <p class="form">An assistant shouldn't be someone you have to make conversation with. It should be there, like a friend in the room while you work: knowing what you're on, remembering what matters to you, helping when it can, and quiet when it can't.</p>
     <p class="form strong">You don't have to talk to it. You're just not on your own.</p>
+  </section>
+
+  <section class="film" id="film" data-scene="screens">
+    <div class="lead">
+      <h2 class="form">See it live.</h2>
+      <p class="form">kin, live on a Mac.</p>
+    </div>
+    <figure class="shot form"><iframe src="https://www.youtube-nocookie.com/embed/i2ABHMCjI5I?rel=0" title="Meet kin, live" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></figure>
   </section>
 
   <section class="pin screen" style="--len: 360vh" data-scene="ask">

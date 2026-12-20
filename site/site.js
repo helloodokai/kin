@@ -245,7 +245,7 @@ const scenes = {
 
 // the words of the open part and the end form as they come into view and dissolve as they leave
 const seen = new IntersectionObserver(es => es.forEach(e => on(e.target, e.isIntersecting)), { threshold: 0.15 });
-document.querySelectorAll(".company .form, .screens .form, .open .form, .end .form").forEach(el => seen.observe(el));
+document.querySelectorAll(".company .form, .film .form, .screens .form, .open .form, .end .form").forEach(el => seen.observe(el));
 
 // the switch: one provider and model after another, each forming where the last dissolved
 const brains = [

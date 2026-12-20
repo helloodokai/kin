@@ -281,6 +281,7 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("search{'query': 'capital of Portugal'}") == ""
   example plain_say("fetch: url: \nwttr.in\ngist: lunch, cue: [{what: \"#6\"}]") == ""
   example plain_say("Show me later, then.") != ""
+  example plain_say("show, show_kind text, doc 35, gist: 'dinner'") == ""
   example plain_say("# Risotto for four\n\nI've turned it into a mushroom risotto.") == ""
   example plain_say("(Just a thought) the rain clears by noon.") != ""
   example json_str(plain_say("£9.72, a tenth plus half of that."), "text", "") == "£9.72, a tenth plus half of that."
@@ -304,7 +305,7 @@ pub fn plain_say(text: str) -> str uses Alloc
     let schema0 = json_schema(action_shape());
     for i in 0..json_len(schema0, "properties.action.enum") {
         let name = json_str(schema0, f"properties.action.enum.{i}", "");
-        if name != "" and name != "say" and (t.starts_with(f"{name}:") or t.starts_with(f"{name}\n")) { return ""; }
+        if name != "" and name != "say" and (t.starts_with(f"{name}:") or t.starts_with(f"{name}\n") or t.starts_with(f"{name},")) { return ""; }
     }
     // an action's name run into its fields written another way ("search{'query': ...}")
     let brace = t.find("{");

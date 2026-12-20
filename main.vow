@@ -731,7 +731,7 @@ fn settings_in(d: i64) -> str uses Model, Secret, Db {
     var theme = json_str(latest_doc(d, "theme"), "body", "system");
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
-    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(model_setting("decide_model"))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(model_setting("decide_model"))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 fn mac_json(d: i64) -> str uses Db(read), Alloc {
@@ -749,6 +749,18 @@ fn search_choice(d: i64) -> str uses Db(read), Alloc {
     let old = db_query(d, "SELECT body FROM docs WHERE kind = 'search' AND body IN ('auto', 'firecrawl', 'ollama', 'model', 'off') ORDER BY id DESC LIMIT 1", list(str));
     let o = json_str(old, "0.body", "auto");
     return if search_ok(o) { o } else { "auto" };
+}
+
+// how kin matches things by meaning, as the settings chose (auto when they never did)
+fn embed_choice(d: i64) -> str uses Db(read), Alloc {
+    let c = json_str(latest_doc(d, "embed_choice"), "body", "");
+    return if embed_ok(c) { c } else { "auto" };
+}
+
+// a text's meaning as numbers, or none when matching by meaning is off (then shared words do)
+fn meant(d: i64, text: str) -> []f64 uses Db(read), Model, Alloc {
+    if embed_choice(d) == "off" { return make(f64, 0); }
+    return try_embed(text);
 }
 
 // system, light or dark; anything else is refused
@@ -781,7 +793,8 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Alloc {
     give("url", "VOW_MODEL_URL", s.url);
     give("extra", "VOW_MODEL_EXTRA", s.extra);
     give("decide_model", "VOW_DECIDE_MODEL", s.decide);
-    give("embed_model", "VOW_EMBED_MODEL", s.embed);
+    let embed = embed_choice(d);
+    give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, s.embed));
     give("ollama_host", "OLLAMA_HOST", s.ollama_host);
     give("ollama_cloud_url", "OLLAMA_CLOUD_URL", s.ollama_cloud_url);
     give("timeout", "VOW_MODEL_TIMEOUT", "60");
@@ -902,6 +915,16 @@ fn set_model_in(d: i64, name: str, thinking: str, decide: str) -> bool uses Db {
 }
 
 // which web search kin uses; at once, no restart
+// how kin matches things by meaning: auto, mac, openai or off; it takes effect at once
+pub fn set_embed(choice: str) -> bool uses Db, Env, Model {
+    if not embed_ok(choice) { return false; }
+    let d = open();
+    put_doc(d, "embed_choice", choice);
+    use_settings(d);
+    db_close(d);
+    return true;
+}
+
 pub fn set_search(choice: str) -> bool uses Db {
     if not search_ok(choice) { return false; }
     let d = open();
@@ -4113,7 +4136,7 @@ fn learn_about(d: i64, a: str, said: str, on: str) uses Db, Model {
         if has_fact(d, fact) { continue; }
         record(d, if old > 0 { f"Corrected what I know: {fact}" } else { f"Learned: {fact}" }, 0);
         let body = fact_body(fact, if whole { json_str(a, f"about.{i}.from", "told") } else { "told" }, on, said);
-        let v = try_embed(fact);
+        let v = meant(d, fact);
         put_doc(d, "about", if v.len > 0 { f"{body[0..body.len - 1]}, \"vec\": {vec_json(v)}}}" } else { body });
     }
 }
@@ -4368,7 +4391,7 @@ fn proven_recipe(d: i64, outcome: str) -> str uses Db(read) {
 
 fn leave_trail(d: i64, t: Thread, seen: str) uses Db, Model {
     let said = clip(seen.replace("\n", " "), TRAIL_SAID);
-    let v = try_embed(f"{t.outcome}\n{t.gist}\n{said}");
+    let v = meant(d, f"{t.outcome}\n{t.gist}\n{said}");
     let vec = if v.len > 0 { f", \"vec\": {vec_json(v)}" } else { "" };
     put_doc(d, "trail", f"{{\"at\": {json_quote(t.at)}, \"gist\": {json_quote(t.gist)}, \"asked\": {json_quote(t.outcome)}, \"talk\": {json_quote(t.began)}, \"said\": {json_quote(said)}, \"words\": {json_quote(clip(seen, TRAIL_WORDS))}{vec}}}");
 }
@@ -4411,7 +4434,7 @@ fn asked_vec(d: i64, outcome: str) -> []f64 uses Db, Model, Alloc {
     let b = json_str(doc, "body", "{}");
     if doc != "" and json_str(b, "outcome", "") == outcome { return json_vec(b, "vec"); }
     if doc != "" { drop_doc(d, json_i64(doc, "id", 0)); }
-    let v = try_embed(outcome);
+    let v = meant(d, outcome);
     if v.len > 0 { put_doc(d, "asked_vec", f"{{\"outcome\": {json_quote(outcome)}, \"vec\": {vec_json(v)}}}"); }
     return v;
 }

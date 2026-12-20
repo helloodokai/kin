@@ -84,7 +84,7 @@ fn thinking(extra: str) -> str
 // model's own for OpenAI and Anthropic)
 pub fn search_label(choice: str, provider: str, ollama_key: bool, firecrawl_key: bool) -> str
   example search_label("auto", "OpenAI", true, false) == "Ollama's search API"
-  example search_label("auto", "OpenAI", true, true) == "Firecrawl, which reads the pages it finds"
+  example search_label("auto", "OpenAI", true, true) == "Firecrawl"
   example search_label("firecrawl", "OpenAI", true, false) == "none: add a Firecrawl key to search with it"
   example search_label("auto", "OpenAI", false, false) == "OpenAI's own, inside a model call (slower)"
   example search_label("auto", "Ollama", false, false) == "none: add an Ollama key to search the web"
@@ -93,7 +93,7 @@ pub fn search_label(choice: str, provider: str, ollama_key: bool, firecrawl_key:
 {
     if choice == "off" { return "off"; }
     if choice == "firecrawl" or (choice == "auto" and firecrawl_key) {
-        return if firecrawl_key { "Firecrawl, which reads the pages it finds" } else { "none: add a Firecrawl key to search with it" };
+        return if firecrawl_key { "Firecrawl" } else { "none: add a Firecrawl key to search with it" };
     }
     if choice == "ollama" or (choice != "model" and ollama_key) {
         return if ollama_key { "Ollama's search API" } else { "none: add an Ollama key to search the web" };
@@ -259,6 +259,29 @@ pub fn decide_model_ok(name: str) -> bool
 }
 
 // the web search choices the settings offer
+// how kin matches things by meaning (the trail, what it knows about them): auto picks by the model (this Mac's for
+// Ollama and an address of their own, else the provider's), mac is Ollama's nomic-embed-text here, openai is
+// OpenAI's, off matches by shared words alone
+pub fn embed_ok(choice: str) -> bool
+  example embed_ok("mac")
+  example not embed_ok("cohere")
+{
+    return choice == "auto" or choice == "mac" or choice == "openai" or choice == "off";
+}
+
+// the embedding model for a choice; auto is what the model settings picked
+pub fn embed_model_for(choice: str, auto: str) -> str
+  example embed_model_for("mac", "") == "ollama:nomic-embed-text"
+  example embed_model_for("auto", "ollama:nomic-embed-text") == "ollama:nomic-embed-text"
+  example embed_model_for("openai", "") == "openai:text-embedding-3-small"
+  example embed_model_for("off", "x") == ""
+{
+    if choice == "mac" { return "ollama:nomic-embed-text"; }
+    if choice == "openai" { return "openai:text-embedding-3-small"; }
+    if choice == "off" { return ""; }
+    return auto;
+}
+
 pub fn search_ok(choice: str) -> bool
   example search_ok("auto")
   example search_ok("firecrawl")

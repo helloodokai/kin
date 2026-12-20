@@ -30,31 +30,48 @@ changed=$(find . keeper -maxdepth 1 \( -name '*.vow' -o -name vow.policy -o -nam
   -newer "$app/Contents/MacOS/Kin-vow" 2>/dev/null)
 # a page left inside the app means its last build stopped part way; the app would read that old page, so build again
 if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Contents/Resources/ui" ]; then
+  # built aside and moved in only once it is whole, so a build that fails or is stopped part way leaves the kin
+  # there is as it was, never half an app that will not open
+  # each install builds in its own place, so two at once (dev.sh and a hand-run one) never build into each other
+  build="$home/build"; next="$build/Kin-$$.app"; old="$build/old-$$.app"
+  mkdir -p "$build"
+  # what a stopped install left behind goes; one still building is left alone
+  for d in "$build"/Kin-*.app "$build"/old-*.app; do
+    [ -e "$d" ] || continue
+    p=${d##*-}; kill -0 "${p%.app}" 2>/dev/null || rm -rf "$d"
+  done
   cp -p ./*.vow vow.policy icon.png "$src/"
   mkdir -p "$src/keeper" && cp -p keeper/keeper.vow keeper/vow.policy "$src/keeper/"
-  "$V" build "$src/main.vow" --app -o "$app" || exit 1
-  mv "$app/Contents/MacOS/Kin" "$app/Contents/MacOS/Kin-vow" || exit 1
-  clang -O2 launcher.c -o "$app/Contents/MacOS/Kin" || exit 1
-  "$V" build "$src/keeper/keeper.vow" --release -o "$app/Contents/MacOS/kin-keeper" || exit 1
-  clang -O2 -fobjc-arc -framework Cocoa -framework WebKit printer.m -o "$app/Contents/MacOS/kin-pdf" || exit 1
-  clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$app/Contents/MacOS/kin-film" || exit 1
-  rm -rf "$app/Contents/Resources/ui"     # the page is read from kin's home, so a page change needs no rebuild
-  xattr -cr "$app"
+  "$V" build "$src/main.vow" --app -o "$next" || exit 1
+  mv "$next/Contents/MacOS/Kin" "$next/Contents/MacOS/Kin-vow" || exit 1
+  clang -O2 launcher.c -o "$next/Contents/MacOS/Kin" || exit 1
+  "$V" build "$src/keeper/keeper.vow" --release -o "$next/Contents/MacOS/kin-keeper" || exit 1
+  clang -O2 -fobjc-arc -framework Cocoa -framework WebKit printer.m -o "$next/Contents/MacOS/kin-pdf" || exit 1
+  clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$next/Contents/MacOS/kin-film" || exit 1
+  rm -rf "$next/Contents/Resources/ui"     # the page is read from kin's home, so a page change needs no rebuild
+  xattr -cr "$next"
   # signed with the "kin dev" certificate in the login keychain when there is one: macOS then knows a rebuilt kin
   # as the same app and keeps what was allowed it. Without it, each build is a new app (signed for this Mac only)
   if security find-certificate -c "kin dev" >/dev/null 2>&1; then
     # Kin-vow first: it is the program macOS asks about the screen and the keyboard, so it carries the app's name and
     # certificate (codesign on the app signs only its front door). The helpers keep names of their own, so what was
     # allowed kin is never theirs
-    codesign --force --sign "kin dev" --identifier dev.vow.app.kin "$app/Contents/MacOS/Kin-vow" || exit 1
-    codesign --force --sign "kin dev" "$app" || exit 1
+    codesign --force --sign "kin dev" --identifier dev.vow.app.kin "$next/Contents/MacOS/Kin-vow" || exit 1
+    codesign --force --sign "kin dev" "$next" || exit 1
   else
     # as release.sh: Kin-vow and the app say they are the app by its name alone, so what macOS allowed fits Kin-vow
     same='designated => identifier "dev.vow.app.kin"'
-    codesign --force --sign - --identifier dev.vow.app.kin -r="$same" "$app/Contents/MacOS/Kin-vow" || exit 1
-    codesign --force --sign - -r="$same" "$app" || exit 1
+    codesign --force --sign - --identifier dev.vow.app.kin -r="$same" "$next/Contents/MacOS/Kin-vow" || exit 1
+    codesign --force --sign - -r="$same" "$next" || exit 1
     echo "kin rebuilt: if it could see your screen before, allow it again in System Settings, Screen Recording"
   fi
+  # only a whole build takes the place of the kin there is: kin is closed, the new one moved in, the old one let go
+  osascript -e 'quit app "Kin"' 2>/dev/null
+  while pgrep -f "$app/Contents/MacOS/Kin" >/dev/null; do sleep 0.2; done
+  rm -rf "$old"
+  [ -d "$app" ] && { mv "$app" "$old" || exit 1; }
+  mv "$next" "$app" || { mv "$old" "$app"; exit 1; }
+  rm -rf "$old"
 fi
 
 # a running kin is restarted so it picks up the change

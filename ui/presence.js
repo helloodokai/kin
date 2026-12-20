@@ -95,11 +95,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   const WANT = { resting: [0, 0, 0], idle: [0, 0, 1], stirring: [0.35, 0, 0], thinking: [1, 0, 0], speaking: [0, 1, 0],
     reaching: [0.3, 0, 0, 1], reading: [0.2, 0, 0, 0, 1], making: [0.2, 0, 0, 0, 0, 1], waiting: [0, 0, 0, 0, 0, 0, 1],
     gear: [0, 0, 0, 0, 0, 0, 0, 1], remembering: [0.25, 0, 0, 0, 0, 0, 0, 0, 1],
+    // the mic, while kin listens by voice: a microphone in motes, breathing; hearing them, a little quicker
+    mic: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], micHearing: [0.15, 0, 0, 0, 0, 0, 0, 0, 0, 1],
     // watching (ADR 0032): while they work elsewhere, part thinking and part loose, slow and taking it in
     watching: [0.45, 0, 0.6] };
   // how much of each working motion is showing: reaching, reading, making, waiting, the cog it becomes while
   // the settings are open, and remembering
-  const work = [0, 0, 0, 0, 0, 0];
+  const work = [0, 0, 0, 0, 0, 0, 0];
   let want = WANT.resting, k = 0, o = 0, d = 0, a = 0, ring = null;
   // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the Shoal has parted
   let fields = null, filling = -1, f = 0;
@@ -113,6 +115,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   const SPREAD = 1.75;
   let hurry = 0, grid = null;
   const rush = () => { hurry = 1; };
+  // a dash: going somewhere it is wanted at once (into the cog, into the mic), the whole flock moves and takes its
+  // shape quickly, in well under a second, and eases back to its calm pace after
+  let quick = 0, dashing = null;
+  // how much of the flock is lent to parts of it that split off (the mic, offshoots): those motes are not seen here
+  let lent = 0;
   let hx = at ? at[0] : innerWidth / 2, hy = at ? at[1] : innerHeight / 2, homeX = hx, homeY = hy, gx0 = hx, gy0 = hy, alive = true;
 
   // the ink colour is read now and then, not every frame (reading styles each frame stalls typing), and at once when
@@ -167,14 +174,23 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     f = glide("f", f, fields ? 1 : 0, 0.8, dt);
     g = glide("g", g, figure ? 1 : 0, figure ? 1.1 : 0.9, dt);
     hurry = Math.max(0, hurry - dt * 0.7);
-    for (let i = 0; i < 6; i++) work[i] = glide("w" + i, work[i], want[3 + i] || 0, 1.4, dt);
+    if (!dashing) quick = Math.max(0, quick - dt * 0.7);
+    for (let i = 0; i < 7; i++) work[i] = glide("w" + i, work[i], want[3 + i] || 0, 1.4 * (1 - 0.7 * quick), dt);
     const reach = t * 0.22 + 0.9 * Math.sin(t * 0.37), scan = loop(t * 0.12);
     for (let i = 0; i < 4; i++) leant[i] = glide("l" + i, leant[i], lean[i], 2.5, dt);
     turn += leant[3] * step / 60;   // how far the thinking body has turned, so a change of way slows it and turns it back
     // a move across the screen glides twice over, so even its start and end are soft: the way there eases, and the
     // flock eases after it
-    gx0 = glide("gx", gx0, homeX, 0.55, dt); gy0 = glide("gy", gy0, homeY, 0.55, dt);
-    hx = glide("hx", hx, gx0, 0.55, dt); hy = glide("hy", hy, gy0, 0.55, dt);
+    if (dashing) {
+      // a dash keeps its pace almost all the way and slows only right at the end, never a long slow tail
+      const u = Math.min(1, (now - dashing.t0) / dashing.ms), e = 1 - Math.pow(1 - u, 3);
+      hx = gx0 = dashing.from[0] + (homeX - dashing.from[0]) * e; hy = gy0 = dashing.from[1] + (homeY - dashing.from[1]) * e;
+      sp.gx = sp.gy = sp.hx = sp.hy = 0;
+      if (u >= 1) dashing = null;
+    } else {
+      gx0 = glide("gx", gx0, homeX, 0.55, dt); gy0 = glide("gy", gy0, homeY, 0.55, dt);
+      hx = glide("hx", hx, gx0, 0.55, dt); hy = glide("hy", hy, gy0, 0.55, dt);
+    }
     bendMood = glide("bm", bendMood, bendWant, 5, dt); wideMood = glide("wm", wideMood, wideWant, 5, dt);
     tempo = glide("tp", tempo, 0.45 * pace * (1 + 0.35 * k + 0.2 * o) * (1 - 0.5 * d), 3, dt);
     lt += tempo * step / 60;
@@ -240,6 +256,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
         const outer = U * (6.2 + 2.2 * teeth), inner = U * 3.2, rad = inner + (outer - inner) * Math.min(1, p.r / R * 1.15 + 0.08 * (p.s - 0.5));
         gx += (cx + Math.cos(ga) * rad - gx) * work[4]; gy += (cy + Math.sin(ga) * rad - gy) * work[4];
       }
+      // the mic: a capsule (its band of motes), the cradle under it, a stem and a foot, standing still and breathing
+      if (work[6] > 0.001) {
+        const m = mic(p, t);
+        gx += (cx + m[0] - gx) * work[6]; gy += (cy + m[1] - gy) * work[6];
+      }
       // remembering: thinking back, the body turns slowly the other way, each mote drawn in toward the middle and
       // out again in its own time, like time wound gently back; one soft body, never a snap
       if (work[5] > 0.001) {
@@ -280,19 +301,24 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
       gx = held.mx + (gx - held.mx) * held.s + held.dx; gy = held.my + (gy - held.my) * held.s + held.dy;
       if (Number.isNaN(p.x)) { p.x = gx; p.y = gy; }
       // a soft spring, in small even steps, and never faster than a calm glide
-      const pull = (0.012 + 0.02 * p.s) * (1 + 2.5 * hurry), n = Math.ceil(step), h = step / n;
+      const pull = (0.012 + 0.02 * p.s) * (1 + 2.5 * hurry) * (1 + 3 * quick), n = Math.ceil(step), h = step / n;
       for (let j = 0; j < n; j++) {
-        p.vx = (p.vx + (gx - p.x) * pull * h) * Math.pow(0.9, h);
-        p.vy = (p.vy + (gy - p.y) * pull * h) * Math.pow(0.9, h);
-        const v = Math.hypot(p.vx, p.vy), cap = U * (0.9 + 2.6 * hurry);
+        // a dash is damped harder, so the flock lands where it was going rather than swinging past it
+        const damp = Math.pow(0.9 - 0.18 * quick, h);
+        p.vx = (p.vx + (gx - p.x) * pull * h) * damp;
+        p.vy = (p.vy + (gy - p.y) * pull * h) * damp;
+        const v = Math.hypot(p.vx, p.vy), cap = U * (0.9 + 2.6 * hurry + 14 * quick);
         if (v > 0) { const sc = cap * Math.tanh(v / cap) / v; p.vx *= sc; p.vy *= sc; }   // eases up to the limit, never hits it, with no step on the way
         p.x += p.vx * h; p.y += p.vy * h;
       }
-      p.al = Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
+      // a mote lent to a part that split off fades where it is, and back when the part comes home
+      p.lend = (p.lend ?? 1) + ((p.s < lent ? 0 : 1) - (p.lend ?? 1)) * ease(0.06);
+      p.al = p.lend * Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
     }
-    const blurPx = (1 - 0.85 * g) * (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * work[4]) * (1 - 0.6 * f) * D / 3;
+    const blurPx = (1 - 0.85 * g) * (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * Math.max(work[4], work[6])) * (1 - 0.6 * f) * D / 3;
     // where the flock's shape would reach past the window, it is drawn in: scaled about its middle and moved, both eased
-    if (Number.isFinite(x0)) {
+    // not during a dash: its shape is still changing on the way, and fitting to that would swing it about as it lands
+    if (Number.isFinite(x0) && quick < 0.05) {
       const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
       const sc = Math.min(1, (W - 2 * m) / Math.max(1, x1 - x0), (H - 2 * m) / Math.max(1, y1 - y0));
@@ -333,7 +359,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     for (const p of motes) {
       lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * g);
       lctx.beginPath();
-      lctx.arc(p.x - dox, p.y - doy, (p.size + (1.15 - p.size) * g) * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
+      lctx.arc(p.x - dox, p.y - doy, (p.size + (1.15 - p.size) * g) * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], work[6], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
     }
     // a soft body under faint sharp motes: more blur while thinking, clearer while speaking
@@ -343,7 +369,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     last = [dox, doy, L];
     soften(layer, blurPx, dox, doy);
     // in the lattice each mote shows clearly: a full sheet of soft points
-    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * work[4] + 0.3 * g) * (1 - 0.35 * d);
+    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * Math.max(work[4], work[6]) + 0.3 * g) * (1 - 0.35 * d);
     ctx.drawImage(layer, dox, doy);
     if (alive) requestAnimationFrame(draw);
   }
@@ -354,6 +380,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
   // window it gathers in. Only part of the way each frame (g), and the margin has room for that, so it reads as the
   // flock keeping to the window, never as a jolt.
   function keepInside(blurPx, g) {
+    if (quick > 0.05) return;   // a dash ends where it was sent; any swing past it settles back by itself
     const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const p of motes) {
@@ -388,6 +415,30 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     s -= 2 * w; if (s < 2 * h) return [w, -h + s];
     s -= 2 * h; if (s < 2 * w) return [w - s, h];
     s -= 2 * w; return [-w, h - s];
+  }
+
+  // a mote's place in the mic, by its own number: most in the capsule's band, the rest along the cradle, stem and foot
+  function mic(p, t) {
+    // drawn large enough in units that its motes read as an outline, not a blot, at a part's small scale
+    const breathe = 1.8 * (1 + 0.035 * Math.sin(t * 0.9)), s = p.s, j = 0.12 * U * Math.sin(t * 0.7 + s * 40);
+    const w = U * 3, h = U * 4.6, top = -U * 4.4;
+    if (s < 0.58) {
+      // a stadium (straight sides, round ends) walked round its edge; a band, not a fill, so it reads as an outline
+      const k = 0.78 + 0.22 * Math.min(1, p.r / R * 1.2), L = 2 * (h - w), P = 2 * L + 2 * Math.PI * w;
+      let d = p.a / (2 * Math.PI) * P, x, y;
+      if (d < L) { x = w; y = -L / 2 + d; }
+      else if ((d -= L) < Math.PI * w) { x = w * Math.cos(d / w); y = L / 2 + w * Math.sin(d / w); }
+      else if ((d -= Math.PI * w) < L) { x = -w; y = L / 2 - d; }
+      else { d -= L; x = -w * Math.cos(d / w); y = -L / 2 - w * Math.sin(d / w); }
+      return [(x * k + j) * breathe, (top + y * k + j) * breathe];
+    }
+    if (s < 0.82) {
+      // the cradle: an open arc round the capsule's lower half
+      const f = (s - 0.58) / 0.24, phi = Math.PI * (0.08 + 0.84 * f), r = U * 5.2;
+      return [(Math.cos(phi) * r + j) * breathe, (top + U * 0.8 + Math.sin(phi) * r + j) * breathe];
+    }
+    if (s < 0.9) return [j * breathe, (top + U * 6 + (s - 0.82) / 0.08 * U * 3 + j) * breathe];
+    return [((s - 0.95) / 0.05 * U * 2.6 + j) * breathe, (top + U * 9.2 + j) * breathe];
   }
 
   return {
@@ -440,8 +491,15 @@ const Presence = (canvas, { count = 640, scale = 1, at = null } = {}) => {
     set(state) { const next = WANT[state] || WANT.resting; if (next !== want && next !== WANT.resting && next !== WANT.idle) rush(); want = next; },
     // the words of a question, hashed: the same question always thinks the same way, others differently
     hear(words) { lean = leaning(String(words || "")); },
-    to(x, y) { if (Math.hypot(x - homeX, y - homeY) > 160) rush(); homeX = x; homeY = y; },
+    to(x, y) { if (Math.hypot(x - homeX, y - homeY) > 160) rush(); if (dashing) return; homeX = x; homeY = y; },
     at() { return [homeX, homeY]; },
+    // go somewhere at once ([x, y] in window pixels), the whole flock with it
+    dash(x, y) {
+      dashing = { from: [hx, hy], t0: performance.now(), ms: Math.min(600, 340 + Math.hypot(x - hx, y - hy) * 0.18) };
+      homeX = x; homeY = y; quick = 1; rush();
+    },
+    // a share of the flock (0 to 1) is away in parts that split off, so that much of it fades here; 0 when all are home
+    lend(share) { lent = share; },
     stop() { alive = false; removeEventListener("resize", fit); soft.remove(); },
   };
 };

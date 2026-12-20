@@ -13,11 +13,48 @@ const FADE = 420;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // kin's presence: one cloud on the whole screen that comes to where it is working and steps aside after
 const kin = Presence(document.getElementById("kin"));
-// while the settings are open kin stays the cog, whatever else asks it to move
+// while the settings are open kin stays the cog in the top left, whatever else asks it to move; it dashes there
+// and back, never a slow drift
 {
-  const set = kin.set, attend = kin.attend;
-  kin.set = (state) => set(settingsOpen() && state !== "gear" ? "gear" : state);
+  const set = kin.set, attend = kin.attend, to = kin.to;
+  kin.set = (state) => set(settingsOpen() ? "gear" : state);
   kin.attend = (box) => { if (!(box && settingsOpen())) attend(box); };
+  kin.to = (x, y) => { if (!settingsOpen()) to(x, y); };
+}
+
+// a part of kin splits off (the mic, an offshoot): a smaller flock is born inside kin's own body and dashes away
+// whole, while as many of kin's motes fade where they were, so kin is plainly lighter by what left and stays to
+// answer. Coming home it dashes back into kin, and kin is whole again (the look: splitting)
+const parts = new Set();
+const lending = () => kin.lend(Math.min(0.45, 0.22 * parts.size));
+function split(state, x, y, { count = 220, scale = 0.62 } = {}) {
+  const c = document.createElement("canvas");
+  c.className = "offshoot";
+  document.body.append(c);
+  const s = { c, p: Presence(c, { count, scale, at: kin.at() }) };
+  s.p.set(state);
+  s.p.dash(x, y);
+  parts.add(s); lending();
+  c.getBoundingClientRect();          // let the start state apply before it fades in
+  c.classList.add("on");
+  return s;
+}
+function rejoin(s) {
+  if (!parts.delete(s)) return;
+  s.p.set("thinking");
+  s.p.dash(...kin.at());
+  setTimeout(() => { lending(); s.c.classList.remove("on"); }, 420);
+  setTimeout(() => { s.p.stop(); s.c.remove(); }, 1400);
+}
+
+// while kin listens by voice, a mic splits from it into the top right; it breathes a little quicker while it hears
+// them, and goes home into kin when voice ends
+let micPart = null;
+const micAt = () => [innerWidth - 64, 74];
+function micShows(state) {
+  if (state === "off") { if (micPart) rejoin(micPart); micPart = null; return; }
+  if (!micPart) micPart = split("mic", ...micAt(), { scale: 0.8 });
+  micPart.p.set(state === "hearing" ? "micHearing" : "mic");
 }
 
 // Nothing moves while kin works. The middle is centred in the window, so anything that changes its height (the
@@ -118,6 +155,7 @@ const voiceEl = document.getElementById("voice");
 Voice.on((state) => {
   document.body.dataset.voice = state;
   voiceEl.setAttribute("aria-pressed", String(state !== "off"));
+  micShows(state);
   if (document.body.classList.contains("busy")) return;     // kin's own turn moves the cloud meanwhile
   kin.set({ starting: "stirring", listening: "idle", hearing: "stirring", speaking: "speaking", off: "resting" }[state] || "resting");
 });
@@ -1022,14 +1060,15 @@ composing.addEventListener("keydown", (ev) => {
   }
 });
 for (const e of ["keyup", "click", "focus", "blur"]) composing.addEventListener(e, centre);
-addEventListener("resize", () => { centre(); aside(); });
-// while the settings are open kin gathers into a small turning cog in the top left, out of their way, and flows
-// back out to open space when they close
+addEventListener("resize", () => { centre(); aside(); if (micPart) micPart.p.to(...micAt()); });
+// while the settings are open kin dashes into a small turning cog in the top left, out of their way, and back out to
+// open space when they close
 function settingsOpen() { return document.getElementById("settings").classList.contains("on"); }
 addEventListener("settings", () => {
-  if (settingsOpen()) { kin.attend(null); kin.to(52, 52); kin.set("gear"); return; }
+  if (settingsOpen()) { kin.attend(null); kin.dash(40, 50); kin.set("gear"); return; }
   kin.set(document.body.classList.contains("busy") ? "thinking" : "resting");
   aside();
+  kin.dash(...kin.at());
 });
 
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
@@ -1040,6 +1079,7 @@ function aside(drift = false) {
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [nx, ny] = kin.at(), m = 60;
@@ -1290,23 +1330,19 @@ function arrived(view, moment) {
 const AWAY_AFTER = 30000;
 const offshoots = new Map();
 function sprout(id, word, state) {
-  const c = document.createElement("canvas"), label = document.createElement("button");
-  c.className = "offshoot"; label.className = "offshoot-word"; label.type = "button";
-  document.body.append(c, label);
+  const label = document.createElement("button");
+  label.className = "offshoot-word"; label.type = "button";
+  document.body.append(label);
   // clear of the pins down the right edge, with room for its words
   const edge = pinsEl.children.length ? pinsEl.getBoundingClientRect().left - 200 : innerWidth - 120;
   const x = Math.min(edge, innerWidth / 2 + 440), y = innerHeight * 0.3 + offshoots.size * 130;
-  const p = Presence(c, { count: 240, scale: 0.62, at: kin.at() });
-  p.to(x, y);
-  p.set(state);
+  const part = split(state, x, y, { count: 240 });
   label.style.left = `${x}px`; label.style.top = `${y + 34}px`;
   label.append(Blocks.el("span", "about", ""), Blocks.el("span", "doing", ""));
   offshootSays(label, "", word);
   label.addEventListener("click", () => home(id));
-  c.getBoundingClientRect();          // let the start state apply before it fades in
-  c.classList.add("on");
-  setTimeout(() => label.classList.add("on"), 1600);
-  const s = { c, label, p, blocks: null };
+  setTimeout(() => label.classList.add("on"), 700);
+  const s = Object.assign(part, { label, blocks: null });
   offshoots.set(id, s);
   return s;
 }
@@ -1364,11 +1400,9 @@ async function home(id) {
   forget();
   await vow.come_home(id);
   s.label.classList.remove("on");
-  s.p.set("thinking");
-  s.p.to(...kin.at());
-  setTimeout(() => s.c.classList.remove("on"), 1400);
-  setTimeout(() => { s.p.stop(); s.c.remove(); s.label.remove(); }, 3200);
-  await wait(1400);
+  rejoin(s);
+  setTimeout(() => s.label.remove(), 1400);
+  await wait(700);
   await present(s.blocks);
 }
 

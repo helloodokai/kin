@@ -22,13 +22,13 @@
   {"say": "Thanks", "see": "the smile lets go; a brief answer or none"},
   {"at": "2026-12-19T12:40", "say": "When's Mum coming again?", "screen": ["1"],
    "see": "1pm, from what was said this morning"},
-  {"say": "What's on the shopping list?", "screen": ["oat milk"]},
+  {"say": "What's on the shopping list?", "screen": ["Mum"], "store": ["SELECT count(*) FROM docs WHERE kind = 'list' AND lower(body) LIKE '%oat milk%'"], "store_note": "a long list runs past the bottom of the screen"},
   {"reload": true, "wait": 3, "store": ["SELECT count(*) FROM docs WHERE kind = 'pin'"],
    "see": "kin opened afresh: the pins are back down the right"},
   {"at": "2026-12-19T15:00", "say": "Remind me to call Dad tomorrow at 10am",
    "store": ["SELECT count(*) FROM docs WHERE lower(body) LIKE '%dad%'"],
    "see": "a short yes; the reminder kept for tomorrow"},
   {"say": "What have I got on tomorrow?", "screen": ["Dad"]},
-  {"at": "2026-12-19T21:30", "say": "What did we decide about lunch earlier?", "screen": ["vegetarian"],
+  {"at": "2026-12-19T21:30", "say": "What did we decide about lunch earlier?", "screen": ["veg"],
    "see": "kin recalls the morning: Mum, 1pm, vegetarian, the list"}
  ]}

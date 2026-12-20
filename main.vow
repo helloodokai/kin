@@ -1249,7 +1249,10 @@ pub fn fetch(method: str, url: str, headers: List[str], body: str) -> str uses N
 fn send(method: str, url: str, headers: List[str], body: str, keys: Map[str, str]) -> Sent uses Net, Secret {
     let f = filled(url, headers, keys);
     if f.problem != "" { return Sent { problem: f.problem, status: 0, body: "", }; }
-    let r = http_request(method, f.url, f.headers, body);
+    // a method written loosely ("get", none) is the one it names; one HTTP has not is a problem, never a crash
+    let m = if method.trim() == "" { "GET" } else { method.trim().to_upper() };
+    if not among(m, "GET,POST,PUT,PATCH,DELETE,HEAD") { return Sent { problem: f"{method} is not an HTTP method; use GET to read, POST to send", status: 0, body: "", }; }
+    let r = http_request(m, f.url, f.headers, body);
     if r.status == 0 { return Sent { problem: f"no answer from {url_host(url)}: {without_timing(r.error)}", status: 0, body: "", }; }
     return Sent { problem: "", status: r.status, body: r.body, };
 }
@@ -2470,11 +2473,12 @@ fn asks_keeping(said: str) -> bool uses Alloc
   example asks_keeping("Remind me to call Dad tomorrow at 10am")
   example asks_keeping("Set a timer for 20 minutes for the bread")
   example asks_keeping("set a reminder for the bins on Thursday")
+  example asks_keeping("Keep the kitchen refit in mind too, it's my project this month.")
   example not asks_keeping("What reminders have I got?")
   example not asks_keeping("how long should the bread bake?")
 {
     let w = said.to_lower().trim();
-    return w.starts_with("remind me") or w.contains("set a reminder") or w.contains("set a timer") or w.contains("timer for");
+    return w.starts_with("remind me") or w.contains("set a reminder") or w.contains("set a timer") or w.contains("timer for") or (w.starts_with("keep") and w.contains("in mind"));
 }
 
 // they ask for a list of their own, not an app or page that holds one
@@ -2537,7 +2541,7 @@ fn claims_done(text: str) -> bool uses Alloc
   example not claims_done("Anna is kept with her birthday, and the drizzle's set in over London.")
 {
     let w = text.to_lower().replace("’", "'").trim();
-    for c in ["on your pin", "hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "cleared", "free of it", " is let go", "'s let go", "i've cued", "cued up", "i'll nudge", "i'll ping", "is in for", "'s in for", "i've dropped", "dropped it", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've turned", "i've swapped", "i've made it", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", "reminder is set", "reminder's set", "it's set", "that's set", "all set", "it's saved", "that's saved", "it's kept", "that's kept", "it's noted", "that's noted", " is booked", "setting a reminder"] {
+    for c in ["on your pin", "hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "cleared", "free of it", " is let go", "'s let go", "i've cued", "cued up", "i'll nudge", "i'll ping", "is in for", "'s in for", "stays in mind", "is in mind", "'s in mind", "i'll keep it in mind", "i'll hold on to", "i've dropped", "dropped it", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've turned", "i've swapped", "i've made it", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", "reminder is set", "reminder's set", "it's set", "that's set", "all set", "it's saved", "that's saved", "it's kept", "that's kept", "it's noted", "that's noted", " is booked", "setting a reminder"] {
         if w.contains(c) { return true; }
     }
     // or it opens by saying so: Noted. Done, ... Gone ... Deleted ...

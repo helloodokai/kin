@@ -392,7 +392,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
 {
     // pins given as pins, or as an action of their own (pin, unpin), are a say's pin and unpin
     var x = o;
-    if json_has(x, "pins") and not json_has(x, "pin") { x = set_field(x, "pin", json_raw(x, "pins")); }
+    if json_len(x, "pins") > 0 and not json_has(x, "pin") { x = set_field(x, "pin", json_raw(x, "pins")); }
     // words given under the action's own name ("say": "Timer's up") are a say's text
     if json_str(x, "action", "") == "" and json_str(x, "say", "") != "" and not json_has(x, "text") { x = set_field(set_field(x, "text", json_quote(json_str(x, "say", ""))), "action", "\"say\""); }
     let named = json_str(x, "action", "");

@@ -276,6 +276,10 @@ fn promises_work(text: str) -> bool uses Alloc
 
 // a reply in plain words, as a say; "" when it is JSON (or the start of some), a code fence, or nothing
 pub fn plain_say(text: str) -> str uses Alloc
+  example plain_say("(put as a list)Added oat milk to the list") == ""
+  example plain_say("(search) Bath weather today") == ""
+  example plain_say("# Risotto for four\n\nI've turned it into a mushroom risotto.") == ""
+  example plain_say("(Just a thought) the rain clears by noon.") != ""
   example json_str(plain_say("£9.72, a tenth plus half of that."), "text", "") == "£9.72, a tenth plus half of that."
   example json_str(plain_say("£9.72"), "action", "") == "say"
   example plain_say("{\"action\": \"say\"") == ""
@@ -290,6 +294,19 @@ pub fn plain_say(text: str) -> str uses Alloc
     if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.starts_with("action:") { return ""; }
     // words that only promise a look ("I'll check...") are not an answer: the action itself is asked for again
     if promises_work(t) { return ""; }
+    // an action named in brackets before words ("(put as a list)Added oat milk") or a document's heading is a
+    // muddled action, not words: it is asked for again
+    if t.starts_with("# ") { return ""; }
+    if t.starts_with("(") {
+        let close = t.find(")");
+        let schema = json_schema(action_shape());
+        if close > 1 {
+            let first = t[1..close].trim().split(" ")[0];
+            for i in 0..json_len(schema, "properties.action.enum") {
+                if json_str(schema, f"properties.action.enum.{i}", "") == first { return ""; }
+            }
+        }
+    }
     // words, then the rest of the action as an object after them (gist, feel, cue...): the words are its text
     let tail = t.find("\n{");
     if tail > 0 and t.ends_with("}") {

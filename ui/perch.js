@@ -1,8 +1,12 @@
 // The perch (ADR 0032): kin's icon in the menu bar. Its drop-down shows the window you are in and what kin thinks
-// you are doing, takes an ask about it (ADR 0033), and pauses watching.
+// you are doing, takes an ask about it (ADR 0033), and pauses watching. Its line has the focus the moment it opens.
+// While there is no picture of the window (one is coming, or there is none), a small flock of kin wheels in its
+// place; while kin works on an ask, a smaller one thinks at the end of the line. Both live only while it is open.
 const $ = (id) => document.getElementById(id);
 const FADE = 420;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// the line is as tall as its words, never shorter than its own least
+const fitLine = () => { $("ask").style.height = "0px"; $("ask").style.height = `${$("ask").scrollHeight}px`; };
 
 function show(p) {
   $("state").textContent = p.blind ? "kin can't see the screen"
@@ -14,18 +18,37 @@ function show(p) {
   $("offered").textContent = p.offer || "";
 }
 
+// the flocks, made as the perch opens and let go as it closes, so a closed perch moves nothing
+let looking = null, busy = null;
+const middleOf = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const lineEnd = () => { const r = $("ask").getBoundingClientRect(); return [r.right - 26, r.top + 32]; };
+function flocks(on) {
+  if (on && !looking) {
+    looking = Presence($("looking"), { count: 520, scale: 0.8, at: middleOf($("shot")) });
+    looking.set("watching");
+    busy = Presence($("busy"), { count: 220, scale: 0.34, at: lineEnd() });
+    busy.set("thinking");
+    lookingShows(!pictured);
+  } else if (!on && looking) {
+    looking.stop(); busy.stop(); looking = busy = null;
+    for (const c of [$("looking"), $("busy")]) { c.classList.remove("on"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
+  }
+}
+function lookingShows(on) { $("looking").classList.toggle("on", on); if (looking && on) looking.to(...middleOf($("shot"))); }
+function busyShows(on) { $("busy").classList.toggle("on", on); if (busy && on) busy.to(...lineEnd()); }
+
 // something forms in, or dissolves out, never pops
 async function form(el, on) { el.classList.toggle("gone", !on); if (!on) await wait(FADE); }
 
 // the window in front of them, the moment the perch opens: its app and title at once, then a picture of it
-let app = "", glancing = false;
+let app = "", glancing = false, pictured = false;
 async function glance() {
   if (glancing) return;
   glancing = true;
   try {
     const g = JSON.parse(await vow.perch_glance());
     // another window than last time: the old picture dissolves rather than standing in for it
-    if ((g.app || "") !== app) form($("seen"), false);
+    if ((g.app || "") !== app) { form($("seen"), false); pictured = false; lookingShows(true); }
     app = g.app || "";
     const doing = g.doing ? ` · ${g.doing[0].toUpperCase()}${g.doing.slice(1)}` : "";
     $("where").replaceChildren();
@@ -35,8 +58,8 @@ async function glance() {
     hint = g.hint && g.hint !== "Ask kin about this" ? g.hint : "";
     $("ask").placeholder = hint ? `${hint}  ⇥` : "Ask kin about this…";
     const picture = app ? await vow.perch_picture() : "";
-    if (picture) { $("seen").src = `data:image/png;base64,${picture}`; $("seen").hidden = false; form($("seen"), true); }
-    else { await form($("seen"), false); $("seen").hidden = true; }
+    if (picture) { $("seen").src = `data:image/png;base64,${picture}`; $("seen").hidden = false; form($("seen"), true); pictured = true; lookingShows(false); }
+    else { pictured = false; lookingShows(true); await form($("seen"), false); $("seen").hidden = true; }
   } catch (_) { /* kin is starting */ }
   glancing = false;
 }
@@ -47,13 +70,13 @@ async function listen() {
   let a = {};
   try { a = JSON.parse(await vow.perch_answer()); } catch (_) { return; }
   if (!a.asked) return;
-  if (a.working) { $("ask").value = a.asked; $("ask").classList.add("mulling"); $("ask").disabled = true; return; }
-  $("ask").classList.remove("mulling");
+  if (a.working) { $("ask").value = a.asked; $("ask").disabled = true; fitLine(); busyShows(true); return; }
+  busyShows(false);
   if (a.answer === answer) return;
   answer = a.answer;
-  $("ask").value = a.asked; $("ask").disabled = true;
+  $("ask").value = a.asked; $("ask").disabled = true; fitLine();
   $("answer").textContent = answer;
-  $("type").textContent = `Type it into ${a.app}`;
+  label($("type"), `Type it into ${a.app}`);
   $("type").hidden = !a.app;
   $("done").hidden = false;
   form($("answer"), true); form($("done"), true);
@@ -62,14 +85,14 @@ async function listen() {
 async function ask() {
   const text = $("ask").value.trim();
   if (!text) return;
-  $("ask").disabled = true; $("ask").classList.add("mulling");
+  $("ask").disabled = true; fitLine(); busyShows(true);
   await vow.perch_ask(text);
 }
 
 async function clear() {
   await Promise.all([form($("answer"), false), form($("done"), false)]);
   $("done").hidden = true; answer = "";
-  $("ask").value = ""; $("ask").disabled = false; $("ask").classList.remove("mulling");
+  $("ask").value = ""; $("ask").disabled = false; fitLine(); busyShows(false);
   await vow.perch_clear();
   $("ask").focus();
 }
@@ -80,11 +103,15 @@ $("ask").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
   else if (e.key === "Tab" && !e.shiftKey && !$("ask").value && hint) { e.preventDefault(); $("ask").value = hint; $("ask").dispatchEvent(new Event("input")); }
 });
-$("ask").addEventListener("input", () => { $("ask").style.height = "auto"; $("ask").style.height = `${$("ask").scrollHeight}px`; });
+// a click on nothing in particular leaves the line ready to type on, rather than taking its focus away
+addEventListener("mouseup", () => { if (document.activeElement === document.body && !$("ask").disabled && !getSelection().toString()) $("ask").focus(); });
+$("ask").addEventListener("input", fitLine);
 $("take").onclick = () => vowWindow.show();
-$("copy").onclick = async () => { await navigator.clipboard.writeText(answer); $("copy").textContent = "Copied"; await wait(1400); $("copy").textContent = "Copy"; };
+// a button says what it does in its tooltip, and what it did there too, for a moment
+const label = (b, words) => b.setAttribute("aria-label", words);
+$("copy").onclick = async () => { await navigator.clipboard.writeText(answer); label($("copy"), "Copied"); await wait(1400); label($("copy"), "Copy"); };
 // typed only on this click, into the app they asked from, where their cursor is; never sent
-$("type").onclick = async () => { const ok = await vow.perch_type(answer); $("type").textContent = ok ? "Typed" : `Couldn't reach ${app}`; };
+$("type").onclick = async () => { const ok = await vow.perch_type(answer); label($("type"), ok ? "Typed" : `Couldn't reach ${app}`); };
 $("clear").onclick = clear;
 
 $("pause").onclick = async () => show(JSON.parse(await vow.pause_watching(60)));
@@ -97,17 +124,24 @@ $("open").onclick = () => vowWindow.show();
 async function refresh() {
   try { show(JSON.parse(await vow.perch())); } catch (e) { $("state").textContent = "kin is starting"; }
 }
-async function opened() {
+// the line takes the focus first, before anything is asked of kin, so what they type at once lands there
+function opened() {
+  open = true;
+  if (!$("ask").disabled) $("ask").focus();
+  flocks(true);
   refresh(); listen();
-  if (!$("ask").disabled) { glance(); $("ask").focus(); }
+  if (!$("ask").disabled) glance();
 }
-// the popover's page never hides and rarely hears focus, so whether it is open is whether it has focus: each time it
-// opens it looks again at the window they were in, and while it stays open the picture keeps up with it, about once
-// a second; closed, it looks at nothing
-let open = false;
+function closed() { open = false; flocks(false); }
+// the popover's page never hides, so whether it is open is whether it has focus: heard at once when the page is
+// told, and checked often in case it is not. Each time it opens it looks again at the window they were in, and while
+// it stays open the picture keeps up with it, about once a second; closed, it looks at nothing and nothing moves
+let open = false, beat = 0;
+addEventListener("focus", () => { if (!open) opened(); });
+addEventListener("blur", () => setTimeout(() => { if (open && !document.hasFocus()) closed(); }, 200));
 setInterval(() => {
   const now = document.hasFocus();
   if (now && !open) opened();
-  else if (now) { refresh(); listen(); glance(); }
-  open = now;
-}, 900);
+  else if (!now && open) closed();
+  else if (now && ++beat % 4 === 0) { refresh(); listen(); glance(); }
+}, 225);

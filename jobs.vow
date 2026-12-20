@@ -264,12 +264,14 @@ fn promises_work(text: str) -> bool uses Alloc
   example promises_work("Clearing it now — the countdown comes off the screen.")
   example promises_work("Pinning it now.")
   example not promises_work("Settled, then: Lisbon in May.")
+  example promises_work("Here's the weather — I'll check what it's saying so the plan fits it.")
 {
     let w = text.to_lower().replace("’", "'").trim();
     for c in ["i'll check", "i will check", "i'll look", "i will look", "i'll find", "i'll search", "i'll fetch", "i'll get that", "let me check", "let me look", "let me find", "let me search", "let me get", "one moment", "checking ", "looking that up", "looking it up", "clearing", "removing", "deleting", "pinning", "unpinning", "taking it down", "taking that down", "adding", "setting it", "setting that", "setting a", "updating", "saving"] {
         if w.starts_with(c) { return true; }
     }
-    return false;
+    // or says so on the way: "..., I'll check what it's saying"
+    return w.contains("i'll check what") or w.contains("i'll look it up") or w.contains("let me check");
 }
 
 // a reply in plain words, as a say; "" when it is JSON (or the start of some), a code fence, or nothing

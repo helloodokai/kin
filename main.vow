@@ -2155,7 +2155,10 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
             pin_untell(d, tell);
             tell = put_doc(d, "event", alarm);
         }
-        let body = set_field(pin_merged(kept, fixed, at), "tell", f"{tell}");
+        let merged = pin_merged(kept, fixed, at);
+        // one from the world given no words to look it up again is looked up by its own words
+        let asked = if json_str(merged, "on", "") == "" and json_str(merged, "ask", "") == "" and json_str(merged, "until", "") == "" { set_field(merged, "ask", json_quote(f"{json_str(merged, "what", "")} {json_str(merged, "line", "")}".trim())) } else { merged };
+        let body = set_field(asked, "tell", f"{tell}");
         if id > 0 { replace_doc(d, id, body); } else { put_doc(d, "pin", body); }
     }
     // a pin given again in the same step is changed, not taken down: a model sometimes unpins what it re-pins
@@ -2477,11 +2480,12 @@ fn claims_done(text: str) -> bool uses Alloc
   example claims_done("Weather for Lisbon is at your pin on the right — 17°C.")
   example claims_done("Let go — the kitchen refit is off my screen.")
   example claims_done("You'll hear it ring at 18:21 — 20 minutes, risotto focus.")
+  example claims_done("Here's Bath's weather up on your pin.")
   example claims_done("I've let the kitchen refit go.")
   example not claims_done("Let go of what, exactly?")
 {
     let w = text.to_lower().replace("’", "'").trim();
-    for c in ["hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", " is set", "'s set", " are set", " is saved", " is kept", " is noted", " is booked", "setting a reminder"] {
+    for c in ["on your pin", "hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", " is set", "'s set", " are set", " is saved", " is kept", " is noted", " is booked", "setting a reminder"] {
         if w.contains(c) { return true; }
     }
     // or it opens by saying so: Noted. Done, ... Gone ... Deleted ...

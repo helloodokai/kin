@@ -58,7 +58,9 @@ body.busy #leave { opacity: 0; pointer-events: none; }
 @keyframes gist-out { from { opacity: 1; filter: none; transform: none; } to { opacity: 0; filter: blur(7px); transform: translate(var(--dx), var(--dy)); } }
 /* centred while it fits; a long answer starts at the top and scrolls, never cut off above */
 main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 150px; overflow-y: auto; scrollbar-gutter: stable both-edges;
-  transition: opacity var(--fade) ease, filter var(--fade) ease; }
+  transition: opacity var(--fade) ease, filter var(--fade) ease, padding-left .6s ease; }
+/* an opened cue takes its own room: the answer moves over only as far as it must to stay clear of it */
+body.opened main { padding-left: max(8vw, var(--clear, 0px)); }
 /* a long answer scrolls under the line you type into: it fades out above it, never runs beneath its words */
 main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px));
   mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px)); }
@@ -395,15 +397,16 @@ body[data-voice="hearing"] #voice, body[data-voice="speaking"] #voice { animatio
 /* settings open: the voice button steps out of its corner for "Built by Odokai" */
 body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 
-/* cues (ADR 0025): the edge, along the left side. Each thing is itself, small and quiet until touched; it forms
-   out of blur and dissolves back. The cross to let it go shows only on hover. */
+/* cues (ADR 0025): the edge, along the left side. Each thing is itself and forms out of blur and dissolves back.
+   Three states: present, just the thing; close by, under the pointer, its name and why beside it with the cross that
+   lets it go; opened, on a click, all of it in #recall. Nothing else steps back: it is spacing, not light. */
 #cues { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 18px;
   align-items: flex-start; z-index: 4; pointer-events: none; }
-#cues .at { display: flex; align-items: center; gap: 12px; min-height: 42px; opacity: 0; filter: blur(6px);
+#cues .at { display: flex; align-items: center; gap: 12px; min-height: 42px; opacity: 0; filter: blur(6px); cursor: pointer;
   transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
 #cues .at.on { opacity: .55; filter: blur(0); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
 /* what the newest answer was about stands out until the next */
-#cues .at.on.lit, #cues .at.on:hover { opacity: 1; }
+#cues .at.on.lit, #cues .at.on:hover, #cues .at.on.minded { opacity: 1; }
 /* an event whose time has come: full strength, its mark in the accent, until it is ticked */
 #cues .at.on.due { opacity: 1; }
 #cues .at.due .face { color: var(--accent); border-color: var(--accent); transition: color var(--fade) ease, border-color var(--fade) ease; }
@@ -417,10 +420,6 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 /* a new name or mark dissolves and forms again in place */
 #cues .at .face, #cues .at .name { transition: filter .3s ease, opacity .3s ease; }
 #cues .at.changing .face, #cues .at.changing .name { filter: blur(5px); opacity: 0; }
-/* while one is brought to mind the others step back, so it reads on its own */
-#cues.minding .at.on:not(.minded) { opacity: .22; }
-/* while one thing is brought to mind the answer steps back, so the two never read as one */
-body:has(#cues.minding) #stage:not(.out) { opacity: .3; }
 /* each as itself: initials or a face in a ring, a time or a day for an event, a sender for a message in a softer
    square, a picture for a photo, and a soft dot for the rest */
 #cues .face { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; padding: 0; overflow: hidden; cursor: pointer;
@@ -432,11 +431,19 @@ body:has(#cues.minding) #stage:not(.out) { opacity: .3; }
 #cues .face.message { border-radius: 10px; font-size: 12px; }
 #cues .face.photo { border-radius: 10px; box-shadow: none; }
 #cues .face:not(.marked) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 17px; }
-#cues .name { font-size: 14px; color: var(--soft); max-width: 180px; transition: color .3s ease, filter .3s ease, opacity .3s ease; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* close by: the name over its why, level with the thing, forming out of blur; the others never move */
+#cues .words { display: grid; gap: 2px; max-width: 260px; opacity: 0; filter: blur(4px); pointer-events: none;
+  transition: opacity .3s ease, filter .3s ease; }
+#cues .at.on:hover .words, #cues .at.on:focus-within .words { opacity: 1; filter: none; pointer-events: auto; }
+/* opened: the detail says all of it, so the words beside the thing stand down */
+#cues .at.minded .words, #cues .at.minded .drop { opacity: 0 !important; pointer-events: none; }
+#cues .name { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cues .why { font-size: 12px; color: var(--soft); letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cues .why:empty { display: none; }
 #cues .drop { border: 0; background: none; color: var(--soft); font: inherit; font-size: 15px; cursor: pointer; opacity: 0;
-  transition: opacity .3s ease; padding: 2px 4px; }
-#cues .at:hover .drop { opacity: .8; }
-@media (max-width: 900px) { #cues .name { opacity: 0; transition: opacity var(--fade) ease; } #cues .at:hover .name { opacity: 1; } }
+  pointer-events: none; transition: opacity .3s ease, color .3s ease; padding: 2px 4px; }
+#cues .at.on:hover .drop, #cues .at.on:focus-within .drop { opacity: .8; pointer-events: auto; }
+#cues .drop:hover { color: var(--ink); opacity: 1; }
 /* letting them all go sits under the column, out of it, so its coming and going never moves the things */
 #cues .all { position: absolute; top: 100%; left: 2px; margin-top: 14px; border: 0; padding: 2px 0; background: none; font: inherit;
   white-space: nowrap; font-size: 12px; color: var(--soft); cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity var(--fade) ease; }
@@ -447,9 +454,22 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 #recall { position: fixed; left: 214px; width: 360px; z-index: 5; padding: 28px 34px; pointer-events: none;
   opacity: 0; filter: blur(8px);
   transform: translateX(-8px); transition: opacity .6s ease, filter .6s ease, transform .6s ease; }
-#recall.on { opacity: 1; filter: blur(0); transform: none; }
-#recall img { display: block; width: 100%; max-height: 220px; object-fit: cover; margin-bottom: 14px;
-  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent); mask-image: radial-gradient(closest-side, #000 62%, transparent); }
+#recall.on { opacity: 1; filter: blur(0); transform: none; pointer-events: auto; }
+/* an opened cue's choices: thin icons a margin under it, their words forming below them as they are come near, in the
+   open space under the detail, never over its own words */
+#recall .choices { display: flex; align-items: center; gap: 6px; margin: 18px -7.5px 0; }
+#recall .choices .gap { flex: 1; }
+#recall .choices button { all: unset; position: relative; width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 8px; color: var(--soft); cursor: pointer; transition: color .3s ease; }
+#recall .choices button:hover, #recall .choices button:focus-visible { color: var(--ink); }
+#recall .choices svg { width: 19px; height: 19px; }
+#recall .choices button::after { content: attr(aria-label); position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: 12px; letter-spacing: .01em; color: var(--soft); opacity: 0; filter: blur(4px);
+  pointer-events: none; transition: opacity .3s ease, filter .3s ease; }
+#recall .choices button:hover::after, #recall .choices button:focus-visible::after { opacity: 1; filter: none; transition-delay: .35s; }
+#recall .choices button:first-child::after { left: 0; transform: none; }
+#recall .choices button:last-child::after { left: auto; right: 0; transform: none; }
+#recall img { display: block; width: 100%; max-height: 220px; object-fit: cover; margin-bottom: 14px; border-radius: 4px; }
 #recall p { margin: 0; }
 #recall .title { font-size: 21px; line-height: 1.3; color: var(--ink); letter-spacing: -.005em; }
 /* why it is cued, in kin's soft voice, above the thing itself */
@@ -495,8 +515,7 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 .gathered .talk .when { margin-top: 3px; font-size: 13px; color: var(--soft); letter-spacing: .02em; }
 .gathered .talk .said { margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--soft); }
 .gathered .things { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 30px 26px; }
-.gathered .face { position: relative; height: 150px; overflow: hidden; margin-bottom: 10px;
-  -webkit-mask-image: radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%); mask-image: radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%); }
+.gathered .face { position: relative; height: 150px; overflow: hidden; margin-bottom: 10px; border-radius: 4px; }
 .gathered .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gathered .face iframe.glimpse { display: block; width: 820px; height: 600px; border: 0; zoom: .25; pointer-events: none; }
 .gathered .face .say { font-size: 13px; line-height: 1.5; margin: 0; color: var(--ink); opacity: .85; }

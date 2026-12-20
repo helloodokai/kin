@@ -26,6 +26,8 @@ import "fold";
 import "drops";
 import "gather";
 import "feel";
+import "colour";
+import "flock";
 import "pins";
 import "talk";
 import "watch";
@@ -763,6 +765,24 @@ fn meant(d: i64, text: str) -> []f64 uses Db(read), Model, Alloc {
     return try_embed(text);
 }
 
+// kin's colour picked from swatches (ADR 0035): #rrggbb, feeling or default; anything else is refused
+pub fn set_colour(colour: str) -> bool uses Db {
+    if not colour_choice(colour.to_lower()) { return false; }
+    let d = open();
+    put_doc(d, "colour", json_quote(colour.to_lower()));
+    db_close(d);
+    return true;
+}
+
+// the flock's settings as the page holds them (ADR 0036), kept whole once made safe; nothing kept is refused
+pub fn set_flock(settings: str) -> bool uses Db {
+    let f = flock_of(f"{{\"flock\": {settings}}}", "flock");
+    let d = open();
+    put_doc(d, "flock", if f == "" { "{}" } else { f });
+    db_close(d);
+    return true;
+}
+
 // system, light or dark; anything else is refused
 pub fn set_theme(theme: str) -> bool uses Db {
     if theme != "system" and theme != "light" and theme != "dark" { return false; }
@@ -1046,7 +1066,7 @@ pub fn forget_everything() -> bool uses Db {
 // forget_everything, with the store already open
 fn forget_everything_in(d: i64) -> bool uses Db {
     // what was forgotten goes whole: no versions to bring it back, no record of what it was
-    return db_exec(d, "DELETE FROM docs WHERE kind NOT IN ('theme', 'model', 'extra', 'decide', 'search', 'address', 'key', 'signin', 'ability')", list(str))
+    return db_exec(d, "DELETE FROM docs WHERE kind NOT IN ('theme', 'colour', 'flock', 'model', 'extra', 'decide', 'search', 'address', 'key', 'signin', 'ability')", list(str))
         and db_exec(d, "DELETE FROM versions", list(str))
         and db_exec(d, "DELETE FROM record", list(str))
         and db_exec(d, "DELETE FROM links WHERE from_id NOT IN (SELECT id FROM docs) OR to_id NOT IN (SELECT id FROM docs)", list(str));
@@ -2440,7 +2460,8 @@ fn gathered_line(b: str) -> str uses Alloc {
     return f"{n} {json_str(b, "what", "")}: {join(names, "; ")}";
 }
 
-// feeling: how kin feels now and its temperament over time, for the flock and the light: {now, often, days, since}
+// feeling: how kin feels now and its temperament over time, for the flock and the light, and the colour they gave it
+// (ADR 0035): {now, often, days, colour}
 // (now is "" when the last feeling is more than a few hours old: the moment has passed)
 pub fn feeling() -> str uses Db {
     let d = open();
@@ -2449,8 +2470,10 @@ pub fn feeling() -> str uses Db {
     for i in 0..json_len(rows, "") { words.push(json_str(rows, f"{i}.body", "\"\"").replace("\"", "")); }
     let fresh = json_len(rows, "") > 0 and json_f64(rows, "0.hours", 99.0) < 3.0;
     let days = db_query(d, "SELECT count(DISTINCT substr(at, 1, 10)) AS n FROM docs WHERE kind = 'trail'", list(str));
+    let colour = json_str(latest_doc(d, "colour"), "body", "\"default\"").replace("\"", "");
+    let flock = json_str(latest_doc(d, "flock"), "body", "{}");
     db_close(d);
-    return f"{{\"now\": {json_quote(if fresh { words[0] } else { "" })}, \"often\": {json_quote(temperament(words))}, \"days\": {json_i64(days, "0.n", 0)}}}";
+    return f"{{\"now\": {json_quote(if fresh { words[0] } else { "" })}, \"often\": {json_quote(temperament(words))}, \"days\": {json_i64(days, "0.n", 0)}, \"colour\": {json_quote(colour)}, \"flock\": {if flock == "" { "{}" } else { flock }}}}";
 }
 
 // watched: a film kin played, kept so "what was I watching last night" has an answer
@@ -3602,7 +3625,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     let problem = if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
-        else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "show") and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and json_len(a, "uncue") <= 0 and json_len(a, "keep") <= 0 and (claims_done(json_str(a, "text", "")) or asks_keeping(t.outcome)) and not t.did and not asks_question(t.outcome) { "you say it is done, but nothing was kept, changed or removed this turn. If they asked for that change, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id), then say so; if it was done before, or they asked something else, answer what they asked without saying you did anything" }
+        else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "show") and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and json_len(a, "uncue") <= 0 and json_len(a, "keep") <= 0 and not colour_choice(json_str(a, "colour", "").to_lower()) and flock_of(a, "flock") == "" and json_str(a, "point", "") == "" and (claims_done(json_str(a, "text", "")) or asks_keeping(t.outcome)) and not t.did and not asks_question(t.outcome) { "you say it is done, but nothing was kept, changed or removed this turn. If they asked for that change, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id), then say so; if it was done before, or they asked something else, answer what they asked without saying you did anything" }
         else if (act == "say" or act == "show" or act == "put") and not t.unasked and promises_keeping(json_str(a, "text", "")) { "you promise to keep something later: keep each thing they asked for now (a put each, one per step), and only once all are in say so; never promise to do it next" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
@@ -3616,6 +3639,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     // how this moment feels to kin, kept for the flock and the light (never said)
     let feel = json_str(a, "feel", "");
     if feel_word(feel) { put_doc(d, "feel", json_quote(feel)); }
+    // kin's colour, changed because they asked (ADR 0035)
+    let colour = json_str(a, "colour", "").to_lower();
+    if colour_choice(colour) { put_doc(d, "colour", json_quote(colour)); noted(t, f"changed kin's colour to {colour}"); t.did = true; }
+    // the flock changed because they asked, or shown where something is (ADR 0036): the page does both
+    if flock_of(a, "flock") != "" { noted(t, f"changed your flock: {flock_of(a, "flock")}"); t.did = true; }
+    if json_str(a, "point", "") != "" { noted(t, f"pointed to {json_str(a, "point", "")}"); t.did = true; }
     if k == "quiet" {
         t.active = false;
         return "[]";
@@ -3659,7 +3688,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         return f"[{b}]";
     }
     if is_block(a) {
-        let b = with_formation(to_block(a), json_str(a, "formation", ""), json_bool(a, "held", false));
+        let b = with_flock(with_swatches(with_formation(to_block(a), json_str(a, "formation", ""), json_bool(a, "held", false)), a), a);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";

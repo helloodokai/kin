@@ -242,9 +242,22 @@ const Settings = (() => {
   cog.addEventListener("click", () => toggle(cog.getAttribute("aria-expanded") !== "true"));
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && cog.getAttribute("aria-expanded") === "true") toggle(false); });
   for (const b of panel.querySelectorAll(".themes button")) {
-    b.addEventListener("click", () => { applyTheme(b.dataset.theme); if (typeof vow !== "undefined") vow.set_theme(b.dataset.theme); });
+    b.addEventListener("click", () => {
+      // choosing a theme gives kin's colour back to it (ADR 0035)
+      applyTheme(b.dataset.theme); Paint.to("default");
+      if (typeof vow !== "undefined") { vow.set_theme(b.dataset.theme); vow.set_colour("default"); }
+    });
   }
   applyTheme(document.documentElement.dataset.theme);
+
+  // the flock (ADR 0036): how much of it shows and how big it is, the same as asking kin for it
+  const flockShows = () => {
+    $("s-flock-o").value = String(flockNow.opacity ?? 100);
+    press("s-flock-size", flockNow.size || "standard");
+  };
+  $("s-flock-o").addEventListener("input", () => flockTo({ opacity: Number($("s-flock-o").value) }));
+  for (const b of $("s-flock-size").querySelectorAll("button")) b.addEventListener("click", () => flockTo({ size: b.dataset.v }));
+  document.addEventListener("flock", flockShows);
   load();
   return { load };
 })();

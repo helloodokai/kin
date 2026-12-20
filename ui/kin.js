@@ -900,7 +900,105 @@ async function draw(b) {
     return both;
   }
   if (b.type === "gathered") return Blocks.gathered(b, pickUp);
+  if (b.flock) flockTo(b.flock);
+  if (b.point) setTimeout(() => pointTo(b.point, !!b.open), 900);
+  if (b.swatches && b.swatches.length) { const said = Blocks.say(b); said.append(swatchesOf(b.swatches)); return said; }
   return Blocks.say(b);
+}
+// colours kin offers to pick from (ADR 0035): a row of soft round swatches under its words, forming one after another;
+// a click is the choice, the whole room gliding to it at once, with no turn in between
+function swatchesOf(colours) {
+  const row = Blocks.el("div", "swatches");
+  colours.forEach((c, i) => {
+    const b = Blocks.el("button", "swatch");
+    b.type = "button";
+    b.style.setProperty("--c", c);
+    b.style.setProperty("--i", i);
+    b.setAttribute("aria-label", c);
+    b.addEventListener("click", () => {
+      for (const o of row.querySelectorAll(".swatch")) o.classList.toggle("picked", o === b);
+      colourTo(c);
+      vow.set_colour(c);
+    });
+    row.append(b);
+  });
+  return row;
+}
+// the flock's own settings and temper (ADR 0036). How visible and how big it is are the person's (by asking, or in
+// the settings); its temper (pace, spread, curl, hidden away) the model sets when they ask, over the feeling, which
+// still moves it. The page holds them and keeps them in Vow.
+const SIZES = { small: 0.55, medium: 0.78, standard: 1, large: 1.35 };
+const kinCanvas = document.getElementById("kin");
+let flockNow = {}, flockKnown = false, feltNow = null;
+function flockTo(change) {
+  const keep = change.reset ? { opacity: flockNow.opacity, size: flockNow.size } : flockNow;
+  flockNow = Object.fromEntries(Object.entries({ ...keep, ...change }).filter(([k, v]) => k !== "reset" && v !== undefined));
+  flockShown();
+  vow.set_flock(JSON.stringify(flockNow));
+}
+function flockShown() {
+  const f = flockNow, hid = f.hide === true;
+  kinCanvas.style.opacity = String((f.opacity ?? 100) / 100 * (hid ? 0.3 : 1));
+  kin.size((SIZES[f.size] || 1) * (hid ? 0.6 : 1));
+  if (feltNow) kin.feel(tempered(feltNow));
+  document.dispatchEvent(new CustomEvent("flock"));
+}
+// a feeling's motion with the temper they asked for laid over it
+function tempered(m) {
+  const f = flockNow, hid = f.hide === true;
+  return { ...m, pace: m.pace * (f.pace ?? 1) * (hid ? 0.6 : 1), wide: m.wide * (f.wide ?? 1), bend: m.bend * (f.bend ?? 1) };
+}
+
+// where things are (ADR 0036): asked where something is, the flock flies there and swarms round it, and the thing
+// shows its peek; with open, a pin or cue is pulled open too. A place is one line here; a pin or cue is found by
+// its words, so "my Reigate weather pin" finds the weather pin
+const PLACES = {
+  pins: () => pinsEl, cues: () => cuesEl, settings: () => document.getElementById("cog"),
+  voice: () => document.getElementById("voice"), box: () => document.getElementById("composer"),
+  thread: () => document.getElementById("thread"),
+};
+const PLACE_WORDS = { pin: "pins", pinned: "pins", cue: "cues", mind: "cues", setting: "settings", cog: "settings",
+  gear: "settings", preferences: "settings", mic: "voice", microphone: "voice", audio: "voice", talk: "voice", speak: "voice",
+  type: "box", write: "box", ask: "box", composer: "box", conversation: "thread", gist: "thread" };
+const QUIET_WORDS = new Set(["my", "the", "a", "an", "is", "where", "show", "me", "pin", "pins", "cue", "cues", "of", "for", "in", "on", "that", "this", "one"]);
+const wordsOf = (s) => String(s || "").toLowerCase().split(/[^a-z0-9°]+/).filter(Boolean);
+function placeOf(said) {
+  const want = wordsOf(said).filter((w) => !QUIET_WORDS.has(w));
+  let best = null, most = 0;
+  const things = [...pinsEl.querySelectorAll(".pin.on")].map((el) => ({ el, kind: "pin", text: el.p ? [el.p.what, el.p.value, el.p.line, el.p.ask].join(" ") : el.textContent }))
+    .concat([...cuesEl.querySelectorAll(".at.on")].map((el) => ({ el, kind: "cue", text: el.textContent })));
+  for (const t of things) {
+    const has = new Set(wordsOf(t.text)), n = want.filter((w) => has.has(w)).length;
+    if (n > most) { most = n; best = t; }
+  }
+  if (best) return best;
+  for (const w of wordsOf(said)) {
+    const name = PLACES[w] ? w : PLACE_WORDS[w];
+    const el = name && PLACES[name]();
+    if (el) return { el, kind: name };
+  }
+  return null;
+}
+async function pointTo(said, open) {
+  const hit = placeOf(said);
+  if (!hit) return;
+  // a pin or cue is swarmed round its icon, so its words stay clear to read
+  const r = (hit.el.querySelector(".face") || hit.el).getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  hit.el.classList.add("pointed");
+  kin.attend(r);
+  await wait(open ? 1300 : 3000);
+  if (open && hit.kind === "pin") pinToMind(hit.el);
+  if (open && hit.kind === "cue" && recalling !== hit.el) hit.el.click();
+  await wait(open ? 900 : 0);
+  hit.el.classList.remove("pointed");
+  // then it goes back to open space, as after anything it showed
+  if (kin.attending()) { kin.attend(null); aside(true); }
+}
+
+// kin's colour changes: the room glides to it, and once it has, the pins' icons are drawn again in the new grey
+function colourTo(colour, hue) {
+  if (Paint.to(colour, hue)) setTimeout(reInk, 1700);
 }
 
 // a feeling (ADR 0028): how this moment feels to kin moves the flock (its tempo and shape) and tints the light, a
@@ -930,7 +1028,11 @@ async function feelNow() {
   const root = document.documentElement.style;
   root.setProperty("--mood", m.hue);
   root.setProperty("--mood-amt", `${f.now ? m.amt : m.amt / 2}%`);
-  kin.feel(m);
+  // the flock's settings come from Vow once, as kin opens; after that the page holds them (ADR 0036)
+  if (!flockKnown) { flockKnown = true; flockNow = f.flock || {}; flockShown(); }
+  feltNow = m;
+  kin.feel(tempered(m));
+  colourTo(f.colour || "default", m.hue);
   const want = Math.min(360, Math.round((f.days || 0) * 6));
   if (want > grown) { kin.grow(want - grown); grown = want; }
 }

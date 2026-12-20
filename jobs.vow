@@ -254,19 +254,26 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
   example fitted_action("{\"query\": \"x\"}") == ""
+  example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "pin.0.what", "") == "Lisbon weather"
+  example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
   example fitted_action("{\"text\": \"Done, parmesan's off.\", \"type\": \"list\", \"forget\": [14], \"title\": \"Risotto\", \"items\": []}") == ""
   example json_str(fitted_action("{\"kind\": \"list\", \"doc\": 26, \"body\": {\"title\": \"Risotto\", \"items\": []}, \"text\": \"Parmesan is off.\"}"), "action", "") == "put"
 {
-    if json_str(o, "action", "") != "" { return action_fit(o); }
-    if not o.trim().starts_with("{") { return ""; }
+    // pins given as pins, or as an action of their own (pin, unpin), are a say's pin and unpin
+    var x = o;
+    if json_has(x, "pins") and not json_has(x, "pin") { x = set_field(x, "pin", json_raw(x, "pins")); }
+    let named = json_str(x, "action", "");
+    if named == "pin" or named == "unpin" { x = set_field(x, "action", "\"say\""); }
+    if json_str(x, "action", "") != "" { return action_fit(x); }
+    if not x.trim().starts_with("{") { return ""; }
     // a thing's kind and body with no action is that thing put
-    if json_has(o, "kind") and json_has(o, "body") { return action_fit(f"{{\"action\": \"put\", {o.trim()[1..o.trim().len]}"); }
+    if json_has(x, "kind") and json_has(x, "body") { return action_fit(f"{{\"action\": \"put\", {x.trim()[1..x.trim().len]}"); }
     // a thing's own fields loose in it (title, items) with no action is a muddled put, not words: ask again
     for k in ["items", "rows", "columns", "type"] {
-        if json_has(o, k) { return ""; }
+        if json_has(x, k) { return ""; }
     }
     for k in ["text", "pin", "unpin", "forget", "undo", "about", "keep", "formation"] {
-        if json_has(o, k) { return action_fit(f"{{\"action\": \"say\", {o.trim()[1..o.trim().len]}"); }
+        if json_has(x, k) { return action_fit(f"{{\"action\": \"say\", {x.trim()[1..x.trim().len]}"); }
     }
     return "";
 }

@@ -1968,8 +1968,14 @@ fn cues_from(d: i64, a: str, cues: List[str]) -> List[str] uses Db {
         if cue_real(d, key) { out = cued(out, key, json_str(a, f"{p}.why", ""), room(d)); }
     }
     for i in 0..json_len(a, "keep") { keep_cue(d, json_str(a, f"keep.{i}", f"{json_i64(a, f"keep.{i}", 0)}")); }
+    // what is kept in the same answer is not let go (a model can name it in both)
+    var keeping = list(str);
+    for i in 0..json_len(a, "keep") { keeping.push(cue_key(json_str(a, f"keep.{i}", f"{json_i64(a, f"keep.{i}", 0)}"))); }
     for i in 0..json_len(a, "uncue") {
         let w = json_str(a, f"uncue.{i}", f"{json_i64(a, f"uncue.{i}", 0)}");
+        var kept_too = false;
+        for k in keeping { if k == cue_key(w) { kept_too = true; } }
+        if kept_too { continue; }
         let_go_cue(d, w);
         out = uncued(out, cue_key(w));
     }
@@ -2457,6 +2463,17 @@ fn changes(a: Ask) -> bool {
 
 // only what kin keeps about the person, its habits and how-to notes can be forgotten, never their documents
 // words that tell the person something was kept, set, removed or will be told: true only for a claim of a change
+// they ask for a list of their own, not an app or page that holds one
+fn wants_list(said: str) -> bool uses Alloc
+  example wants_list("Make me a list of what I need")
+  example wants_list("a shopping list for Tuesday please")
+  example not wants_list("make me an app to tick off my packing list")
+  example not wants_list("what's the weather?")
+{
+    let w = said.to_lower();
+    return w.contains("list") and not has_any(w, "app,page,tool,tracker,game,website,site,widget");
+}
+
 // a plain question (When is Ruth coming?), not a change asked politely (Can you set a timer?): an answer to it may
 // say what was done before
 fn asks_question(said: str) -> bool uses Alloc
@@ -2499,11 +2516,12 @@ fn claims_done(text: str) -> bool uses Alloc
   example claims_done("You'll hear it ring at 18:21 — 20 minutes, risotto focus.")
   example claims_done("Here's Bath's weather up on your pin.")
   example claims_done("I've let the kitchen refit go.")
+  example claims_done("Timer's cleared — your screen is free of it.")
   example not claims_done("Let go of what, exactly?")
   example not claims_done("Anna is kept with her birthday, and the drizzle's set in over London.")
 {
     let w = text.to_lower().replace("’", "'").trim();
-    for c in ["on your pin", "hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've turned", "i've swapped", "i've made it", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", "reminder is set", "reminder's set", "it's set", "that's set", "all set", "it's saved", "that's saved", "it's kept", "that's kept", "it's noted", "that's noted", " is booked", "setting a reminder"] {
+    for c in ["on your pin", "hear it ring", "it'll ring", "it will ring", "at your pin", "in your pins", "off my screen", "off your screen", "i've let", "i have let", "it's pinned", "is pinned", "i've pinned", "pinned it", "taken down", "timer's down", "timer is down", "timer's set", "timer is set", "cleared", "free of it", "i'll remind", "i will remind", "reminder set", "i've set", "i have set", "i've added", "i have added", "i've kept", "i have kept", "i've saved", "i have saved", "i've deleted", "i've removed", "i've forgotten", "i'll forget", "i won't remember", "i've taken", "i've changed", "i've turned", "i've swapped", "i've made it", "i've corrected", "i've updated", "i've moved", "in the diary", "in your diary", "on your calendar", "reminder is set", "reminder's set", "it's set", "that's set", "all set", "it's saved", "that's saved", "it's kept", "that's kept", "it's noted", "that's noted", " is booked", "setting a reminder"] {
         if w.contains(c) { return true; }
     }
     // or it opens by saying so: Noted. Done, ... Gone ... Deleted ...
@@ -3610,6 +3628,12 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
         if not json_object(b) { return "a run is {\"ability\": a kept ability's name, \"input\": {...}, \"every\": \"15 minutes\"}"; }
         if kept_card(d, json_str(b, "ability", "")) == "" { return f"there is no kept ability {json_str(b, "ability", "")} to run; grow it and have it kept first"; }
         if not run_ok(json_str(b, "every", "")) { return "a run's every is N minutes (5 or more), hour, N hours, day, weekday, week, 2 weeks, month or year"; }
+    }
+    // a list of theirs is kept, never made as a page
+    if k == "make" and wants_list(said.split("\n")[0]) { return "a list of theirs is put (kind list, a title and items), never made as a page; put it"; }
+    // a put's kind is a kind of thing, never an action ("quiet", "pin"): a pin comes down with unpin
+    if k == "put" and among(json_str(a, "kind", ""), "say,ask,show,make,gather,quiet,search,read,fetch,put,find,look,scroll,press,type,signin,grow,use,pin,unpin") {
+        return f"{json_str(a, "kind", "")} is not a kind of thing to keep; a pin or timer comes down with unpin and its word, a cue with uncue";
     }
     if k == "put" {
         let shape = if json_len(a, "edits") > 0 { "" } else { thing_problem(put_kind(d, a), json_str(a, "body", "")) };

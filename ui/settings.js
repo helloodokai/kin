@@ -34,6 +34,7 @@ const Settings = (() => {
     now = { provider: provider(s.name || "openai:"), model: s.model, thinking: s.thinking, decide: s.decide };
     if (!stay) want = { ...now };
     press("s-search", s.search); set("s-search-label", s.search_label);
+    press("s-embed", s.embed || "auto");
     for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!(s.mac && s.mac[b.dataset.v])));
     have = s.keys; addresses = s.addresses || {};
     keys();
@@ -180,6 +181,7 @@ const Settings = (() => {
   for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => { want.thinking = b.dataset.v; show(); });
   for (const b of $("s-decide").querySelectorAll("button")) b.addEventListener("click", () => { want.decide = b.dataset.v; show(); });
   for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { if (await vow.set_search(b.dataset.v)) load(); });
+  for (const b of $("s-embed").querySelectorAll("button")) b.addEventListener("click", async () => { if (await vow.set_embed(b.dataset.v)) load(true); });
   // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it
   const MAC_PANE = { calendar: "Calendars", contacts: "Contacts", reminders: "Reminders" };
   for (const b of $("s-mac").querySelectorAll("button")) b.addEventListener("click", async () => {

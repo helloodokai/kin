@@ -439,6 +439,12 @@ body:has(#settings.on) #voice { opacity: 0; pointer-events: none; }
 #cues .face.list { border-radius: 10px; }
 #cues .face.message { border-radius: 10px; font-size: 12px; }
 #cues .face.photo { border-radius: 10px; box-shadow: none; }
+/* a cue with no mark of its own, pictured: the icon kin named, thin, in the label's grey, as a pin's, with no ring;
+   it leans in a little as the hand comes near */
+#cues .face.pictured { box-shadow: none; border-radius: 0; }
+#cues .face.pictured .pic { width: 22px; height: 22px; object-fit: contain; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+#cues .at.on:hover .face.pictured .pic, #cues .at.minded .face.pictured .pic { transform: scale(1.08) rotate(-4deg); }
+#cues .at.on:hover .face.pictured, #cues .at.minded .face.pictured { box-shadow: none !important; }
 #cues .face:not(.marked) { width: 8px; height: 8px; box-shadow: none; background: var(--soft); opacity: .7; margin: 0 17px; }
 /* close by: the name over its why, level with the thing, forming out of blur; the others never move */
 #cues .words { display: grid; gap: 2px; max-width: 260px; opacity: 0; filter: blur(4px); transform: translateX(-6px); pointer-events: none;
@@ -584,6 +590,11 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 @keyframes pin-settle { 0% { transform: none; } 30% { transform: scale(.88); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { #pins .pin.lifting .face, #pins .pin.settling .face { animation: none; } }
 #pins .pin.held + .pin:not(.held) { margin-top: 14px; }
+/* arranged by hand: a held pin shows it can be taken hold of, and while carried it comes fully forward, its icon a
+   touch larger, so it reads as lifted without a shadow */
+#pins .pin.held.on { cursor: grab; -webkit-user-select: none; user-select: none; }
+#pins .pin.held.lifted { cursor: grabbing; opacity: 1; z-index: 1; }
+#pins .pin.held.lifted .face { transform: scale(1.12); transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
 #pins .k { font-size: 12px; letter-spacing: .02em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #pins .v { font-size: 18px; font-weight: 300; line-height: 1.25; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 /* the line that makes it a peek: up to two lines, balanced, never cut mid-word */

@@ -344,8 +344,8 @@ function cueThing(it) {
     img.alt = "";
     Blocks.source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; });
     face.append(img);
-  } else face.textContent = cueMark(it);
-  face.classList.toggle("marked", !!face.textContent || !!it.photo);
+  } else { face.textContent = cueMark(it); cueIcon(face, it); }
+  face.classList.toggle("marked", !!face.textContent || !!it.photo || !!face.dataset.svg);
   // the whole cue opens it, the mark and its words alike; only the cross does something else
   el.addEventListener("click", (ev) => { if (ev.target.closest(".drop")) return; if (recalling === el) outOfMind(); else bringToMind(el, el.it); });
   const words = Blocks.el("span", "words");
@@ -358,6 +358,18 @@ function cueThing(it) {
   return el;
 }
 const cueMark = (it) => it.kind === "person" ? initials(it.label) : it.mark || "";
+// a cue with no mark of its own (a subject, a note, a file) shows the icon kin named for it, thin and grey as a pin's;
+// where kin named none, its kind's; a kind with none is a quiet dot
+const KIND_ICONS = { subject: "message-circle", note: "notebook", saved: "globe", file: "file-text", place: "map-pin", list: "list", event: "calendar", message: "mail" };
+const cueSvg = (it) => it.photo || cueMark(it) ? "" : Icons.svg(it.icon || KIND_ICONS[it.kind] || "");
+function cueIcon(face, it) {
+  const svg = cueSvg(it);
+  face.dataset.svg = svg;
+  face.classList.toggle("pictured", !!svg);
+  if (!svg) return;
+  const pic = face.querySelector(".pic") || face.appendChild(Object.assign(document.createElement("img"), { className: "pic", alt: "" }));
+  pic.src = inked(svg);
+}
 
 // a cue, as it is now: a new name or mark (a meeting moved to 11) dissolves and forms again in
 // place, and a thing kept beyond the conversation moves up among the kept
@@ -367,12 +379,12 @@ function cueNow(el, it) {
   el.classList.toggle("due", !!it.due);
   const name = el.querySelector(".name"), face = el.querySelector(".face");
   const mark = it.photo ? face.textContent : cueMark(it);
-  if (name.textContent === it.label && face.textContent === mark) return;
+  if (name.textContent === it.label && face.textContent === mark && (face.dataset.svg || "") === cueSvg(it)) return;
   el.classList.add("changing");
   setTimeout(() => {
     name.textContent = it.label;
-    if (!it.photo) face.textContent = mark;
-    face.classList.toggle("marked", !!mark || !!it.photo);
+    if (!it.photo) { face.textContent = mark; cueIcon(face, it); }
+    face.classList.toggle("marked", !!mark || !!it.photo || !!face.dataset.svg);
     el.classList.remove("changing");
   }, 320);
 }
@@ -436,17 +448,72 @@ async function keepPins() {
 let pinsOrder = [];
 function pinsInOrder() {
   const els = [...pinsEl.querySelectorAll(".pin:not(.going)")];
-  const at = (el) => (el.classList.contains("held") ? 0 : 1e6) + Math.max(0, pinsOrder.indexOf(el.dataset.id));
+  // held first, by where they were arranged (one just held, at 0, on top), then the rest in the store's order
+  const at = (el) => (el.classList.contains("held") ? (el.p.place || 0) * 1000 : 1e6) + Math.max(0, pinsOrder.indexOf(el.dataset.id));
   const want = [...els].sort((a, b) => at(a) - at(b));
   if (want.every((el, i) => el === els[i])) return;
   pinsGlide(() => pinsEl.prepend(...want));
 }
+// pins held open can be arranged by hand: pressed and moved, one lifts off the edge and follows the pointer up or
+// down among the others held, which glide aside as it passes; let go, it settles into its new place at once and the
+// order is kept after. A press that does not move is a click, and opens it as ever
+let dragging = null;
+pinsEl.addEventListener("pointerdown", (ev) => {
+  const el = ev.target.closest(".pin.held.on");
+  if (!el || ev.button !== 0) return;
+  const startY = ev.clientY;
+  // where on the pin it was taken hold of, so it stays under the hand
+  const grip = startY - el.getBoundingClientRect().top;
+  let moved = false, dy = 0;
+  const follow = (y) => {
+    const natural = el.getBoundingClientRect().top - dy;
+    dy = y - grip - natural;
+    el.style.transform = `translateY(${dy}px)`;
+  };
+  const move = (e) => {
+    if (!moved && Math.abs(e.clientY - startY) < 5) return;
+    if (!moved) { moved = true; dragging = el; outOfMind(); el.classList.add("lifted"); el.style.transition = "none"; }
+    const others = [...pinsEl.querySelectorAll(".pin.held:not(.going)")].filter((o) => o !== el);
+    // it goes before the first other held pin whose middle is below the hand, or after the last of them
+    const before = others.find((o) => { const r = o.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    const next = before || (others.length ? others[others.length - 1].nextElementSibling : el.nextElementSibling);
+    if (next !== el && el.nextElementSibling !== next) {
+      el.style.transform = "";
+      dy = 0;
+      pinsGlide(() => pinsEl.insertBefore(el, next));
+      el.style.transition = "none";
+    }
+    follow(e.clientY);
+  };
+  const up = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    removeEventListener("pointercancel", up);
+    if (!moved) return;
+    // the click that ends a drag only ends it; it comes at once or not at all
+    const swallow = (e) => e.stopPropagation();
+    addEventListener("click", swallow, { capture: true, once: true });
+    setTimeout(() => removeEventListener("click", swallow, { capture: true }), 0);
+    el.classList.remove("lifted");
+    el.style.transition = "";
+    el.style.transform = "";
+    const ids = [...pinsEl.querySelectorAll(".pin.held:not(.going)")].map((o, i) => { o.p.place = i + 1; return Number(o.dataset.id); });
+    dragging = null;
+    vow.pins_arranged(JSON.stringify(ids));
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+  addEventListener("pointercancel", up);
+});
+// the page's own picture dragging would take the pointer away from a pin being arranged
+pinsEl.addEventListener("dragstart", (ev) => ev.preventDefault());
 // a pin held: it takes a breath and rises to the top, its words forming as it arrives, and the flock meets it there
 // with its picture. Put back: its words go first, then it sinks to its own place and the flock sees it settle. Both
 // start in the frame they are asked for; the store keeps it after
 async function holdPin(el, held) {
   outOfMind();
   el.p.held = held;
+  el.p.place = 0;
   el.classList.remove("lifting", "settling");
   el.getBoundingClientRect();
   el.classList.add(held ? "lifting" : "settling");
@@ -542,22 +609,29 @@ function pinDressed(el, p) {
   el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
   el.querySelector(".s").textContent = p.line || "";
 }
-// a pin's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
+// a pin's or a cue's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
+// drawn on its own 24 grid, as Lucide made it, so every icon sits the same size
+function inked(svg) {
+  const ink = getComputedStyle(document.body).getPropertyValue("--soft").trim() || "#8a8984";
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/currentColor/gi, ink));
+}
 function pinInk(el) {
   const pic = el.querySelector(".pic"), svg = el.dataset.svg;
-  const ink = getComputedStyle(document.body).getPropertyValue("--soft").trim() || "#8a8984";
-  // drawn on its own 24 grid, as Lucide made it, so every icon sits the same size
-  if (svg) pic.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/currentColor/gi, ink));
+  if (svg) pic.src = inked(svg);
   else pic.removeAttribute("src");
   el.classList.toggle("pictured", !!svg);
 }
 // the theme changes (chosen, or the system's): every picture is drawn again in the new ink
-const reInk = () => requestAnimationFrame(() => pinsEl.querySelectorAll(".pin").forEach(pinInk));
+const reInk = () => requestAnimationFrame(() => {
+  pinsEl.querySelectorAll(".pin").forEach(pinInk);
+  cuesEl.querySelectorAll(".face.pictured .pic").forEach((pic) => { pic.src = inked(pic.parentElement.dataset.svg); });
+});
 new MutationObserver(reInk).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 // a pin as it is now: what changed dissolves and forms again in place
 function pinNow(el, p) {
   if (!!el.p.held !== !!p.held) { el.p.held = p.held; el.classList.toggle("held", !!p.held); }
+  if (!dragging) el.p.place = p.place;
   const v = el.querySelector(".v");
   const same = (p.until ? el.dataset.until === p.until : v.textContent === p.value) && (el.p.line || "") === (p.line || "");
   if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;

@@ -21,6 +21,9 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   which ends the ask. Before it does, the model is asked whether a part of what they asked is still not done
   (`left_undone()`, `LEFT_BAR`); if so the thing stays kept and kin goes on to the next part. Its record is short on
   purpose: given the longer one it took kin's word for it.
+  A say or a show after a change is asked the same.
+- The diary kin is shown gives each thing's #id, and a removal names what went. Without the id kin could not forget a
+  reminder it could see, and said it had.
 - In the record a refused step kept nothing, so only its refusal is told.
 - When the model cannot be asked, the reply stands.
 - A diary line says whether kin will remind them, so what is said about a reminder can be true.

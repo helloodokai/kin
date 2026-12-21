@@ -1,0 +1,5 @@
+{"name": "forgets-all-it-says",
+ "turns": [{"seed": {"kind": "event", "body": {"title": "Ring the test line", "at": "2026-12-18T10:00", "remind": 0}}},
+           {"text": "Keep a note called Wifi saying the password is on the fridge", "now": "2026-12-17T09:00"},
+           {"text": "Forget the ring the test line reminder and the Wifi note", "now": "2026-12-17T09:02"}],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind IN ('event', 'note', 'list')", "is": "0"}]}

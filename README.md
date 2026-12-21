@@ -14,7 +14,8 @@ it runs, inside limits you can read.
 
 ## Install
 
-On a Mac with Apple silicon and macOS 15 or later:
+On a Mac with Apple silicon and macOS 15 or later, [download kin](https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg)
+and open it. Or in Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/helloodokai/kin/main/install.sh | sh
@@ -29,8 +30,16 @@ to install them the first time.
 
 ## Releasing
 
-Raise the version in `update.vow`, merge, then push a tag of the same version (`git tag v0.2.0 && git push origin v0.2.0`).
-The release workflow tests kin, builds Kin.app with `release.sh` and publishes it.
+Raise the version in `update.vow`, merge, tag it (`git tag v0.2.0 && git push origin v0.2.0`), then build it on a Mac that
+holds the Developer ID certificate and publish what lands in `dist`:
+
+```sh
+SIGN="Developer ID Application: NAME (TEAM)" NOTARY=kin VOW=path/to/vow ./release.sh
+gh release create v0.2.0 dist/Kin.dmg dist/Kin-macos-arm64.zip --title "kin v0.2.0"
+```
+
+`NOTARY` is the name the Apple login was saved under (`xcrun notarytool store-credentials kin`). The release workflow tests
+the tag and checks that it builds.
 
 ## More
 

@@ -138,7 +138,18 @@ def check(name, store):
         down = held()
         wrong = d.call("pin_hold", id=note, held=True)
         db = sqlite3.connect(d.dir / "kin.db")
-        db.execute("DELETE FROM docs WHERE id IN (?, ?)", (p, note)); db.commit(); db.close()
+        db.execute("DELETE FROM docs WHERE id = ?", (note,)); db.commit(); db.close()
+        # pins held open keep the order they were arranged in
+        db = sqlite3.connect(d.dir / "kin.db")
+        q = db.execute("INSERT INTO docs(kind, body) VALUES ('pin', '{\"what\": \"Test clock\", \"value\": \"9:00\"}')").lastrowid
+        db.commit(); db.close()
+        d.call("pin_hold", id=p, held=True); d.call("pin_hold", id=q, held=True)
+        d.call("pins_arranged", ids=json.dumps([q, p]))
+        places = {x.get("id"): x.get("place") for x in json.loads(d.call("pins", now="2026-12-21T09:00"))}
+        db = sqlite3.connect(d.dir / "kin.db")
+        db.execute("DELETE FROM docs WHERE id IN (?, ?)", (p, q)); db.commit(); db.close()
+        if places.get(q) != 1 or places.get(p) != 2:
+            problems.append(f"held pins did not keep their arranged order: {places}")
         if up != [True] or down != [False] or wrong != "false":
             problems.append(f"holding a pin open: held {up}, put back {down}, a note {wrong}")
         # every put, change and drop through kin's doors leaves one line in the record

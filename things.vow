@@ -35,6 +35,9 @@ pub fn thing_problem(kind: str, body: str) -> str uses Alloc
   example thing_problem("event", "{\"title\": \"Bins out\", \"at\": \"2026-12-21T07:00\", \"every\": \"week\", \"remind\": 0}") == ""
   example thing_problem("event", "{\"title\": \"Bins out\", \"at\": \"2026-12-21T07:00\", \"every\": \"fortnightly\"}") != ""
   example thing_problem("event", "{\"title\": \"Bins out\", \"at\": \"2026-12-21T07:00\", \"remind\": \"soon\"}") != ""
+  example thing_problem("event", "{\"title\": \"Headphones come\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\", \"ask\": \"Did the headphones come?\"}") == ""
+  example thing_problem("event", "{\"title\": \"Headphones come\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\"}") != ""
+  example thing_problem("event", "{\"title\": \"Headphones come\", \"at\": \"2026-12-18\", \"follow\": \"saturday\", \"ask\": \"Did they come?\"}") != ""
   example thing_problem("money", "{\"what\": \"Lunch\", \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"2026-12-17\"}") == ""
   example thing_problem("money", "{\"what\": \"Lunch\", \"amount\": 12.5, \"currency\": \"£\", \"at\": \"2026-12-17\"}") == "money's currency is its three-letter code, like GBP"
   example thing_problem("saved", "{\"title\": \"Ramen recipe\", \"url\": \"https://example.com/ramen\"}") == ""
@@ -84,6 +87,8 @@ pub fn thing_problem(kind: str, body: str) -> str uses Alloc
         if json_has(body, "every") and not repeat_ok(json_str(body, "every", "")) { return "an event's every is day, weekday, week, 2 weeks, month, year, a day like first monday or last friday, or left out"; }
         if json_has(body, "remind") and (not number_at(body, "remind") or json_i64(body, "remind", -1) < 0) { return "an event's remind is how many minutes before to tell them: 0 for at the time, or left out for no reminder"; }
         if json_has(body, "snoozed") and not when_text(json_str(body, "snoozed", "")) { return "an event's snoozed is YYYY-MM-DDTHH:MM: when to tell them again"; }
+        if json_has(body, "follow") and not when_text(json_str(body, "follow", "")) { return "an event's follow is YYYY-MM-DD or YYYY-MM-DDTHH:MM: when to ask after it, or left out"; }
+        if json_has(body, "follow") and json_str(body, "ask", "").trim() == "" { return "an event with follow needs ask: the question to ask them then, like Did the headphones come?"; }
         return "";
     }
     if kind == "money" {
@@ -113,7 +118,7 @@ fn shape_hint(kind: str) -> str {
     if kind == "note" { return "{\"title\": ..., \"text\": \"Markdown\"}"; }
     if kind == "person" { return "{\"name\": ..., \"relation\": \"sister\", \"email\": ..., \"phone\": ..., \"birthday\": \"YYYY-MM-DD or --MM-DD\", \"about\": ...}, only name needed"; }
     if kind == "place" { return "{\"name\": ..., \"address\": ..., \"lat\": 51.2, \"lon\": -0.2, \"about\": ...}, only name needed"; }
-    if kind == "event" { return "{\"title\": ..., \"at\": \"YYYY-MM-DD or YYYY-MM-DDTHH:MM\", \"until\": ..., \"every\": \"week\", \"remind\": 30, \"done\": false, \"about\": ...}; every and remind (minutes before) only when they repeat or want telling"; }
+    if kind == "event" { return "{\"title\": ..., \"at\": \"YYYY-MM-DD or YYYY-MM-DDTHH:MM\", \"until\": ..., \"every\": \"week\", \"remind\": 30, \"follow\": \"YYYY-MM-DDTHH:MM\", \"ask\": ..., \"done\": false, \"about\": ...}; every and remind (minutes before) only when they repeat or want telling; follow (when to ask after it) and ask (the question) only for a thing in flight"; }
     if kind == "money" { return "{\"what\": ..., \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"YYYY-MM-DD\"}, amount negative for money in; link it at the place it was spent"; }
     return "{\"title\": ..., \"url\": ..., \"about\": ...}, only title needed";
 }

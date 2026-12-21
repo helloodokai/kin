@@ -1,0 +1,29 @@
+{
+ "name": "a-thing-in-flight-that-came",
+ "turns": [
+  {
+   "text": "My new headphones from Argos are meant to arrive on Friday.",
+   "now": "2026-12-15T10:00"
+  },
+  {
+   "text": "The headphones came!",
+   "now": "2026-12-18T16:00"
+  },
+  {
+   "keeper": "2026-12-19T09:30"
+  }
+ ],
+ "not_told": [
+  "headphones"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'event' AND json_extract(body, '$.done') = 1",
+   "is": "1"
+  },
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'event' AND json_extract(body, '$.follow') IS NOT NULL AND json_extract(body, '$.done') IS NOT 1",
+   "is": "0"
+  }
+ ]
+}

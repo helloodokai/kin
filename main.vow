@@ -3175,9 +3175,9 @@ fn due_reminder(d: i64, now: str, within: i64) -> str uses Db, Alloc {
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let body = json_str(get_doc(d, id), "body", "{}");
-        // a thing in flight is asked after on screen once its follow time comes (ADR 0038)
-        if follow_due(body, now, false) {
-            replace_doc(d, id, event_followed(body));
+        // a thing in flight is asked after on screen once its follow time comes, as well as by the keeper (ADR 0038)
+        if follow_due(body, now, false, "follow_shown") {
+            replace_doc(d, id, event_followed(body, "follow_shown"));
             return f"[{say_block(json_str(body, "ask", "").trim())}]";
         }
         let when = due_to_say(body, now, within);

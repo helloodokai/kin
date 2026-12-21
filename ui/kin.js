@@ -1420,6 +1420,7 @@ addEventListener("settings", () => {
 let pointer = { x: -999, y: -999, at: 0 };
 function aside(drift = false) {
   if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
+  if (kin.sweeping()) return;    // it is carrying an answer away, and knows where it goes after
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
@@ -1480,17 +1481,47 @@ if (typeof vow === "undefined") {
 const RECEDE = 4 * 60 * 1000;
 let idle = 0;
 async function recede() {
-  if (!stage.childElementCount || document.body.classList.contains("busy")) return;
+  if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
   stage.classList.add("out");
   await wait(FADE);
-  stage.replaceChildren();
   stage.classList.remove("out");
+  gone([...stage.children]);
+  aside();
+}
+// what was on screen is away, and the composer is theirs; an answer that came meanwhile stays
+function gone(nodes) {
+  for (const n of nodes) n.remove();
+  if (stage.childElementCount || document.body.classList.contains("busy")) return;
   document.body.classList.remove("asking");
   gistEl.classList.add("faded");
   composing.focus({ preventScroll: true });
-  aside();
   suggest();
 }
+// clearing: the person sends the answer away, with the cross beside it or Esc. The flock spreads into a wing as tall
+// as the words and passes over them once, the words dissolving where it passes, then lifts off into the open middle
+const SWEEP = 1000;
+let clearing = false;
+async function clearAnswer() {
+  if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
+  if (settingsOpen() || matchMedia("(prefers-reduced-motion: reduce)").matches) return recede();
+  clearing = true;
+  outOfMind();
+  clearTimeout(forming); clearTimeout(noticing);
+  const nodes = [...stage.children], all = stage.getBoundingClientRect(), seen = document.querySelector("main").getBoundingClientRect();
+  const top = Math.max(all.top, seen.top), bottom = Math.min(all.bottom, seen.bottom - 100);
+  stage.classList.add("swept");
+  kin.set("resting");
+  const swept = new Promise((over) => kin.sweep({ left: all.left, top, width: all.width, height: Math.max(0, bottom - top) }, SWEEP, [innerWidth / 2, innerHeight * 0.42], (x, way) => {
+    stage.style.setProperty("--way", way > 0 ? "to right" : "to left");
+    stage.style.setProperty("--front", `${way > 0 ? x - all.left : all.right - x}px`);
+  }, over));
+  // a window out of sight draws nothing, so the flock may never finish there
+  await Promise.race([swept, wait(3 * SWEEP)]);
+  gone(nodes);
+  stage.classList.remove("swept");
+  clearing = false;
+}
+document.getElementById("clear").addEventListener("click", clearAnswer);
 // left alone, kin loosens and fades; any sign of someone gathers it again
 const LOOSEN = 8000;
 let loosen = 0;
@@ -1518,7 +1549,7 @@ document.addEventListener("pointerdown", (ev) => { if (recalling && !recallEl.co
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && recalling) return outOfMind();
   if (ev.key === "Escape" && holding) return release();
-  if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) recede();
+  if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) clearAnswer();
 });
 
 // typing anywhere goes to the composer, unless something else is being typed into

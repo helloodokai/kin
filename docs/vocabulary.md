@@ -48,7 +48,8 @@ How it evolves:
 | **more** (…) | the end of a long answer, cut at a paragraph, or of a document (an answer opening with a # title): a click keeps the whole of it, pictures and all, as a PDF in their Downloads and opens it | `.more`, `say()`, `shortened()` and `printable()` in blocks.js | read more, expand, download |
 | **files** | what kin gives the person, saved in their Downloads (never over a file already there): from **more**, or an app's `kin.file(name, text)` (and its download links); each opens in its usual app | `save_file` door, `file_name()`, `numbered()`, the `Downloads` link run.sh makes | export |
 | **not now** | the quiet way out of a question kin asks: it recedes and the composer is back (Esc too) | `.later`, `kin:later` | cancel, dismiss |
-| **recede** | the answer fading away after Esc or a few quiet minutes; the thread stays, fainter | `recede()` | clear, reset |
+| **recede** | the answer fading away by itself after a few quiet minutes; the thread stays, fainter | `recede()` | reset |
+| **clear** | the person sending the answer away, with the cross beside it or Esc: the flock **sweeps** it off, a wing passing over the words once. Only the screen is cleared; the thread and all that was made stay | `clearAnswer()`, `#clear`, `kin.sweep()` | delete, dismiss |
 
 kin's states: **resting** (gathered), **idle** (loosened after a while alone), **stirring** (something
 dragged over), **thinking** (working), **speaking** (streaming into the answer).

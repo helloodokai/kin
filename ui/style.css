@@ -573,6 +573,17 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #pins .pin.on:hover .words, #pins .pin.on:focus-within .words, #pins .pin.on.done .words, #pins .pin.on.pointed .words { opacity: 1; filter: none; transform: none;
   transition: opacity .4s ease .06s, filter .4s ease .06s, transform .5s cubic-bezier(.2, .7, .2, 1) .06s; }
 #pins .pin.minded .words { opacity: 0 !important; }
+/* held open: at the top of the edge, its words always showing, a little apart from the pins at rest below it */
+#pins .pin.on.held { opacity: 1; }
+#pins .pin.on.held .words { opacity: 1; filter: none; transform: none;
+  transition: opacity .5s ease .55s, filter .5s ease .55s, transform .6s cubic-bezier(.2, .7, .2, 1) .55s; }
+/* rising, the icon takes a small breath; put back, it gives a small nod as it sinks */
+#pins .pin.lifting .face { animation: pin-lift .9s cubic-bezier(.3, .7, .2, 1); }
+#pins .pin.settling .face { animation: pin-settle .9s cubic-bezier(.4, 0, .2, 1); }
+@keyframes pin-lift { 0% { transform: none; } 35% { transform: translateY(-3px) scale(1.14); } 100% { transform: none; } }
+@keyframes pin-settle { 0% { transform: none; } 30% { transform: scale(.88); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #pins .pin.lifting .face, #pins .pin.settling .face { animation: none; } }
+#pins .pin.held + .pin:not(.held) { margin-top: 14px; }
 #pins .k { font-size: 12px; letter-spacing: .02em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #pins .v { font-size: 18px; font-weight: 300; line-height: 1.25; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 /* the line that makes it a peek: up to two lines, balanced, never cut mid-word */

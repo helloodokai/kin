@@ -126,6 +126,21 @@ def check(name, store):
             problems.append("an app kept a list without a title")
         if "Groceries" not in said:
             problems.append(f"an app's keep was not recorded as its doing: {said!r}")
+        # a pin held open stays held, and is put back; only a pin can be held
+        db = sqlite3.connect(d.dir / "kin.db")
+        p = db.execute("INSERT INTO docs(kind, body) VALUES ('pin', '{\"what\": \"Test weather\", \"value\": \"9°\"}')").lastrowid
+        note = db.execute("INSERT INTO docs(kind, body) VALUES ('note', '{\"title\": \"Not a pin\", \"text\": \"x\"}')").lastrowid
+        db.commit(); db.close()
+        held = lambda: [x.get("held") for x in json.loads(d.call("pins", now="2026-12-21T09:00")) if x.get("id") == p]
+        d.call("pin_hold", id=p, held=True)
+        up = held()
+        d.call("pin_hold", id=p, held=False)
+        down = held()
+        wrong = d.call("pin_hold", id=note, held=True)
+        db = sqlite3.connect(d.dir / "kin.db")
+        db.execute("DELETE FROM docs WHERE id IN (?, ?)", (p, note)); db.commit(); db.close()
+        if up != [True] or down != [False] or wrong != "false":
+            problems.append(f"holding a pin open: held {up}, put back {down}, a note {wrong}")
         # every put, change and drop through kin's doors leaves one line in the record
         db = sqlite3.connect(d.dir / "kin.db")
         lines = db.execute("SELECT count(*) FROM record").fetchone()[0]

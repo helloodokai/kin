@@ -174,14 +174,18 @@ a { color: var(--accent); }
 /* what is typed and what kin guesses sit together as one centred line; the guess forms out of blur, faint
    and soft, and the person's caret is one crisp point under where the next letter goes */
 #guess { position: absolute; top: 0; left: 0; white-space: pre; pointer-events: none; padding: .4em 0; font: inherit; font-size: 22px; font-weight: 400; line-height: 1.45; }
-#guess { color: var(--ink); text-shadow: 0 0 3px color-mix(in srgb, var(--ink) 45%, transparent); }
+#guess { color: var(--ink); }
 #guess span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -5px));
   animation: form 900ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
-#guess.echo { text-shadow: none; }
 #guess.echo span { opacity: .45; filter: none; transform: none; animation: none; }
 #guess.go span { animation: dissolve 700ms ease-in forwards; animation-delay: calc(var(--i) * 12ms); }
-@keyframes form { to { opacity: .3; filter: blur(.4px); transform: none; } }
-@keyframes dissolve { from { opacity: .3; filter: blur(.4px); transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), var(--dy)); } }
+/* the key's mark goes first, so it is never left there with no words before it */
+#guess.go .take { animation-delay: 0s; }
+/* the Tab key's mark after a guess: thin, level with the middle of the words, forming last */
+#guess .take { margin-left: 12px; --dx: -8px; --dy: 0px; }
+#guess .take svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; position: relative; top: 2px; }
+@keyframes form { to { opacity: .4; filter: none; transform: none; } }
+@keyframes dissolve { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), var(--dy)); } }
 #caret { position: absolute; left: 0; top: calc(50% + 17px); width: 4.4px; height: 4.4px; border-radius: 50%; background: var(--ink);
   transform: translate(-50%, -50%); opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 #compose:focus ~ #caret { opacity: .85; animation: weigh 3.2s ease-in-out infinite; }
@@ -197,7 +201,6 @@ body.answered #composer { opacity: 0; }
    through them while kin works; as the answer begins they rise and dissolve toward the flock */
 #composer.sent:not(.long) #compose { -webkit-text-fill-color: transparent; }
 body.busy #guess.sent, body.answered #composer.sent { opacity: 1; }
-#guess.sent { text-shadow: none; }
 #guess.sent span { opacity: 1; filter: none; transform: none;
   animation: taken 900ms cubic-bezier(.3, .7, .2, 1) forwards, mulling 2.8s ease-in-out infinite;
   animation-delay: calc(var(--i) * 18ms), calc(900ms + var(--i) * 55ms); }
@@ -639,9 +642,6 @@ body.grave .ask .draft { color: var(--ink); opacity: .7; }
 /* a ticked item on a list: struck through and faded, still readable */
 .say li.done { color: var(--soft); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--soft) 70%, transparent); }
 
-/* a guess is kin's suggestion, not their words: a small key after it says Tab takes it */
-#guess:not(.echo):not(.sent):not(:empty)::after { content: "tab"; margin-left: .6em; padding: 0 .4em; font-size: 11px; letter-spacing: .04em;
-  vertical-align: .25em; color: var(--soft); border: 1px solid var(--line); border-radius: 4px; }
 /* swatches kin offers (ADR 0035): soft round colours a margin under its words, forming one after another out of
    blur; near, one lifts a little and gains a fine ring; picked, the ring stays, in ink */
 .swatches { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 22px; }

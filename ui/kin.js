@@ -1218,6 +1218,8 @@ async function unasked(event) {
 // finish the sentence, and Tab takes it. Nothing is asked until they ask.
 const guessEl = document.getElementById("guess"), caretEl = document.getElementById("caret");
 let guesses = [], which = 0, guessing = "", musing = 0;
+// how much was typed when the guess on screen was spelled: its letters start after that
+let spelledFrom = 0;
 async function suggest(after = 0) {
   let got = [];
   try { got = JSON.parse((await vow.next(clock().now)) || "[]"); } catch (_) { got = []; }
@@ -1256,13 +1258,19 @@ function place() {
   if (wide) { composing.style.height = "auto"; composing.style.height = `${composing.scrollHeight}px`; }
   else if (composing.style.height) composing.style.height = "";
   if (wide) { guessEl.replaceChildren(); guessing = ""; return; }
-  const typed = composing.value, rest = guessing.toLowerCase().startsWith(typed.toLowerCase()) ? guessing.slice(typed.length) : "";
+  const typed = composing.value;
   const font = getComputedStyle(composing).fontSize;
   guessEl.style.fontSize = font;
   // their words and kin's guess are one line, starting at the left edge like kin's answer above it: what they
   // type lands exactly on the guess, and nothing ever moves sideways
   const typedWidth = width(typed, font);
-  guessEl.style.left = guessEl.classList.contains("echo") || guessEl.classList.contains("sent") ? "0px" : `${typedWidth}px`;
+  if (guessEl.classList.contains("echo") || guessEl.classList.contains("sent")) guessEl.style.left = "0px";
+  else {
+    // the guess's letters already typed over give way, and the next one stays just after what is typed
+    const over = Math.max(0, typed.length - spelledFrom), all = [...guessEl.children];
+    all.forEach((s, i) => { s.style.visibility = i < over ? "hidden" : ""; });
+    guessEl.style.left = `${typedWidth - (all[over] ? all[over].offsetLeft : 0)}px`;
+  }
   caretEl.style.left = `${width(typed.slice(0, composing.selectionStart ?? typed.length), font) + 4}px`;
 }
 // their own words, still in the composer after an answer, before they dissolve into what they might say next
@@ -1321,11 +1329,23 @@ async function keepGist() {
   gistEl.replaceChildren(...letters(g));
   gistEl.classList.remove("go");
 }
+// a guess is kin's suggestion, not their words: after its last letter the Tab key's own mark forms, thin as kin's
+// other icons, to say that key takes it; it goes with the words
+const TAKE_ROOM = 30;
+function takeKey(i) {
+  const s = document.createElement("span");
+  s.className = "take";
+  s.style.setProperty("--i", i);
+  s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 12h14"/><path d="m12 7 5 5-5 5"/><path d="M21 6v12"/></svg>';
+  return s;
+}
 function spell(text) {
   guessEl.classList.remove("echo");
-  const rest = text.slice(composing.value.length);
+  spelledFrom = composing.value.length;
+  const rest = text.slice(spelledFrom);
   guessEl.classList.remove("go");
-  guessEl.replaceChildren(...letters(oneLine(rest, fits(composing.value))));
+  const words = letters(oneLine(rest, fits(composing.value) + TAKE_ROOM));
+  guessEl.replaceChildren(...words, takeKey(words.length));
   guessing = text;
   centre();
 }
@@ -1341,7 +1361,7 @@ composing.addEventListener("input", () => {
   clearTimeout(musing);
   const typed = composing.value;
   const fit = typed && guesses.find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
-  if (fit && fit === guessing) centre();
+  if (fit && fit === guessing && typed.length >= spelledFrom) centre();
   else if (fit) spell(fit);
   else { guessEl.replaceChildren(); guessEl.classList.remove("echo"); guessing = ""; centre(); if (!typed) musing = setTimeout(muse, 900); }
 });

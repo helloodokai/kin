@@ -129,6 +129,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let fields = null, filling = -1, f = 0;
   // a formation: the dots it forms on the screen ([[x, y]] in window pixels, from formations.js), and how far it has formed
   let figure = null, g = 0;
+  // a sweep: the box it carries away, which way it goes and how long it takes, and how far the flock is the wing
+  let wing = null, w = 0;
   // the flock is slow by nature (CALM slows every motion's clock) and quick only when a moment needs it: going
   // somewhere, forming something, starting on work. hurry is that burst, 1 at once, easing back to 0 over a second
   // or two
@@ -199,6 +201,21 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     a = glide("a", a, ring ? 1 : 0, 0.8, dt);
     f = glide("f", f, fields ? 1 : 0, 0.8, dt);
     g = glide("g", g, figure ? 1 : 0, figure ? 1.1 : 0.9, dt);
+    if (wing) {
+      // where the birds really are paces it: the wing waits for a flock still on its way, and what it carries goes
+      // where they have passed, never ahead of them
+      let mid = 0;
+      for (const p of motes) mid += p.x;
+      mid = mid / motes.length / dpr + wing.way * 36;
+      const behind = Math.abs(wing.x - mid);
+      wing.u = Math.min(1, wing.u + step * 16.7 / wing.ms * Math.max(0.05, Math.min(1, 1.5 - behind / 120)));
+      wing.x = wing.from + (wing.to - wing.from) * wing.u * wing.u * (3 - 2 * wing.u);
+      quick = Math.max(quick, behind > 160 ? 1 : 0.6);   // the wing holds its shape at speed
+      if (wing.u > 0.02) wing.front = wing.way > 0 ? Math.max(wing.front, Math.min(mid, wing.x)) : Math.min(wing.front, Math.max(mid, wing.x));
+      wing.onto(wing.front);
+      if (wing.u >= 1 && Math.abs(wing.to - wing.front) < 60) { const over = wing.over; wing = null; rush(); over(); }
+    }
+    w = glide("w", w, wing ? 1 : 0, wing ? 0.35 : 1.2, dt);
     hurry = Math.max(0, hurry - dt * 0.7);
     if (!dashing) quick = Math.max(0, quick - dt * 0.7);
     for (let i = 0; i < 7; i++) work[i] = glide("w" + i, work[i], want[3 + i] || 0, 1.4 * (1 - 0.7 * quick), dt);
@@ -220,7 +237,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     bendMood = glide("bm", bendMood, bendWant, 5, dt); wideMood = glide("wm", wideMood, wideWant, 5, dt);
     tempo = glide("tp", tempo, 0.45 * pace * (1 + 0.35 * k + 0.2 * o) * (1 - 0.5 * d), 3, dt);
     lt += tempo * step / 60;
-    const busy = Math.min(1, Math.max(k, o, a, f, g, ...work));
+    const busy = Math.min(1, Math.max(k, o, a, f, g, w, ...work));
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const B = BOX * dpr, cx = B / 2, cy = B / 2, ox = hx * dpr - cx, oy = hy * dpr - cy;
     const b = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 5.5);
@@ -310,6 +327,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
         const ex = cx + (qx - hx) * dpr + 0.35 * dpr * Math.sin(t * 0.7 + p.s * 40), ey = cy + (qy - hy) * dpr + 0.35 * dpr * Math.cos(t * 0.6 + p.s * 31);
         gx += (ex - gx) * g; gy += (ey - gy) * g;
       }
+      // sweeping: a wing as tall as the words, bowed like a crescent, its middle leading and its tips trailing, a
+      // slow ripple running down it
+      if (w > 0.001 && wing) {
+        const bow = 80 * p.mu * p.mu + 70 * p.s * p.r / R, ripple = 9 * Math.sin(p.mu * 6 - t * 5);
+        const ex = cx + (wing.x - wing.way * bow + ripple - hx) * dpr, ey = cy + (wing.y + p.mu * wing.tall / 2 - hy) * dpr;
+        gx += (ex - gx) * w; gy += (ey - gy) * w;
+      }
       // tending a form: the Shoal parts into faint lines of motes, one drifting just under each field, the one
       // being filled a little fuller
       let mine = 1;
@@ -325,7 +349,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       // the motes live on the screen, so a new home is somewhere they flow to
       gx += ox; gy += oy;
       if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gy < y0) y0 = gy; if (gy > y1) y1 = gy;
-      gx = held.mx + (gx - held.mx) * held.s + held.dx; gy = held.my + (gy - held.my) * held.s + held.dy;
+      // (a wing passes exactly over the words, whatever drawing in the flock needed where it rested)
+      gx += ((gx - held.mx) * (held.s - 1) + held.dx) * (1 - w); gy += ((gy - held.my) * (held.s - 1) + held.dy) * (1 - w);
       if (Number.isNaN(p.x)) { p.x = gx; p.y = gy; }
       // a soft spring, in small even steps, and never faster than a calm glide
       // the turn is held firmly while it shows, so it reads plainly as the mark
@@ -385,7 +410,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       p.dn = p.dn === undefined ? want : p.dn + (want - p.dn) * ease(0.06);
     }
     for (const p of motes) {
-      lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * g);
+      lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * Math.max(g, 0.7 * w));
       lctx.beginPath();
       lctx.arc(p.x - dox, p.y - doy, (p.size + (1.15 - p.size) * g) * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], work[6], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
@@ -516,6 +541,19 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       homeX = (l + r) / 2; homeY = (tp + bt) / 2; rush();
     },
     forming() { return !!figure; },
+    // carry a box of words away: the flock spreads into a wing as tall as it and passes over it once, from the side
+    // it is nearer, in about ms; onto(x, way) hears each frame how far it has passed, over() that it is done. Then it
+    // lifts off to [x, y]
+    sweep(box, ms, [x, y], onto, over) {
+      const way = hx <= box.left + box.width / 2 ? 1 : -1, l = box.left - 40, r = box.left + box.width + 90;
+      ring = figure = fields = dashing = null;
+      const from = way > 0 ? l : r;
+      wing = { u: 0, ms, way, from, to: way > 0 ? r : l, x: from, front: from, over,
+        y: box.top + box.height / 2, tall: Math.max(130, box.height + 50), onto: (at) => onto(at, way) };
+      onto(wing.x, way);
+      homeX = x; homeY = y; rush();
+    },
+    sweeping() { return !!wing; },
     set(state) { const next = WANT[state] || WANT.resting; if (next !== want && next !== WANT.resting && next !== WANT.idle) rush(); want = next; },
     // the words of a question, hashed: the same question always thinks the same way, others differently
     hear(words) { lean = leaning(String(words || "")); },

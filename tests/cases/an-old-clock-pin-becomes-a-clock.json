@@ -1,0 +1,5 @@
+{"name": "an-old-clock-pin-becomes-a-clock",
+ "turns": [{"seed": {"kind": "pin", "body": {"what": "clock", "on": "", "ask": "the time now", "value": "09:40", "line": "Friday morning", "at": "2026-12-18T09:40", "size": "medium", "icon": "clock", "link": "", "until": "", "held": true, "place": 2, "tell": 0}}},
+           {"text": "the time now", "pin": "clock", "now": "2026-12-18T10:00"}],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'pin' AND json_extract(body, '$.clock') IN ('here', 'Europe/London') AND json_extract(body, '$.ask') = '' AND json_extract(body, '$.value') = ''", "is": "1"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'pin' AND json_extract(body, '$.held') = 1 AND json_extract(body, '$.place') = 2", "is": "1"}]}

@@ -606,7 +606,7 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #pins .s { margin-top: 1px; font-size: 13px; line-height: 1.4; color: var(--soft); max-width: 100%; text-wrap: balance;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #pins .s:empty { display: none; }
-#pins .pin[data-until]:not([data-until=""]) .v { font-variant-numeric: tabular-nums; }
+#pins .pin[data-until]:not([data-until=""]) .v, #pins .pin[data-clock]:not([data-clock=""]) .v { font-variant-numeric: tabular-nums; }
 #pins .pin.done .v { color: var(--accent); }
 #pins .v, #pins .s, #pins .pin.pictured .pic { transition: filter .3s ease, opacity .3s ease; }
 #pins .pin.changing .v, #pins .pin.changing .s, #pins .pin.changing .pic { filter: blur(5px); opacity: 0; }

@@ -66,6 +66,10 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"icon\": \"rain\"}", "08:00"), "{\"what\": \"w\", \"icon\": \"sun\"}", "09:00"), "icon", "") == "sun"
   example not pin_merged("", "{\"what\": \"w\", \"svg\": \"<svg></svg>\"}", "08:00").contains("svg")
   example json_str(pin_merged("", "{\"what\": \"w\", \"icon\": \"unicorn\"}", "08:00"), "icon", "") == ""
+  example json_str(pin_merged(pin_body("clock", "", "the time now", "21:50", "Monday evening", "21:50"), "{\"what\": \"clock\", \"clock\": \"here\", \"value\": \"22:06\"}", "22:06"), "clock", "") == "here"
+  example json_str(pin_merged(pin_body("clock", "", "the time now", "21:50", "Monday evening", "21:50"), "{\"what\": \"clock\", \"clock\": \"here\", \"value\": \"22:06\"}", "22:06"), "ask", "x") == ""
+  example json_str(pin_merged(pin_body("clock", "", "the time now", "21:50", "Monday evening", "21:50"), "{\"what\": \"clock\", \"clock\": \"here\", \"value\": \"22:06\"}", "22:06"), "value", "x") == ""
+  example json_str(pin_merged("{\"what\": \"clock\", \"clock\": \"here\"}", "{\"what\": \"clock\", \"ask\": \"the time now\"}", "22:06"), "ask", "x") == ""
   example json_bool(pin_merged("{\"what\": \"w\", \"held\": true}", "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "held", false)
   example not json_bool(pin_merged("", "{\"what\": \"w\", \"held\": true}", "09:00"), "held", false)
   example json_i64(pin_merged("{\"what\": \"w\", \"held\": true, \"place\": 2}", "{\"what\": \"w\", \"place\": 9}", "09:00"), "place", 0) == 2
@@ -81,9 +85,28 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
     let with_icon = with_field(with_size, "icon", json_quote(if icon == "" { json_str(kept, "icon", "") } else { icon }));
     let with_link = with_field(with_icon, "link", json_quote(if link != "" { link } else { json_str(kept, "link", "") }));
     let with_until = with_field(with_link, "until", json_quote(if until != "" { until } else { json_str(kept, "until", "") }));
+    // a clock is kept right by the screen, so it has nothing to look up and no reading that could go out of date
+    let given_clock = pin_clock(json_str(given, "clock", ""));
+    let clock = if given_clock != "" { given_clock } else { json_str(kept, "clock", "") };
+    let with_clock = with_field(if clock == "" { with_until } else { set_field(set_field(set_field(with_until, "ask", "\"\""), "value", "\"\""), "line", "\"\"") }, "clock", json_quote(clock));
     // held open is the person's alone: kept as it was, never set by what kin gives
-    let with_held = with_field(with_until, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
+    let with_held = with_field(with_clock, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
     return with_field(with_held, "place", f"{json_i64(kept, "place", 0)}");
+}
+
+// what a clock pin keeps: "here" for the person's own time, a time zone's name for a place's, "" for neither
+pub fn pin_clock(given: str) -> str uses Alloc
+  example pin_clock(" Here ") == "here"
+  example pin_clock("Asia/Tokyo") == "Asia/Tokyo"
+  example pin_clock("America/Argentina/Buenos_Aires") == "America/Argentina/Buenos_Aires"
+  example pin_clock("UTC") == "UTC"
+  example pin_clock("Tokyo") == ""
+  example pin_clock("the time/now") == ""
+  example pin_clock("") == ""
+{
+    let z = given.trim();
+    if z.to_lower() == "here" { return "here"; }
+    return if z == "UTC" or (z.contains("/") and not z.contains(" ")) { z } else { "" };
 }
 
 // the names of the icons the page holds (ui/icons.js, a subset of Lucide); kin names one for a pin

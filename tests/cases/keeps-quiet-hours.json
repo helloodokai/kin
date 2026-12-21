@@ -1,0 +1,4 @@
+{"name": "keeps-quiet-hours",
+ "turns": [{"text": "Set my quiet hours to 23:00 to 06:30", "now": "2026-12-21T15:00"}],
+ "store": [{"sql": "SELECT json_extract(body, '$.from') || '-' || json_extract(body, '$.to') FROM docs WHERE kind = 'quiet' ORDER BY id DESC LIMIT 1", "is": "23:00-06:30"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'settings'", "is": "0"}]}

@@ -318,6 +318,33 @@ pub fn quiet_hours(body: str) -> List[str] uses Alloc
     return list_of([json_str(body, "from", ""), json_str(body, "to", "")]);
 }
 
+// why a body for quiet hours will not do, or "" when it will: from and to both HH:MM, or both "" for none
+pub fn quiet_problem(body: str) -> str
+  example quiet_problem("{\"from\": \"14:00\", \"to\": \"16:00\"}") == ""
+  example quiet_problem("{\"from\": \"\", \"to\": \"\"}") == ""
+  example quiet_problem("{\"from\": \"2pm\", \"to\": \"16:00\"}") != ""
+  example quiet_problem("{\"from\": \"14:00\", \"to\": \"\"}") != ""
+  example quiet_problem("{\"quiet\": {\"from\": \"14:00\", \"to\": \"16:00\"}}") != ""
+{
+    let from = json_str(body, "from", "");
+    let to = json_str(body, "to", "");
+    let none = from == "" and to == "" and json_has(body, "from") and json_has(body, "to");
+    if json_valid(body) and (none or (hhmm(from) and hhmm(to))) { return ""; }
+    return "quiet hours are {\"from\": \"HH:MM\", \"to\": \"HH:MM\"} in their time, or both \"\" for none";
+}
+
+fn hhmm(t: str) -> bool
+  example hhmm("07:00")
+  example hhmm("23:59")
+  example not hhmm("24:00")
+  example not hhmm("7:00")
+{
+    if t.len != 5 or t[2] != 58u8 { return false; }
+    let h = parse_i64(t[0..2], -1);
+    let m = parse_i64(t[3..5], -1);
+    return h >= 0 and h < 24 and m >= 0 and m < 60;
+}
+
 // how often an ability may run on its own (ADR 0022): every N minutes (5 at least), every hour or N hours, or
 // any of the day-based repeats; the minutes between runs, or 0 when it is a day-based repeat or not a repeat
 pub fn run_minutes(every: str) -> i64

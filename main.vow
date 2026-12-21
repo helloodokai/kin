@@ -4274,6 +4274,7 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
         if not drawable(kind, json_str(shown, "body", "")) { return f"document #{json_i64(a, "doc", 0)} is not a {kind}; put one in that shape first"; }
     }
     if k == "put" and json_str(a, "kind", "") == "when" { return when_problem(json_str(a, "body", "")); }
+    if k == "put" and json_str(a, "kind", "") == "quiet" { return quiet_problem(json_str(a, "body", "")); }
     if k == "put" and json_str(a, "kind", "") == "run" {
         let b = json_str(a, "body", "");
         if not json_object(b) { return "a run is {\"ability\": a kept ability's name, \"input\": {...}, \"every\": \"15 minutes\"}"; }
@@ -4282,8 +4283,9 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
     }
     // a list of theirs is kept, never made as a page
     if k == "make" and wants_list(said.split("\n")[0]) { return "a list of theirs is put (kind list, a title and items), never made as a page; put it"; }
-    // a put's kind is a kind of thing, never an action ("quiet", "pin"): a pin comes down with unpin
-    if k == "put" and among(json_str(a, "kind", ""), "say,ask,show,make,gather,quiet,search,read,fetch,put,find,look,scroll,press,type,signin,grow,use,pin,unpin") {
+    // a put's kind is a kind of thing, never an action ("pin"): a pin comes down with unpin (quiet, the person's
+    // quiet hours, is a kind as well as an action, and is checked above)
+    if k == "put" and among(json_str(a, "kind", ""), "say,ask,show,make,gather,search,read,fetch,put,find,look,scroll,press,type,signin,grow,use,pin,unpin") {
         return f"{json_str(a, "kind", "")} is not a kind of thing to keep; a pin or timer comes down with unpin and its word, a cue with uncue";
     }
     if k == "put" {

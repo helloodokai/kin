@@ -121,10 +121,10 @@ fn keep(d: i64, now: str) -> List[str] uses Db(read), Db(write) {
         }
         // a thing in flight is asked after once its follow time comes (ADR 0038)
         let now_body = json_str(get_doc(d, id), "body", "{}");
-        if follow_due(now_body, now, hush) {
+        if follow_due(now_body, now, hush, "followed") {
             says.push(json_str(now_body, "title", "kin"));
             says.push(json_str(now_body, "ask", "").trim());
-            replace_doc(d, id, event_followed(now_body));
+            replace_doc(d, id, event_followed(now_body, "followed"));
             record(d, f"Asked after: {json_str(now_body, "title", "")}", id);
         }
     }

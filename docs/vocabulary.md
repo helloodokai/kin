@@ -64,6 +64,9 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **turn** | everything from a request to its answer | door `turn` | conversation turn, exchange |
 | **step** | one model call that picks one action; its **header** (`step_prompt`) is this ask's message, built fresh: now, cues, pins, screen, about, apps, abilities, keys, known | `step_prompt`, `start_step()` | iteration, loop |
 | **action** | what a step does: say, ask, show, make, search, read, fetch, put, find, quiet. Any model's reply is **fitted** to the action's shape before it is read (an object where text goes becomes its text, "#28" where a number goes becomes 28, one thing where a list goes a list of one), so no model is asked twice for the form of its answer. A put that says what to tell them is the whole answer | action.vow, `action_fit()` | tool call |
+| **told** | whether kin's words are true to the **record**: fine, promised (it only says it will) or claimed (it says it did, and did not). Judged by the decision model before a reply stands (ADR 0040) | `Told`, `told()`, `untrue()`, `TOLD_BAR` in main.vow | phrase list, claims check |
+| **record** | what a reply is held against: what they asked, what kin had kept, what came of this ask's steps, what goes along with the reply | `told_record()`, `kept_now()`, `came_of()`, `does_with()` | evidence, context |
+| **action as words** | an action the model wrote out for the person to read instead of taking it; refused, and never formed on the screen | `says_action()` in jobs.vow | |
 | **ask** | kin asking the person something only they know, as a form | `ask` action and block | question, prompt |
 | **make** | kin building something they can use: a tool, game, diagram; it becomes an **app** | `make` | generate |
 | **app** | something kin made; it can keep its own data | kind `app` | widget, artifact |

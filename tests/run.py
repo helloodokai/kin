@@ -3,7 +3,8 @@ model's answers replayed from tests/cassettes/NAME.cassette by the stand-in mode
 
   python3 tests/run.py                 # every case, replayed: no network, no key
   python3 tests/run.py reminders       # cases whose name contains any of these words
-  RECORD=1 python3 tests/run.py NAME   # play NAME against the live model and record its answers (needs OLLAMA_API_KEY)
+  RECORD=1 python3 tests/run.py NAME   # play NAME against the live model and record its answers (needs OLLAMA_API_KEY and SUBQ_API_KEY)
+  RECORD=fill python3 tests/run.py     # replay, asking the live model only for calls with no recorded answer
   JOBS=6 TRIES=3                       # cases at a time; recording, tries until a case passes
 
 A case is JSON:
@@ -46,10 +47,12 @@ def play(case, record):
     # ollama.com and keeps them); kin never sees this Mac's keychain (a HOME of its own hides it), nor any other key:
     # the one it holds for the stand-in goes nowhere else
     import tempfile
-    stand_in = StandIn(cassette, record, os.environ.get("OLLAMA_API_KEY", "") if record else "")
+    fill = os.environ.get("RECORD", "") == "fill"
+    key = (lambda name: os.environ.get(name, "") if record or fill else "")
+    stand_in = StandIn(cassette, record, key("OLLAMA_API_KEY"), fill, key("SUBQ_API_KEY"))
     env = {k: None for k in os.environ if k.endswith("_API_KEY")}
     env.update({"HOME": tempfile.mkdtemp(prefix="kin-home-"), "VOW_MODEL_CASSETTE": None, "VOW_MODEL_MODE": None,
-                "VOW_MODEL": "ollama-cloud:glm-5.3-flash", "VOW_DECIDE_MODEL": "", "OLLAMA_CLOUD_URL": stand_in.url,
+                "VOW_MODEL": "ollama-cloud:glm-5.3-flash", "VOW_DECIDE_MODEL": f"subq-snap-1.3@{stand_in.url}/v1/systemone", "OLLAMA_CLOUD_URL": stand_in.url,
                 "OLLAMA_API_KEY": "stand-in"})
     d = Doors(env)
     # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
@@ -136,7 +139,7 @@ def main(words):
     """every case (or those named), several at a time (JOBS, 6 by default); recording, each is played until it passes,
     up to TRIES times (3), since the live model does not always answer the same way"""
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    record = os.environ.get("RECORD", "") not in ("", "0")
+    record = os.environ.get("RECORD", "") not in ("", "0", "fill")
     tries = int(os.environ.get("TRIES", "3")) if record else 1
     cases = [json.loads(p.read_text()) for p in sorted((HERE / "cases").glob("*.json"))]
     cases = [c for c in cases if not words or any(w in c["name"] for w in words)]

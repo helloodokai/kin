@@ -1,0 +1,32 @@
+# 0040 A reply is held against what was done
+
+Status: accepted, 2026-12-21
+
+## Context
+
+A model sometimes says it did what it did not ("I've kept it"), or only promises to ("Next I'll add Mum's birthday").
+kin caught these with hand-written lists of phrases, which grew with every new wording, missed most others, and took
+back true replies that happened to use a listed one: "tell me the right port and I'll try again" was refused as a
+promise, and a true answer about a meeting was refused as a claim, so kin kept the meeting a second time.
+
+## Decision
+
+- **One judgement, no phrases.** Before a say, show or put stands, the decision model is given the record: what they
+  asked, what kin had kept, what came of this ask's steps, what goes along with the reply, and the reply. It answers
+  Fine, Promised or Claimed (`told()`). Only when it is sure (`TOLD_BAR`) is the reply taken back, with what was really
+  done, and the model takes another step.
+- A promise is taken back twice at most. A claim that is not so never stands.
+- Exact checks stay in code: an action written as words, ids and kin's own workings.
+- When the model cannot be asked, the reply stands.
+- A diary line says whether kin will remind them, so what is said about a reminder can be true.
+
+## Consequences
+
+- Measured on 258 labelled replies (91 replayed from the conversation cases, 22 of those with the change taken away, 49
+  written by hand, 96 written by GLM and not used to word the question; the bar was set on all of them): SubQ Snap took back 94 of 103 untrue replies
+  and 1 of 155 true ones; the lists took back 39 and 7. The labels are ours.
+- It costs one call a reply: about 0.2 s on SubQ Snap. With no SubQ key kin's own model is asked: about 0.9 s on
+  GLM 5.3 flash, which catches as much but takes back a few more true replies.
+- What it still misses is mostly a small claim beside a true one ("tucked in your notes", when it went on a list).
+- `claims_done`, `promises_keeping`, `promises_going_on`, `promises_work` and `asks_keeping` are gone.
+- The conversation cases ask the decision model kin ships with. `RECORD=fill` records only the calls with no answer yet.

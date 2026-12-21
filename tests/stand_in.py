@@ -1,7 +1,8 @@
-"""The stand-in model: what kin talks to under test, in place of Ollama's cloud.
+"""The stand-in model: what kin talks to under test, in place of Ollama's cloud and SubQ's decision model.
 
-kin is pointed at it (OLLAMA_CLOUD_URL), so every model call a case makes comes here. Replaying, it answers each call
-from the case's cassette; recording, it passes the call on to ollama.com and keeps the answer.
+kin is pointed at it (OLLAMA_CLOUD_URL, VOW_DECIDE_MODEL), so every model call a case makes comes here. Replaying, it
+answers each call from the case's cassette; recording, it passes the call on to ollama.com or api.subq.ai and keeps
+the answer. Filling, it does both: what is recorded is replayed, and only a call with no answer yet is passed on and kept.
 
 A call is matched by what kind of call it is and how many of that kind came before it in the case, never by its
 words: kin's prompts can change (a line added, a rule reworded) and every recording still plays. A recording only
@@ -15,10 +16,14 @@ import http.server, json, threading, urllib.request
 from pathlib import Path
 
 CLOUD = "https://ollama.com"
+DECIDE = "/v1/systemone"          # the decision model's path: SubQ Snap's, which kin decides with
+SUBQ = "https://api.subq.ai"
 
 
 def call_kind(path, req):
     """what kind of call this is: its path, the first line of its instructions, whether it streams, its answer's shape"""
+    if path == DECIDE:
+        return f"{path} | {opening(req['questions']['q']['instructions'])} | whole | {req['questions']['q']['type']}"
     msgs = req.get("messages") or []
     first = next((m.get("content") for m in msgs if m.get("role") == "system"), "") or ""
     if not isinstance(first, str):
@@ -36,8 +41,8 @@ def opening(instructions):
 class StandIn:
     """a model server on a free local port for one case; url is what kin is given"""
 
-    def __init__(self, cassette, record, key=""):
-        self.cassette, self.record, self.key = Path(cassette), record, key
+    def __init__(self, cassette, record, key="", fill=False, subq_key=""):
+        self.cassette, self.record, self.key, self.fill, self.subq_key = Path(cassette), record, key, fill, subq_key
         self.seen = {}
         self.lock = threading.Lock()
         self.answers = {}
@@ -57,8 +62,9 @@ class StandIn:
                 with me.lock:
                     n = me.seen.get(kind, 0)
                     me.seen[kind] = n + 1
-                if me.record:
-                    req = urllib.request.Request(CLOUD + self.path, data=raw, headers={"Content-Type": "application/json", "Authorization": f"Bearer {me.key}"})
+                got = me.answers.get((kind, n))
+                if me.record or (me.fill and not got):
+                    req = urllib.request.Request((SUBQ if self.path == DECIDE else CLOUD) + self.path, data=raw, headers={"Content-Type": "application/json", "User-Agent": "kin", "Authorization": f"Bearer {me.subq_key if self.path == DECIDE else me.key}"})
                     try:
                         with urllib.request.urlopen(req, timeout=600) as r:
                             status, typ, body = r.status, r.headers.get("Content-Type", "application/json"), r.read()
@@ -68,7 +74,6 @@ class StandIn:
                         with me.lock, open(me.cassette, "a") as f:
                             f.write(json.dumps({"kind": kind, "n": n, "type": typ, "body": body.decode("utf-8")}) + "\n")
                 else:
-                    got = me.answers.get((kind, n))
                     if got:
                         status, typ, body = 200, got["type"], got["body"].encode("utf-8")
                     else:

@@ -1278,6 +1278,8 @@ function echo(text) {
 // the gist: a few words kin keeps at the top on what this conversation is about and how it is going. It
 // reforms only when it changes, and stays, softer, after the answer has receded: where you were.
 const gistEl = document.getElementById("gist");
+// a gist reads as a sentence does: its first letter a capital, unless its first word has its own (iPhone, eBay)
+const sentence = (s) => /^\p{Ll}[^\p{Lu}\s]*(\s|$)/u.test(s) ? s[0].toUpperCase() + s.slice(1) : s;
 let gistNow = "";
 function letters(text) {
   return [...text].map((ch, i) => {
@@ -1308,7 +1310,7 @@ leave.addEventListener("click", letGo);
 addEventListener("pointermove", (e) => document.body.classList.toggle("near", e.clientY < 110), { passive: true });
 async function keepGist() {
   let g = "";
-  try { g = (await vow.gist()) || ""; } catch (_) { g = ""; }
+  try { g = sentence((await vow.gist()) || ""); } catch (_) { g = ""; }
   if (g === "null") g = "";
   gistEl.classList.remove("faded");
   if (g === gistNow) return;
@@ -1655,7 +1657,7 @@ function offshootSays(label, about, doing) {
   }
 }
 async function awayAbout(id) {
-  try { return (await vow.away_gist(id)) || ""; } catch (_) { return ""; }
+  try { return sentence((await vow.away_gist(id)) || ""); } catch (_) { return ""; }
 }
 async function away(id, last) {
   const s = sprout(id, said(last), moving(last.doing));

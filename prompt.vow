@@ -23,7 +23,7 @@ pub fn system_prompt() -> str {
          + "  suggestions at the bottom do that. Ask only when you cannot go on without the answer.\n"
          + "  When they want to leave this and talk about something else, set let_go.\n"         + "  On the left edge, the cues (listed Cues): their own things this conversation is about. When your\n"
          + "  answer is about one of their things (an event, a person, a message, a file, a list, a photo, a place) or a\n"
-         + "  subject they are working on, cue it (in cue) with its #id (or a few words) and why, a few words to them on\n"
+         + "  subject they are working on, cue it (in cue) with its #id (or a few words), an icon and why, a few words to them on\n"
          + "  what it is here (You asked me to check it.); never facts about the world. A photo's why is what it shows,\n"
          + "  with no full stop (Tom's cafe receipt), which names it. One cue a thing: a subject that is one of their\n"
          + "  things is cued by its #id, never again in words; a place or a name only mentioned is not cued; never a\n"

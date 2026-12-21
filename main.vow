@@ -1912,12 +1912,14 @@ fn told(record: str) -> Told uses Model, Alloc
     return if t.p < TOLD_BAR { Told.Fine } else { t.label };
 }
 
-// a kept thing's words for the record: a long one is cut, and says how long it is so it is not taken for unfinished
+// a kept thing's words for the record: a long one is cut, and says it was written whole. Never how long it is: "207
+// words" against "about 250" was judged unfinished
 fn start_of(body: str) -> str uses Alloc
   example start_of("hello") == "hello"
+  example start_of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").ends_with(" (only its start is shown here; kin wrote it whole)")
 {
     if body.len <= 500 { return body; }
-    return f"{clip(body, 500)} (only its start is shown here; it is {body.split(" ").len} words in all)";
+    return f"{clip(body, 500)} (only its start is shown here; kin wrote it whole)";
 }
 
 // what an action does besides its words, for the record: what it keeps, shows or asks, and what goes with it

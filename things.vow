@@ -16,6 +16,23 @@ pub fn thing_kind(kind: str) -> bool
     return false;
 }
 
+// the kinds a put may change by number: their things, what kin made or was handed for them, and their quiet hours.
+// Named one by one, so any other kind (kin's own records, one added later) is never written over by a wrong number
+pub fn changeable_kind(kind: str) -> bool
+  example changeable_kind("note")
+  example changeable_kind("app")
+  example changeable_kind("file")
+  example not changeable_kind("search_choice")
+  example not changeable_kind("trail")
+  example not changeable_kind("")
+{
+    if thing_kind(kind) { return true; }
+    for k in ["table", "chart", "app", "data", "message", "file", "about", "when", "quiet"] {
+        if kind == k { return true; }
+    }
+    return false;
+}
+
 // what is wrong with a body for this kind, or "" when it fits (and for kinds that are not things)
 pub fn thing_problem(kind: str, body: str) -> str uses Alloc
   example thing_problem("list", "{\"title\": \"Books to read\", \"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\", \"done\": true}]}") == ""

@@ -636,3 +636,9 @@ body.grave .ask .draft { color: var(--ink); opacity: .7; }
 #settings .flock input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5.5px;
   border-radius: 50%; background: var(--ink); transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
 #settings .flock input[type=range]:hover::-webkit-slider-thumb, #settings .flock input[type=range]:active::-webkit-slider-thumb { transform: scale(1.2); }
+
+/* every action answers at once (the look, "Every action answers at once"): a press shows the moment it lands, and
+   what it lets go starts to leave before kin has answered */
+button:not(:disabled):active { opacity: .6; transition-duration: 0s; }
+#settings .row { transition: opacity .42s; }
+#settings .row.going { opacity: .3; pointer-events: none; }

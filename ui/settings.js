@@ -106,7 +106,7 @@ const Settings = (() => {
       const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
       row.className = "row"; b.textContent = r.what; note.textContent = r.may;
       const off = document.createElement("button"); off.className = "quiet"; off.textContent = "Remove";
-      off.addEventListener("click", async () => { if (await vow.turn_off(r.id)) reach(); });
+      off.addEventListener("click", async () => { row.classList.add("going"); if (await vow.turn_off(r.id)) reach(); else row.classList.remove("going"); });
       row.append(b, note, off);
       return row;
     }) : [empty]));
@@ -150,7 +150,7 @@ const Settings = (() => {
         keep.className = "quiet"; keep.textContent = "Save";
         const save = async () => {
           if (!input.value.trim()) return;
-          keep.disabled = true;
+          keep.disabled = true; note.textContent = "Saving…";
           if (await vow.set_model_key(p, input.value)) { saved = p; await load(true); return; }
           keep.disabled = false; note.textContent = "Couldn't save that key; try again";
         };
@@ -165,7 +165,7 @@ const Settings = (() => {
       row.append(b, note, act);
       if (have[p]) {
         const drop = document.createElement("button"); drop.className = "quiet"; drop.textContent = "Remove";
-        drop.addEventListener("click", async () => { if (await vow.drop_model_key(p)) { saved = ""; load(true); } });
+        drop.addEventListener("click", async () => { row.classList.add("going"); if (await vow.drop_model_key(p)) { saved = ""; load(true); } else row.classList.remove("going"); });
         row.append(drop);
       }
       return row;
@@ -180,14 +180,14 @@ const Settings = (() => {
   $("s-models").addEventListener("change", (ev) => { want.model = ev.target.value; show(); });
   for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => { want.thinking = b.dataset.v; show(); });
   for (const b of $("s-decide").querySelectorAll("button")) b.addEventListener("click", () => { want.decide = b.dataset.v; show(); });
-  for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { if (await vow.set_search(b.dataset.v)) load(); });
-  for (const b of $("s-embed").querySelectorAll("button")) b.addEventListener("click", async () => { if (await vow.set_embed(b.dataset.v)) load(true); });
+  for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-search", b.dataset.v); await vow.set_search(b.dataset.v); load(); });
+  for (const b of $("s-embed").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-embed", b.dataset.v); await vow.set_embed(b.dataset.v); load(true); });
   // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it
   const MAC_PANE = { calendar: "Calendars", contacts: "Contacts", reminders: "Reminders" };
   for (const b of $("s-mac").querySelectorAll("button")) b.addEventListener("click", async () => {
     const on = b.getAttribute("aria-pressed") !== "true";
-    if (!(await vow.set_mac(b.dataset.v, on))) return;
     b.setAttribute("aria-pressed", String(on));
+    if (!(await vow.set_mac(b.dataset.v, on))) { b.setAttribute("aria-pressed", String(!on)); return; }
     if (!on) return;
     set("s-mac-note", "Reading…");
     const r = JSON.parse(await vow.mac_sync());
@@ -214,6 +214,7 @@ const Settings = (() => {
     const f = ev.target.files[0];
     ev.target.value = "";
     if (!f) return;
+    memoryNote("Bringing it in…");
     const n = await vow.import_all(await f.text());
     memoryNote(n < 0 ? "That isn't a kin export: choose the kin.json inside one." : n === 0 ? "kin already had all of it." : `Brought in ${n} ${n === 1 ? "thing" : "things"}.`);
   });
@@ -221,7 +222,7 @@ const Settings = (() => {
   const showId = (id, on) => { $(id).hidden = !on; };
   $("s-forget-ask").addEventListener("click", () => { showId("s-forget", false); showId("s-forget-sure", true); });
   $("s-forget-no").addEventListener("click", () => { showId("s-forget", true); showId("s-forget-sure", false); });
-  $("s-forget-go").addEventListener("click", async () => { if (await vow.forget_everything()) location.reload(); });
+  $("s-forget-go").addEventListener("click", async () => { $("s-forget-go").disabled = true; if (await vow.forget_everything()) location.reload(); else $("s-forget-go").disabled = false; });
 
   function toggle(open) {
     cog.setAttribute("aria-expanded", String(open));

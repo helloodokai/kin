@@ -97,15 +97,16 @@ async function go(input, picture = "") {
   const asking = vow.turn(JSON.stringify(input));
   asking.catch(() => {});
   stage.classList.add("out");
+  // kin takes it at once: it hears and starts thinking in the same frame, while the last answer fades
+  if (input.text) kin.hear(input.text);
+  clearTimeout(held.next); held = { state: "thinking", at: performance.now(), next: 0 };
+  kin.set("thinking");
   await wait(FADE);
   stage.replaceChildren();
   thinking.classList.add("on");
   // kin rises to the top of the middle and works there, under the height of the thread
   const top = document.getElementById("thread").getBoundingClientRect();
   kin.to(innerWidth / 2, top.bottom + 110);
-  if (input.text) kin.hear(input.text);
-  clearTimeout(held.next); held = { state: "thinking", at: performance.now(), next: 0 };
-  kin.set("thinking");
   gistEl.classList.remove("faded");
   let blocks;
   try {
@@ -1052,6 +1053,8 @@ async function pickUp(it, el) {
 
 // secrets go to the keychain first; the turn only hears that they were kept
 async function submit(title, values, secrets, photo) {
+  stage.classList.add("out");
+  kin.set("thinking");
   for (const s of secrets) {
     const kept = s.value ? await vow.keep_secret(s.name, s.value, s.host) : "";
     values[s.name] = kept ? `kept as ${kept}` : "not given";
@@ -1574,11 +1577,10 @@ async function home(id) {
   document.body.classList.add("busy");
   composing.disabled = true;
   forget();
-  await vow.come_home(id);
   s.label.classList.remove("on");
   rejoin(s);
   setTimeout(() => s.label.remove(), 1400);
-  await wait(700);
+  await Promise.all([vow.come_home(id), wait(700)]);
   await present(s.blocks);
 }
 

@@ -123,14 +123,16 @@ $("take").onclick = () => vowWindow.show();
 const label = (b, words) => b.setAttribute("aria-label", words);
 $("copy").onclick = async () => { await navigator.clipboard.writeText(plain(answer)); label($("copy"), "Copied"); await wait(1400); label($("copy"), "Copy"); };
 // typed only on this click, into the app they asked from, where their cursor is; never sent
-$("type").onclick = async () => { const ok = await vow.perch_type(plain(answer)); label($("type"), ok ? "Typed" : `Couldn't reach ${app}`); };
+$("type").onclick = async () => { label($("type"), "Typing"); const ok = await vow.perch_type(plain(answer)); label($("type"), ok ? "Typed" : `Couldn't reach ${app}`); };
 $("clear").onclick = clear;
 
-$("pause").onclick = async () => show(JSON.parse(await vow.pause_watching(60)));
-$("stop").onclick = async () => show(JSON.parse(await vow.pause_watching(0)));
-$("resume").onclick = async () => show(JSON.parse(await vow.resume_watching()));
-$("yes").onclick = async () => { show(JSON.parse(await vow.take_offer())); vowWindow.show(); };
-$("no").onclick = async () => show(JSON.parse(await vow.decline_offer()));
+// a press shows its outcome at once; kin's own answer follows and has the last word
+const shown = () => ({ watching: $("resume").hidden, offer: $("offered").textContent });
+$("pause").onclick = async () => { show({ ...shown(), watching: false }); show(JSON.parse(await vow.pause_watching(60))); };
+$("stop").onclick = async () => { show({ ...shown(), watching: false }); show(JSON.parse(await vow.pause_watching(0))); };
+$("resume").onclick = async () => { show({ ...shown(), watching: true }); show(JSON.parse(await vow.resume_watching())); };
+$("yes").onclick = async () => { show({ ...shown(), offer: "" }); vowWindow.show(); show(JSON.parse(await vow.take_offer())); };
+$("no").onclick = async () => { show({ ...shown(), offer: "" }); show(JSON.parse(await vow.decline_offer())); };
 $("open").onclick = () => vowWindow.show();
 
 async function refresh() {

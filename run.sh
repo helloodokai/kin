@@ -33,16 +33,18 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
   # built aside and moved in only once it is whole, so a build that fails or is stopped part way leaves the kin
   # there is as it was, never half an app that will not open
   # each install builds in its own place, so two at once (dev.sh and a hand-run one) never build into each other
-  build="$home/build"; next="$build/Kin-$$.app"; old="$build/old-$$.app"
+  # out of macOS's sight (.noindex, and no .app but while it compiles, which vowc asks for): it lists every app it
+  # sees, and would go on offering a build by its passing name
+  build="$home/build.noindex"; next="$build/next-$$"; old="$build/old-$$"
   mkdir -p "$build"
   # what a stopped install left behind goes; one still building is left alone
-  for d in "$build"/Kin-*.app "$build"/old-*.app; do
+  for d in "$build"/next-* "$build"/old-*; do
     [ -e "$d" ] || continue
     p=${d##*-}; kill -0 "${p%.app}" 2>/dev/null || rm -rf "$d"
   done
   cp -p ./*.vow vow.policy icon.png "$src/"
   mkdir -p "$src/keeper" && cp -p keeper/keeper.vow keeper/vow.policy "$src/keeper/"
-  "$V" build "$src/main.vow" --app -o "$next" || exit 1
+  "$V" build "$src/main.vow" --app -o "$next.app" && mv "$next.app" "$next" || exit 1
   mv "$next/Contents/MacOS/Kin" "$next/Contents/MacOS/Kin-vow" || exit 1
   clang -O2 launcher.c -o "$next/Contents/MacOS/Kin" || exit 1
   "$V" build "$src/keeper/keeper.vow" --release -o "$next/Contents/MacOS/kin-keeper" || exit 1

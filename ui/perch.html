@@ -10,6 +10,8 @@
     :root:not([data-theme="light"]) { --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; color-scheme: dark; }
   }
   * { box-sizing: border-box; }
+  /* every action answers at once: a press shows the moment it lands */
+  button:not(:disabled):active { opacity: .6; transition-duration: 0s; }
   html, body { margin: 0; height: 100%; }
   body { background: var(--bg); color: var(--ink); font: 300 15px/1.5 system-ui, -apple-system, sans-serif;
     /* one margin all round, as the eye sees it: the last row of icons sits in a hit area of its own, so the padding

@@ -16,7 +16,9 @@ that changes how kin looks or moves follows it, and changes it in the same commi
 ## Direction
 
 Low to zero interface: a blank screen that grows only as far as the moment needs (SPEC section 9).
-Things form and dissolve, never pop in. kin can look at the window you were in when you ask
+Things form and dissolve, never pop in. Every action answers at once: a click, key or word shows its
+effect in the same frame, never after a call to the Vow program (those go one at a time, so one can wait seconds
+behind kin's work); the work follows, and a failure is said and undone (docs/look.html, "Every action answers at once"). kin can look at the window you were in when you ask
 (ADR 0015), and while it runs it is always watching, from its perch in the menu bar, and offers help when it can (ADR 0032).
 Video comes later, in the same places on the screen. kin uses the person's apps as they would to do what they ask (search, open, find; ADR 0037), and sends, posts or
 changes anything in another app only on a yes to that one thing.

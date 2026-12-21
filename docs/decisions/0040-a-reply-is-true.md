@@ -17,6 +17,11 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   done, and the model takes another step.
 - A promise is taken back twice at most. A claim that is not so never stands.
 - Exact checks stay in code: an action written as words, ids and kin's own workings.
+- **A thing kept is not the whole answer while a part is left.** A put may say what to tell them once it is kept,
+  which ends the ask. Before it does, the model is asked whether a part of what they asked is still not done
+  (`left_undone()`, `LEFT_BAR`); if so the thing stays kept and kin goes on to the next part. Its record is short on
+  purpose: given the longer one it took kin's word for it.
+- In the record a refused step kept nothing, so only its refusal is told.
 - When the model cannot be asked, the reply stands.
 - A diary line says whether kin will remind them, so what is said about a reminder can be true.
 
@@ -25,7 +30,9 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
 - Measured on 258 labelled replies (91 replayed from the conversation cases, 22 of those with the change taken away, 49
   written by hand, 96 written by GLM and not used to word the question; the bar was set on all of them): SubQ Snap took back 94 of 103 untrue replies
   and 1 of 155 true ones; the lists took back 39 and 7. The labels are ours.
-- It costs one call a reply: about 0.2 s on SubQ Snap. With no SubQ key kin's own model is asked: about 0.9 s on
+- "Remind me at ten, and keep a note" was done in full in 16 live runs of 16 (one kept the note as a list); before
+  `left_undone()`, tried in the app, kin set the reminder, promised the note and stopped.
+- It costs one call a reply, two when the reply comes with a thing kept: about 0.2 s on SubQ Snap. With no SubQ key kin's own model is asked: about 0.9 s on
   GLM 5.3 flash, which catches as much but takes back a few more true replies.
 - What it still misses is mostly a small claim beside a true one ("tucked in your notes", when it went on a list).
 - `claims_done`, `promises_keeping`, `promises_going_on`, `promises_work` and `asks_keeping` are gone.

@@ -1947,13 +1947,47 @@ fn kept_now(d: i64, t: Thread) -> str uses Db, Model, Clock, Alloc {
     return join(out, "\n");
 }
 
-// what came of this ask's steps so far, without the actions themselves
+// this ask's steps so far, each with what it kept or changed and what came of it; a refused step kept nothing, so
+// only its refusal is told
 fn came_of(talk: List[str]) -> str uses Alloc
-  example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{}\"}", "{\"role\": \"user\", \"text\": \"stored #4 event\"}"])) == "stored #4 event"
+  example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"kind\\\": \\\"note\\\", \\\"body\\\": \\\"{}\\\"}\"}", "{\"role\": \"user\", \"text\": \"stored #4 note\"}"])) == "keeps: note {}\nstored #4 note"
+  example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"kind\\\": \\\"note\\\", \\\"body\\\": \\\"{}\\\"}\"}", "{\"role\": \"user\", \"text\": \"refused (no such thing)\"}"])) == "refused (no such thing)"
+  example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{}\"}"])) == ""
 {
     var out = list(str);
-    for m in talk { if json_str(m, "role", "") == "user" { out.push(clip(json_str(m, "text", ""), 400)); } }
+    for i in 0..talk.len {
+        let text = json_str(talk[i], "text", "");
+        let refused = i + 1 < talk.len and json_str(talk[i + 1], "text", "").starts_with("refused");
+        let line = if json_str(talk[i], "role", "") == "user" { clip(text, 400) } else if refused { "" } else { does_with(text) };
+        if line != "" { out.push(line); }
+    }
     return join(out, "\n");
+}
+
+// the steps before the action in hand, which is the last thing said in the talk
+fn before_this(talk: List[str]) -> List[str] uses Alloc
+  example before_this(list_of(["a", "b"])).len == 1
+  example before_this(list(str)).len == 0
+{
+    var out = list(str);
+    for i in 0..talk.len { if i < talk.len - 1 { out.push(talk[i]); } }
+    return out;
+}
+
+// how sure the model must be that a part of what they asked is left before kin goes on instead of answering
+const LEFT_BAR: f64 = 0.8;
+
+// the probability that a part of what they asked is still not done after what kin did; what kin tried and says
+// plainly it could not do is not left. Its record is short on purpose: more of it, and the model takes kin's word
+fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
+  example left_undone("Remind me to ring the bank at 10 tomorrow, and keep a note called Wifi saying hello", "keeps: event {\"title\": \"Ring the bank\", \"at\": \"2026-12-22T10:00\", \"remind\": 0}\nstored #4 event", "Set for 10 tomorrow, and I'll keep the note next.") > 0.8
+  example left_undone("Remind me to ring the bank tomorrow at 10am, and keep a note called Wifi saying the password is on the fridge", "keeps: event {\"title\": \"Ring the bank\", \"at\": \"2026-12-18T10:00\", \"remind\": 0}\nstored #6 event", "Done. I'll remind you to ring the bank tomorrow at 10, and I've kept a note called Wifi with the password on the fridge.") > 0.8
+  example left_undone("Mum's birthday is 4 June and Dad's is 9 May", "keeps: person {\"name\": \"Mum\", \"birthday\": \"--06-04\"}\nstored #7 person\nkeeps: person {\"name\": \"Dad\", \"birthday\": \"--05-09\"}\nstored #8 person", "Both kept.") < 0.5
+  example left_undone("I'm having tea with my sister on Saturday at 4pm.", "keeps: event {\"title\": \"Tea with Anna\", \"at\": \"2026-12-19T16:00\"}\nstored #9 event", "Tea with Anna, Saturday at 4.") < 0.5
+  example left_undone("Email Rosa and note that lunch is at 1", "fetched https://api.mail.example: failed, 500\nkeeps: note {\"text\": \"lunch at 1\"}\nstored #9 note", "Noted lunch at 1. The email to Rosa wouldn't send, the server refused it.") < 0.5
+{
+    return decide("Is a part of what they asked for still not done after what kin did? No when all of it is done, or when kin tried the rest and says plainly that it could not be done.",
+        f"They asked kin, a helper on their Mac: {asked}\n\nEverything kin did for it:\n{did}\n\nkin's reply to them:\n{reply}");
 }
 
 // why a reply is taken back, in words the model can act on, with what was really done; "" when it stands. A promise
@@ -3948,8 +3982,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
     // last, and only when nothing else is wrong: its words are held against what was done (ADR 0040)
-    let words = if act == "say" or act == "show" or act == "put" { json_str(a, "text", "") } else { "" };
-    let did = came_of(t.talk);
+    // (a put is kept first, and its words are looked at after)
+    let words = if act == "say" or act == "show" { json_str(a, "text", "") } else { "" };
+    let did = came_of(before_this(t.talk));
     let problem = if wrong != "" or t.unasked or words == "" { wrong } else { untrue(told(told_record(t.outcome, kept_now(d, t), did, does_with(a), words)), did, t.misses) };
     if problem != "" {
         noted(t, f"refused ({problem})");
@@ -4178,7 +4213,7 @@ pub fn stored_id(line: str) -> i64 uses Alloc
 }
 
 // what an action's work came to, kept in the thread, and what kin does next
-fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
+fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     let k = json_str(a, "action", "");
     noted(t, w.line);
     // what this ask tried to send, so a send is never tried twice on one yes
@@ -4222,11 +4257,19 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
         return show_block(d, t, put_kind, id, "");
     }
     // a put that says what to tell them once it is kept is the whole answer: said at once, with no second model call
-    let told = json_str(a, "text", "").trim();
-    if k == "put" and w.ok and told != "" and t.unshown == "" and not t.unasked {
+    // unless a part of what they asked is left, or the words are not so: then it stays kept and kin goes on
+    let words_with = json_str(a, "text", "").trim();
+    if k == "put" and w.ok and words_with != "" and t.unshown == "" and not t.unasked {
+        let kept_so_far = came_of(t.talk);
+        if left_undone(t.outcome, kept_so_far, words_with) >= LEFT_BAR {
+            noted(t, "that is kept, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");
+            return working(doing(a), k);
+        }
+        let not_so = untrue(told(told_record(t.outcome, kept_now(d, t), kept_so_far, "", words_with)), kept_so_far, t.misses);
+        if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
         t.restyle = false;
-        answered(d, t, 0, told);
-        let b = say_block(told);
+        answered(d, t, 0, words_with);
+        let b = say_block(words_with);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";

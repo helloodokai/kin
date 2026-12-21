@@ -1,0 +1,4 @@
+{"name": "does-both-things",
+ "turns": [{"text": "Remind me to ring the bank tomorrow at 10am, and keep a note called Wifi saying the password is on the fridge", "now": "2026-12-17T09:00"}],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'event' AND body LIKE '%2026-12-18T10:00%'", "is": "1"},
+           {"sql": "SELECT count(*) FROM docs WHERE kind = 'note' AND lower(body) LIKE '%fridge%'", "is": "1"}]}

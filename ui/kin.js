@@ -564,7 +564,8 @@ function pinToMind(el) {
   markMinded(el);
   recallEl.className = "pinned";
   const parts = [Blocks.el("p", "why", p.what), Blocks.el("p", "title", el.querySelector(".v").textContent)];
-  if (p.line) parts.push(Blocks.el("p", "facts", p.line));
+  const line = pinReads(p).line;
+  if (line) parts.push(Blocks.el("p", "facts", line));
   if (p.link) {
     const from = Blocks.el("a", "from", new URL(p.link, location.href).hostname.replace(/^www\./, ""));
     from.href = p.link;
@@ -602,12 +603,25 @@ function pinDressed(el, p) {
   el.dataset.size = p.size || "medium";
   el.dataset.link = p.link || "";
   el.dataset.until = p.until || "";
+  el.dataset.clock = p.clock || "";
   el.dataset.svg = pinPicture(p);
   el.dataset.on = p.on || "";
   el.classList.toggle("held", !!p.held);
   pinInk(el);
-  el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
-  el.querySelector(".s").textContent = p.line || "";
+  const face = pinReads(p);
+  el.querySelector(".v").textContent = face.value;
+  el.querySelector(".s").textContent = face.line;
+}
+// what a pin says now: a clock its time and day, where it is; a timer what is left; anything else as last looked up
+function pinReads(p) {
+  if (p.clock) return clockReads(p.clock);
+  return { value: p.until ? left(p.until) : p.value, line: p.line || "" };
+}
+// a zone this Mac does not know shows no time, never a wrong one
+function clockReads(zone) {
+  const at = (o) => new Date().toLocaleString("en-GB", { ...o, ...(zone === "here" ? {} : { timeZone: zone }) });
+  try { return { value: at({ hour: "2-digit", minute: "2-digit" }), line: at({ weekday: "long", day: "numeric", month: "long" }) }; }
+  catch (_) { return { value: "no time", line: `${zone} is not a time zone` }; }
 }
 // a pin's or a cue's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
 // drawn on its own 24 grid, as Lucide made it, so every icon sits the same size
@@ -633,7 +647,8 @@ function pinNow(el, p) {
   if (!!el.p.held !== !!p.held) { el.p.held = p.held; el.classList.toggle("held", !!p.held); }
   if (!dragging) el.p.place = p.place;
   const v = el.querySelector(".v");
-  const same = (p.until ? el.dataset.until === p.until : v.textContent === p.value) && (el.p.line || "") === (p.line || "");
+  const same = p.clock ? el.dataset.clock === p.clock
+    : !el.dataset.clock && (p.until ? el.dataset.until === p.until : v.textContent === p.value) && (el.p.line || "") === (p.line || "");
   if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
   el.classList.add("changing");
   setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); }, 320);
@@ -651,7 +666,20 @@ function left(until) {
 // a countdown pin ticks each second; once it is up it says done, and a while after it dissolves by itself, its
 // work over (kin has told them at the time)
 const TIMER_RESTS = 15 * 60000;
+// a clock pin keeps the time itself, read afresh each second, on the edge and where it is open
+function keepClocks() {
+  for (const el of pinsEl.querySelectorAll(".pin[data-clock]:not([data-clock='']):not(.changing)")) {
+    const now = clockReads(el.dataset.clock), v = el.querySelector(".v");
+    if (v.textContent === now.value) continue;
+    v.textContent = now.value;
+    el.querySelector(".s").textContent = now.line;
+    if (recalling !== el) continue;
+    recallEl.querySelector(".title").textContent = now.value;
+    recallEl.querySelector(".facts").textContent = now.line;
+  }
+}
 setInterval(() => {
+  keepClocks();
   for (const el of pinsEl.querySelectorAll(".pin[data-until]:not([data-until=''])")) {
     const over = Date.now() - new Date(el.dataset.until);
     el.querySelector(".v").textContent = over >= 0 ? "done" : left(el.dataset.until);

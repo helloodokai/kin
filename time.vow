@@ -172,8 +172,11 @@ pub fn quiet_at(time: str, from: str, to: str) -> bool
 }
 
 // what the keeper should do with one event now: "tell" (say it is due), "move" (a repeat whose time has
-// passed goes to its next time), or "" (nothing yet). `quiet` holds a telling back in quiet hours.
+// passed goes to its next time), or "" (nothing yet). `quiet` holds a telling back in quiet hours, unless the
+// event is urgent: one that cannot wait for the morning (a dose of medicine, an early train)
 pub fn event_due(body: str, now: str, quiet: bool) -> str uses Alloc
+  example event_due("{\"title\": \"Antibiotics\", \"at\": \"2026-12-21T23:00\", \"remind\": 0, \"urgent\": true}", "2026-12-21T23:00", true) == "tell"
+  example event_due("{\"title\": \"Holiday\", \"at\": \"2026-12-21T23:00\", \"remind\": 0}", "2026-12-22T07:00", false) == "tell"
   example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T09:00", false) == "tell"
   example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T08:59", false) == ""
   example event_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30, \"told\": \"2026-12-18T09:30\"}", "2026-12-18T09:10", false) == ""
@@ -192,12 +195,13 @@ pub fn event_due(body: str, now: str, quiet: bool) -> str uses Alloc
     let past = minutes_between(at, now) >= 60;
     if every != "" and repeat_ok(every) and (json_bool(body, "done", false) or (past and told == at)) { return "move"; }
     if not json_has(body, "remind") or json_bool(body, "done", false) { return ""; }
+    let hush = quiet and not json_bool(body, "urgent", false);
     let snoozed = json_str(body, "snoozed", "");
     if snoozed != "" {
-        return if snoozed <= now and told != snoozed and not quiet { "tell" } else { "" };
+        return if snoozed <= now and told != snoozed and not hush { "tell" } else { "" };
     }
     let when = minus_minutes(at, json_i64(body, "remind", 0));
-    return if when <= now and told != at and not quiet { "tell" } else { "" };
+    return if when <= now and told != at and not hush { "tell" } else { "" };
 }
 
 // minutes from a to b (negative when b is before a); a day alone counts as 9am

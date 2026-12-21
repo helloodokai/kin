@@ -642,7 +642,8 @@ fn type_into(app: str, text: str) -> bool uses Control {
 }
 
 // what came of a look: what in view is theirs comes to cues, a fact they will want is pinned, a rare offer is told
-// as Kin, and kin's own screen hears it all, so it is ready when they come back
+// as Kin (in quiet hours it only waits in the perch: an offer can always wait for the morning), and kin's own
+// screen hears it all, so it is ready when they come back
 fn came_of_look(d: i64, got: str) uses Db, Clock, Notify, Ui {
     if json_len(got, "cue") > 0 {
         var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
@@ -651,8 +652,14 @@ fn came_of_look(d: i64, got: str) uses Db, Clock, Notify, Ui {
     }
     if json_len(got, "pin") > 0 { pins_from(d, set_field(got, "unpin", "[]"), now_local()); }
     let offer = json_str(got, "offer", "");
-    if offer != "" { notify("kin", offer); }
+    if offer != "" and not quiet_now(d) { notify("kin", offer); }
     if json_has(got, "doing") { page_send(f"{{\"watched\": {json_quote(json_str(got, "doing", ""))}, \"app\": {json_quote(json_str(got, "app", ""))}, \"cue\": {json_len(got, "cue")}, \"pin\": {json_len(got, "pin")}}}"); }
+}
+
+// whether it is the person's quiet hours now, when kin tells nothing that can wait
+fn quiet_now(d: i64) -> bool uses Db(read), Clock, Alloc {
+    let q = quiet_hours(json_str(latest_doc(d, "quiet"), "body", ""));
+    return quiet_at(now_local()[11..16], q[0], q[1]);
 }
 
 // what kin knows that might bear on what it sees: about the person, and what is pinned

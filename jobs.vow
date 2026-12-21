@@ -305,27 +305,6 @@ fn glued_key(text: str, keys: List[str]) -> str uses Alloc {
     return best;
 }
 
-// words that say kin is about to go and find something out, or is changing something, in place of doing it:
-// a change is only ever made by the action itself
-fn promises_work(text: str) -> bool uses Alloc
-  example promises_work("I'll check the driving distance with a routing service rather than guess it.")
-  example promises_work("Let me look that up.")
-  example promises_work("One moment, checking the forecast.")
-  example not promises_work("Lisbon is about 630 km from Madrid.")
-  example not promises_work("I'll remind you at 7.")
-  example promises_work("Clearing it now — the countdown comes off the screen.")
-  example promises_work("Pinning it now.")
-  example not promises_work("Settled, then: Lisbon in May.")
-  example promises_work("Here's the weather — I'll check what it's saying so the plan fits it.")
-{
-    let w = text.to_lower().replace("’", "'").trim();
-    for c in ["i'll check", "i will check", "i'll look", "i will look", "i'll find", "i'll search", "i'll fetch", "i'll get that", "let me check", "let me look", "let me find", "let me search", "let me get", "one moment", "checking ", "looking that up", "looking it up", "clearing", "removing", "deleting", "pinning", "unpinning", "taking it down", "taking that down", "adding", "setting it", "setting that", "setting a", "updating", "saving"] {
-        if w.starts_with(c) { return true; }
-    }
-    // or says so on the way: "..., I'll check what it's saying"
-    return w.contains("i'll check what") or w.contains("i'll look it up") or w.contains("let me check");
-}
-
 // a reply in plain words, as a say; "" when it is JSON (or the start of some), a code fence, or nothing
 pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("(put as a list)Added oat milk to the list") == ""
@@ -356,8 +335,6 @@ pub fn plain_say(text: str) -> str uses Alloc
     // kin's own workings in brackets at either end ("(feel calm)") come off first: the words around them stand
     let t = without_workings(text.trim());
     if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.starts_with("action:") { return ""; }
-    // words that only promise a look ("I'll check...") are not an answer: the action itself is asked for again
-    if promises_work(t) { return ""; }
     // an action named in brackets before words ("(put as a list)Added oat milk") or a document's heading is a
     // muddled action, not words: it is asked for again
     if t.starts_with("# ") { return ""; }

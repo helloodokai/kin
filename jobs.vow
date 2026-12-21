@@ -170,7 +170,7 @@ pub fn line_action(text: str) -> str uses Alloc
         let k = if colon > 0 { line[0..colon].trim() } else { "" };
         let field = k != "" and not k.contains(" ") and not k.contains("\"") and k == k.to_lower();
         if field {
-            if key != "" { let v = value.trim(); out = set_field(out, key, if json_valid(v) and not v.starts_with("\"") { v } else { json_quote(v) }); }
+            if key != "" { let v = value.trim(); out = set_field(out, key, bare_value(v)); }
             key = k;
             value = line[colon + 2..line.len];
         } else { value = f"{value}\n{line}"; }
@@ -198,6 +198,9 @@ pub fn glued_action(text: str) -> str uses Alloc
   example json_str(glued_action("say: text: Here we are. Feel: bright, formation: <svg></svg>"), "text", "") == "Here we are."
   example json_i64(glued_action("put: doc: 42, kind: list, links: [{\"how\": \"for\", \"to\": \"mum\"}], text: Added oat milk, 18 now."), "doc", 0) == 42
   example json_str(glued_action("put: doc: 42, kind: list, links: [{\"how\": \"for\", \"to\": \"mum\"}], text: Added oat milk, 18 now."), "text", "") == "Added oat milk, 18 now."
+  example json_str(glued_action("put kind: note, title: Hobs, body:\n\n# Hobs\n\nInduction, or gas: both cook."), "body.text", "") == "# Hobs\n\nInduction, or gas: both cook."
+  example json_str(glued_action("put kind: note, title: Hobs, links: [{\"to\": 12}], gist: notes: hobs\n\n# Hobs\n\nBoth cook."), "body.title", "") == "Hobs"
+  example json_str(glued_action("put kind: note, title: Hobs, gist: notes: hobs\n\n# Hobs\n\nBoth cook."), "action", "") == "put"
   example json_str(glued_action("fetch: url: \nhttps://api.open-meteo.com/v1/forecast\nmethod: GET"), "url", "") == "https://api.open-meteo.com/v1/forecast"
   example json_str(glued_action("say, gist: Mum's veggie lunch, text: Lovely."), "gist", "") == "Mum's veggie lunch"
   example json_i64(glued_action("show, show_kind text, doc 35, cue [{\"what\": \"#35\"}], gist \"dinner list\", feel warm"), "doc", 0) == 35
@@ -221,6 +224,8 @@ pub fn glued_action(text: str) -> str uses Alloc
     var fields = 0;
     while t != "" {
         t = unled(t);
+        // a document's heading after the fields begins the body, whether or not it was named
+        if t.starts_with("# ") { t = f"body: {t}"; }
         let k = glued_key(t, keys);
         if k == "" { return ""; }
         t = t[k.len..t.len].trim();
@@ -245,6 +250,10 @@ pub fn glued_action(text: str) -> str uses Alloc
             if t.starts_with(".") { t = t[1..t.len].trim(); }
             // a field named with a capital is still that field
             if t != "" { t = f"{t[0..1].to_lower()}{t[1..t.len]}"; }
+        } else if k == "body" and t.starts_with("# ") {
+            // a document written out as it is runs to the end
+            v = json_quote(t);
+            t = "";
         } else if t.starts_with("{") or t.starts_with("[") or t.starts_with("\"") {
             let close = if t.starts_with("{") { "}" } else if t.starts_with("[") { "]" } else { "\"" };
             var end = 0;
@@ -279,14 +288,35 @@ pub fn glued_action(text: str) -> str uses Alloc
                 }
             }
             let w = t[0..end].trim();
-            v = if json_valid(w) and not w.starts_with("\"") { w } else { json_quote(w) };
+            v = bare_value(w);
             t = t[end..t.len].trim();
         }
         out = set_field(out, k, v);
         fields = fields + 1;
     }
     if fields < 2 { return ""; }
+    // a note's words given as they are, its title beside them, are its text
+    if json_str(out, "kind", "") == "note" and json_str(out, "body", "").starts_with("# ") {
+        out = set_field(out, "body", f"{{\"title\": {json_quote(json_str(out, "title", ""))}, \"text\": {json_quote(json_str(out, "body", ""))}}}");
+    }
     return out;
+}
+
+// a field's value written bare, as JSON: a list, an object, a number, true, false or null as it is, words quoted
+// (json_valid alone takes a bare word for JSON)
+fn bare_value(w: str) -> str uses Alloc
+  example bare_value("note") == "\"note\""
+  example bare_value("35") == "35"
+  example bare_value("-") == "\"-\""
+  example bare_value("true") == "true"
+  example bare_value("[{\"to\": 4}]") == "[{\"to\": 4}]"
+  example bare_value("3 March") == "\"3 March\""
+{
+    if w == "true" or w == "false" or w == "null" { return w; }
+    if (w.starts_with("{") or w.starts_with("[")) and json_valid(w) { return w; }
+    var number = w != "" and "0123456789".contains(w[w.len - 1..w.len]);
+    for i in 0..w.len { if not "0123456789.-".contains(w[i..i + 1]) or (i > 0 and w[i..i + 1] == "-") { number = false; } }
+    return if number and w.split(".").len <= 2 and not w.starts_with(".") { w } else { json_quote(w) };
 }
 
 // the text with the commas and spaces between two fields taken off its front
@@ -330,6 +360,7 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("I'll put it on {a list} for you") != ""
   example plain_say("kindfetch, urlhttps://feeds.bbci.co.uk/news/rss.xml") == ""
   example plain_say("actionsearch, queryUK supermarkets") == ""
+  example plain_say("put kind: note, title: Hobs, and then some words") == ""
   example plain_say("The kind thing is to fetch it for her.") != ""
 {
     // kin's own workings in brackets at either end ("(feel calm)") come off first: the words around them stand
@@ -337,7 +368,7 @@ pub fn plain_say(text: str) -> str uses Alloc
     if t == "" or t.starts_with("{") or t.starts_with("[") or t.starts_with("`") or t.starts_with("action:") { return ""; }
     // an action named in brackets before words ("(put as a list)Added oat milk") or a document's heading is a
     // muddled action, not words: it is asked for again
-    if t.starts_with("# ") { return ""; }
+    if t.starts_with("# ") or led_by_action(t) { return ""; }
     // an action's name leading fields that could not be read ("fetch: url: ...", "fetch\nurl: ..."), or an action
     // with all its quotes, colons and braces lost ("kindfetch, urlhttps://...")
     let schema0 = json_schema(action_shape());
@@ -484,17 +515,38 @@ pub fn action_of(reply: str) -> str uses Alloc
     return fitted_action(o);
 }
 
+// words that open with an action's name and one of its fields ("put kind: note, title: ..."): an action, not words
+fn led_by_action(text: str) -> bool uses Alloc
+  example led_by_action("put kind: note, title: Hobs")
+  example led_by_action("put cue: [{what: \"#51\"}], kind: note")
+  example not led_by_action("Put the kettle on: it's four.")
+  example not led_by_action("put the title: Hobs")
+{
+    let t = text.trim();
+    let schema = json_schema(action_shape());
+    let keys = json_keys(schema, "properties");
+    for i in 0..json_len(schema, "properties.action.enum") {
+        let name = json_str(schema, f"properties.action.enum.{i}", "");
+        if name == "" or not t.starts_with(f"{name} ") { continue; }
+        let rest = t[name.len..t.len].trim();
+        let k = glued_key(rest, keys);
+        if k != "" and rest[k.len..rest.len].trim().starts_with(":") { return true; }
+    }
+    return false;
+}
+
 // a whole action written out as words to say, instead of taken: {"action": ...}, action: lines, put kind ...
 pub fn says_action(text: str) -> bool uses Alloc
   example says_action("{\"action\": \"pin\", \"word\": \"time\", \"value\": \"19:51 Sunday 20 Dec\"}")
   example says_action("action: make\ntitle: Noughts and crosses\nhtml: <div>")
   example says_action("Here it is:\naction: make")
   example says_action("put kind quiet {\"from\": \"22:00\", \"to\": \"07:00\"}")
+  example says_action("put kind: note, title: Hobs, body:\n\n# Hobs")
   example not says_action("What action should I take on the boiler?")
   example not says_action("Lunch with Ruth, Saturday at 1.")
 {
     let w = text.to_lower();
-    return w.trim().starts_with("action:") or w.contains("\naction:") or w.contains("\"action\"") or w.contains("put kind ");
+    return w.trim().starts_with("action:") or w.contains("\naction:") or w.contains("\"action\"") or w.contains("put kind ") or led_by_action(text);
 }
 
 // the words of a say, as far as they have come: "" until the reply is known to be a say, and "" while they

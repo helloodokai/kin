@@ -67,7 +67,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **told** | whether kin's words are true to the **record**: fine, promised (it only says it will) or claimed (it says it did, and did not). Judged by the decision model before a reply stands (ADR 0040) | `Told`, `told()`, `untrue()`, `TOLD_BAR` in main.vow | phrase list, claims check |
 | **record** | what a reply is held against: what they asked, what kin had kept, what came of this ask's steps, what goes along with the reply | `told_record()`, `kept_now()`, `came_of()`, `does_with()` | evidence, context |
 | **left undone** | a part of what they asked that is still not done when kin is about to answer with a thing just kept; kin goes on instead of answering (ADR 0040) | `left_undone()`, `LEFT_BAR` in main.vow | |
-| **action as words** | an action the model wrote out for the person to read instead of taking it; refused, and never formed on the screen | `says_action()` in jobs.vow | |
+| **action as words** | an action the model wrote out for the person to read instead of taking it; refused, and never formed on the screen | `says_action()`, `led_by_action()` in jobs.vow | |
 | **ask** | kin asking the person something only they know, as a form | `ask` action and block | question, prompt |
 | **make** | kin building something they can use: a tool, game, diagram; it becomes an **app** | `make` | generate |
 | **app** | something kin made; it can keep its own data | kind `app` | widget, artifact |

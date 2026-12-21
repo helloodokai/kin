@@ -3939,6 +3939,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, json_str(a, "name", "").trim(), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
         else if act == "say" and not t.unasked and t.misses < 2 and promises_going_on(json_str(a, "text", "")) { "you say what you will do next: do that step now instead of saying it, and speak once it is done" }
         else if (act == "say" or act == "show" or act == "put") and not t.unasked and promises_keeping(json_str(a, "text", "")) { "you promise to keep something later: keep each thing they asked for now (a put each, one per step), and only once all are in say so; never promise to do it next" }
+        else if (act == "say" or act == "show") and says_action(json_str(a, "text", "")) { "you wrote an action out as words for them to read: take it as the action itself (its JSON, the action you meant), and say in plain words only what they should read" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
     if problem != "" {

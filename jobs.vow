@@ -507,13 +507,31 @@ pub fn action_of(reply: str) -> str uses Alloc
     return fitted_action(o);
 }
 
-// the words of a say, as far as they have come: "" until the reply is known to be a say
+// a whole action written out as words to say, instead of taken: {"action": ...}, action: lines, put kind ...
+pub fn says_action(text: str) -> bool uses Alloc
+  example says_action("{\"action\": \"pin\", \"word\": \"time\", \"value\": \"19:51 Sunday 20 Dec\"}")
+  example says_action("action: make\ntitle: Noughts and crosses\nhtml: <div>")
+  example says_action("Here it is:\naction: make")
+  example says_action("put kind quiet {\"from\": \"22:00\", \"to\": \"07:00\"}")
+  example not says_action("What action should I take on the boiler?")
+  example not says_action("Lunch with Ruth, Saturday at 1.")
+{
+    let w = text.to_lower();
+    return w.trim().starts_with("action:") or w.contains("\naction:") or w.contains("\"action\"") or w.contains("put kind ");
+}
+
+// the words of a say, as far as they have come: "" until the reply is known to be a say, and "" while they
+// are, or may yet be, an action written out as words (it is refused, so never formed)
 pub fn saying(reply: str) -> str uses Alloc
   example saying("{\"action\": \"say\", \"text\": \"Hel") == "Hel"
   example saying("{\"action\":\"say\",\"text\":\"a \\\"b\\\"\\nc\",\"gist\":\"x\"}") == "a \"b\"\nc"
   example saying("{\"action\": \"search\", \"query\": \"x\"") == ""
   example saying("{\"text\": \"Hi\"") == ""
   example saying("{\"action\": \"say\", \"text\": \"end\\") == "end"
+  example saying("{\"action\": \"say\", \"text\": \"{\\\"action\\\": \\\"pin\\\"") == ""
+  example saying("{\"action\": \"say\", \"text\": \"acti") == ""
+  example saying("{\"action\": \"say\", \"text\": \"action: make\\ntitle: X") == ""
+  example saying("{\"action\": \"say\", \"text\": \"Act now") == "Act now"
 {
     let k = reply.find("\"action\"");
     if k < 0 { return ""; }
@@ -533,5 +551,8 @@ pub fn saying(reply: str) -> str uses Alloc
     if i > s.len { i = s.len - 1; }
     var raw = s[0..i];
     if raw.ends_with("\\") { raw = raw[0..raw.len - 1]; }
-    return raw.replace("\\n", "\n").replace("\\\"", "\"").replace("\\t", " ").replace("\\\\", "\\");
+    let words = raw.replace("\\n", "\n").replace("\\\"", "\"").replace("\\t", " ").replace("\\\\", "\\");
+    let lead = words.trim().to_lower();
+    if lead.starts_with("{") or "action:".starts_with(lead) or says_action(words) { return ""; }
+    return words;
 }

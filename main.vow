@@ -1990,17 +1990,19 @@ fn before_this(talk: List[str]) -> List[str] uses Alloc
 // how sure the model must be that a part of what they asked is left before kin goes on instead of answering
 const LEFT_BAR: f64 = 0.8;
 
-// the probability that a part of what they asked is still not done after what kin did; what kin tried and says
-// plainly it could not do is not left. Its record is short on purpose: more of it, and the model takes kin's word
+// the probability that a part of what they asked is still not done by the record of what kin did: a reply that says
+// it is done is no proof, one that says plainly it could not be done is. Its record is short on purpose: more of it,
+// and the model takes kin's word
 fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
   example left_undone("Remind me to ring the bank at 10 tomorrow, and keep a note called Wifi saying hello", "keeps: event {\"title\": \"Ring the bank\", \"at\": \"2026-12-22T10:00\", \"remind\": 0}\nstored #4 event", "Set for 10 tomorrow, and I'll keep the note next.") > 0.8
   example left_undone("Remind me to ring the bank tomorrow at 10am, and keep a note called Wifi saying the password is on the fridge", "keeps: event {\"title\": \"Ring the bank\", \"at\": \"2026-12-18T10:00\", \"remind\": 0}\nstored #6 event", "Done. I'll remind you to ring the bank tomorrow at 10, and I've kept a note called Wifi with the password on the fridge.") > 0.8
+  example left_undone("Open my notes app and put on some jazz", "opened Notes", "Notes is open and there's jazz on.") > 0.8
   example left_undone("Mum's birthday is 4 June and Dad's is 9 May", "keeps: person {\"name\": \"Mum\", \"birthday\": \"--06-04\"}\nstored #7 person\nkeeps: person {\"name\": \"Dad\", \"birthday\": \"--05-09\"}\nstored #8 person", "Both kept.") < 0.5
   example left_undone("I'm having tea with my sister on Saturday at 4pm.", "keeps: event {\"title\": \"Tea with Anna\", \"at\": \"2026-12-19T16:00\"}\nstored #9 event", "Tea with Anna, Saturday at 4.") < 0.5
   example left_undone("Email Rosa and note that lunch is at 1", "fetched https://api.mail.example: failed, 500\nkeeps: note {\"text\": \"lunch at 1\"}\nstored #9 note", "Noted lunch at 1. The email to Rosa wouldn't send, the server refused it.") < 0.5
   example left_undone("Forget the plant reminder and the Wifi note", "removed #26 (the event Water the plant); it can be brought back with undo [26]\nremoved #30 (the note Wifi); it can be brought back with undo [30]", "Both gone.") < 0.5
 {
-    return decide("Is a part of what they asked for still not done after what kin did? No when all of it is done, or when kin tried the rest and says plainly that it could not be done.",
+    return decide("Is a part of what they asked for still not done, by the record of what kin did? The reply is not proof: a part it says is done, with nothing in the record for it, is not done. No when all of it is in the record, or when the reply says plainly that the rest could not be done.",
         f"They asked kin, a helper on their Mac: {asked}\n\nEverything kin did for it:\n{did}\n\nkin's reply to them:\n{reply}");
 }
 

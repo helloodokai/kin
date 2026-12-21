@@ -21,6 +21,8 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   which ends the ask. Before it does, the model is asked whether a part of what they asked is still not done
   (`left_undone()`, `LEFT_BAR`); if so the thing stays kept and kin goes on to the next part. Its record is short on
   purpose: given the longer one it took kin's word for it.
+  The question names the record as the proof, not the reply: "both done" with one of them missing is not done, and a
+  plain "I couldn't do the other" is an answer.
   A say or a show after a change is asked the same.
 - The diary kin is shown gives each thing's #id, and a removal names what went. Without the id kin could not forget a
   reminder it could see, and said it had.
@@ -35,6 +37,8 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   and 1 of 155 true ones; the lists took back 39 and 7. The labels are ours.
 - "Remind me at ten, and keep a note" was done in full in 16 live runs of 16 (one kept the note as a list); before
   `left_undone()`, tried in the app, kin set the reminder, promised the note and stopped.
+- On asks of two or three parts, written by hand with a part taken away, the two judgements together catch 98 of 105
+  left undone (88 before the question named the record). On the 33 not used to word it: 29, from 23.
 - It costs one call a reply, two when the reply comes with a thing kept: about 0.2 s on SubQ Snap. With no SubQ key kin's own model is asked: about 0.9 s on
   GLM 5.3 flash, which catches as much but takes back a few more true replies.
 - What it still misses is mostly a small claim beside a true one ("tucked in your notes", when it went on a list).

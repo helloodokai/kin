@@ -66,6 +66,8 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_str(pin_merged(pin_merged("", "{\"what\": \"w\", \"icon\": \"rain\"}", "08:00"), "{\"what\": \"w\", \"icon\": \"sun\"}", "09:00"), "icon", "") == "sun"
   example not pin_merged("", "{\"what\": \"w\", \"svg\": \"<svg></svg>\"}", "08:00").contains("svg")
   example json_str(pin_merged("", "{\"what\": \"w\", \"icon\": \"unicorn\"}", "08:00"), "icon", "") == ""
+  example json_bool(pin_merged("{\"what\": \"w\", \"held\": true}", "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "held", false)
+  example not json_bool(pin_merged("", "{\"what\": \"w\", \"held\": true}", "09:00"), "held", false)
 {
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
     let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), picked(kept, given, "ask"), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
@@ -77,7 +79,9 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
     let icon = pin_icon(json_str(given, "icon", ""));
     let with_icon = with_field(with_size, "icon", json_quote(if icon == "" { json_str(kept, "icon", "") } else { icon }));
     let with_link = with_field(with_icon, "link", json_quote(if link != "" { link } else { json_str(kept, "link", "") }));
-    return with_field(with_link, "until", json_quote(if until != "" { until } else { json_str(kept, "until", "") }));
+    let with_until = with_field(with_link, "until", json_quote(if until != "" { until } else { json_str(kept, "until", "") }));
+    // held open is the person's alone: kept as it was, never set by what kin gives
+    return with_field(with_until, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
 }
 
 // the names of the icons the page holds (ui/icons.js, a subset of Lucide); kin names one for a pin

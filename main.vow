@@ -2762,7 +2762,7 @@ pub fn pins(now: str) -> str uses Db, Clock {
         let face = pin_now(d, body, today);
         // one pinned before it was looked up (nothing to show yet) is looked up at once
         let stale = json_str(body, "on", "") == "" and (pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now) or (json_str(body, "ask", "") != "" and pin_unknown(json_str(body, "value", "")) and json_str(body, "until", "") == ""));
-        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}}}");
+        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}, \"held\": {if json_bool(body, "held", false) { "true" } else { "false" }}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -2773,6 +2773,16 @@ pub fn unpin(id: i64) -> bool uses Db {
     let d = open();
     let ok = json_str(get_doc(d, id), "kind", "") == "pin";
     if ok { pin_gone(d, id); }
+    db_close(d);
+    return ok;
+}
+
+// a pin held open at the top of the edge, or put back among the others; only the person does this
+pub fn pin_hold(id: i64, held: bool) -> bool uses Db {
+    let d = open();
+    let doc = get_doc(d, id);
+    let ok = json_str(doc, "kind", "") == "pin";
+    if ok { replace_doc(d, id, set_field(json_str(doc, "body", "{}"), "held", if held { "true" } else { "false" })); }
     db_close(d);
     return ok;
 }

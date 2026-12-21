@@ -245,22 +245,9 @@ async function keepCues(answered = false) {
   try { items = JSON.parse((await vow.cues()) || "[]"); } catch (_) { return; }
   const keys = new Set(items.map((i) => String(i.key)));
   const live = () => [...cuesEl.querySelectorAll(".at:not(.going)")];
-  // where each was, so whatever changes place (one let go above it, one kept) glides there rather than jumping
+  cuesLeave(live().filter((el) => !keys.has(el.dataset.key)));
+  // where each was, so whatever changes place (one kept, one come) glides there rather than jumping
   const was = new Map(live().map((el) => [el.dataset.key, el.getBoundingClientRect().top]));
-  for (const el of live()) {
-    if (keys.has(el.dataset.key)) continue;
-    // one let go leaves the column at once, dissolving where it was, so the rest close up smoothly
-    if (recalling === el) outOfMind();
-    el.style.top = `${el.offsetTop}px`;
-    el.classList.add("going");
-    el.classList.remove("on", "lit");
-    setTimeout(() => el.remove(), FADE);
-  }
-  // the column, a little shorter, centres again; what is going stays exactly where it was on the screen
-  for (const el of cuesEl.querySelectorAll(".at.going")) {
-    const from = was.get(el.dataset.key);
-    if (from !== undefined) el.style.top = `${parseFloat(el.style.top) + from - el.getBoundingClientRect().top}px`;
-  }
   const fresh = [], lit = [];
   for (const it of items) {
     const key = String(it.key);
@@ -301,8 +288,8 @@ async function keepCues(answered = false) {
     b.addEventListener("click", async () => {
       outOfMind();
       notice(cuesEl, 1800);
-      for (const el of cuesEl.querySelectorAll(".at")) el.classList.remove("on", "lit");
-      await wait(900);
+      cuesLeave([...cuesEl.querySelectorAll(".at:not(.going)")]);
+      b.remove();
       await vow.let_go_of_all();
       keepCues();
     });
@@ -310,15 +297,36 @@ async function keepCues(answered = false) {
   } else if (!many && all) all.remove();
 }
 
+// cues leaving the column, in the frame they are let go: each dissolves exactly where it was on the screen, and the
+// rest close up and centre again, gliding there
+function cuesLeave(els) {
+  if (!els.length) return;
+  const was = new Map([...cuesEl.querySelectorAll(".at")].map((el) => [el, el.getBoundingClientRect().top]));
+  for (const el of els) {
+    if (recalling === el) outOfMind();
+    el.style.top = `${el.offsetTop}px`;
+    el.classList.add("going");
+    el.classList.remove("on", "lit");
+    setTimeout(() => el.remove(), FADE);
+  }
+  for (const el of cuesEl.querySelectorAll(".at")) {
+    const by = was.get(el) - el.getBoundingClientRect().top;
+    if (!by) continue;
+    if (el.classList.contains("going")) { el.style.top = `${parseFloat(el.style.top) + by}px`; continue; }
+    el.style.transition = "none";
+    el.style.transform = `translateY(${by}px)`;
+    el.getBoundingClientRect();
+    el.style.transition = "";
+    el.style.transform = "";
+  }
+}
 // one thing on the edge, as itself: a face or initials for a person, a picture for a photo, a time or a day for an
 // event, a sender for a message, a soft dot for the rest. Three states: present (just the thing), close by (under the
 // pointer: its name, why it is here and the cross that lets it go), and opened (a click: all of it, with close and let go)
 const whyOf = (it) => it.kept ? (sinceWords(it.since) || "Kept in mind").replace(/^in mind/, "Kept in mind") : it.why || "";
 async function letGoOf(el) {
-  if (recalling === el) outOfMind();
   notice(beside(el), 1500);
-  el.classList.remove("lit");
-  await wait(700);
+  cuesLeave([el]);
   await vow.let_go_of(String(el.dataset.key));
   keepCues();
 }
@@ -419,12 +427,43 @@ async function keepPins() {
     }
     if (p.stale) freshen(p);
   }
+  pinsOrder = items.map((p) => String(p.id));
+  pinsInOrder();
   pinsFit();
+}
+// held open, a pin sits at the top of the edge with its words showing; put back, it returns to its own place among
+// the others. The order is the store's (oldest first), with what is held above it
+let pinsOrder = [];
+function pinsInOrder() {
+  const els = [...pinsEl.querySelectorAll(".pin:not(.going)")];
+  const at = (el) => (el.classList.contains("held") ? 0 : 1e6) + Math.max(0, pinsOrder.indexOf(el.dataset.id));
+  const want = [...els].sort((a, b) => at(a) - at(b));
+  if (want.every((el, i) => el === els[i])) return;
+  pinsGlide(() => pinsEl.prepend(...want));
+}
+// a pin held: it takes a breath and rises to the top, its words forming as it arrives, and the flock meets it there
+// with its picture. Put back: its words go first, then it sinks to its own place and the flock sees it settle. Both
+// start in the frame they are asked for; the store keeps it after
+async function holdPin(el, held) {
+  outOfMind();
+  el.p.held = held;
+  el.classList.remove("lifting", "settling");
+  el.getBoundingClientRect();
+  el.classList.add(held ? "lifting" : "settling");
+  el.classList.toggle("held", held);
+  setTimeout(() => el.classList.remove("lifting", "settling"), 1200);
+  const moved = () => { pinsInOrder(); pinsFit(); };
+  if (held) moved(); else setTimeout(moved, 220);
+  setTimeout(() => {
+    if (held && pinPicture(el.p) && !document.body.classList.contains("busy")) pinFormation(el, pinPicture(el.p));
+    else notice(el, 1500);
+  }, held ? 760 : 1000);
+  await vow.pin_hold(Number(el.dataset.id), held);
 }
 // the pins always fit the window whole: where the column would run past its top or bottom, the oldest step out of
 // view (they are still kept) until the rest fit, and come back when there is room
 function pinsFit() {
-  const all = [...pinsEl.querySelectorAll(".pin:not(.going)")];
+  const all = [...pinsEl.querySelectorAll(".pin:not(.going):not(.held)")];
   all.forEach((el) => el.classList.remove("spill"));
   for (const el of all) {
     if (pinsEl.getBoundingClientRect().height <= innerHeight - 64 || el === all[all.length - 1]) break;
@@ -468,6 +507,7 @@ function pinToMind(el) {
   const nav = Blocks.el("nav", "choices");
   nav.append(
     choice("drop", `Take ${p.what} down`, () => takeDown(el)),
+    p.held ? choice("rest", `Put ${p.what} back`, () => holdPin(el, false)) : choice("hold", `Keep ${p.what} open`, () => holdPin(el, true)),
     Blocks.el("span", "gap"),
     choice("open", "Open in kin", () => { outOfMind(); openPin(el); }),
     choice("shut", "Close", outOfMind));
@@ -497,6 +537,7 @@ function pinDressed(el, p) {
   el.dataset.until = p.until || "";
   el.dataset.svg = pinPicture(p);
   el.dataset.on = p.on || "";
+  el.classList.toggle("held", !!p.held);
   pinInk(el);
   el.querySelector(".v").textContent = p.until ? left(p.until) : p.value;
   el.querySelector(".s").textContent = p.line || "";
@@ -516,6 +557,7 @@ new MutationObserver(reInk).observe(document.documentElement, { attributes: true
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 // a pin as it is now: what changed dissolves and forms again in place
 function pinNow(el, p) {
+  if (!!el.p.held !== !!p.held) { el.p.held = p.held; el.classList.toggle("held", !!p.held); }
   const v = el.querySelector(".v");
   const same = (p.until ? el.dataset.until === p.until : v.textContent === p.value) && (el.p.line || "") === (p.line || "");
   if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
@@ -702,6 +744,8 @@ const ICON = {
   shut: '<path d="m9 18 6-6-6-6"/>',
   open: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
   drop: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  hold: '<path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/>',
+  rest: '<path d="M19 3H5"/><path d="M12 21V7"/><path d="m6 15 6 6 6-6"/>',
 };
 function choice(name, words, act) {
   const b = Blocks.el("button", name);

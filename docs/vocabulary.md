@@ -32,7 +32,7 @@ How it evolves:
 | **fold** | putting a long conversation's oldest turns into its **summary**, once its turns pass the budget; the last six never fold, and a folded turn still comes back by meaning from the trail | `turns_to_fold()`, `fold_prompt()`, `fold_system()` | compact, truncate, trim |
 | **summary** | a long conversation's folded turns, written under Want, Decided, Known, Ruled out and Open | `Thread.summary` | memory, digest |
 | **began** | what they first said in a conversation, kept word for word so its summary never drifts | `Thread.began` | first message, title |
-| **gist** | a few words on what this is about and how it is going; written by the model, kept until it changes | `#gist`, `gist` field and door, `Thread.gist` | context, title, summary |
+| **gist** | a few words on what this is about and how it is going; written by the model, kept until it changes; shown in sentence case (`sentence()` in kin.js) | `#gist`, `gist` field and door, `Thread.gist` | context, title, summary |
 | **note** | what kin is doing now, after the gist, only while it works | `#note`, `note()`, `doing()` in turn.vow | busy message, status, working text |
 | **answer** | the one thing in the middle: words, a table, a form, a page | `#stage` | result, response, output |
 | **composer** | the person's place at the bottom of the window, where they type. A long message grows up the page from there (Shift-Return for a new line). Sent, its words are **handed over**: they lift as kin takes them, a slow light runs through them while kin works, and they rise into the flock as the answer begins | `#composer`, `#compose`, `composing`, `handOver()` | line (for this), input, prompt box, chat box |

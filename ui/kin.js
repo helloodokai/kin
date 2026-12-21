@@ -1033,7 +1033,7 @@ document.addEventListener("kin:later", () => grave(false));
 async function draw(b) {
   grave(b.type === "ask" && !!b.grave);
   // keeping an ability kin grew is one yes: the turn hears only which one
-  if (b.type === "ask") return Blocks.ask(b, b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
+  if (b.type === "ask") return Blocks.ask(b, b.key ? begin : b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
   if (b.type === "show") {
     let doc = null;
     try { doc = JSON.parse((await vow.read_doc(b.doc)) || "null"); } catch (_) { doc = null; }
@@ -1195,6 +1195,24 @@ async function pickUp(it, el) {
   await vow.cue(Number(String(it.key).slice(1)));
   keepCues();
   composing.focus({ preventScroll: true });
+}
+
+// the key kin asks for on its first opening (ADR 0041) goes to Vow alone, which tries it; kin says it is ready, or
+// asks again with what went wrong
+async function begin(_title, _values, [key]) {
+  stage.classList.add("out");
+  document.body.classList.add("busy");
+  kin.set("thinking");
+  let blocks;
+  try { blocks = JSON.parse(await vow.start_with(key.value)); }
+  catch (_) { blocks = [{ type: "say", text: "That didn't work. Open me again and I'll ask once more." }]; }
+  const drawn = await Promise.all(blocks.map(draw));
+  document.body.classList.remove("busy");
+  stage.replaceChildren(...drawn);
+  stage.classList.remove("out");
+  kin.set("resting");
+  aside();
+  if (blocks[0].type === "say") suggest();
 }
 
 // secrets go to the keychain first; the turn only hears that they were kept

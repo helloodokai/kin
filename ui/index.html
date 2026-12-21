@@ -79,7 +79,9 @@
     <dt id="s-thinking-t">Thinking</dt>
     <dd class="choices" id="s-thinking"><button data-v="off">Off</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></dd>
     <dt>Quick choices</dt>
-    <dd class="choices" id="s-decide"><button data-v="subq-snap-1.3">SubQ Snap</button><button data-v="jev-1.14">SubQ Jev</button><button data-v="">The model above</button></dd>
+    <dd class="choices" id="s-decide"><button data-v="">The main model</button><button data-v="ollama">Ollama on this Mac</button><button data-v="ollama-cloud">Ollama cloud</button><button data-v="subq">SubQ</button><button data-v="typesafe">TypeSafe</button></dd>
+    <dd id="s-decide-model"><select id="s-decide-models" aria-label="Model for quick choices"></select></dd>
+    <dd id="s-decide-key"></dd>
     <dd class="note">The small yes-or-no calls kin makes before it answers, like whether you're changing something.</dd>
     <dd id="s-switch" hidden class="note">kin goes on with these when settings close.</dd>
     </div>

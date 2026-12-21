@@ -18,6 +18,13 @@ while :; do
     [ -f "$w" ] || continue
     d="${w%/want}"
     rm -f "$w" "$d/grown" "$d/said" "$d/card" "$d/bin"
+    # the compiler needs Apple's command line tools: without them the Mac is asked to put them in, there and then
+    if [ "$(uname -s)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
+      xcode-select --install >/dev/null 2>&1
+      echo "Growing needs Apple's free command line tools, which are not on this Mac yet. macOS has just opened a window offering to install them: tell the person to press Install there, and to ask again when it has finished. Do not change the code." > "$d/said"
+      echo refused > "$d/grown"
+      continue
+    fi
     if "$V" check "$d/tool.vow" > "$d/said" 2>&1 \
        && "$V" test "$d/tool.vow" > "$d/said" 2>&1 \
        && "$V" review "$d/tool.vow" > "$d/card" 2>/dev/null \

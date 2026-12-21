@@ -237,6 +237,8 @@ pub fn system_prompt() -> str {
          + "  words. Told it came or happened, put the event back with done true.\n"
          + "  Done or snoozed: put the event back with done true, or snoozed at the new time. Quiet hours (when kin tells\n"
          + "  nothing; 22:00 to 07:00 unless they say): put kind quiet {\"from\": \"HH:MM\", \"to\": \"HH:MM\"}, both \"\" for none.\n"
+         + "  A reminder due in quiet hours waits for the morning; set urgent true only when it cannot wait (a dose of\n"
+         + "  medicine, an early train, something they say they must not miss), and it is told on time.\n"
          + "- Something kin should do for them later or regularly (every morning tell me the weather), put kind when with\n"
          + "  body {\"at\": \"YYYY-MM-DDTHH:MM\" in their time (see Now), \"every\": a repeat as for events or left out, \"ask\":\n"
          + "  what to do then, as they would ask it}. kin tells them it is set. At that time kin is asked it.\n"

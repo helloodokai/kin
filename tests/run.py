@@ -19,7 +19,7 @@ A case is JSON:
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
 to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread, or {"drop": {"name":
 "anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"keeper": "2026-12-19T09:30"} for one minute of kin's keeper at that time, as while kin is closed (what it
-tells is checked by told), or {"seed": {"kind":
+tells is checked by told, or that minute alone by the turn's own "says" and "not_says"), or {"seed": {"kind":
 "recipe", "body": {...}}} to put a document in the store as kin would have kept it before; "now" is the
 page's clock, so a replay sees the same time it was recorded at.
 """
@@ -68,7 +68,15 @@ def play(case, record):
             if given and "text" in inp:
                 inp["given"], given = given, 0
             if "keeper" in inp:   # kin is closed and its keeper runs one minute at this time
-                told += d.keep_minute(inp["keeper"])
+                minute = d.keep_minute(inp["keeper"])
+                told += minute
+                said = "\n".join(minute).lower()
+                for w in inp.get("says", []):   # what the keeper must say at this minute
+                    if w.lower() not in said:
+                        problems.append(f"at {inp['keeper']} the keeper did not say {w!r}; it said: {minute!r}")
+                for w in inp.get("not_says", []):
+                    if w.lower() in said:
+                        problems.append(f"at {inp['keeper']} the keeper said {w!r}")
                 continue
             if "seed" in inp:   # something kin kept before the case begins (a habit built over days), put straight in the store
                 d.call("gist")

@@ -38,6 +38,8 @@ pub fn thing_problem(kind: str, body: str) -> str uses Alloc
   example thing_problem("event", "{\"title\": \"Headphones come\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\", \"ask\": \"Did the headphones come?\"}") == ""
   example thing_problem("event", "{\"title\": \"Headphones come\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\"}") != ""
   example thing_problem("event", "{\"title\": \"Headphones come\", \"at\": \"2026-12-18\", \"follow\": \"saturday\", \"ask\": \"Did they come?\"}") != ""
+  example thing_problem("event", "{\"title\": \"Antibiotics\", \"at\": \"2026-12-21T23:00\", \"remind\": 0, \"urgent\": true}") == ""
+  example thing_problem("event", "{\"title\": \"Antibiotics\", \"at\": \"2026-12-21T23:00\", \"remind\": 0, \"urgent\": \"yes\"}") != ""
   example thing_problem("money", "{\"what\": \"Lunch\", \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"2026-12-17\"}") == ""
   example thing_problem("money", "{\"what\": \"Lunch\", \"amount\": 12.5, \"currency\": \"£\", \"at\": \"2026-12-17\"}") == "money's currency is its three-letter code, like GBP"
   example thing_problem("saved", "{\"title\": \"Ramen recipe\", \"url\": \"https://example.com/ramen\"}") == ""
@@ -87,6 +89,7 @@ pub fn thing_problem(kind: str, body: str) -> str uses Alloc
         if json_has(body, "every") and not repeat_ok(json_str(body, "every", "")) { return "an event's every is day, weekday, week, 2 weeks, month, year, a day like first monday or last friday, or left out"; }
         if json_has(body, "remind") and (not number_at(body, "remind") or json_i64(body, "remind", -1) < 0) { return "an event's remind is how many minutes before to tell them: 0 for at the time, or left out for no reminder"; }
         if json_has(body, "snoozed") and not when_text(json_str(body, "snoozed", "")) { return "an event's snoozed is YYYY-MM-DDTHH:MM: when to tell them again"; }
+        if json_has(body, "urgent") and json_str(body, "urgent", "") != "true" and json_str(body, "urgent", "") != "false" { return "an event's urgent is true or false: true only when its reminder cannot wait for the morning"; }
         if json_has(body, "follow") and not when_text(json_str(body, "follow", "")) { return "an event's follow is YYYY-MM-DD or YYYY-MM-DDTHH:MM: when to ask after it, or left out"; }
         if json_has(body, "follow") and json_str(body, "ask", "").trim() == "" { return "an event with follow needs ask: the question to ask them then, like Did the headphones come?"; }
         return "";
@@ -118,7 +121,7 @@ fn shape_hint(kind: str) -> str {
     if kind == "note" { return "{\"title\": ..., \"text\": \"Markdown\"}"; }
     if kind == "person" { return "{\"name\": ..., \"relation\": \"sister\", \"email\": ..., \"phone\": ..., \"birthday\": \"YYYY-MM-DD or --MM-DD\", \"about\": ...}, only name needed"; }
     if kind == "place" { return "{\"name\": ..., \"address\": ..., \"lat\": 51.2, \"lon\": -0.2, \"about\": ...}, only name needed"; }
-    if kind == "event" { return "{\"title\": ..., \"at\": \"YYYY-MM-DD or YYYY-MM-DDTHH:MM\", \"until\": ..., \"every\": \"week\", \"remind\": 30, \"follow\": \"YYYY-MM-DDTHH:MM\", \"ask\": ..., \"done\": false, \"about\": ...}; every and remind (minutes before) only when they repeat or want telling; follow (when to ask after it) and ask (the question) only for a thing in flight"; }
+    if kind == "event" { return "{\"title\": ..., \"at\": \"YYYY-MM-DD or YYYY-MM-DDTHH:MM\", \"until\": ..., \"every\": \"week\", \"remind\": 30, \"urgent\": true, \"follow\": \"YYYY-MM-DDTHH:MM\", \"ask\": ..., \"done\": false, \"about\": ...}; every and remind (minutes before) only when they repeat or want telling; urgent only for a reminder that cannot wait for the morning; follow (when to ask after it) and ask (the question) only for a thing in flight"; }
     if kind == "money" { return "{\"what\": ..., \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"YYYY-MM-DD\"}, amount negative for money in; link it at the place it was spent"; }
     return "{\"title\": ..., \"url\": ..., \"about\": ...}, only title needed";
 }
@@ -202,6 +205,7 @@ pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc
     if kind == "event" and json_has(body, "remind") {
         let r = json_i64(body, "remind", 0);
         facts.push(if json_bool(body, "done", false) { "done" } else { if r == 0 { "reminder at the time" } else { f"reminder {minutes_words(r)} before" } });
+        if json_bool(body, "urgent", false) and not json_bool(body, "done", false) { facts.push("told even in quiet hours"); }
     }
     if kind == "money" {
         title = json_str(body, "what", "");

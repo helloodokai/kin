@@ -3545,17 +3545,39 @@ pub fn turn(input: str) -> str uses Control, Screen, Model, Net, Secret, Db, Clo
 
 // turn, with the store already open
 fn turn_in(d: i64, input: str) -> str uses Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open {
+    come_back(d);
     let id = json_i64(input, "away", 0);
     if id == 0 { return own_turn(d, input); }
     let away = get_doc(d, id);
     if json_str(away, "kind", "") != "away" { return "[]"; }
-    let mine = lane(d);
+    // the person's thread waits in the store, not in memory, while the lane's step runs: if kin is quit in the
+    // middle of it, the next turn puts it back (come_back) instead of carrying on in the lane's thread
+    let home = put_doc(d, "home", lane(d));
     set_lane(d, json_str(away, "body", "{}"));
     let out = own_turn(d, input);
-    let theirs = lane(d);
-    set_lane(d, mine);
-    db_exec(d, "UPDATE docs SET body = ? WHERE id = ?", list_of([theirs, f"{id}"]));
+    db_exec(d, "UPDATE docs SET body = ? WHERE id = ?", list_of([lane(d), f"{id}"]));
+    set_lane(d, json_str(get_doc(d, home), "body", "{}"));
+    drop_doc(d, home);
     return out;
+}
+
+// a lane's step cut short (kin quit in the middle of it) left the person's thread waiting: it is theirs again
+fn come_back(d: i64) uses Db {
+    let home = latest_doc(d, "home");
+    if home == "" { return; }
+    set_lane(d, json_str(home, "body", "{}"));
+    drop_doc(d, json_i64(home, "id", 0));
+}
+
+example "a lane's step cut short gives the person their thread back" {
+    let d = store_open(":memory:");
+    put_doc(d, "home", "{\"state\": \"{\\\"outcome\\\": \\\"theirs\\\"}\", \"growing\": \"\"}");
+    put_doc(d, "state", "{\"outcome\": \"the weather\", \"pin\": \"weather\"}");
+    come_back(d);
+    check json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "") == "theirs";
+    check latest_doc(d, "home") == "";
+    come_back(d);
+    check json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "") == "theirs";
 }
 
 fn own_turn(d: i64, input: str) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open {

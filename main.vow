@@ -249,24 +249,30 @@ fn read_window(mut t: Thread, app: str, what: str) -> bool uses Screen, Alloc {
     return true;
 }
 
-// the parts of a window that can be pressed, from ui_find, as "role: name" lines: buttons, links, tabs and the like,
-// each once, at most 80
+// the parts of a window that can be pressed, from ui_find, as "role: name" lines, each once, at most 100: its
+// controls (buttons, links, tabs and the like) first, then the rows and cells of its lists, so a long list never
+// crowds out the controls that say how things stand
 pub fn pressable(found: str) -> str uses Alloc
   example pressable("[{\"role\": \"button\", \"name\": \"Reply\"}, {\"role\": \"text\", \"name\": \"Hello\"}, {\"role\": \"link\", \"name\": \"Older\"}, {\"role\": \"button\", \"name\": \"Reply\"}]") == "button: Reply\nlink: Older"
+  example pressable("[{\"role\": \"row\", \"name\": \"Song one\"}, {\"role\": \"button\", \"name\": \"Play\"}]") == "button: Play\nrow: Song one"
   example pressable("[]") == ""
 {
-    var out = "";
-    var n = 0;
+    var controls = "";
+    var rows = "";
     for i in 0..json_len(found, "") {
         let role = json_str(found, f"{i}.role", "").to_lower();
         let name = clip(json_str(found, f"{i}.name", "").trim().replace("\n", " "), 60);
         if name == "" or not has_any(role, "button,link,tab,menu,checkbox,radio,disclosure,switch,cell,row") { continue; }
         let line = f"{role}: {name}";
-        if f"\n{out}\n".contains(f"\n{line}\n") { continue; }
-        out = if out == "" { line } else { f"{out}\n{line}" };
-        n = n + 1;
-        if n >= 80 { break; }
+        if f"\n{controls}\n{rows}\n".contains(f"\n{line}\n") { continue; }
+        if has_any(role, "cell,row") { rows = if rows == "" { line } else { f"{rows}\n{line}" }; }
+        else { controls = if controls == "" { line } else { f"{controls}\n{line}" }; }
     }
+    let all = if rows == "" { controls } else if controls == "" { rows } else { f"{controls}\n{rows}" };
+    let lines = all.split("\n");
+    if lines.len <= 100 { return all; }
+    var out = lines[0];
+    for k in 1..100 { out = f"{out}\n{lines[k]}"; }
     return out;
 }
 
@@ -329,14 +335,29 @@ pub fn nearest_part(found: str, name: str) -> str uses Alloc
     return best;
 }
 
-// pressing a part by its name; when several share it (a page's Play behind a title's own Play), the last of them,
-// as a dialog or panel over a page comes after it, clicked where it is
-fn press_named(app: str, name: str) -> bool uses Control, Screen, Alloc {
+// pressing a part by its name; when several share it (a page's Play behind a title's own Play), the one last_named
+// picks: pressed behind kin's window when it is the first of them (the one a press by name reaches), else clicked
+// where it is, once the app is in front and has settled, as an app that was behind takes a first click only to come
+// forward
+fn press_named(app: str, name: str) -> bool uses Control, Screen, Clock, Alloc {
     let found = ui_find(app, name);
     let last = last_named(found, name);
-    if last < 0 { return ui_press(app, name); }
+    if last < 0 or last == first_named(found, name) { return ui_press(app, name); }
     if not in_front(app) { return false; }
+    sleep_ms(400);
     return mouse_click(json_i64(found, f"{last}.x", 0) + json_i64(found, f"{last}.width", 0) / 2, json_i64(found, f"{last}.y", 0) + json_i64(found, f"{last}.height", 0) / 2);
+}
+
+// of found parts, the first named exactly this, or -1
+pub fn first_named(found: str, name: str) -> i64 uses Alloc
+  example first_named("[{\"name\": \"Play 13TH\"}, {\"name\": \"play\"}, {\"name\": \"Play\"}]", "Play") == 1
+  example first_named("[{\"name\": \"More\"}]", "Play") == -1
+{
+    let want = name.trim().to_lower();
+    for i in 0..json_len(found, "") {
+        if json_str(found, f"{i}.name", "").trim().to_lower() == want { return i; }
+    }
+    return -1;
 }
 
 // of found parts, the one to press when more than one shown is named exactly this, else -1: the clearly biggest (a
@@ -369,25 +390,19 @@ pub fn last_named(found: str, name: str) -> i64 uses Alloc
     return if big_area * 2 >= next_area * 3 { big } else { last };
 }
 
-// the window kin read last in this turn, as it read it ("" when it read none)
-pub fn last_window(recent: str) -> str uses Alloc
-  example last_window("pressed X; <<window\nold\n... <<window\nnew page") == "new page"
-  example last_window("searched the web") == ""
-  example last_window("<<window\nx") == "x"
-{
-    let parts = recent.split("<<window");
-    return if parts.len < 2 { "" } else { parts[parts.len - 1].trim() };
-}
 
-// the window the step just taken read, whole, with its parts ("" when that step read none)
-fn just_read(talk: List[str]) -> str uses Alloc {
-    return if talk.len == 0 { "" } else { last_window(json_str(talk[talk.len - 1], "text", "")) };
-}
 
-// whether, by what the app's window shows now, what they asked for has been done: the model judges, never a rule
-// about one app
-fn goal_met(outcome: str, window: str) -> bool uses Model, Alloc {
-    return decide("They asked kin to do something in an app on their Mac. Going only by what the app's window shows now, has what they asked for actually happened (not only been found or opened on the way)?", f"They asked: {outcome}\nThe window now, all of it:\n{clip(window, 30000)}") >= 0.5;
+// what is still not done of what they asked, by what the app shows now, read afresh: its text and its controls,
+// judged by kin's own model, never a rule about one app; "" when it is done, or when the app shows nothing or the
+// model cannot answer, so nothing is held up by a check that cannot be made
+fn not_done(outcome: str, app: str) -> str uses Screen, Model, Alloc {
+    let window = ui_text(app);
+    let parts = pressable(ui_find(app, ""));
+    if window == "" and parts == "" { return ""; }
+    let got = try_ask_json("You check whether something a person asked kin to do in an app on their Mac has actually happened, going only by what the app shows now. Found or opened on the way is not done. A control is named for what it would do, so its name tells how things stand now.", f"They asked: {outcome}\n\n{app} now, its text:\n{if window == "" { "(none it gives now)" } else { clip(window, 30000) }}\n\nIts controls (role: name):\n{parts}", "now: str 'how things stand in the app now, from its text and its controls, in a sentence', done: bool 'true only when what they asked for has happened', missing: str 'when not done, what the app shows is still not done, in a few words; else empty'", "{\"done\": true}");
+    if json_bool(got, "done", true) { return ""; }
+    let missing = json_str(got, "missing", "").trim();
+    return if missing == "" { "what they asked for has not happened yet" } else { missing };
 }
 
 // whether the step just taken pressed this same part, so pressing it again would only undo it or do nothing
@@ -1820,6 +1835,7 @@ struct Thread {
     summary: str,     // what came after its start, once a long conversation folds, summed up
     began: str,       // what they first said in this conversation, kept word for word
     pin: str,        // a pin being kept fresh, by its word: the turn only looks, learns nothing and leaves no trail
+    app: str,        // the app kin worked in this ask, "" when none: it is looked at again before kin says it is done
 }
 
 // the trail: how much of an answer each line keeps, how far back it looks, how many lines a request gets
@@ -3702,6 +3718,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     t.count = 0;
     t.failed = false;
     t.did = false;
+    t.app = "";
     t.sent = "";
     t.unshown = "";
     t.was = t.data;
@@ -3876,13 +3893,15 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     }
     // quiet is only for when they did not ask: someone who spoke gets an answer; and kin never says it kept, set,
     // removed or will remind about something it has not done this turn
+    // before kin says an app task is done, the app is looked at afresh and kin's model says what is still not done
+    let left = if act == "say" and not t.unasked and t.misses < 2 and t.app != "" { not_done(t.outcome, t.app) } else { "" };
     let problem = if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not colour_choice(json_str(a, "colour", "").to_lower()) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour, or offer swatches to pick from; then say so" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "show") and json_len(a, "about") <= 0 and json_len(a, "pin") <= 0 and json_len(a, "unpin") <= 0 and json_len(a, "uncue") <= 0 and json_len(a, "keep") <= 0 and not colour_choice(json_str(a, "colour", "").to_lower()) and flock_of(a, "flock") == "" and json_str(a, "point", "") == "" and (claims_done(json_str(a, "text", "")) or asks_keeping(t.outcome)) and not t.did and not asks_question(t.outcome) { "you say it is done, but nothing was kept, changed or removed this turn. If they asked for that change, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id, open or play it in their app with go, fill or press), then say so; if it was done before, or they asked something else, answer what they asked without saying you did anything" }
         else if act == "say" and not t.unasked and not t.did and t.misses < 2 and in_app(t.outcome, apps_on_screen()) != "" { f"they asked you to do this in {in_app(t.outcome, apps_on_screen())}: do it there now, never from memory or a web search: look (app), or go to its search page in their browser, fill its search field, press what you choose to open it; then say what you found and that it is open there" }
-        else if act == "say" and not t.unasked and t.misses < 2 and just_read(t.talk) != "" and not goal_met(t.outcome, just_read(t.talk)) { "by what the app shows now it is not done yet: read it again, take the step that does what they asked, and only then say so" }
+        else if left != "" { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, json_str(a, "name", "").trim(), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
         else if act == "say" and not t.unasked and t.misses < 2 and promises_going_on(json_str(a, "text", "")) { "you say what you will do next: do that step now instead of saying it, and speak once it is done" }
         else if (act == "say" or act == "show" or act == "put") and not t.unasked and promises_keeping(json_str(a, "text", "")) { "you promise to keep something later: keep each thing they asked for now (a put each, one per step), and only once all are in say so; never promise to do it next" }
@@ -4122,6 +4141,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model {
     if k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" { t.sent = f"{t.sent}\n{send_key(a)}"; }
     // what this ask changed or sent, so kin never says it did what it did not
     if w.ok and (did_keep(w.line) or (k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET") or k == "use" or k == "launch" or k == "go" or k == "fill" or k == "keys" or k == "press") { t.did = true; }
+    if w.ok and json_str(a, "app", "").trim() != "" and has_any(k, "launch,go,fill,keys,press,scroll") { t.app = json_str(a, "app", "").trim(); }
     if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
     // this fetch's own page, never the newest one: a pin looked up meanwhile fetches too
     if k == "fetch" and w.ok { t.data = stored_id(w.line); }
@@ -4323,7 +4343,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"cues\": [{join(t.cues, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"cues\": [{join(t.cues, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"app\": {json_quote(t.app)}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -4353,7 +4373,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), cues: cues, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), cues: cues, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), app: json_str(s, "app", ""), };
 }
 
 // the state is one document, replaced each step

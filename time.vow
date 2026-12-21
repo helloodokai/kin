@@ -228,6 +228,28 @@ pub fn due_to_say(body: str, now: str, within: i64) -> str uses Alloc
     return when;
 }
 
+// whether to ask after a thing in flight now (ADR 0038): its follow time has come (a day alone is 9am), it is not
+// done, it was not asked after already, and it is not quiet hours
+pub fn follow_due(body: str, now: str, quiet: bool) -> bool uses Alloc
+  example follow_due("{\"title\": \"Headphones\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\", \"ask\": \"Did they come?\"}", "2026-12-19T09:30", false)
+  example not follow_due("{\"title\": \"Headphones\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\", \"ask\": \"Did they come?\"}", "2026-12-19T08:59", false)
+  example follow_due("{\"title\": \"Headphones\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19\", \"ask\": \"Did they come?\"}", "2026-12-19T09:00", false)
+  example not follow_due("{\"title\": \"Headphones\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\", \"ask\": \"Did they come?\", \"done\": true}", "2026-12-19T09:30", false)
+  example not follow_due("{\"title\": \"Headphones\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\", \"ask\": \"Did they come?\", \"followed\": \"2026-12-19T09:00\"}", "2026-12-19T09:30", false)
+  example not follow_due("{\"title\": \"Headphones\", \"at\": \"2026-12-18\", \"follow\": \"2026-12-19T09:00\", \"ask\": \"Did they come?\"}", "2026-12-19T09:30", true)
+  example not follow_due("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\"}", "2026-12-19T09:30", false)
+{
+    let follow = json_str(body, "follow", "");
+    if follow == "" or json_bool(body, "done", false) or quiet { return false; }
+    let when = minus_minutes(follow, 0);
+    return when <= now and json_str(body, "followed", "") != follow;
+}
+
+// the event once it has been asked after, so it is asked once
+pub fn event_followed(body: str) -> str uses Alloc {
+    return set_text(body, "followed", json_str(body, "follow", ""));
+}
+
 pub fn event_told(body: str) -> str uses Alloc {
     let snoozed = json_str(body, "snoozed", "");
     return set_text(body, "told", if snoozed != "" { snoozed } else { json_str(body, "at", "") });

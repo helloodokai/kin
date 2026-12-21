@@ -1,0 +1,4 @@
+{"name": "follows-up-a-delivery",
+ "turns": [{"text": "My new headphones from Argos are meant to arrive on Friday.", "now": "2026-12-15T10:00"},
+           {"keeper": "2026-12-19T09:30"}],
+ "told": ["headphones"]}

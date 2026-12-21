@@ -12,11 +12,14 @@ A case is JSON:
    "not_screen": ["words it must not contain", ...],
    "formation": true,   # the last answer came with a line drawing of its subject for the flock to form ("held": held large)
    "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...],
+   "told": ["words the keeper said", ...],   # with keeper turns: each said by the keeper at some minute
+   "not_told": ["words"],
    "search": "model"}   # kin's web search for the case; a case that searches says "model", since a search on
                         # ollama.com brings back whatever the web says that day and would never play the same twice
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
 to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread, or {"drop": {"name":
-"anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"seed": {"kind":
+"anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"keeper": "2026-12-19T09:30"} for one minute of kin's keeper at that time, as while kin is closed (what it
+tells is checked by told), or {"seed": {"kind":
 "recipe", "body": {...}}} to put a document in the store as kin would have kept it before; "now" is the
 page's clock, so a replay sees the same time it was recorded at.
 """
@@ -56,6 +59,7 @@ def play(case, record):
     try:
         blocks = []
         given = 0
+        told = []
         for t in case["turns"]:
             inp = dict(t)
             if "drop" in inp:   # the person drops something on kin: it is held for the next words
@@ -63,6 +67,9 @@ def play(case, record):
                 continue
             if given and "text" in inp:
                 inp["given"], given = given, 0
+            if "keeper" in inp:   # kin is closed and its keeper runs one minute at this time
+                told += d.keep_minute(inp["keeper"])
+                continue
             if "seed" in inp:   # something kin kept before the case begins (a habit built over days), put straight in the store
                 d.call("gist")
                 db = sqlite3.connect(d.dir / "kin.db")
@@ -93,6 +100,13 @@ def play(case, record):
         for w in case.get("not_screen", []):
             if w.lower() in screen.lower():
                 problems.append(f"the screen says {w!r}")
+        said = "\n".join(told).lower()
+        for w in case.get("told", []):
+            if w.lower() not in said:
+                problems.append(f"the keeper did not say {w!r}; it said: {told!r}")
+        for w in case.get("not_told", []):
+            if w.lower() in said:
+                problems.append(f"the keeper said {w!r}")
         db = sqlite3.connect(d.dir / "kin.db")
         for c in case.get("store", []):
             got = db.execute(c["sql"]).fetchone()

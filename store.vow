@@ -327,13 +327,14 @@ pub fn internal_kind(kind: str) -> bool
   example internal_kind("state")
   example internal_kind("trail")
   example internal_kind("asked_vec")
+  example internal_kind("search_choice")
   example not internal_kind("table")
 {
     return internal_kinds().contains(f"'{kind}'");
 }
 // the same kinds, quoted for SQL
 fn internal_kinds() -> str uses Alloc {
-    return "'state', 'recipe', 'key', 'theme', 'colour', 'flock', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'search', 'signin', 'ability', 'growing', 'away', 'job', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock', 'watching', 'noticed'";
+    return "'state', 'recipe', 'key', 'theme', 'colour', 'flock', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'search', 'search_choice', 'embed_choice', 'voice', 'address', 'signing', 'room', 'home', 'feel', 'signin', 'ability', 'growing', 'away', 'job', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock', 'watching', 'noticed'";
 }
 
 pub fn drop_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {

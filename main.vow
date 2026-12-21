@@ -4346,6 +4346,14 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
         if kind == "html" { return if json_str(shown, "kind", "") == "app" { "" } else { f"document #{json_i64(a, "doc", 0)} is not an app; make one" }; }
         if not drawable(kind, json_str(shown, "body", "")) { return f"document #{json_i64(a, "doc", 0)} is not a {kind}; put one in that shape first"; }
     }
+    // a put changes only a thing of theirs, and never makes a record of kin's own (a run is checked below)
+    let changes = json_i64(a, "doc", 0);
+    if k == "put" and changes > 0 and not changeable_kind(json_str(get_doc(d, changes), "kind", "")) {
+        return f"there is nothing of theirs at #{changes} to change; to keep a new thing, put it with no doc";
+    }
+    if k == "put" and internal_kind(json_str(a, "kind", "")) and not among(json_str(a, "kind", ""), "quiet,run") {
+        return f"{json_str(a, "kind", "")} is not a kind of thing to keep";
+    }
     if k == "put" and json_str(a, "kind", "") == "when" { return when_problem(json_str(a, "body", "")); }
     if k == "put" and json_str(a, "kind", "") == "quiet" { return quiet_problem(json_str(a, "body", "")); }
     if k == "put" and json_str(a, "kind", "") == "run" {
@@ -4377,7 +4385,6 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
     if k == "put" and json_i64(a, "doc", 0) > 0 {
         let target = get_doc(d, json_i64(a, "doc", 0));
         let kind = json_str(target, "kind", "");
-        if target == "" or internal_kind(kind) { return f"there is no document #{json_i64(a, "doc", 0)} to change"; }
         let data = kind == "data" or (kind == "app" and json_str(a, "kind", "") == "data");
         // a kept event, person, place, message or list keeps its kind: a list is never written over an event (a
         // dropped file or note may become a list)

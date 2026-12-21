@@ -136,7 +136,9 @@ answers for the place its words will land.
 Words form out of blur and dissolve back; nothing pops in. When the answer recedes the thread stays,
 fainter: where you were. Later, sight and video join the same places (what kin sees is context in the
 thread, what it shows is the answer). kin is always watching while it runs, sitting in the menu bar so the person
-knows, and offers help when it can; it types or presses in another app only on a yes to that one thing (ADR 0032).
+knows, and offers help when it can (ADR 0032). Asked to do something, it uses the person's apps as they would: it
+searches, opens and finds freely, and sends, posts, deletes, pays or changes anything only on a yes to that one
+thing (ADR 0037).
 
 The thread is a conversation (ADR 0030). kin holds all of it, however long it runs, and the screen never shows it
 back; letting go starts a new one, and kin can be asked about, or taken back into, any it has had.
@@ -161,7 +163,8 @@ kin keeps five things that last. Everything else is made on the spot and let go.
 4. **Connections in and out**: what kin may read (photos, files, the screen when asked, the Mac's calendar,
    contacts and reminders, mail once signed in) and what it may give (files, PDFs, a message sent with a yes),
    each a door the compiler holds it to.
-5. **Trust**: asking before acting, each yes for one action only; a plain record of everything kin did; undo,
+5. **Trust**: asking before anything is sent, posted, deleted, paid or changed in another app, each yes for one
+   action only; a plain record of everything kin did; undo,
    with 30 days' grace on deletes; and everything exportable as plain files.
 
 The store knows its version and moves itself forward when kin opens it. `test.sh` runs every check: the

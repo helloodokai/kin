@@ -14,14 +14,18 @@ it runs, inside limits you can read.
 
 ## Install
 
-On a Mac with Apple silicon:
+On a Mac with Apple silicon and macOS 15 or later:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/helloodokai/kin/main/install.sh | sh
 ```
 
+The first time it opens, kin uses a model already on your Mac if it finds one, or asks for a key from Ollama, OpenAI or
+Anthropic.
+
 Run it again to update, or use Check for updates in kin's settings. Everything kin knows stays in
-`~/Library/Application Support/kin`. Growing new abilities needs Apple's command line tools (`xcode-select --install`).
+`~/Library/Application Support/kin`. Growing new abilities needs Apple's command line tools; macOS offers
+to install them the first time.
 
 ## Releasing
 

@@ -15,6 +15,7 @@ fail() { printf 'kin: %s\n' "$*" >&2; exit 1; }
 
 [ "$(uname -s)" = Darwin ] || fail "kin is a Mac app"
 [ "$(uname -m)" = arm64 ] || fail "kin needs a Mac with Apple silicon"
+[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 15 ] || fail "kin needs macOS 15 or later (Apple menu, System Settings, General, Software Update)"
 
 if [ "$VERSION" = latest ]; then url="https://github.com/$REPO/releases/latest/download/Kin-macos-arm64.zip"
 else url="https://github.com/$REPO/releases/download/$VERSION/Kin-macos-arm64.zip"; fi

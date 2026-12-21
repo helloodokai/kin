@@ -25,6 +25,19 @@ int main(void) {
     uint32_t size = sizeof self;
     const char *home = getenv("HOME");
     if (!home || _NSGetExecutablePath(self, &size) != 0) return 1;
+    // opened from its disk image, or from the read-only copy macOS runs a fresh download as: it moves into Applications
+    // and opens from there (move-in.sh). If it cannot, it opens where it is
+    char *in = strstr(self, "/Contents/MacOS/");
+    if (in && (!strncmp(self, "/Volumes/", 9) || strstr(self, "/AppTranslocation/"))) {
+        char script[4200], app[4096];
+        snprintf(app, sizeof app, "%.*s", (int)(in - self), self);
+        snprintf(script, sizeof script, "%s/Contents/Resources/move-in.sh", app);
+        char *move[] = {"sh", script, app, "/Applications", NULL};
+        pid_t m;
+        int ms = 1;
+        if (posix_spawn(&m, "/bin/sh", NULL, NULL, move, environ) == 0) waitpid(m, &ms, 0);
+        if (ms == 0) return 0;
+    }
     snprintf(kin, sizeof kin, "%s/Library/Application Support", home);
     mkdir(kin, 0755);
     snprintf(kin, sizeof kin, "%s/Library/Application Support/kin", home);

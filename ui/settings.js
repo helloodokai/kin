@@ -16,11 +16,15 @@ const Settings = (() => {
   // what kin runs on, and what the settings would change it to
   const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash" };
   const KEYS = [["openai", "OpenAI", "for its models, and for matching by meaning"], ["anthropic", "Anthropic", "for Claude"],
-    ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for classifying and deciding"],
+    ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for quick choices"], ["typesafe", "TypeSafe", "for quick choices"],
     ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
   let now = {}, want = {}, lists = null, have = {}, addresses = {}, moved = false;
   // the key each model provider's calls carry, by the keys' names above; Ollama on this Mac needs none
   const MODEL_KEY = { openai: "openai", anthropic: "anthropic", "ollama-cloud": "ollama" };
+  // quick choices: the makers with one model for them, the key each needs, and whose model a choice is ("" is kin's own)
+  const DECIDERS = { subq: "subq-snap-1.3", typesafe: "jev-latest" };
+  const DECIDE_KEY = { subq: "subq", typesafe: "typesafe", "ollama-cloud": "decide" };
+  const decider = (d) => !d ? "" : d.startsWith("subq-") ? "subq" : d.startsWith("jev-") ? "typesafe" : provider(d);
   const $ = (id) => document.getElementById(id);
   const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v || b.dataset.p === v)); };
   const provider = (name) => name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama"
@@ -31,7 +35,7 @@ const Settings = (() => {
   async function load(stay = false) {
     if (typeof vow === "undefined") return;
     const s = JSON.parse(await vow.settings());
-    now = { provider: provider(s.name || "openai:"), model: s.model, thinking: s.thinking, decide: s.decide };
+    now = { provider: provider(s.name || "openai:"), model: s.model, thinking: s.thinking, decide: s.decide, quick: decider(s.decide) };
     if (!stay) want = { ...now };
     press("s-search", s.search); set("s-search-label", s.search_label);
     press("s-embed", s.embed || "auto");
@@ -73,21 +77,41 @@ const Settings = (() => {
   $("odokai").addEventListener("click", (ev) => { ev.preventDefault(); window.open("https://odok.ai"); });
 
   function show() {
-    press("s-providers", want.provider); press("s-thinking", want.thinking); press("s-decide", want.decide);
+    press("s-providers", want.provider); press("s-thinking", want.thinking);
     $("s-thinking-t").hidden = $("s-thinking").hidden = want.provider === "anthropic";
     // OpenAI's models think little at low and refuse none, so there is no off to offer
     document.querySelector('#s-thinking [data-v="off"]').hidden = want.provider === "openai";
     // dated snapshots (gpt-4o-2024-08-06) left out; newest names first
-    const names = lists ? lists[want.provider].filter((n) => !/-\d{4}-\d{2}-\d{2}$|-\d{8}$/.test(n) || n === want.model) : [want.model];
-    const all = names.length ? [...new Set([want.model, ...names].filter(Boolean))].filter((n) => names.includes(n) || n === want.model) : [];
-    const sel = $("s-models");
-    sel.replaceChildren(...all.sort().reverse().map((n) => { const o = document.createElement("option"); o.value = o.textContent = n; return o; }));
-    if (!all.length) { const o = document.createElement("option"); o.textContent = want.provider === "ollama" ? "Ollama isn't running, or has no models" : "Add its key below to see its models"; o.value = ""; sel.append(o); }
-    sel.value = all.includes(want.model) ? want.model : (all[0] || "");
-    want.model = sel.value;
+    const names = lists ? lists[want.provider].filter((n) => !/-\d{4}-\d{2}-\d{2}$|-\d{8}$/.test(n) || n === want.model) : [want.model].filter(Boolean);
+    want.model = offer($("s-models"), names, want.model, want.provider === "ollama" ? "Ollama isn't running, or has no models" : "Add its key below to see its models");
+    quick();
     provider_();
     const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
     $("s-switch").hidden = !((changed && want.model) || moved);
+  }
+
+  // names in a menu, with the one wanted chosen, or why there are none; gives the one that is
+  function offer(sel, names, wanted, none) {
+    const all = names.length ? [...new Set([wanted, ...names].filter(Boolean))].sort().reverse() : [];
+    const option = (value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; return o; };
+    sel.replaceChildren(...(all.length ? all.map((n) => option(n, n)) : [option("", none)]));
+    sel.value = all.includes(wanted) ? wanted : (all[0] || "");
+    return sel.value;
+  }
+
+  // quick choices: whose decision model makes them, which one, and its key while that is missing
+  function quick() {
+    const p = want.quick, menu = p !== "" && !DECIDERS[p];
+    press("s-decide", p);
+    $("s-decide-model").hidden = !menu;
+    if (menu) {
+      const chosen = decider(want.decide) === p ? want.decide.slice(p.length + 1) : "";
+      const name = offer($("s-decide-models"), lists ? lists.decide[p] : [chosen].filter(Boolean), chosen,
+        p === "ollama" ? "No decision model in Ollama here yet: try clef-flash" : "Ollama's cloud isn't answering");
+      want.decide = name ? `${p}:${name}` : "";
+    } else want.decide = DECIDERS[p] || "";
+    const k = DECIDE_KEY[p];
+    $("s-decide-key").replaceChildren(...(k && !have[k] ? [keyRow(k, "Key", "needed; the main model makes them until then")] : []));
   }
 
   // the voices kin speaks in, by kin's names for them; the next voice call is in the one chosen
@@ -145,7 +169,7 @@ const Settings = (() => {
         if (row.nextElementSibling && row.nextElementSibling.classList.contains("paste")) return;
         const paste = document.createElement("div"), input = document.createElement("input"), keep = document.createElement("button");
         paste.className = "row paste";
-        input.type = "password"; input.placeholder = `Paste the ${KEYS.find((x) => x[0] === p)[1]} key`; input.autocomplete = "off";
+        input.type = "password"; input.placeholder = `Paste the ${p === "decide" ? "Ollama" : KEYS.find((x) => x[0] === p)[1]} key`; input.autocomplete = "off";
         input.spellcheck = false; input.setAttribute("data-gramm", "false");
         keep.className = "quiet"; keep.textContent = "Save";
         const save = async () => {
@@ -179,7 +203,8 @@ const Settings = (() => {
   });
   $("s-models").addEventListener("change", (ev) => { want.model = ev.target.value; show(); });
   for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => { want.thinking = b.dataset.v; show(); });
-  for (const b of $("s-decide").querySelectorAll("button")) b.addEventListener("click", () => { want.decide = b.dataset.v; show(); });
+  for (const b of $("s-decide").querySelectorAll("button")) b.addEventListener("click", () => { want.quick = b.dataset.v; show(); });
+  $("s-decide-models").addEventListener("change", (ev) => { want.decide = `${want.quick}:${ev.target.value}`; show(); });
   for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-search", b.dataset.v); await vow.set_search(b.dataset.v); load(); });
   for (const b of $("s-embed").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-embed", b.dataset.v); await vow.set_embed(b.dataset.v); load(true); });
   // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it

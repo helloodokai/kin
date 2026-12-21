@@ -15,6 +15,8 @@ echo "store"
 "$V" test keeper/keeper.vow > .test.out 2>&1 || { grep -v '^PASS' .test.out | tail -20; rm -f .test.out; exit 1; }
 tail -1 .test.out; rm -f .test.out
 VOWC="$V" python3 tests/store.py || exit 1
+echo "first opening"
+VOWC="$V" python3 tests/first.py || exit 1
 echo "cases"
 VOWC="$V" python3 tests/run.py || exit 1
 echo "all passed"

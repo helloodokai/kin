@@ -84,7 +84,7 @@ and 3D.
   up in the world, with its `value` and `line` as they are now. `unpin` takes one down by its word. At most 4.
 - A pin on their own thing is drawn from the store each time, so it is always as the thing is (an event's time
   over its name, how many are left on a list). No model call.
-- A pin from the world is **kept fresh**: once it is 15 minutes old and kin is open, the page looks it up again in a
+- A pin from the world is **kept fresh**: at its own pace (ADR 0050; first every 15 minutes), the page looks it up again in a
   quiet lane of its own (an `away` document taking steps like an offshoot, with `Thread.pin` set). That turn only
   looks (search, read, fetch, find, use), answers with the pin's fresh value and line, leaves no trail and teaches no
   habit. Nothing shows but the pin breathing while it looks.

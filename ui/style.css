@@ -53,14 +53,18 @@ header { height: 28px; flex: none; }
 /* the thread's words leave from where they are, fully there, back into blur */
 @keyframes gist-out { from { opacity: 1; filter: none; transform: none; } to { opacity: 0; filter: blur(7px); transform: translate(var(--dx), var(--dy)); } }
 /* centred while it fits; a long answer starts at the top and scrolls, never cut off above */
-main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw 150px; overflow-y: auto; scrollbar-gutter: stable both-edges;
-  transition: opacity var(--fade) ease, filter var(--fade) ease, padding-left .6s ease, padding-right .6s ease; }
+/* --foot: how far up the window the line they type reaches, as it is now (kin.js measures it), with the strip of
+   pictures standing on it when there is one. What sits above starts from it */
+@property --foot { syntax: "<length>"; inherits: true; initial-value: 96px; }
+main { --foot: var(--line-top, 96px); }
+body.pictures main { --foot: calc(var(--line-top, 96px) + 90px); }
+main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw calc(var(--foot) + 54px); overflow-y: auto; scrollbar-gutter: stable both-edges; }
 /* an opened cue or pin takes its own room: the answer moves over only as far as it must to stay clear of it */
 body.opened main { padding-left: max(8vw, var(--clear, 0px)); }
 body.opened-r main { padding-right: max(8vw, var(--clear-r, 0px)); }
 /* a long answer scrolls under the line you type into: it fades out above it, never runs beneath its words */
-main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px));
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 96px)); }
+main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot)));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot))); }
 #centre { width: min(640px, 100%); display: grid; margin: auto; }
 #stage, #thinking { grid-area: 1 / 1; }
 /* while kin works the middle stays empty and keeps its place, so nothing jumps */
@@ -209,6 +213,11 @@ a { color: var(--accent); }
 #corrected { position: absolute; top: 0; left: 0; width: 100%; padding: .4em 0; font: inherit; font-size: 22px; font-weight: 400; line-height: 1.45;
   white-space: pre-wrap; overflow-wrap: break-word; color: transparent; pointer-events: none; }
 #corrected b { position: relative; font-weight: inherit; }
+/* a word kin changed: a hairline under it while it can be undone, drawn in as the old word leaves */
+#corrected .put { --line: color-mix(in srgb, var(--ink) 28%, transparent);
+  background: linear-gradient(var(--line), var(--line)) 0 calc(100% - 1px) / 100% 1px no-repeat; }
+#corrected .put.forming { animation: line-forms 600ms .2s cubic-bezier(.2, .7, .2, 1) backwards; }
+@keyframes line-forms { from { background-size: 0 1px; } }
 #corrected i { position: absolute; left: 0; bottom: 0; font-style: normal; white-space: pre; color: var(--ink); --dx: 0px; --dy: -14px;
   animation: dissolve 800ms ease-out forwards; }
 #corrected button { pointer-events: auto; cursor: pointer; margin: -8px 0 -8px 6px; padding: 8px 10px; border: 0; background: none; font: inherit; font-size: 15px; line-height: 1;
@@ -340,11 +349,13 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 /* while a sign-in waits, the note is how to stop waiting */
 body.signing #note { pointer-events: auto; cursor: pointer; }
 body.signing #note:hover { opacity: 1; }
-/* pictures an answer brings sit apart from the words: a quiet strip of small thumbnails at the foot of the window,
+/* pictures an answer brings sit apart from the words: a quiet strip of small thumbnails standing on the composer,
    as they are, with nothing happening under the pointer; a click looks closer. Until one comes, a faint place breathes. */
-#strip { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 3; display: flex; gap: 10px;
+#strip { position: fixed; left: 50%; bottom: calc(var(--line-top, 96px) + 14px); transform: translateX(-50%); z-index: 3; display: flex; gap: 10px;
   opacity: 0; pointer-events: none; transition: opacity var(--fade) ease; }
 #strip.on { opacity: 1; pointer-events: auto; }
+/* what they are handing over, said just above the line, comes first: the pictures stand on that */
+body:has(#held.on) #strip { transform: translate(-50%, -34px); }
 #strip figure.pic { margin: 0; height: 76px; cursor: zoom-in; flex: none !important; }
 #strip figure.pic:not(.in) { width: 110px; border-radius: 3px; background: var(--line); animation: weigh 3.2s ease-in-out infinite; }
 #strip figure.pic img { display: block; height: 76px; width: auto; max-width: 160px; object-fit: cover; border-radius: 3px;
@@ -470,7 +481,8 @@ body:has(#settings.on) #footprints { opacity: 0; pointer-events: none; }
   -webkit-mask-image: linear-gradient(transparent 30px, #000 100px, #000 calc(100% - 190px), transparent calc(100% - 100px));
   mask-image: linear-gradient(transparent 30px, #000 100px, #000 calc(100% - 190px), transparent calc(100% - 100px)); }
 body.observing #observations { opacity: 1; visibility: visible; transition: opacity .3s ease; }
-main, #strip { transition: opacity .3s ease, filter .3s ease; }
+main { transition: opacity .3s ease, filter .3s ease, --foot .3s ease, padding-left .6s ease, padding-right .6s ease; }
+#strip { transition: opacity .3s ease, filter .3s ease, bottom .3s ease, transform .3s ease; }
 body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); pointer-events: none; }
 #observations > div { width: min(640px, calc(100vw - 250px)); margin: 0 auto; }
 #observations button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
@@ -732,6 +744,8 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #recall.pinned .lines a { color: inherit; text-decoration: none; transition: color .25s ease; }
 #recall.pinned .lines a:hover, #recall.pinned .lines a:focus-visible { color: var(--accent); outline: none; }
 #recall.pinned .looked { margin-top: 10px; font-size: 13px; color: var(--soft); }
+#recall.pinned .way { margin-top: 2px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); opacity: .7; cursor: pointer; transition: opacity .2s ease; }
+#recall.pinned .way:hover { opacity: 1; }
 #recall.pinned .from + .looked { margin-top: 2px; }
 #recall.pinned.looking > :not(.why):not(.choices) { animation: pin-looking 2.4s ease-in-out infinite; }
 #recall .from { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--soft); text-decoration: none; }

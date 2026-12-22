@@ -26,7 +26,7 @@ cp kin.sh grow.sh "$home/"
 printf '%s' "$V" > "$home/.vowc"
 
 # the Vow program, built from a copy in kin's home so its page is read from there; only when its code changed
-changed=$(find . keeper -maxdepth 1 \( -name '*.vow' -o -name vow.policy -o -name icon.png -o -name launcher.c -o -name printer.m -o -name film.m \) \
+changed=$(find . keeper -maxdepth 1 \( -name '*.vow' -o -name vow.policy -o -name icon.png -o -name launcher.c -o -name printer.m -o -name film.m -o -name speller.m \) \
   -newer "$app/Contents/MacOS/Kin-vow" 2>/dev/null)
 # a page left inside the app means its last build stopped part way; the app would read that old page, so build again
 if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Contents/Resources/ui" ]; then
@@ -50,6 +50,7 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
   "$V" build "$src/keeper/keeper.vow" --release -o "$next/Contents/MacOS/kin-keeper" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa -framework WebKit printer.m -o "$next/Contents/MacOS/kin-pdf" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$next/Contents/MacOS/kin-film" || exit 1
+  clang -O2 -fobjc-arc -framework Cocoa speller.m -o "$next/Contents/MacOS/kin-spell" || exit 1
   rm -rf "$next/Contents/Resources/ui"     # the page is read from kin's home, so a page change needs no rebuild
   xattr -cr "$next"
   # signed with the "kin dev" certificate in the login keychain when there is one: macOS then knows a rebuilt kin

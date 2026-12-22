@@ -8,10 +8,10 @@
 # said to abilities/NAME/answer. It also prints the documents kin leaves in print/ as PDFs, and starts and ends the
 # player (kin-film) for the film kin wants watched in film/, and opens the pages kin leaves in browser/ in a tab of
 # their own. kin itself never runs a program or reads a file outside
-# the abilities, print, film, browser and Downloads folders.
+# the abilities, print, film, browser, spelling and Downloads folders.
 cd "$(dirname "$0")"
 V="${VOWC:-vowc}"
-mkdir -p abilities print film update browser
+mkdir -p abilities print film update browser spelling
 # their Chrome profiles, for the page to be opened in the right one (ADR 0048): only each one's folder, name and account.
 # macOS asks the person before kin may read them; refused, there is no list, and pages open in the profile in use
 chrome_profiles() {
@@ -89,6 +89,11 @@ while :; do
       http://*|https://*) if [ -n "$who" ]; then open -na "$app" --args "--profile-directory=$who" "$url"; else open -a "$app" "$url"; fi ;;
     esac
     [ "$app" = "Google Chrome" ] && chrome_profiles
+  fi
+  # words they paused on: spelling/text, checked by kin-spell, beside kin in Kin.app (macOS's own checker)
+  if [ -f spelling/want ]; then
+    rm -f spelling/want
+    { "${KIN_SPELL:-kin-spell}" spelling/text > spelling/came.part 2>/dev/null || echo "[]" > spelling/came.part; } && mv spelling/came.part spelling/came
   fi
   # a film to watch: film/want says play (film/spec.json says what and where) or stop. The last wish wins; a new film
   # takes the place of the one before, which dissolves as it comes

@@ -31,6 +31,10 @@ allow Notify;
 // documents the person keeps as PDFs: kin leaves each page in print/, and grow.sh prints it to their Downloads
 allow Fs(read, "print");
 allow Fs(write, "print");
+// slips put right as they pause typing (ADR 0049): kin leaves the words in spelling/, grow.sh runs macOS's own checker
+// (kin-spell) on them, and they are cleared at once
+allow Fs(read, "spelling");
+allow Fs(write, "spelling");
 // films the person chooses to watch: kin leaves the wish in film/, and grow.sh starts the player (kin-film), which
 // plays it over kin's window. kin itself never loads the film
 allow Fs(read, "film");

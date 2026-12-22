@@ -1,0 +1,74 @@
+// A slip put right as they pause (ADR 0049): macOS's own checker finds the words (speller.m), and this decides which
+// are slips to correct and which are theirs: a name, an address, a word they are still in the middle of.
+
+// what kin puts right, of what the checker found: [{at, length, was, now}], places as the checker gave them
+pub fn corrections(found: str, known: str) -> str uses Alloc
+  example corrections("[{\"at\": 0, \"length\": 3, \"word\": \"teh\", \"token\": \"teh\", \"fix\": \"the\", \"guesses\": [\"the\", \"ten\"], \"unfinished\": false}]", "") == "[{\"at\": 0, \"length\": 3, \"was\": \"teh\", \"now\": \"the\"}]"
+  example corrections("[{\"at\": 4, \"length\": 6, \"word\": \"tamsin\", \"token\": \"tamsin\", \"fix\": \"\", \"guesses\": [\"Tamsin\", \"Tasmania\"], \"unfinished\": false}]", "") == "[]"
+  example corrections("", "") == "[]"
+{
+    var out = list(str);
+    for i in 0..json_len(found, "") {
+        let was = json_str(found, f"{i}.word", "");
+        let now = put_right(json_raw(found, f"{i}"), known);
+        if now != "" { out.push(f"{{\"at\": {json_i64(found, f"{i}.at", 0)}, \"length\": {json_i64(found, f"{i}.length", 0)}, \"was\": {json_quote(was)}, \"now\": {json_quote(now)}}}"); }
+    }
+    return f"[{join(out, ", ")}]";
+}
+
+// the word it should be, or "" to leave it. known: words that are theirs, lower case, a space round each
+pub fn put_right(slip: str, known: str) -> str uses Alloc
+  example put_right("{\"word\": \"tommorow\", \"token\": \"tommorow?\", \"fix\": \"tomorrow\"}", "") == "tomorrow"
+  example put_right("{\"word\": \"tonite\", \"token\": \"tonite\", \"fix\": \"\", \"guesses\": [\"tonight\"]}", "") == "tonight"
+  example put_right("{\"word\": \"restaur\", \"token\": \"restaur\", \"fix\": \"restaurant\", \"unfinished\": true}", "") == ""
+  example put_right("{\"word\": \"kubernetes\", \"token\": \"kubernetes\", \"fix\": \"\", \"guesses\": [\"Kubernetes\"]}", "") == ""
+  example put_right("{\"word\": \"tommorow\", \"token\": \"tommorow.example.com\", \"fix\": \"tomorrow\"}", "") == ""
+  example put_right("{\"word\": \"Leev\", \"token\": \"Leev\", \"fix\": \"Lees\", \"at\": 9}", "") == ""
+  example put_right("{\"word\": \"Remeber\", \"token\": \"Remeber\", \"fix\": \"Remember\", \"at\": 0}", "") == "Remember"
+  example put_right("{\"word\": \"wat\", \"token\": \"wat\", \"fix\": \"was\"}", "") == ""
+  example put_right("{\"word\": \"odokay\", \"token\": \"odokay\", \"fix\": \"okay\"}", " odokay ") == ""
+{
+    let word = json_str(slip, "word", "");
+    let low = word.to_lower();
+    if word == "" or json_bool(slip, "unfinished", false) or known.contains(f" {low} ") or not plain_word(json_str(slip, "token", word)) { return ""; }
+    // a capital inside the line is a name; one at its start may be only the start
+    if word[0..1] != low[0..1] and json_i64(slip, "at", 0) > 0 { return ""; }
+    if word.len > 1 and word[1..word.len] != low[1..low.len] { return ""; }
+    var now = json_str(slip, "fix", "");
+    // it is sure of none, but there is only one word it could be
+    if now == "" and json_len(slip, "guesses") == 1 and not json_str(slip, "guesses.0", "").contains(" ") { now = json_str(slip, "guesses.0", ""); }
+    if now.to_lower() == low { return ""; }
+    // a short word could be a slip for many: only its own letters in another order are plain enough
+    if word.len <= 3 and not same_letters(low, now.to_lower()) { return ""; }
+    return now;
+}
+
+// whether a run of letters is a word as written in a sentence, not an address, a file, a key or a number
+pub fn plain_word(token: str) -> bool uses Alloc
+  example plain_word("(tommorow,")
+  example plain_word("dont")
+  example not plain_word("kin.vow")
+  example not plain_word("@samw")
+  example not plain_word("abc123")
+  example not plain_word("a/b")
+{
+    var t = token;
+    while t.len > 0 and ".,;:!?)\"'".contains(t[t.len - 1..t.len]) { t = t[0..t.len - 1]; }
+    for mark in [".", "/", "@", ":", "_", "#", "\\", "=", "~", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] { if t.contains(mark) { return false; } }
+    return t != "";
+}
+
+pub fn same_letters(a: str, b: str) -> bool uses Alloc
+  example same_letters("teh", "the")
+  example not same_letters("wat", "was")
+  example not same_letters("too", "to")
+{
+    if a.len != b.len { return false; }
+    var rest = b;
+    for i in 0..a.len {
+        let at = rest.find(a[i..i + 1]);
+        if at < 0 { return false; }
+        rest = f"{rest[0..at]}{rest[at + 1..rest.len]}";
+    }
+    return true;
+}

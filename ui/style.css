@@ -195,6 +195,8 @@ a { color: var(--accent); }
 #guess { color: var(--ink); }
 #guess span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -5px));
   animation: form 900ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
+/* one that finishes what they are typing keeps up with them */
+#guess.quick span { animation-duration: 220ms; animation-delay: calc(var(--i) * 5ms); }
 #guess.echo span { opacity: .45; filter: none; transform: none; animation: none; }
 #guess.go span { animation: dissolve 700ms ease-in forwards; animation-delay: calc(var(--i) * 12ms); }
 /* the key's mark goes first, so it is never left there with no words before it */
@@ -202,17 +204,31 @@ a { color: var(--accent); }
 /* the Tab key's mark after a guess: thin, level with the middle of the words, forming last */
 #guess .take { margin-left: 12px; --dx: -8px; --dy: 0px; }
 #guess .take svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; position: relative; top: 2px; }
+/* a slip put right (ADR 0049): their line again, unseen and laid exactly over it, so the old word dissolves off the new
+   one where it stands, and the undo forms after the last letter, wherever the line ends */
+#corrected { position: absolute; top: 0; left: 0; width: 100%; padding: .4em 0; font: inherit; font-size: 22px; font-weight: 400; line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: break-word; color: transparent; pointer-events: none; }
+#corrected b { position: relative; font-weight: inherit; }
+#corrected i { position: absolute; left: 0; bottom: 0; font-style: normal; white-space: pre; color: var(--ink); --dx: 0px; --dy: -14px;
+  animation: dissolve 800ms ease-out forwards; }
+#corrected button { pointer-events: auto; cursor: pointer; margin: -8px 0 -8px 6px; padding: 8px 10px; border: 0; background: none; font: inherit; font-size: 15px; line-height: 1;
+  color: var(--ink); opacity: .5; white-space: nowrap; transition: opacity .2s ease; }
+#corrected button:hover, #corrected button:active { opacity: 1; }
+#corrected button.forming { animation: undo-forms 420ms cubic-bezier(.2, .7, .2, 1); }
+#corrected svg { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes undo-forms { from { opacity: 0; filter: blur(7px); transform: translateX(-8px); } }
+@media (prefers-reduced-motion: reduce) { #corrected *, #caret { animation: none !important; transition: none !important; } #corrected i { display: none; } }
 @keyframes form { to { opacity: .4; filter: none; transform: none; } }
 @keyframes dissolve { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), var(--dy)); } }
-#caret { position: absolute; left: 0; top: calc(50% + 17px); width: 4.4px; height: 4.4px; border-radius: 50%; background: var(--ink);
-  transform: translate(-50%, -50%); opacity: 0; transition: opacity .3s ease; pointer-events: none; }
+#caret { position: absolute; left: 0; top: calc(50% + 17px); transition: translate 70ms cubic-bezier(.2, .7, .2, 1), opacity .3s ease; width: 4.4px; height: 4.4px; border-radius: 50%; background: var(--ink);
+  transform: translate(-50%, -50%); opacity: 0; pointer-events: none; }
 #compose:focus ~ #caret { opacity: .85; animation: weigh 3.2s ease-in-out infinite; }
 @keyframes weigh { 50% { opacity: .65; } }
 body.asking #caret { top: calc(50% + 13px); }
 #compose::placeholder { color: var(--soft); }
 #composer { transition: opacity var(--fade) ease; }
 /* while kin works, what they said stays, still: no caret, no guesses; it dissolves as the answer begins */
-body.busy #caret, body.busy #guess { opacity: 0; }
+body.busy #composer:not(.drafting) #caret, body.busy #guess { opacity: 0; }
 body.answered #composer { opacity: 0; }
 #compose:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
 /* handed over: the letters lift one after another as kin takes them and settle softer, then a slow light passes
@@ -228,7 +244,7 @@ body.busy #guess.sent, body.answered #composer.sent { opacity: 1; }
 @keyframes rise { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), calc(var(--dy) * 2.5)); } }
 #composer.sent.long #compose { -webkit-text-fill-color: var(--ink); animation: mulling-whole 2.8s ease-in-out infinite; }
 @keyframes mulling-whole { 0%, 100% { opacity: .45; } 50% { opacity: .75; } }
-body.asking #compose, body.asking #guess { font-size: 16px; }
+body.asking #compose, body.asking #guess, body.asking #corrected { font-size: 16px; }
 body.asking #composer { opacity: .5; }
 body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 

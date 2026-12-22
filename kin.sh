@@ -15,6 +15,7 @@ export PYTHONDONTWRITEBYTECODE=1   # nothing is written inside the signed app
 [ -e Downloads ] || ln -s "$HOME/Downloads" Downloads
 # the compiler for abilities kin grows runs beside it, outside its sandbox (grow.sh says why); it stops with kin
 export KIN_PDF="${kin%/*}/kin-pdf"   # the printer, beside the Vow program in Kin.app
+export KIN_SPELL="${kin%/*}/kin-spell" # the speller, there too
 export KIN_FILM="${kin%/*}/kin-film" # the player, there too
 ./grow.sh & grower=$!
 trap 'kill $grower $running 2>/dev/null; exit 130' INT TERM

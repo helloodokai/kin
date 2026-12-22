@@ -44,6 +44,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **answer** | the one thing in the middle: words, a table, a form, a page |
 | **composer** | where you type, at the bottom |
 | **caret** | the point under the next letter |
+| **corrected** | a slip kin put right as you paused; **undo** after the last letter puts your word back |
 | **echo** | what you just asked, kept in the composer for a moment |
 | **guesses** | what you might say next, faint in the composer; Tab takes one |
 | **the edge** | the left side, where cues sit |

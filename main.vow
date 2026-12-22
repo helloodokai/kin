@@ -35,6 +35,7 @@ import "watch";
 import "observe";
 import "settle";
 import "browser";
+import "spelling";
 
 const MAX_STEPS: i64 = 7;
 // a task that works their apps or hunts across sites (find it in stock under a price) runs through many steps
@@ -966,11 +967,52 @@ pub fn print_pdf(name: str, html: str) -> str uses Fs(read, "print"), Fs(write, 
     return base[6..base.len];
 }
 
+// slips in what they are typing, put right as they pause (ADR 0049): [{at, length, was, now}]. macOS's own checker reads
+// the words, left in spelling/ for grow.sh and cleared once read: they are not sent yet, so they go to no model
+pub fn corrected(text: str) -> str uses Db, Clock, Fs(read, "spelling"), Fs(write, "spelling"), Alloc {
+    if text.trim() == "" or text.len > SPELL_MAX or not file_exists("spelling") { return "[]"; }
+    let d = open();
+    let known = their_words(d);
+    db_close(d);
+    write_file("spelling/came", "");
+    write_file("spelling/text", text);
+    write_file("spelling/want", "");   // last: grow.sh starts on this
+    var found = "";
+    for n in 0..40 {
+        sleep_ms(25);
+        found = read_file("spelling/came");
+        if found != "" { break; }
+    }
+    write_file("spelling/text", "");
+    write_file("spelling/came", "");
+    return corrections(found, known);
+}
+
+// words they put back after kin changed them (a JSON list): theirs from now on
+pub fn keep_words(words: str) -> bool uses Db, Alloc {
+    let d = open();
+    for i in 0..json_len(words, "") {
+        let w = json_str(words, f"{i}", "").trim().to_lower();
+        if w != "" and not their_words(d).contains(f" {w} ") { put_doc(d, "word", f"{{\"word\": {json_quote(w)}}}"); }
+    }
+    db_close(d);
+    return true;
+}
+
+// words kin never corrects: ones they put back, and the names of their people, places and things
+fn their_words(d: i64) -> str uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT DISTINCT lower(coalesce(json_extract(body, '$.word'), json_extract(body, '$.name'), json_extract(body, '$.title'))) AS w FROM docs WHERE kind IN ('word', 'person', 'place', 'event', 'list') ORDER BY id DESC LIMIT 2000", list(str));
+    var out = " ";
+    for i in 0..json_len(rows, "") { out += f"{json_str(rows, f"{i}.w", "")} "; }
+    return out;
+}
+
 // what came of a PDF print_pdf began: "" while it is being printed, then "yes" once it is in their Downloads, or "no"
 pub fn pdf_came(base: str) -> str uses Fs(read, "print"), Alloc {
     let path = f"print/{file_name(base)}.came";
     return if file_exists(path) { read_file(path).trim() } else { "no" };
 }
+const SPELL_MAX: i64 = 4000;   // a longer message is left as they wrote it
 const PRINT_MAX: i64 = 30000000;
 
 // keep an app's data (a JSON object up to 200 kB): its data document, which kin can change with put too; false if refused

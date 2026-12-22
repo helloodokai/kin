@@ -84,7 +84,8 @@ function settle() {
   centreEl.addEventListener("transitionend", done, { once: true });
 }
 
-async function go(input, picture = "") {
+// before: what kin had just answered when they asked this, shown with it, so no answer is lost to the next
+async function go(input, picture = "", before = []) {
   Observed.close();
   Blocks.stopEyes();
   pin();
@@ -92,7 +93,6 @@ async function go(input, picture = "") {
   // kin hears when nothing is on screen (a fresh window, or the answer faded away), so it never assumes it is
   if (!stage.childElementCount) input = { ...input, blank: true };
   input = { ...input, ...clock() };
-  composing.disabled = true;
   document.body.classList.add("busy");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
   // the offshoots that are out go with it: what they say may change what one is doing, and then it joins them
@@ -119,7 +119,8 @@ async function go(input, picture = "") {
       const last = blocks[blocks.length - 1];
       // work that takes time (learning something new, or anything past half a minute) goes off as an offshoot,
       // and the composer is theirs again; it comes home with its answer
-      if (last.type === "working" && (last.doing === "grow" || performance.now() - began > AWAY_AFTER)) {
+      // so does anything they did not wait for: they have asked for something else
+      if (last.type === "working" && (last.doing === "grow" || giveWay() || performance.now() - began > AWAY_AFTER)) {
         const id = Number(await vow.send_away());
         if (id) { away(id, last); blocks = []; break; }
       }
@@ -130,7 +131,7 @@ async function go(input, picture = "") {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (m.saying) speakLive(m.saying); }, () => !liveEl && performance.now() - began > AWAY_AFTER);
+        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying); }, () => !liveEl && (giveWay() || performance.now() - began > AWAY_AFTER));
         if (!back) {
           const id = Number(await vow.send_away());
           if (id) { away(id, last); blocks = []; break; }
@@ -147,9 +148,19 @@ async function go(input, picture = "") {
     blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
   }
   note("");
-  await present(blocks, input.text || input.title, picture);
+  // what they asked for since is next, and kin goes straight on to it; a question of kin's they went past goes
+  const shown = [...before, ...blocks];
+  if (upNext) {
+    const next = upNext;
+    upNext = null;
+    go(next.input, next.picture, shown.filter((b) => b.type !== "ask"));
+  } else await present(shown, input.text || input.title, picture);
   return blocks;
 }
+// asked while kin was still working: the work goes off as an offshoot, and this is taken up at once
+let upNext = null;
+const giveWay = () => !!upNext && !perchBusy;
+const working = () => document.body.classList.contains("busy");
 
 // the voice asks kin as the composer does, and hears back what was shown
 Voice.ask = (text) => {
@@ -205,7 +216,7 @@ async function present(blocks, asked = "", picture = "") {
   stage.getBoundingClientRect();          // let the start state apply before fading in
   stage.classList.remove("in");
   document.body.classList.remove("busy");
-  composing.disabled = false;
+  composerEl.classList.remove("drafting");
   if (sent) takenBack();
   // while kin asks something, the composer steps back: the form is the question
   const asking = !!stage.querySelector("form");
@@ -612,7 +623,7 @@ function lookedWords(p) {
 // opened in kin: asked for again, in full
 function openPin(el) {
   const p = el.p;
-  if (!composing.disabled) go({ text: p.ask ? `${p.ask}, in full` : `Show me ${p.what} in full` });
+  if (!working()) go({ text: p.ask ? `${p.ask}, in full` : `Show me ${p.what} in full` });
 }
 async function takeDown(el) {
   if (recalling === el) outOfMind();
@@ -782,7 +793,7 @@ addEventListener("focus", offered);
 // kin says goes back to the perch, and the whole of it is here when they take it to kin
 let perchBusy = false;
 async function perchAsked() {
-  if (perchBusy || composing.disabled) return;
+  if (perchBusy || working()) return;
   let asked = "";
   try { asked = await vow.perch_asked(); } catch (_) { return; }
   if (!asked) return;
@@ -904,7 +915,7 @@ function showRecall(at, parts) {
   const it = at.it;
   nav.append(
     choice("close", "Close", outOfMind),
-    choice("open", "Bring it in", () => { outOfMind(); if (!composing.disabled) go({ text: `Show me ${it.label}` }); }),
+    choice("open", "Bring it in", () => { outOfMind(); if (!working()) go({ text: `Show me ${it.label}` }); }),
     Blocks.el("span", "gap"),
     choice("drop", `Let go of ${it.label}`, () => letGoOf(at)));
   parts.push(nav);
@@ -1016,6 +1027,8 @@ function speakLive(text) {
 let sent = "";
 function handOver(text) {
   clearTimeout(musing);
+  Corrected.clear();
+  composerEl.classList.remove("drafting");
   composerEl.classList.add("sent");
   if (composerEl.classList.contains("long")) return;
   guessEl.className = "sent";
@@ -1029,17 +1042,32 @@ function takenBack() {
   if (!guessEl.classList.contains("echo")) guessEl.replaceChildren();
 }
 function answered() {
-  if (!sent) return;
+  if (!sent || upNext) return;   // the words there now are the next thing they asked
   const was = sent;
   sent = "";
   document.body.classList.add("answered");
   guessEl.classList.add("gone");
   setTimeout(() => {
+    if (sent) { document.body.classList.remove("answered"); return; }   // they have sent something else since
     if (composing.value === was) { composing.value = ""; centre(); }
     takenBack();
     document.body.classList.remove("answered");
   }, FADE + 500);
 }
+// the composer is theirs again the moment they type, even while kin works on what they said: those words give way
+composing.addEventListener("beforeinput", (ev) => {
+  if (!ev.inputType.startsWith("insert") || !composerEl.classList.contains("sent")) return;
+  // what was typed or pasted is put in here: the browser loses it when the line is emptied under it
+  const typed = ev.isComposing ? "" : ev.data ?? ev.dataTransfer?.getData("text/plain") ?? "";
+  if (!ev.isComposing) ev.preventDefault();
+  sent = "";
+  takenBack();
+  guessEl.replaceChildren();
+  document.body.classList.remove("answered");
+  if (working()) composerEl.classList.add("drafting");
+  composing.value = typed;
+  if (typed) composing.dispatchEvent(new Event("input", { bubbles: true }));
+});
 function clearLive() {
   if (liveEl) { liveEl.remove(); liveEl = null; }
 }
@@ -1359,7 +1387,7 @@ function place() {
     all.forEach((s, i) => { s.style.visibility = i < over ? "hidden" : ""; });
     guessEl.style.left = `${typedWidth - (all[over] ? all[over].offsetLeft : 0)}px`;
   }
-  caretEl.style.left = `${width(typed.slice(0, composing.selectionStart ?? typed.length), font) + 4}px`;
+  caretEl.style.translate = `${width(typed.slice(0, composing.selectionStart ?? typed.length), font) + 4}px`;
 }
 // their own words, still in the composer after an answer, before they dissolve into what they might say next
 function echo(text) {
@@ -1414,6 +1442,8 @@ function takeKey(i) {
 }
 function spell(text) {
   guessEl.classList.remove("echo");
+  // one that finishes what they are typing is there at once; one kin offers by itself takes its time
+  guessEl.classList.toggle("quick", !!composing.value);
   spelledFrom = composing.value.length;
   const rest = text.slice(spelledFrom);
   guessEl.classList.remove("go");
@@ -1432,8 +1462,10 @@ async function muse() {
 }
 composing.addEventListener("input", () => {
   clearTimeout(musing);
+  if (!Corrected.own()) beat();
   const typed = composing.value;
-  const fit = typed && guesses.find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
+  // one thing at the end of the line: while an undo stands there, no guess does
+  const fit = typed && !Corrected.standing() && guesses.find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
   if (fit && fit === guessing && typed.length >= spelledFrom) centre();
   else if (fit) spell(fit);
   else { guessEl.replaceChildren(); guessEl.classList.remove("echo"); guessing = ""; centre(); if (!typed) musing = setTimeout(muse, 900); }
@@ -1448,7 +1480,11 @@ composing.addEventListener("keydown", (ev) => {
     composing.dispatchEvent(new Event("input"));
   }
 });
-for (const e of ["keyup", "click", "focus", "blur"]) composing.addEventListener(e, centre);
+// a held arrow moves the caret as it goes, not when the key is let go
+for (const e of ["keydown", "keyup", "click", "focus", "blur"]) composing.addEventListener(e, centre);
+document.addEventListener("selectionchange", centre);
+// each key is felt: the caret swells a little and settles
+function beat() { caretEl.animate([{ scale: 1.7, opacity: 1 }, { scale: 1, opacity: .85 }], { duration: 240, easing: "cubic-bezier(.2, .7, .2, 1)" }); }
 addEventListener("resize", () => { centre(); aside(); if (micPart) micPart.p.to(...micAt()); });
 // while the settings are open kin dashes into a small turning cog in the top left, out of their way, and back out to
 // open space when they close
@@ -1627,12 +1663,22 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
     else stage.replaceChildren(Blocks.say({ text: "That looks like a key, so it stayed here. Say what it is for and I'll ask for it safely." }));
     return;
   }
+  const input = holding ? { text, given: holding.id } : { text };
+  const thumb = holding && heldEl.querySelector("img"), picture = thumb ? thumb.src : "";
+  if (working()) {
+    if (composerEl.classList.contains("sent")) return;   // sent already
+    // said twice before kin could turn to it: both go
+    upNext = upNext ? { input: { ...upNext.input, ...input, text: `${upNext.input.text}\n${text}` }, picture: picture || upNext.picture } : { input, picture };
+    sent = composing.value;
+    handOver(text);
+    release();
+    for (const look of [...waiters]) look(null);
+    return;
+  }
   sent = composing.value;
   handOver(text);
-  const input = holding ? { text, given: holding.id } : { text };
-  const thumb = holding && heldEl.querySelector("img");
   release();
-  go(input, thumb ? thumb.src : "");
+  go(input, picture);
 });
 
 // Anything dropped or pasted on kin (ADR 0026): a photo, a file, a message from Mail, a card from Contacts, a link
@@ -1842,7 +1888,7 @@ async function home(id) {
   if (!s || !s.blocks || document.body.classList.contains("busy")) return;
   offshoots.delete(id);
   document.body.classList.add("busy");
-  composing.disabled = true;
+  if (composing.value) composerEl.classList.add("drafting");
   forget();
   s.label.classList.remove("on");
   rejoin(s);

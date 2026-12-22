@@ -94,7 +94,9 @@ async function go(input, picture = "") {
   composing.disabled = true;
   document.body.classList.add("busy");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
-  const asking = vow.turn(JSON.stringify(input));
+  // the offshoots that are out go with it: what they say may change what one is doing, and then it joins them
+  if (input.text) input = { ...input, out: [...offshoots.keys()] };
+  const asking = vow.turn(JSON.stringify(input)).then((r) => joined(JSON.parse(r)));
   asking.catch(() => {});
   stage.classList.add("out");
   // kin takes it at once: it hears and starts thinking in the same frame, while the last answer fades
@@ -111,7 +113,7 @@ async function go(input, picture = "") {
   let blocks;
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
-    blocks = JSON.parse(await asking);
+    blocks = await asking;
     const began = performance.now();
     for (let n = 0; blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
       const last = blocks[blocks.length - 1];
@@ -134,6 +136,7 @@ async function go(input, picture = "") {
           if (id) { away(id, last); blocks = []; break; }
         }
       }
+      if (last.doing === "wait") await wait(TURN_AT_APP);
       blocks = JSON.parse(await vow.turn(JSON.stringify(last.type === "signin" ? { signin: true } : { next: true })));
       signing = false; document.body.classList.remove("signing");
       // what it began to say was not the answer after all (refused, or more work): it goes
@@ -1768,11 +1771,14 @@ async function away(id, last) {
       s.p.set(l.type === "signin" ? "waiting" : moving(l.doing));
       if (l.type === "signin") window.open(l.url);
       if (l.jobs && l.jobs.length) await hear(l.jobs);
+      if (l.doing === "wait") await wait(TURN_AT_APP);
+      if (offshoots.get(id) !== s) return;   // it joined what they just said, and works on in the middle
       blocks = JSON.parse(await vow.turn(JSON.stringify(l.type === "signin" ? { signin: true, away: id } : { next: true, away: id })));
     }
   } catch (e) {
     blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
   }
+  if (offshoots.get(id) !== s) return;
   s.blocks = blocks;
   s.p.set("waiting");
   // done, it says what it was about, and under it that it is ready: a quiet way to bring it home
@@ -1781,6 +1787,20 @@ async function away(id, last) {
   s.label.classList.add("ready");
   homeWhenFree();
 }
+// what they said changed what an offshoot is doing: it flies back into kin, and the work goes on in the middle
+function joined(blocks) {
+  for (const b of blocks.filter((x) => x.type === "joined")) {
+    const s = offshoots.get(b.id);
+    if (!s) continue;
+    offshoots.delete(b.id);
+    s.label.classList.remove("on");
+    rejoin(s);
+    setTimeout(() => s.label.remove(), 1400);
+  }
+  return blocks.filter((x) => x.type !== "joined");
+}
+// how long work waits before it asks again for an app that other work has in hand
+const TURN_AT_APP = 2000;
 // a finished offshoot comes home by itself only into an empty, quiet screen
 function homeWhenFree() {
   for (const [id, s] of offshoots) {
@@ -1847,6 +1867,7 @@ function steady(state) {
 
 function moving(doing) {
   if (doing === "remember") return "remembering";
+  if (doing === "wait") return "waiting";
   if (doing === "search" || doing === "fetch") return "reaching";
   if (doing === "read" || doing === "find" || doing === "look") return "reading";
   if (["put", "make", "grow", "use", "save"].includes(doing)) return "making";

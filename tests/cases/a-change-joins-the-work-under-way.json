@@ -1,0 +1,27 @@
+{
+ "name": "a-change-joins-the-work-under-way",
+ "turns": [
+  {
+   "text": "Compare the Kindle Paperwhite and the Kobo Clara for reading in bed, and tell me which to buy",
+   "now": "2026-12-22T09:00",
+   "goes_off": true
+  },
+  {
+   "text": "Update that: it also has to take library books in the UK",
+   "now": "2026-12-22T09:01"
+  }
+ ],
+ "screen": [
+  "librar"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'away'",
+   "is": "0"
+  },
+  {
+   "sql": "SELECT json_extract(body, '$.outcome') LIKE '%Kobo Clara%library books%' FROM docs WHERE kind = 'state' ORDER BY id DESC LIMIT 1",
+   "is": "1"
+  }
+ ]
+}

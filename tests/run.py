@@ -23,7 +23,8 @@ A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "v
 to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread, or {"drop": {"name":
 "anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"keeper": "2026-12-19T09:30"} for one minute of kin's keeper at that time, as while kin is closed (what it
 tells is checked by told, or that minute alone by the turn's own "says" and "not_says"), or {"seed": {"kind":
-"recipe", "body": {...}}} to put a document in the store as kin would have kept it before; "now" is the
+"recipe", "body": {...}}} to put a document in the store as kin would have kept it before; "goes_off": true beside
+"text" sends the work away after its first step, as an offshoot that is still working when the next turn comes; "now" is the
 page's clock, so a replay sees the same time it was recorded at.
 """
 import json, os, sqlite3, sys
@@ -66,6 +67,7 @@ def play(case, record):
     try:
         blocks = []
         given = 0
+        out = []   # the offshoots the page has out
         told = []
         for t in case["turns"]:
             inp = dict(t)
@@ -103,6 +105,12 @@ def play(case, record):
                 inp = {"send": asked[-1]["send"]}
             if "now" in inp:
                 inp.setdefault("day", day_of(inp["now"]))
+            if out and "text" in inp:
+                inp["out"] = out
+            if inp.pop("goes_off", False):   # its first step is taken, then it goes off, still working
+                d.call("turn", input=json.dumps(inp))
+                out.append(int(d.call("send_away")))
+                continue
             blocks, _ = turn(d, inp)
         screen = screen_text(d, blocks)
         for w in case.get("screen", []):

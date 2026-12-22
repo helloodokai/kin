@@ -1,6 +1,6 @@
 # 0046 Cues are what you asked kin to hold on to
 
-Status: accepted, 2026-12-22; replaces ADR 0025, revises ADR 0026 (what is dropped) and ADR 0027 (what is picked up)
+Status: accepted, 2026-12-22; pins given one rule the same day (revises ADR 0029); replaces ADR 0025, revises ADR 0026 (what is dropped) and ADR 0027 (what is picked up)
 
 ## Context
 
@@ -17,13 +17,18 @@ without a word, so something the person had asked kin to hold could be pushed ou
 - **There in every conversation.** Cues live in the store, not the thread. Letting a conversation go leaves them.
 - **Never dropped silently.** There is no limit. More than fit the window scroll, fading out at the end where there are
   more. Only the person lets one go, or it is done, or the thing itself is gone.
-- **Checked, not trusted.** A model cues what is only talked about. So when it holds something, the decision model is
+- **Checked, not trusted.** A model cues what is only talked about. So when it holds something, or sets a reminder, the decision model is
   asked whether they wanted it held; with a no, it does not become a cue. No list of phrases decides it.
 - **The focus is kin's own.** What the conversation is about still tells kin what "it", "this" and "her" mean. That is
   the focus: at most seven things, kept in the thread, gone with it and back with it, never on the screen.
 - **Picking something up holds it.** A touch on a thing kin gathered is a deliberate act, so it becomes a cue.
+- **A pin is a reading, a cue is a thing.** A pin is for what kin keeps up to date (the weather, a clock, a timer, a
+  score, the next meeting) and is never done. One particular list, person, note or event is held as a cue, even when
+  they say pin, and kin says so. "My next meeting" stays a pin: which meeting that is keeps changing.
 
 ## Consequences
+
+- Pins already on the person's own things stay until taken down.
 
 - The edge is empty until something is asked for, which is where a blank screen should start.
 - What was on the edge for the conversation in hand becomes cues when the store moves to version 8, so nobody loses

@@ -125,14 +125,14 @@ const SCENARIOS = [
     steps: [
       { ask: "I'm thinking about getting the boiler looked at before winter properly sets in.\nWhat should I ask the engineer, and is it worth getting the pressure valve done at the same time?", answer: { work: [["read", "reading your note about the boiler", 1500], ["search", "looking up pressure valves", 1800], ["think", "weighing it up", 1600]], say: "Ask them to check the pressure, the flue and the expansion vessel. Your note says the valve needs doing within the year, so doing it on the same visit saves a call-out.", gist: "the boiler" } },
     ] },
-  { title: "A pin you ask for", why: "Asked to keep something in view, kin pins it down the right edge: a word, what it is now, a line under it. A pin on one of their own things reads from the store. Faint at rest, clear under the hand.",
+  { title: "A pin you ask for", why: "Asked to keep something in view, kin pins it down the right edge: a word, what it is now, a line under it. Kin keeps it up to date. Faint at rest, clear under the hand.",
     steps: [
       { ask: "Keep the weather up for me", answer: { work: [["search", "looking up the weather", 1400]], say: "Done, it's on the right.", pin: [{ what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10" }], gist: "the weather" } },
-      { ask: "And pin my design review", answer: { say: "Pinned.", pin: [{ what: "next", on: "#12" }], gist: "the weather" } },
+      { ask: "And pin my next meeting", answer: { say: "Pinned.", pin: [{ what: "next", ask: "my next meeting", value: "10:00", line: "Design review" }], gist: "the weather" } },
       { now: "a hand near the weather", pinHover: "weather", ms: 2600 },
     ] },
   { title: "Kept fresh, taken down", why: "A pin from the world is looked up again once it is a while old, quietly, breathing while it looks; what changed forms again in place. Pins step back while an answer is read. Taken down, it dissolves; the thing it showed stays in the store.",
-    start: { pins: [{ what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10" }, { what: "to watch", on: "#1831" }], fresh: { weather: { value: "8° dry", line: "dry till evening" } } },
+    start: { pins: [{ what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10" }, { what: "next", ask: "my next meeting", value: "10:00", line: "Design review" }], fresh: { weather: { value: "8° dry", line: "dry till evening" } } },
     steps: [
       { now: "the weather grows old", stale: "weather", ms: 4200 },
       { ask: "What should I watch tonight?", answer: { work: [["read", "reading your To watch list", 1200]], say: "Dune: you added it first and it's the longest, so a free evening suits it.", gist: "tonight's film" } },
@@ -142,7 +142,7 @@ const SCENARIOS = [
     start: { pins: [
       { what: "weather", ask: "the weather here today", value: "6° light rain", line: "clearing by 10", size: "medium", link: "https://www.bbc.co.uk/weather", svg: PIC.rain },
       { what: "match", ask: "the score in the north london derby", value: "2–1", line: "78′ · Arsenal lead Spurs", size: "large", link: "https://www.bbc.co.uk/sport/football", svg: PIC.match },
-      { what: "next", on: "#12", size: "small", svg: PIC.leaf },
+      { what: "next", ask: "my next meeting", value: "10:00", line: "Design review", size: "small", svg: PIC.leaf },
       { what: "focus", value: "", line: "writing the report", size: "small", until: new Date(Date.now() + 25 * 60000 + 4000).toISOString(), svg: PIC.watch },
     ], fresh: { weather: { value: "9° sunny spells", line: "dry till evening", svg: PIC.sun } } },
     steps: [

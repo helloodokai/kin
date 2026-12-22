@@ -1,0 +1,1 @@
+{"name": "pins-the-next-meeting", "turns": [{"text": "I've got a design review on Friday at 10am.", "now": "2026-12-17T09:00"}, {"text": "Pin my next meeting.", "now": "2026-12-17T09:01"}], "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'pin' AND json_extract(body, '$.ask') != ''", "is": "1"}, {"sql": "SELECT count(*) FROM docs WHERE kind = 'cue'", "is": "0"}]}

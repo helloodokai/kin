@@ -4,9 +4,13 @@ Read SPEC.md, then docs/decisions/, then docs/vocabulary.md before changing anyt
 
 ## Vocabulary
 
-docs/vocabulary.md is kin's one set of names. Use those words in code, comments, UI text, kin's prompt,
-commit messages and talk. A new part of kin gets its entry in the same commit that adds it; a rename
-changes the vocabulary, the code and the prompt together. Never use a retired word for a thing.
+@docs/vocabulary.md
+
+That is kin's one set of names, a line each. Use those words in code, comments, UI text, kin's prompt, commit
+messages and talk. docs/vocabulary-in-code.md has the detail: how each works, where it lives in the code, and its
+retired words, which are never used. Look a word up there before changing that part. A new part of kin gets its line
+and its entry in the same commit that adds it; a rename changes both, the code and the prompt together. Keep
+vocabulary.md to one short line a word.
 
 ## The look
 

@@ -1,6 +1,6 @@
 # 0030 A thread is a conversation
 
-Status: accepted, 2026-12-18; revises ADR 0003; revised by ADR 0031 (turns are chat messages)
+Status: accepted, 2026-12-18; revises ADR 0003; revised by ADR 0031 (turns are chat messages); revised by ADR 0047 (it ends by itself, when they move on)
 
 ## Context
 

@@ -94,7 +94,6 @@
     pin_done: () => true,
     turn,
     gist: () => K.gist,
-    let_go: () => { K.gist = ""; return true; },
     let_go_of: (key) => { K.cues = K.cues.filter((e) => e.key !== String(key)); return true; },
     let_go_of_all: () => { K.cues = []; return true; },
     cue: (id) => { K.at++; hold(`#${id}`, "You picked it up."); return true; },

@@ -1,16 +1,14 @@
 import "time";
-// Gathered (ADR 0027): the past laid out as things to pick up, when the person asks to see it. These are the pure
+// Gathered (ADR 0027): things from the past laid out to pick up, when the person asks to see it. These are the pure
 // parts: which kinds a gathering holds, and which times it covers.
 
-// the kinds of kept documents a gathering of `what` holds; [] for talks, which come from the trail
+// the kinds of kept documents a gathering of `what` holds
 pub fn gather_kinds(what: str) -> List[str] uses Alloc
   example gather_kinds("files") == list_of(["file", "app", "note"])
   example gather_kinds("photos") == list_of(["photo"])
   example gather_kinds("films") == list_of(["watched"])
-  example gather_kinds("talks").len == 0
   example gather_kinds("anything") == list_of(["file", "app", "note"])
 {
-    if what == "talks" { return list(str); }
     if what == "apps" { return list_of(["app"]); }
     if what == "photos" { return list_of(["photo"]); }
     if what == "films" { return list_of(["watched"]); }

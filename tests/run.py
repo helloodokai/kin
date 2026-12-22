@@ -20,7 +20,7 @@ A case is JSON:
    "search": "model"}   # kin's web search for the case; a case that searches says "model", since a search on
                         # ollama.com brings back whatever the web says that day and would never play the same twice
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
-to press Yes on the send kin last asked about, or {"let_go": true} to let go of the thread, or {"drop": {"name":
+to press Yes on the send kin last asked about, or {"drop": {"name":
 "anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"keeper": "2026-12-19T09:30"} for one minute of kin's keeper at that time, as while kin is closed (what it
 tells is checked by told, or that minute alone by the turn's own "says" and "not_says"), or {"seed": {"kind":
 "recipe", "body": {...}}} to put a document in the store as kin would have kept it before; "goes_off": true beside
@@ -94,9 +94,6 @@ def play(case, record):
                 db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (inp["seed"]["kind"], json.dumps(inp["seed"]["body"])))
                 db.commit()
                 db.close()
-                continue
-            if inp.pop("let_go", False):   # the person lets go of the thread (something else)
-                d.call("let_go")
                 continue
             if inp.pop("yes", False):   # the person presses Yes on the send kin asked about
                 asked = [b for b in blocks if b.get("type") == "ask" and b.get("send")]

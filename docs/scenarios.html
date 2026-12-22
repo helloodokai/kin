@@ -115,11 +115,10 @@ const SCENARIOS = [
       { now: "letting go of Mum", cross: "#5", ms: 2400 },
       { now: "letting go of them all", all: true, ms: 2600 },
     ] },
-  { title: "Something else", why: "Leaving a conversation leaves the cues as they are.",
+  { title: "Moving on", why: "They just say something else, and kin moves on with them: the title goes, and the cues stay as they are.",
     start: { cue: [["#5", "You asked me to keep her in mind."], ["#31", "You asked me to keep it in mind."]], gist: "Saturday's match" },
     steps: [
-      { now: "something else", leave: true, ms: 2600 },
-      { ask: "How tall is Everest?", answer: { work: [["search", "looking it up", 1200]], say: "8,849 metres.", gist: "Everest" } },
+      { ask: "How tall is Everest?", answer: { work: [["search", "looking it up", 1200]], say: "8,849 metres.", gist: "" } },
     ] },
   { title: "A long, slow ask", why: "A long message grows up the page from the composer. Sent, its words are handed over and a slow light runs through them while kin works; nothing is cued, as nothing was asked for.",
     steps: [
@@ -264,7 +263,6 @@ async function play(i) {
       if (e) e.querySelector(".drop").click();
       await wait(step.ms || 2000);
     }
-    if (step.leave) { w.document.getElementById("leave").click(); await wait(step.ms || 2000); }
   }
   if (me !== run) return;
   say("done");

@@ -1,7 +1,6 @@
 {"name": "reads-a-past-conversation",
  "turns": [{"text": "I'm planning a long weekend in Porto in March with Sam, about £800 for the two of us.", "now": "2026-12-17T19:00"},
            {"text": "We've booked the Ribeira Guesthouse at £95 a night, and we're flying from Bristol.", "now": "2026-12-17T19:05"},
-           {"let_go": true},
            {"text": "What's 15% of 60?", "now": "2026-12-18T09:00"},
            {"text": "What did we decide about the Porto trip last night?", "now": "2026-12-18T09:02"}],
  "screen": ["Ribeira", "Bristol"],

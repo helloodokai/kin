@@ -1,19 +1,13 @@
 {
- "name": "gathers-yesterdays-talks",
+ "name": "tells-yesterdays-talks",
  "turns": [
   {
    "text": "Give me three names for a sourdough starter.",
    "now": "2026-12-17T10:00"
   },
   {
-   "let_go": true
-  },
-  {
    "text": "What's a good stretch for a stiff lower back?",
    "now": "2026-12-17T15:00"
-  },
-  {
-   "let_go": true
   },
   {
    "text": "List all the conversations we had yesterday.",
@@ -21,7 +15,10 @@
   }
  ],
  "screen": [
-  "GATHERED talks",
-  "sourdough"
+  "sourdough",
+  "back"
+ ],
+ "not_screen": [
+  "GATHERED"
  ]
 }

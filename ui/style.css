@@ -40,26 +40,15 @@ header { height: 28px; flex: none; }
 /* The thread, kin's one place to speak about the work: at rest, what this is about and how it is going; while
    it works, what it is doing now, just beneath it. It sits in the top left, set firm, so its words can change
    length without anything seeming to slide off the middle. Letters form and dissolve. */
-#thread { position: fixed; top: 46px; left: 28px; right: 28vw; margin: 0; display: grid; grid-template-columns: auto auto 1fr; align-items: baseline;
+#thread { position: fixed; top: 46px; left: 28px; right: 28vw; margin: 0; display: grid; justify-items: start;
   font-size: 13px; letter-spacing: .01em; color: var(--soft); pointer-events: none; z-index: 4; white-space: nowrap; overflow: hidden; }
-/* the gist: what the whole conversation is about, in kin's ink and a firm weight; the cross hangs off its end */
-#gist { grid-column: 1; grid-row: 1; font-size: 17px; font-weight: 600; letter-spacing: -.005em; color: var(--ink); transition: opacity 1.6s ease; }
-#note { grid-column: 1 / 4; grid-row: 2; justify-self: start; margin-top: .35em; font-size: 13px; font-weight: 500; color: var(--ink); opacity: .55; }
+/* the gist: what the whole conversation is about, in kin's ink and a firm weight, only while it is worth a title */
+#gist { grid-column: 1; grid-row: 1; font-size: 17px; font-weight: 600; letter-spacing: -.005em; color: var(--ink); }
+#note { grid-column: 1; grid-row: 2; margin-top: .35em; font-size: 13px; font-weight: 500; color: var(--ink); opacity: .55; }
 #thread:has(#gist:empty) #note { grid-row: 1; margin-top: 0; }
-#leave { grid-column: 2; grid-row: 1; justify-self: start; align-self: center; }
 #thread span span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -4px));
   animation: gist-in 1200ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
 #thread .go span { animation: gist-out 600ms ease-in both; animation-delay: calc(var(--i) * 8ms); }
-#gist.faded { opacity: .55; }
-/* letting go: near the thread, a quiet way to leave it and talk about something else */
-/* the same cross every time, so it is read at a glance; there whenever there is a thread, clearer near the top */
-#leave { pointer-events: none; display: flex; color: var(--soft); background: none; border: 0; padding: 4px; margin-left: .6em;
-  border-radius: 50%; cursor: pointer; opacity: 0; transition: opacity .6s ease, color .3s ease; }
-#leave svg { width: 14px; height: 14px; }
-#leave:hover { color: var(--ink); }
-body.held #leave { opacity: .4; pointer-events: auto; }
-body.held.near #leave { opacity: .85; }
-body.busy #leave { opacity: 0; pointer-events: none; }
 @keyframes gist-in { to { opacity: 1; filter: none; transform: none; } }
 /* the thread's words leave from where they are, fully there, back into blur */
 @keyframes gist-out { from { opacity: 1; filter: none; transform: none; } to { opacity: 0; filter: blur(7px); transform: translate(var(--dx), var(--dy)); } }
@@ -638,10 +627,6 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 .gathered.in .got:hover, .gathered.in .got:focus-visible { opacity: 1; }
 .gathered.in .got.picked { opacity: 1; }
 .gathered .got p { margin: 0; }
-.gathered .talks { display: grid; gap: 22px; }
-.gathered .talk .label { font-size: 21px; line-height: 1.35; color: var(--ink); }
-.gathered .talk .when { margin-top: 3px; font-size: 13px; color: var(--soft); letter-spacing: .02em; }
-.gathered .talk .said { margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--soft); }
 .gathered .things { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 30px 26px; }
 .gathered .face { position: relative; height: 150px; overflow: hidden; margin-bottom: 10px; border-radius: 4px; }
 .gathered .face img { width: 100%; height: 100%; object-fit: cover; display: block; }

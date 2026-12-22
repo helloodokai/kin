@@ -638,45 +638,38 @@ const Blocks = (() => {
     return f;
   }
 
-  // a gathering (ADR 0027): the past laid out to pick up, newest first. Talks are lines, pages are glimpses, files
+  // a gathering (ADR 0027): the past laid out to pick up, newest first. Pages are glimpses, files
   // their words, photos and films their pictures. Each forms in turn; a touch on one is pick(item, its element).
   function gathered(b, pick) {
     const box = el("div", "gathered");
     const items = b.items || [];
     if (!items.length) {
-      box.append(el("p", "none", b.what === "talks" ? "Nothing we talked about then." : `No ${b.what} from then.`));
+      box.append(el("p", "none", `No ${b.what} from then.`));
       return box;
     }
-    const talks = el("div", "talks"), things = el("div", "things");
+    const things = el("div", "things");
     items.forEach((it, i) => {
       const one = el("div", `got ${it.kind}`);
       one.tabIndex = 0;
       one.setAttribute("role", "button");
       one.style.transitionDelay = `${Math.min(i, 12) * 70}ms`;
-      if (it.kind === "talk") {
-        one.append(el("p", "label", it.label), el("p", "when", whenWords(it.at)));
-        if (it.said) one.append(el("p", "said", it.said));
-        talks.append(one);
-      } else {
-        const face = el("div", "face");
-        if (it.page) face.append(glimpse(it.page));
-        else if (it.photo) { const img = el("img"); img.alt = ""; source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; }); face.append(img); }
-        else if (it.url) {
-          const img = el("img"); img.alt = "";
-          if (typeof vow !== "undefined") vow.film_poster(it.url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; });
-          face.append(img);
-          face.insertAdjacentHTML("beforeend", PLAY);
-          face.querySelector("svg")?.addEventListener("click", (ev) => { ev.stopPropagation(); watch(it.label, it.url, img.src); });
-        } else face.append(say({ text: it.text || "" }));
-        one.append(face, el("p", "label", it.label), el("p", "when", whenWords(it.at)));
-        things.append(one);
-      }
+      const face = el("div", "face");
+      if (it.page) face.append(glimpse(it.page));
+      else if (it.photo) { const img = el("img"); img.alt = ""; source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; }); face.append(img); }
+      else if (it.url) {
+        const img = el("img"); img.alt = "";
+        if (typeof vow !== "undefined") vow.film_poster(it.url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; });
+        face.append(img);
+        face.insertAdjacentHTML("beforeend", PLAY);
+        face.querySelector("svg")?.addEventListener("click", (ev) => { ev.stopPropagation(); watch(it.label, it.url, img.src); });
+      } else face.append(say({ text: it.text || "" }));
+      one.append(face, el("p", "label", it.label), el("p", "when", whenWords(it.at)));
+      things.append(one);
       const go = () => pick(it, one);
       one.addEventListener("click", go);
       one.addEventListener("keydown", (ev) => { if (ev.key === "Enter") go(); });
     });
-    if (talks.children.length) box.append(talks);
-    if (things.children.length) box.append(things);
+    box.append(things);
     requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
     return box;
   }

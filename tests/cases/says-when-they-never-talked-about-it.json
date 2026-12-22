@@ -1,0 +1,19 @@
+{
+ "name": "says-when-they-never-talked-about-it",
+ "turns": [
+  {
+   "text": "Suggest three names for a grey kitten.",
+   "now": "2026-12-17T10:00"
+  },
+  {
+   "text": "Recall the conversation we had about the Lotus car.",
+   "now": "2026-12-18T09:00"
+  }
+ ],
+ "not_screen": [
+  "GATHERED"
+ ],
+ "screen": [
+  "Lotus"
+ ]
+}

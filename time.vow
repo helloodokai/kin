@@ -511,3 +511,20 @@ pub fn diary_line(at: str, title: str, today: str) -> str uses Alloc
     let n = parse_i64(day[8..10], 0);
     return f"{days[date_weekday(day)]} {n} {months[parse_i64(day[5..7], 1) - 1]}{time} {title}";
 }
+
+// when something was, as someone who was there would say it: "earlier today", "yesterday", "on Friday", "on 3 December"
+pub fn day_said(at: str, now: str) -> str uses Alloc
+  example day_said("2026-12-17T09:00", "2026-12-17T16:05") == "earlier today"
+  example day_said("2026-12-16T21:10", "2026-12-17T08:00") == "yesterday"
+  example day_said("2026-12-13T10:00", "2026-12-17T08:00") == "on Sunday"
+  example day_said("2026-12-03T10:00", "2026-12-17T08:00") == "on Thursday 3 December"
+  example day_said("2025-12-03T10:00", "2026-12-17T08:00") == "on Wednesday 3 December 2025"
+  example day_said("", "2026-12-17T08:00") == "before"
+{
+    if at.len < 10 or now.len < 10 { return "before"; }
+    let days = date_days(now[0..10]) - date_days(at[0..10]);
+    if days <= 0 { return "earlier today"; }
+    if days == 1 { return "yesterday"; }
+    let words = when_words(at[0..10], now[0..4]);
+    return if days < 7 { f"on {words.split(" ")[0]}" } else { f"on {words}" };
+}

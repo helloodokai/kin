@@ -128,7 +128,7 @@ answers for the place its words will land.
 |---|---|---|
 | Top left: the thread | the gist (what this is about and how it is going, kept by the model), firm; while kin works, what it is doing now, under it | kin's, firm |
 | Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
-| Right: pins | small live things kin keeps in view because the person asked (their next meeting, the weather), each a word, what it is now and a line, kept fresh; faint until looked at (ADR 0029) | none: they are your things |
+| Right: pins | small readings kin keeps up to date because the person asked (their next meeting, the weather), each a word, what it is now and a line, kept fresh; faint until looked at (ADR 0029) | none: they are your things |
 | Left: the edge | the cues (ADR 0046): what you asked kin to hold on to, in every conversation until you let it go, each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
 | Bottom right: the footprints | what kin has noticed you doing, two days of it, each removable; closed until you open it, over the answer's place (ADR 0045) | kin's |
 | Bottom: the composer | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |

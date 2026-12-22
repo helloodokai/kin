@@ -2470,9 +2470,13 @@ fn asked_to_hold(before: str, said: str) -> f64 uses Model, Alloc
   example asked_to_hold("", "My sister Jo's birthday is 3 May.") < 0.5
   example asked_to_hold("", "Keep a list of books I want to read: Dune, Emma") < 0.5
   example asked_to_hold("", "Pin the weather in London") < 0.5
+  example asked_to_hold("", "Pin my packing list") > 0.5
+  example asked_to_hold("", "Make me a shopping list with eggs, milk and bread, and keep it pinned on my screen.") > 0.5
+  example asked_to_hold("", "Remind me to put the bins out every Monday at 7pm.") > 0.5
+  example asked_to_hold("", "I've got a design review on Friday at 10am.") < 0.5
 {
     let last = if before == "" { "" } else { f"kin had just said: {clip(before, 300)}\n" };
-    return decide("Do they want kin to keep holding this for them, so that it stays in sight on their screen after this answer? Keep in mind, hang on to, hold, cue up, keep handy, keep an eye on, don't let me forget: yes. Asking, telling, changing or checking something, writing a list or note, pinning something: no.",
+    return decide("Do they want kin to keep holding this for them, so that it stays in sight on their screen after this answer? Keep in mind, hang on to, hold, cue up, keep handy, keep an eye on, remind me, don't let me forget: yes. Asking, telling, changing or checking something, writing a list or note, pinning up the weather, a clock or a timer: no.",
         f"{last}They say to kin, a helper on their Mac: {said}");
 }
 
@@ -2492,18 +2496,16 @@ fn asked_of_kin(kind: str, body: str) -> str uses Alloc
     return if json_i64(body, "remind", -1) >= 0 { "You asked me to remind you." } else { "" };
 }
 
-// a thing just kept or changed that asks something of kin is a cue; one that already did before this change is as
-// they left it, so moving a reminder does not bring back a cue they let go
-fn cue_asked(d: i64, id: i64, changed: bool) uses Db {
+// why a thing just kept or changed is a cue, when it asks something of kin; "" when it does not, or already did before
+// this change: that one is as they left it, so moving a reminder does not bring back a cue they let go
+fn newly_asked(d: i64, id: i64, changed: bool) -> str uses Db(read), Alloc {
     let doc = get_doc(d, id);
     let kind = json_str(doc, "kind", "");
-    let why = asked_of_kin(kind, json_str(doc, "body", "{}"));
-    if why == "" { return; }
     if changed {
         let had = db_query(d, "SELECT body FROM versions WHERE doc = ? ORDER BY id DESC LIMIT 1", list_of([f"{id}"]));
-        if asked_of_kin(kind, json_str(had, "0.body", "{}")) != "" { return; }
+        if asked_of_kin(kind, json_str(had, "0.body", "{}")) != "" { return ""; }
     }
-    hold_cue(d, f"#{id}", why, "");
+    return asked_of_kin(kind, json_str(doc, "body", "{}"));
 }
 
 example "cues are held until let go, however many" {
@@ -2522,20 +2524,17 @@ example "cues are held until let go, however many" {
 example "what they ask kin to do later is a cue until it is done" {
     let d = store_open(":memory:");
     let call = put_doc(d, "event", "{\"title\": \"Call Mum\", \"at\": \"2026-12-22T18:00\", \"remind\": 0}");
-    cue_asked(d, call, false);
-    cue_asked(d, put_doc(d, "event", "{\"title\": \"Lunch\", \"at\": \"2026-12-22T13:00\"}"), false);
-    cue_asked(d, put_doc(d, "when", "{\"at\": \"2026-12-23T08:00\", \"every\": \"day\", \"ask\": \"the weather\"}"), false);
+    let ask = put_doc(d, "when", "{\"at\": \"2026-12-23T08:00\", \"every\": \"day\", \"ask\": \"the weather\"}");
+    check newly_asked(d, put_doc(d, "event", "{\"title\": \"Lunch\", \"at\": \"2026-12-22T13:00\"}"), false) == "";
+    check hold_cue(d, f"#{call}", newly_asked(d, call, false), "") and hold_cue(d, f"#{ask}", newly_asked(d, ask, false), "");
     check cues_held(d).len == 2;
-    // let go, a move does not bring it back
-    check let_go_cue(d, f"#{call}");
+    // a move is nothing new, so one let go stays let go
     replace_doc(d, call, "{\"title\": \"Call Mum\", \"at\": \"2026-12-22T19:00\", \"remind\": 0}");
-    cue_asked(d, call, true);
-    check cues_held(d).len == 1;
-    // a reminder asked for on something already kept is one
+    check newly_asked(d, call, true) == "";
+    // a reminder asked for on something already kept is
     replace_doc(d, call, "{\"title\": \"Call Mum\", \"at\": \"2026-12-22T19:00\"}");
     replace_doc(d, call, "{\"title\": \"Call Mum\", \"at\": \"2026-12-22T19:00\", \"remind\": 10}");
-    cue_asked(d, call, true);
-    check cues_held(d).len == 2;
+    check newly_asked(d, call, true) != "";
     // done, it leaves by itself
     replace_doc(d, call, "{\"title\": \"Call Mum\", \"at\": \"2026-12-22T19:00\", \"remind\": 10, \"done\": true}");
     check cues_held(d).len == 1;
@@ -2700,6 +2699,7 @@ fn focus_resolved(d: i64, focus: List[str]) -> List[str] uses Db(read), Alloc {
 
 // one of the things an action names in a field (each {what, why, icon}, or just the #id), as its key
 fn named_in(d: i64, a: str, path: str) -> str uses Db(read), Alloc {
+    if json_raw(a, path).trim().starts_with("{") and not json_has(a, f"{path}.what") { return ""; }
     let what = if json_has(a, f"{path}.what") { json_str(a, f"{path}.what", f"{json_i64(a, f"{path}.what", 0)}") } else { json_str(a, path, f"{json_i64(a, path, 0)}") };
     return cue_named(d, cue_key(what));
 }
@@ -2718,7 +2718,9 @@ fn focus_from(d: i64, a: str, focus: List[str]) -> List[str] uses Db(read), Allo
 // holds is checked against what they said. What is held in the same answer is not let go (a model can name it in both)
 fn cues_from(d: i64, a: str, before: str, said: str) uses Db, Model {
     var held = "\n";
-    if json_len(a, "cue") > 0 and asked_to_hold(before, said) >= HOLD_BAR {
+    var named = false;
+    for i in 0..json_len(a, "cue") { if named_in(d, a, f"cue.{i}") != "" { named = true; } }
+    if named and asked_to_hold(before, said) >= HOLD_BAR {
         for i in 0..json_len(a, "cue") {
             let key = named_in(d, a, f"cue.{i}");
             if hold_cue(d, key, json_str(a, f"cue.{i}.why", ""), json_str(a, f"cue.{i}.icon", "")) { held = f"{held}{key}\n"; }
@@ -2728,6 +2730,21 @@ fn cues_from(d: i64, a: str, before: str, said: str) uses Db, Model {
         let key = named_in(d, a, f"uncue.{i}");
         if not held.contains(f"\n{key}\n") { let_go_cue(d, key); }
     }
+}
+
+// what kin last said in this conversation, before this ask; "" at its start
+fn said_last(t: Thread) -> str {
+    return if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "said", "") } else { "" };
+}
+
+// whether an action's cue is the thing it is making, which has no #id to name it by yet
+fn cues_made(a: str) -> bool uses Alloc
+  example cues_made("{\"action\": \"put\", \"cue\": [{\"why\": \"w\"}]}")
+  example not cues_made("{\"action\": \"put\", \"cue\": [{\"what\": \"#4\", \"why\": \"w\"}]}")
+  example not cues_made("{\"action\": \"put\", \"cue\": []}")
+  example not cues_made("{\"action\": \"say\", \"cue\": [{\"why\": \"w\"}]}")
+{
+    return json_str(a, "action", "") == "put" and json_i64(a, "doc", 0) == 0 and json_len(a, "cue") > 0 and json_raw(a, "cue.0").trim().starts_with("{") and not json_has(a, "cue.0.what");
 }
 
 // every cue, oldest first: [{key, why, icon, since}]. One gone from the store, or done, is not shown
@@ -2938,15 +2955,19 @@ pub fn pin_named(given: str) -> str uses Alloc
 }
 
 // a step's pin and unpin, kept: a pin given again by its word is that pin, freshened; past PIN_MAX on the right
-// edge the oldest go. A pin on one of their things must name a thing still in the store. A timer keeps a reminder
-// at its end, so kin tells them it is up even when closed
+// edge the oldest go. A pin is for what kin keeps up to date, so one of their own things asked for as a pin is held as
+// a cue instead (ADR 0046); one pinned before that rule stays until it is taken down. A timer keeps a reminder at its end, so kin tells them it is up even when closed
 fn pins_from(d: i64, a: str, at: str) uses Db {
     for i in 0..json_len(a, "pin") {
         let given = pin_named(json_raw(a, f"pin.{i}"));
         let word = pin_word(json_str(given, "what", ""));
         if word == "" { continue; }
         let on = cue_named(d, cue_key(json_str(given, "on", f"{json_i64(given, "on", 0)}")));
-        let fixed = if on.starts_with("#") and cue_real(d, on) { set_field(given, "on", json_quote(on)) } else { set_field(given, "on", "\"\"") };
+        if on.starts_with("#") and cue_real(d, on) {
+            if pin_id(d, word) == 0 { hold_cue(d, on, "You asked me to keep it in view.", json_str(given, "icon", "")); }
+            continue;
+        }
+        let fixed = set_field(given, "on", "\"\"");
         // one already pinned under another word for the same thing (the weather in Manchester, twice) is that pin
         let id = if pin_id(d, word) > 0 { pin_id(d, word) } else { pin_asking(d, json_str(given, "ask", "")) };
         let kept = if id > 0 { json_str(get_doc(d, id), "body", "{}") } else { "" };
@@ -2971,12 +2992,29 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
         let word = pin_word(json_str(a, f"unpin.{i}", ""));
         if given.contains(f"\n{word}\n") { continue; }
         let id = pin_id(d, word);
-        if id > 0 { pin_gone(d, id); }
+        // what they call a pin may be one of their own things, held as a cue
+        if id > 0 { pin_gone(d, id); } else { let_go_cue(d, cue_named(d, cue_key(word))); }
     }
     // newest first, so the oldest are the last
     let all = docs_of_kind(d, "pin", 50);
     let n = json_len(all, "");
     for j in 0..pins_over(n) { pin_gone(d, json_i64(all, f"{n - 1 - j}.id", 0)); }
+}
+
+example "their own thing asked for as a pin is held as a cue" {
+    let d = store_open(":memory:");
+    let list = put_doc(d, "list", "{\"title\": \"Shopping\", \"items\": [{\"text\": \"Eggs\"}]}");
+    pins_from(d, f"{{\"pin\": [{{\"what\": \"shopping\", \"on\": \"#{list}\"}}, {{\"what\": \"weather\", \"ask\": \"the weather in Leeds\", \"value\": \"9°\"}}]}}", "2026-12-18T08:00");
+    check json_len(docs_of_kind(d, "pin", 50), "") == 1;
+    check cues_held(d).len == 1;
+    check json_str(cues_held(d)[0], "key", "") == f"#{list}";
+    pins_from(d, "{\"unpin\": [\"shopping\"]}", "2026-12-18T09:00");
+    check cues_held(d).len == 0;
+    // one pinned before the rule stays, until it is taken down
+    put_doc(d, "pin", f"{{\"what\": \"shopping\", \"on\": \"#{list}\"}}");
+    pins_from(d, f"{{\"pin\": [{{\"what\": \"shopping\", \"on\": \"#{list}\"}}]}}", "2026-12-18T10:00");
+    check json_len(docs_of_kind(d, "pin", 50), "") == 2 and cues_held(d).len == 0;
+    db_close(d);
 }
 
 // a pin taken down, and the reminder its timer kept with it
@@ -4465,7 +4503,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     forget_ids(d, t, a);
     if t.pin == "" {
         t.focus = focus_from(d, a, t.focus);
-        if not t.unasked { cues_from(d, a, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "said", "") } else { "" }, t.outcome); }
+        if not t.unasked { cues_from(d, a, said_last(t), t.outcome); }
     }
     // keeping a pin fresh, the one pin it gives is that pin, whatever word it calls it
     pins_from(d, if t.pin != "" and json_len(a, "pin") == 1 { set_field(a, "pin", f"[{set_field(json_raw(a, "pin.0"), "what", json_quote(t.pin))}]") } else { a }, t.at);
@@ -4830,9 +4868,15 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         return show_block(d, t, kind, on, "");
     }
     if w.ok and recipe_step(a) != "" { t.steps.push(recipe_step(a)); }
-    // something kept that asks kin for something later (a reminder, a thing in flight, a timed ask) is a cue
+    // something kept that asks kin for something later (a reminder, a thing in flight, a timed ask) is a cue, and so is
+    // what was made to be held. A model sets a reminder nobody asked for, so those two are checked
     if k == "put" and w.ok and t.pin == "" and not t.unasked {
-        cue_asked(d, if changed > 0 { changed } else { json_i64(latest_doc(d, json_str(a, "kind", "")), "id", 0) }, changed > 0);
+        let id = if changed > 0 { changed } else { json_i64(latest_doc(d, json_str(a, "kind", "")), "id", 0) };
+        let why = newly_asked(d, id, changed > 0);
+        let sure = json_str(a, "kind", "") == "when" or json_str(json_str(get_doc(d, id), "body", "{}"), "follow", "") != "";
+        if (why != "" and sure) or ((why != "" or cues_made(a)) and asked_to_hold(said_last(t), t.outcome) >= HOLD_BAR) {
+            hold_cue(d, f"#{id}", if cues_made(a) { json_str(a, "cue.0.why", why) } else { why }, if cues_made(a) { json_str(a, "cue.0.icon", "") } else { "" });
+        }
     }
     // a thing of theirs just made (a list, an event, a person) is what the answer is about
     if k == "put" and w.ok and changed == 0 and t.pin == "" and not t.unasked and cue_kind(json_str(a, "kind", "")) {

@@ -1,6 +1,6 @@
 # 0029 The screen widens
 
-Status: accepted; pins built, as widgets, learned and kept fresh (2026-12-18); spreads and the whole screen not yet (docs/morning.html shows them)
+Status: accepted; revised by ADR 0046 (a pin is only for what kin keeps up to date, their own things are cues); pins built, as widgets, learned and kept fresh (2026-12-18); spreads and the whole screen not yet (docs/morning.html shows them)
 
 ## Context
 

@@ -3,7 +3,7 @@
 Status: accepted, built (on Vow v0.43.0: `page uses Net("api.openai.com/v1/realtime"), Microphone`, one WebSocket, no
 WebRTC in an app's page)
 Scope: voice.vow (`voice_instructions`, `voice_session`, `voice_answer`), main.vow `voice_key`, ui/voice.js, ui/mic.js,
-the mic bottom right
+the mic bottom left
 
 ## Context
 
@@ -26,7 +26,7 @@ program says so (Vow names the page's hosts and its use of the microphone on the
 ## Consequences
 
 - An OpenAI key is needed to talk; without one the mic says so and the line still works.
-- The mic sits bottom right, across from the cog, always in reach; Esc or a second click ends the call.
+- The mic sits bottom left, beside the cog (ADR 0045), always in reach; Esc or a second click ends the call.
 - The voice asks kin once per request, and never over a turn in hand.
 - kin's answer is said as it forms: each whole sentence goes to the voice as soon as kin writes it, said word for
   word outside the conversation, so speech starts long before the answer is finished. Talking over it stops it.

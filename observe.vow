@@ -1,0 +1,111 @@
+// Observations (ADR 0045): what kin noticed them doing on their Mac, a line each, kept two days and then gone. Lines
+// that serve one purpose make a stretch, which the look itself names, so many lines read as a few things done.
+import "store";
+
+// how long a line is kept, how long a stretch can pause and still be the same one, and how long "still doing it" can
+// go unseen and still be true (minutes)
+pub const OBSERVED_KEPT: i64 = 2880;
+const STRETCH_PAUSE: i64 = 180;
+const STILL_PAUSE: i64 = 10;
+// how many of the latest stretches a look chooses among
+const STRETCHES_NEAR: i64 = 14;
+
+// when a line begins, and how long it was still so, in SQL
+fn line_at() -> str { return "json_extract(body, '$.at')"; }
+fn line_til() -> str { return "coalesce(json_extract(body, '$.til'), json_extract(body, '$.at'))"; }
+
+// keep one line of what they are doing, and let go of those past their two days
+pub fn observe(d: i64, now: str, app: str, doing: str, stretch: str) uses Db, Alloc {
+    put_doc(d, "noticed", f"{{\"at\": {json_quote(now[0..16])}, \"app\": {json_quote(app)}, \"doing\": {json_quote(doing)}, \"stretch\": {json_quote(stretch)}}}");
+    db_exec(d, f"DELETE FROM docs WHERE kind = 'noticed' AND {line_at()} < strftime('%Y-%m-%d %H:%M', ?, '-{OBSERVED_KEPT} minutes')", list_of([now]));
+}
+
+// they are still doing what the last line says, so it lasts until now; false when that line is too old to stretch
+pub fn still_observed(d: i64, now: str) -> bool uses Db {
+    return db_exec(d, f"UPDATE docs SET body = json_set(body, '$.til', ?) WHERE id = (SELECT id FROM docs WHERE kind = 'noticed' ORDER BY {line_at()} DESC, id DESC LIMIT 1) AND (julianday(?) - julianday({line_til()})) * 1440 <= {STILL_PAUSE}", list_of([now[0..16], now]))
+        and db_changes(d) == 1;
+}
+
+// the stretches of the last three hours, latest first, one a line, for a look to say which one this is
+pub fn stretches_near(d: i64, now: str) -> str uses Db(read), Alloc {
+    let rows = db_query(d, f"SELECT json_extract(body, '$.stretch') AS name, max({line_til()}) AS til, group_concat(DISTINCT json_extract(body, '$.app')) AS apps FROM docs WHERE kind = 'noticed' AND coalesce(json_extract(body, '$.stretch'), '') <> '' AND (julianday(?) - julianday({line_til()})) * 1440 < {STRETCH_PAUSE} GROUP BY lower(name) ORDER BY til DESC LIMIT {STRETCHES_NEAR}", list_of([now]));
+    var out = "";
+    for i in 0..json_len(rows, "") {
+        out += f"- {json_str(rows, f"{i}.name", "")} (in {json_str(rows, f"{i}.apps", "")}, last at {json_str(rows, f"{i}.til", "")[11..16]})\n";
+    }
+    return if out == "" { "none yet" } else { out.trim() };
+}
+
+// everything observed, as stretches, latest first: [{name, since, til, apps, lines}], lines being JSON of its own,
+// [{id, at, app, doing}]. The same name after a long pause is another stretch; a line with none goes by its app
+pub fn stretches(d: i64) -> str uses Db(read), Alloc {
+    return db_query(d, f"WITH l AS (SELECT id, {line_at()} AS since, {line_til()} AS til, json_extract(body, '$.app') AS app, json_extract(body, '$.doing') AS doing, coalesce(nullif(json_extract(body, '$.stretch'), ''), 'In ' || json_extract(body, '$.app')) AS name FROM docs WHERE kind = 'noticed'), "
+        + f"g AS (SELECT *, CASE WHEN (julianday(since) - julianday(lag(til) OVER (PARTITION BY lower(name) ORDER BY since, id))) * 1440 < {STRETCH_PAUSE} THEN 0 ELSE 1 END AS fresh FROM l), "
+        + "s AS (SELECT *, sum(fresh) OVER (PARTITION BY lower(name) ORDER BY since, id) AS run FROM g ORDER BY since DESC, id DESC) "
+        + "SELECT name, min(since) AS since, max(til) AS til, group_concat(DISTINCT app) AS apps, json_group_array(json_object('id', id, 'at', since, 'app', app, 'doing', doing)) AS lines FROM s GROUP BY lower(name), run ORDER BY max(til) DESC, max(id) DESC", list(str));
+}
+
+// forget these lines (a JSON list of ids) whole, no earlier copy kept; gives what they were, for put_back
+pub fn unobserve(d: i64, ids: str) -> str uses Db, Alloc {
+    if json_len(ids, "") == 0 { return "[]"; }
+    let were = db_query(d, "SELECT body FROM docs WHERE kind = 'noticed' AND id IN (SELECT value FROM json_each(?)) ORDER BY id", list_of([ids]));
+    db_exec(d, "DELETE FROM docs WHERE kind = 'noticed' AND id IN (SELECT value FROM json_each(?))", list_of([ids]));
+    return were;
+}
+
+// the lines a moment ago forgotten, back as they were
+pub fn put_back(d: i64, were: str) uses Db, Alloc {
+    for i in 0..json_len(were, "") {
+        let body = json_str(were, f"{i}.body", "");
+        if json_str(body, "doing", "") != "" { put_doc(d, "noticed", body); }
+    }
+}
+
+// whether kin still has a line saying this
+pub fn observed(d: i64, doing: str) -> bool uses Db(read), Alloc {
+    return json_len(db_query(d, "SELECT id FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.doing') = ? LIMIT 1", list_of([doing])), "") > 0;
+}
+
+// a morning of made-up lines, one of them past its two days
+fn observed_morning() -> i64 uses Db, Alloc {
+    let d = store_open(":memory:");
+    observe(d, "2026-12-19 08:00:00", "Safari", "reading about bread", "");
+    observe(d, "2026-12-21 09:00:00", "Mail", "reading Ruth's email", "Planning Saturday with Ruth");
+    observe(d, "2026-12-21 09:05:00", "Maps", "looking up the way", "planning saturday with Ruth");
+    observe(d, "2026-12-21 09:10:00", "Numbers", "adding up tiles", "Budgeting the kitchen");
+    return d;
+}
+
+example "lines become stretches" {
+    let d = observed_morning();
+    let got = stretches(d);
+    check json_len(got, "") == 2;    // the old line is gone; a name in other letters is the same stretch
+    check json_str(got, "0.name", "") == "Budgeting the kitchen";
+    check json_str(got, "1.since", "") == "2026-12-21 09:00" and json_str(got, "1.til", "") == "2026-12-21 09:05";
+    check json_str(json_str(got, "1.lines", "[]"), "0.doing", "") == "looking up the way";    // latest first
+    check json_len(json_str(got, "1.lines", "[]"), "") == 2;
+    check stretches_near(d, "2026-12-21 09:12:00").starts_with("- Budgeting the kitchen (in Numbers, last at 09:10)");
+    check stretches_near(d, "2026-12-21 13:00:00") == "none yet";
+    observe(d, "2026-12-21 15:00:00", "Mail", "writing to Ruth", "Planning Saturday with Ruth");
+    check json_len(stretches(d), "") == 3;    // hours later, it is another stretch
+    observe(d, "2026-12-21 15:01:00", "Mail", "sorting the inbox", "");
+    check json_str(stretches(d), "0.name", "") == "In Mail";
+}
+
+example "still doing it lasts until now, but not over a long pause" {
+    let d = observed_morning();
+    check still_observed(d, "2026-12-21 09:18:00");
+    check json_str(stretches(d), "0.til", "") == "2026-12-21 09:18";
+    check not still_observed(d, "2026-12-21 10:00:00");
+}
+
+example "forgotten lines go, and can be put back" {
+    let d = observed_morning();
+    let id = json_i64(json_str(stretches(d), "0.lines", "[]"), "0.id", 0);
+    let were = unobserve(d, f"[{id}]");
+    check json_len(stretches(d), "") == 1 and not observed(d, "adding up tiles");
+    check json_len(db_query(d, "SELECT id FROM versions", list(str)), "") == 0;    // no earlier copy
+    put_back(d, were);
+    check json_len(stretches(d), "") == 2 and observed(d, "adding up tiles");
+    check unobserve(d, "not json") == "[]" and json_len(stretches(d), "") == 2;
+}

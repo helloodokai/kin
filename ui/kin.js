@@ -85,6 +85,7 @@ function settle() {
 }
 
 async function go(input, picture = "") {
+  Observed.close();
   Blocks.stopEyes();
   pin();
   forget();
@@ -764,7 +765,7 @@ async function perchAsked() {
 setInterval(perchAsked, 700);
 
 // watching (ADR 0032): while they work in other apps kin's screen is quieter and the thread says what kin sees them
-// doing; each look cues what in view is theirs, greeted by the flock, and pins what they will want. Back
+// doing; what is new goes into the footprints as an observation, and what they will want is pinned. Back
 // in kin, the room rises to meet them, ready
 let elsewhere = false;
 function goneAway() {
@@ -783,9 +784,9 @@ function cameBack() {
 addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) goneAway(); }, 400));
 addEventListener("focus", cameBack);
 function looked(m) {
+  if (m.fresh) Observed.saw(kin.at());
   if (!elsewhere) return;
   if (m.watched) note(`watching · ${m.watched}${m.app ? `, in ${m.app}` : ""}`);
-  if (m.cue) keepCues(true);
   if (m.pin) keepPins();
 }
 
@@ -1106,11 +1107,12 @@ function tempered(m) {
 const PLACES = {
   pins: () => pinsEl, cues: () => cuesEl, settings: () => document.getElementById("cog"),
   voice: () => document.getElementById("voice"), box: () => document.getElementById("composer"),
-  thread: () => document.getElementById("thread"),
+  thread: () => document.getElementById("thread"), observations: () => document.getElementById("footprints"),
 };
 const PLACE_WORDS = { pin: "pins", pinned: "pins", cue: "cues", mind: "cues", setting: "settings", cog: "settings",
   gear: "settings", preferences: "settings", mic: "voice", microphone: "voice", audio: "voice", talk: "voice", speak: "voice",
-  type: "box", write: "box", ask: "box", composer: "box", conversation: "thread", gist: "thread" };
+  type: "box", write: "box", ask: "box", composer: "box", conversation: "thread", gist: "thread",
+  observation: "observations", observed: "observations", noticed: "observations", footprints: "observations", footprint: "observations" };
 const QUIET_WORDS = new Set(["my", "the", "a", "an", "is", "where", "show", "me", "pin", "pins", "cue", "cues", "of", "for", "in", "on", "that", "this", "one"]);
 const wordsOf = (s) => String(s || "").toLowerCase().split(/[^a-z0-9°]+/).filter(Boolean);
 function placeOf(said) {
@@ -1437,6 +1439,9 @@ addEventListener("settings", () => {
   kin.dash(...kin.at());
 });
 
+// what kin has noticed opens over the answer, or goes: the flock is quickly out of the way of the words there now
+addEventListener("observing", () => { outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
+
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
 let pointer = { x: -999, y: -999, at: 0 };
@@ -1445,7 +1450,8 @@ function aside(drift = false) {
   if (kin.sweeping()) return;    // it is carrying an answer away, and knows where it goes after
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
@@ -1569,6 +1575,7 @@ document.getElementById("note").addEventListener("click", giveUp);
 // an opened cue closes on Esc, or on a click anywhere but it and the cues
 document.addEventListener("pointerdown", (ev) => { if (recalling && !recallEl.contains(ev.target) && !cuesEl.contains(ev.target) && !pinsEl.contains(ev.target)) outOfMind(); });
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && Observed.open) return Observed.close();
   if (ev.key === "Escape" && recalling) return outOfMind();
   if (ev.key === "Escape" && holding) return release();
   if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) clearAnswer();
@@ -1836,7 +1843,7 @@ async function showHeld(svg, asked) {
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
   stage.classList.add("behind");
   kin.form(await Formations.matrix(svg, innerWidth / 2, innerHeight / 2, room, 46));
-  await (asked ? looked() : Promise.race([looked(), wait(OFFERED)]));
+  await (asked ? lookedOver() : Promise.race([lookedOver(), wait(OFFERED)]));
   kin.form(null);
   stage.classList.remove("behind");
   aside();
@@ -1844,7 +1851,7 @@ async function showHeld(svg, asked) {
 // a formation they asked to see stays until they move on: a key, a click or a touch, after it has had a few seconds
 // to form and be seen, and never longer than LOOKED_MAX
 const LOOKED_MIN = 4000, LOOKED_MAX = 20000;
-function looked() {
+function lookedOver() {
   return new Promise((done) => {
     const from = performance.now(), evs = ["keydown", "pointerdown", "wheel"];
     const end = () => { evs.forEach((e) => removeEventListener(e, moved, true)); clearTimeout(cap); done(); };

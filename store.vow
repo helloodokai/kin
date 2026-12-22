@@ -9,7 +9,7 @@ pub const GRACE_DAYS: i64 = 30;
 // The store knows its version (SQLite's user_version) and moves itself forward when it is opened, one step per
 // version, all in one transaction (ADR 0017). A store that already holds documents is first copied whole beside
 // it, as kin-before-vN.db, so a move can never lose what was kept.
-pub const STORE_VERSION: i64 = 8;
+pub const STORE_VERSION: i64 = 9;
 
 pub fn store_open(path: str) -> i64 uses Db {
     let db = db_open(path);
@@ -95,6 +95,10 @@ fn store_step(db: i64, v: i64) -> bool uses Db {
         // hand stays there, each once, and how many fit the window is no longer asked
         return db_exec(db, "INSERT INTO docs(kind, body) SELECT 'cue', json_remove(c.value, '$.at') FROM docs s, json_each(CASE WHEN json_valid(s.body) THEN json_extract(s.body, '$.cues') ELSE '[]' END) c WHERE s.id = (SELECT max(id) FROM docs WHERE kind = 'state') AND json_extract(c.value, '$.key') NOT IN (SELECT json_extract(body, '$.key') FROM docs WHERE kind = 'cue')", list(str))
             and db_exec(db, "DELETE FROM docs WHERE kind = 'room'", list(str));
+    }
+    if v == 9 {
+        // a pin with a web page of its own is no clock: kin had made clocks of some it looked up, which emptied them
+        return db_exec(db, "UPDATE docs SET body = json_set(body, '$.clock', '', '$.ask', json_extract(body, '$.what')) WHERE kind = 'pin' AND json_valid(body) AND coalesce(json_extract(body, '$.clock'), '') != '' AND coalesce(json_extract(body, '$.link'), '') != ''", list(str));
     }
     return false;
 }

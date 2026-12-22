@@ -7,6 +7,8 @@ import "things";
 pub const PIN_MAX: i64 = 16;
 // how old, in minutes, a pin from the world may get before it is looked up again
 pub const PIN_FRESH: i64 = 15;
+// the most lines a pin that is several things (headlines, scores, trains) keeps
+pub const PIN_LINES: i64 = 5;
 // the most of a picture a pin keeps; a bigger one is left out
 pub const PIN_SVG_MAX: i64 = 20000;
 
@@ -72,10 +74,15 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_str(pin_merged("{\"what\": \"clock\", \"clock\": \"here\"}", "{\"what\": \"clock\", \"ask\": \"the time now\"}", "22:06"), "ask", "x") == ""
   example json_bool(pin_merged("{\"what\": \"w\", \"held\": true}", "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "held", false)
   example not json_bool(pin_merged("", "{\"what\": \"w\", \"held\": true}", "09:00"), "held", false)
+  example json_str(pin_merged("", "{\"what\": \"news\", \"value\": \"Bridge opens\", \"lines\": [{\"text\": \"Bridge opens\", \"link\": \"https://example.com/a\"}]}", "09:00"), "lines.0.link", "") == "https://example.com/a"
+  example json_str(pin_merged("", "{\"what\": \"news\", \"value\": \"4 stories\", \"lines\": [{\"text\": \"Bridge opens\", \"link\": \"https://example.com/a\"}, {\"text\": \"Rain\", \"link\": \"https://example.com/b\"}]}", "09:00"), "value", "") == "Bridge opens"
+  example json_len(pin_merged("{\"what\": \"news\", \"value\": \"a\", \"lines\": [{\"text\": \"a\", \"link\": \"\"}]}", "{\"what\": \"news\", \"value\": \"b\"}", "09:00"), "lines") == 0
+  example json_len(pin_merged("{\"what\": \"news\", \"value\": \"a\", \"lines\": [{\"text\": \"a\", \"link\": \"\"}]}", "{\"what\": \"news\", \"icon\": \"radio\"}", "09:00"), "lines") == 1
+  example json_str(pin_merged(pin_body("news", "", "the BBC headlines", "a", "", "08:00"), "{\"what\": \"news\", \"ask\": \"the BBC headlines, in full\", \"value\": \"b\"}", "09:00"), "ask", "") == "the BBC headlines"
   example json_i64(pin_merged("{\"what\": \"w\", \"held\": true, \"place\": 2}", "{\"what\": \"w\", \"place\": 9}", "09:00"), "place", 0) == 2
 {
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
-    let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), picked(kept, given, "ask"), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
+    let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), asked_plainly(picked(kept, given, "ask")), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
     let link = pin_link(json_str(given, "link", ""));
     let until = json_str(given, "until", "").trim();
     let size = pin_size(picked(kept, given, "size"));
@@ -90,8 +97,45 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
     let clock = if given_clock != "" { given_clock } else { json_str(kept, "clock", "") };
     let with_clock = with_field(if clock == "" { with_until } else { set_field(set_field(set_field(with_until, "ask", "\"\""), "value", "\"\""), "line", "\"\"") }, "clock", json_quote(clock));
     // held open is the person's alone: kept as it was, never set by what kin gives
-    let with_held = with_field(with_clock, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
+    // the lines it opens to go with the reading they came with: a newer reading without any has none
+    let lines = pin_lines_of(given);
+    let kept_lines = if json_str(given, "value", "").trim() == "" and clock == "" { json_raw(kept, "lines") } else { "" };
+    let with_lines = if lines != "[]" { with_field(with_clock, "lines", lines) } else if kept_lines != "" { with_field(with_clock, "lines", kept_lines) } else { with_clock };
+    // several things with pages of their own are shown by the first of them, not by a count or what they are about
+    let first = pin_first(lines);
+    let shown = if first == "" { with_lines } else { set_field(set_field(with_lines, "value", json_quote(first)), "line", "\"\"") };
+    let with_held = with_field(shown, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
     return with_field(with_held, "place", f"{json_i64(kept, "place", 0)}");
+}
+
+// what looks a pin up, without what opening it in kin adds to it
+fn asked_plainly(ask: str) -> str {
+    let a = ask.trim();
+    return if a.ends_with(", in full") { a[0..a.len - 9] } else { a };
+}
+
+// the first of a pin's lines, when they are things with pages of their own (headlines, matches), else ""
+fn pin_first(lines: str) -> str uses Alloc
+  example pin_first("[{\"text\": \"Bridge opens\", \"link\": \"https://example.com/a\"}, {\"text\": \"Rain\", \"link\": \"https://example.com/b\"}]") == "Bridge opens"
+  example pin_first("[{\"text\": \"10:00 rain\", \"link\": \"\"}, {\"text\": \"11:00 dry\", \"link\": \"\"}]") == ""
+  example pin_first("[]") == ""
+{
+    if json_len(lines, "") < 2 or json_str(lines, "0.link", "") == "" or json_str(lines, "1.link", "") == "" { return ""; }
+    return json_str(lines, "0.text", "");
+}
+
+// the lines a pin given opens to, as they are kept: [{text, link}], at most PIN_LINES, a link only to a web page
+fn pin_lines_of(given: str) -> str uses Alloc
+  example pin_lines_of("{\"lines\": [{\"text\": \" Bridge opens \", \"link\": \"javascript:x\"}, {\"text\": \"\"}, \"Rain later\"]}") == "[{\"text\": \"Bridge opens\", \"link\": \"\"}, {\"text\": \"Rain later\", \"link\": \"\"}]"
+  example pin_lines_of("{\"value\": \"9°\"}") == "[]"
+{
+    var out = list(str);
+    for i in 0..json_len(given, "lines") {
+        let text = json_str(given, f"lines.{i}.text", json_str(given, f"lines.{i}", "")).trim();
+        if text == "" or out.len >= PIN_LINES { continue; }
+        out.push(f"{{\"text\": {json_quote(text)}, \"link\": {json_quote(pin_link(json_str(given, f"lines.{i}.link", "")))}}}");
+    }
+    return f"[{join(out, ", ")}]";
 }
 
 // what a clock pin keeps: "here" for the person's own time, a time zone's name for a place's, "" for neither

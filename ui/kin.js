@@ -440,7 +440,7 @@ async function keepPins() {
       el = pinThing(p); pinsGlide(() => pinsEl.append(el)); el.getBoundingClientRect(); el.classList.add("on");
       if (pinsKnown && pinPicture(p)) pinFormation(el, pinPicture(p));
     }
-    if (p.stale) freshen(p);
+    if (p.stale || p.again) freshen(p, p.again);
   }
   pinsOrder = items.map((p) => String(p.id));
   pinsInOrder();
@@ -566,24 +566,48 @@ function pinToMind(el) {
   const p = el.p;
   markMinded(el);
   recallEl.className = "pinned";
-  const parts = [Blocks.el("p", "why", p.what), Blocks.el("p", "title", el.querySelector(".v").textContent)];
-  const line = pinReads(p).line;
-  if (line) parts.push(Blocks.el("p", "facts", line));
+  recallEl.classList.toggle("looking", freshening.has(p.id));
+  const reads = pinReads(p), lines = p.lines || [];
+  const parts = [Blocks.el("p", "why", p.what)];
+  // several things (headlines, scores) are read as themselves, the first the largest; what the edge shows is said
+  // above them only when it is something else
+  if (!lines.length || !lines.some((l) => l.text === reads.value)) parts.push(Blocks.el("p", "title", reads.value));
+  if (reads.line) parts.push(Blocks.el("p", "facts", reads.line));
+  if (lines.length) parts.push(pinLines(lines));
   if (p.link) {
     const from = Blocks.el("a", "from", new URL(p.link, location.href).hostname.replace(/^www\./, ""));
     from.href = p.link;
     from.addEventListener("click", (ev) => { ev.preventDefault(); window.open(p.link); });
     parts.push(from);
   }
+  if (p.ask && p.at) parts.push(Blocks.el("p", "looked", lookedWords(p)));
   const nav = Blocks.el("nav", "choices");
   nav.append(
     choice("drop", `Take ${p.what} down`, () => takeDown(el)),
+    ...(p.ask ? [choice("again", `Refresh ${p.what}`, () => freshen(p, true))] : []),
     p.held ? choice("rest", `Put ${p.what} back`, () => holdPin(el, false)) : choice("hold", `Keep ${p.what} open`, () => holdPin(el, true)),
     Blocks.el("span", "gap"),
     choice("open", "Open in kin", () => { outOfMind(); openPin(el); }),
     choice("shut", "Close", outOfMind));
   parts.push(nav);
   placeRecall(el, parts, "right");
+}
+// the things a pin is, each opening its own page
+function pinLines(lines) {
+  const ul = Blocks.el("ul", "lines");
+  for (const l of lines) {
+    const li = Blocks.el("li");
+    const words = Blocks.el(l.link ? "a" : "span", "", l.text);
+    if (l.link) { words.href = l.link; words.addEventListener("click", (ev) => { ev.preventDefault(); window.open(l.link); }); }
+    li.append(words); ul.append(li);
+  }
+  return ul;
+}
+// when a pin was last looked up, and whether the last try came back with nothing
+function lookedWords(p) {
+  const [day, time] = p.at.split("T");
+  const when = day === clock().now.slice(0, 10) ? time : `${new Date(p.at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+  return missed.has(p.id) ? `couldn’t refresh it just now, this is from ${when}` : `as of ${when}`;
 }
 // opened in kin: asked for again, in full
 function openPin(el) {
@@ -612,6 +636,8 @@ function pinDressed(el, p) {
   pinInk(el);
   const face = pinReads(p);
   el.querySelector(".v").textContent = face.value;
+  // a headline is words to read, not a figure: smaller, and over two lines
+  el.classList.toggle("told", !p.clock && !p.until && face.value.length > 24);
   el.querySelector(".s").textContent = face.line;
 }
 // what a pin says now: a clock its time and day, where it is; a timer what is left; anything else as last looked up
@@ -651,9 +677,12 @@ function pinNow(el, p) {
   const v = el.querySelector(".v");
   const same = p.clock ? el.dataset.clock === p.clock
     : !el.dataset.clock && (p.until ? el.dataset.until === p.until : v.textContent === p.value) && (el.p.line || "") === (p.line || "");
+  // what it opens to is kept in step even when what the edge shows has not changed
+  const inside = same && (JSON.stringify(el.p.lines) !== JSON.stringify(p.lines) || el.p.at !== p.at);
+  if (inside) { el.p = p; if (recalling === el) pinToMind(el); }
   if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
   el.classList.add("changing");
-  setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); }, 320);
+  setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); if (recalling === el) pinToMind(el); }, 320);
 }
 // how long is left until a time, as a clock reads it: 24:13, or 1:02:09; past a day, in days and hours (1d 14h);
 // 0:00 once it has passed
@@ -700,12 +729,17 @@ setInterval(() => {
 // with nothing on screen but the pin catching its breath
 // when each pin was last looked up here, so one that comes back with nothing waits before it is tried again
 const freshened = new Map();
-async function freshen(p) {
-  if (freshening.has(p.id) || Date.now() - (freshened.get(p.id) || 0) < 120000) return;
+// the pins whose last look came back with nothing
+const missed = new Set();
+// asked for (the refresh on an open pin, or in words) it is looked up at once, however lately it was
+async function freshen(p, asked) {
+  if (freshening.has(p.id) || (!asked && Date.now() - (freshened.get(p.id) || 0) < 120000)) return;
   freshening.add(p.id);
   freshened.set(p.id, Date.now());
+  const before = clock().now;
   const el = pinsEl.querySelector(`.pin[data-id="${p.id}"]`);
   if (el) el.classList.add("looking");
+  if (el && recalling === el) recallEl.classList.add("looking");
   let lane = 0;
   try {
     lane = Number(await vow.pin_fresh(p.id));
@@ -722,7 +756,12 @@ async function freshen(p) {
   if (lane) await vow.pin_done(lane);
   if (el) el.classList.remove("looking");
   freshening.delete(p.id);
-  keepPins();
+  if (el && recalling === el) recallEl.classList.remove("looking");
+  await keepPins();
+  // still as it was before this look: it says so where it is open, until one comes back
+  const stands = el && el.p.at === p.at && p.at < before;
+  if (stands) missed.add(p.id); else missed.delete(p.id);
+  if (stands && recalling === el) pinToMind(el);
 }
 keepPins();
 // an event pin reads its time from the clock, and one from the world grows old: looked at again each minute
@@ -848,6 +887,7 @@ const ICON = {
   shut: '<path d="m9 18 6-6-6-6"/>',
   open: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
   drop: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  again: '<path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5"/><path d="M20 3.5v5h-5"/>',
   hold: '<path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/>',
   rest: '<path d="M19 3H5"/><path d="M12 21V7"/><path d="m6 15 6 6 6-6"/>',
 };

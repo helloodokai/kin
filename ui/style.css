@@ -686,6 +686,8 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #pins .pin.on:hover .words, #pins .pin.on:focus-within .words, #pins .pin.on.done .words, #pins .pin.on.pointed .words { opacity: 1; filter: none; transform: none;
   transition: opacity .4s ease .06s, filter .4s ease .06s, transform .5s cubic-bezier(.2, .7, .2, 1) .06s; }
 #pins .pin.minded .words { opacity: 0 !important; }
+/* one opened takes the room its words need: those held open beside it step back until it closes */
+#pins:has(.pin.minded) .pin.on.held .words { opacity: 0; filter: blur(4px); }
 /* held open: at the top of the edge, its words always showing, a little apart from the pins at rest below it */
 #pins .pin.on.held { opacity: 1; }
 #pins .pin.on.held .words { opacity: 1; filter: none; transform: none;
@@ -704,6 +706,8 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #pins .pin.held.lifted .face { transform: scale(1.12); transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
 #pins .k { font-size: 12px; letter-spacing: .02em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #pins .v { font-size: 18px; font-weight: 300; line-height: 1.25; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#pins .pin.told .v { font-size: 15px; font-weight: 400; line-height: 1.35; white-space: normal; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 /* the line that makes it a peek: up to two lines, balanced, never cut mid-word */
 #pins .s { margin-top: 1px; font-size: 13px; line-height: 1.4; color: var(--soft); max-width: 100%; text-wrap: balance;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -720,6 +724,15 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #recall.pinned.on { transform: none; }
 #recall.pinned .title { font-size: 26px; font-weight: 300; }
 #recall.pinned .why { margin-bottom: 6px; font-size: 13px; }
+/* the things a pin is (headlines, scores), each its own line and its own page, with no marks between them but space */
+#recall.pinned .lines { margin-top: 6px; font-size: 15px; line-height: 1.4; opacity: 1; }
+#recall.pinned .lines li { padding: 0; margin-top: 11px; text-wrap: balance; }
+#recall.pinned .lines li::before { content: none; }
+#recall.pinned .lines a { color: inherit; text-decoration: none; transition: color .25s ease; }
+#recall.pinned .lines a:hover, #recall.pinned .lines a:focus-visible { color: var(--accent); outline: none; }
+#recall.pinned .looked { margin-top: 10px; font-size: 13px; color: var(--soft); }
+#recall.pinned .from + .looked { margin-top: 2px; }
+#recall.pinned.looking > :not(.why):not(.choices) { animation: pin-looking 2.4s ease-in-out infinite; }
 #recall .from { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--soft); text-decoration: none; }
 #recall .from:hover { color: var(--ink); }
 /* while the flock holds a formation they asked to see, the words step back */

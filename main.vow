@@ -751,8 +751,8 @@ fn type_into(app: str, text: str) -> bool uses Control {
 // what came of a look: a fact they will want is pinned, a rare offer is told
 // as Kin (in quiet hours it only waits in the perch: an offer can always wait for the morning), and kin's own
 // screen hears it all, so it is ready when they come back
-fn came_of_look(d: i64, got: str) uses Db, Clock, Notify, Ui {
-    if json_len(got, "pin") > 0 { pins_from(d, set_field(got, "unpin", "[]"), now_local()); }
+fn came_of_look(d: i64, got: str) uses Db, Clock, Notify, Ui, Model {
+    if json_len(got, "pin") > 0 { pins_from(d, set_field(pins_told(d, got), "unpin", "[]"), now_local()); }
     let offer = json_str(got, "offer", "");
     if offer != "" and not quiet_now(d) { notify("kin", offer); }
     if json_has(got, "doing") { page_send(f"{{\"watched\": {json_quote(json_str(got, "doing", ""))}, \"app\": {json_quote(json_str(got, "app", ""))}, \"fresh\": {if json_bool(got, "fresh", false) { "true" } else { "false" }}, \"pin\": {json_len(got, "pin")}}}"); }
@@ -2162,7 +2162,7 @@ fn does_with(a: str) -> str uses Alloc
     if act == "save" { out.push(f"saves a file: {json_str(a, "name", "")}"); }
     if act == "show" { out.push(f"shows them: #{json_i64(a, "doc", 0)}"); }
     if act == "ask" { out.push(f"asks them, with a form: {json_str(a, "title", "")}"); }
-    for k in ["about", "pin", "unpin", "cue", "uncue", "forget", "undo"] {
+    for k in ["about", "pin", "unpin", "refresh", "cue", "uncue", "forget", "undo"] {
         if json_len(a, k) > 0 { out.push(f"{k}: {clip(json_raw(a, k), 400)}"); }
     }
     for k in ["colour", "flock", "point"] {
@@ -2929,6 +2929,9 @@ pub fn cues() -> str uses Db, Clock {
 
 // ---- pins (ADR 0029) ----
 
+// how sure the decision model must be that a pin is a clock
+const CLOCK_BAR: f64 = 0.5;
+
 // a pin's value that is not one yet: nothing, or a placeholder a model put in its place
 pub fn pin_unknown(value: str) -> bool uses Alloc
   example pin_unknown("")
@@ -2954,6 +2957,75 @@ pub fn pin_named(given: str) -> str uses Alloc
     return given;
 }
 
+// how sure the decision model is that a pin is the time itself, which the screen keeps right, and not something looked
+// up. A model has made clocks of pins that were not, and a clock shows nothing but the time
+fn tells_time(what: str, ask: str) -> f64 uses Model, Alloc
+  example tells_time("clock", "") > 0.5
+  example tells_time("clock", "the time now") > 0.5
+  example tells_time("tokyo", "what time it is in Tokyo") > 0.5
+  example tells_time("lisbon time", "") > 0.5
+  example tells_time("bbc news", "BBC News top headlines") < 0.5
+  example tells_time("bbc news", "") < 0.5
+  example tells_time("next train", "the next train to Leeds") < 0.5
+  example tells_time("weather", "the weather in Lisbon now") < 0.5
+{
+    return decide("Is this small thing on their screen a clock, there to show what time it is? A clock, or the time in a city: yes. News, weather, a score, a train, a price or anything else, even when it changes with time: no.",
+        f"It is called: {what}{if ask == "" { "" } else { f"\nWhat it shows: {ask}" }}");
+}
+
+// a step's pins, with clock set to no on each that is called a clock, or was made one, and is not
+fn pins_told(d: i64, a: str) -> str uses Db(read), Model {
+    if json_len(a, "pin") == 0 { return a; }
+    var out = list(str);
+    for i in 0..json_len(a, "pin") {
+        let given = pin_named(json_raw(a, f"pin.{i}"));
+        let word = pin_word(json_str(given, "what", ""));
+        let id = if word == "" { 0 } else { pin_id(d, word) };
+        let had = if id > 0 { json_str(get_doc(d, id), "body", "{}") } else { "{}" };
+        let clocked = pin_clock(json_str(given, "clock", "")) != "" or (json_str(had, "clock", "") != "" and (json_str(given, "ask", "") != "" or json_str(given, "value", "") != ""));
+        let ask = json_str(given, "ask", "");
+        out.push(if word != "" and clocked and tells_time(word, if ask != "" { ask } else { json_str(had, "ask", "") }) < CLOCK_BAR { set_field(given, "clock", "\"no\"") } else { given });
+    }
+    return set_field(a, "pin", f"[{join(out, ", ")}]");
+}
+
+// pins they asked to have looked up again now, by their words, or all of them: each is marked, and the page looks it up
+fn pins_again(d: i64, a: str) uses Db {
+    if json_len(a, "refresh") == 0 { return; }
+    let all = docs_of_kind(d, "pin", 50);
+    for i in 0..json_len(all, "") {
+        let id = json_i64(all, f"{i}.id", 0);
+        let body = json_str(get_doc(d, id), "body", "{}");
+        let what = json_str(body, "what", "");
+        var named = false;
+        for j in 0..json_len(a, "refresh") {
+            let word = pin_word(json_str(a, f"refresh.{j}", ""));
+            if word == "all" or word == what or pin_same(word, what) { named = true; }
+        }
+        if named and json_str(body, "ask", "") != "" { replace_doc(d, id, set_field(body, "again", "true")); }
+    }
+}
+
+example "pins asked to be looked up again are marked, and a news pin is never a clock" {
+    let d = store_open(":memory:");
+    let news = put_doc(d, "pin", "{\"what\": \"bbc news\", \"on\": \"\", \"ask\": \"BBC News top headlines\", \"value\": \"Bridge opens\", \"line\": \"\", \"at\": \"2026-12-18T08:00\"}");
+    let tea = put_doc(d, "pin", "{\"what\": \"tea\", \"until\": \"2026-12-18T08:05:00\"}");
+    pins_again(d, "{\"refresh\": [\"BBC News\"]}");
+    check json_bool(json_str(get_doc(d, news), "body", "{}"), "again", false);
+    pins_again(d, "{\"refresh\": [\"all\"]}");
+    check not json_bool(json_str(get_doc(d, tea), "body", "{}"), "again", false);
+    // looked up, it is marked no more; and called a clock, it still has its news
+    pins_from(d, "{\"pin\": [{\"what\": \"bbc news\", \"value\": \"Rain later\", \"clock\": \"no\"}]}", "2026-12-18T09:00");
+    let body = json_str(get_doc(d, news), "body", "{}");
+    check json_str(body, "value", "") == "Rain later" and json_str(body, "clock", "") == "" and json_str(body, "ask", "") == "BBC News top headlines";
+    check not json_bool(body, "again", false);
+    // one that was made a clock is news again once it is given some
+    replace_doc(d, news, "{\"what\": \"bbc news\", \"ask\": \"\", \"value\": \"\", \"clock\": \"here\"}");
+    pins_from(d, "{\"pin\": [{\"what\": \"bbc news\", \"ask\": \"BBC News top headlines\", \"value\": \"Bridge opens\", \"clock\": \"no\"}]}", "2026-12-18T10:00");
+    check json_str(json_str(get_doc(d, news), "body", "{}"), "value", "") == "Bridge opens";
+    db_close(d);
+}
+
 // a step's pin and unpin, kept: a pin given again by its word is that pin, freshened; past PIN_MAX on the right
 // edge the oldest go. A pin is for what kin keeps up to date, so one of their own things asked for as a pin is held as
 // a cue instead (ADR 0046); one pinned before that rule stays until it is taken down. A timer keeps a reminder at its end, so kin tells them it is up even when closed
@@ -2967,10 +3039,12 @@ fn pins_from(d: i64, a: str, at: str) uses Db {
             if pin_id(d, word) == 0 { hold_cue(d, on, "You asked me to keep it in view.", json_str(given, "icon", "")); }
             continue;
         }
-        let fixed = set_field(given, "on", "\"\"");
         // one already pinned under another word for the same thing (the weather in Manchester, twice) is that pin
         let id = if pin_id(d, word) > 0 { pin_id(d, word) } else { pin_asking(d, json_str(given, "ask", "")) };
-        let kept = if id > 0 { json_str(get_doc(d, id), "body", "{}") } else { "" };
+        let had = if id > 0 { json_str(get_doc(d, id), "body", "{}") } else { "" };
+        let no_clock = json_str(given, "clock", "") == "no";
+        let kept = if no_clock and had != "" { set_field(had, "clock", "\"\"") } else { had };
+        let fixed = set_field(if no_clock { set_field(given, "clock", "\"\"") } else { given }, "on", "\"\"");
         var tell = json_i64(kept, "tell", 0);
         let alarm = pin_alarm(word, json_str(given, "until", "").trim());
         if alarm != "" {
@@ -3094,7 +3168,7 @@ pub fn pins(now: str) -> str uses Db, Clock {
         let face = pin_now(d, body, today);
         // one pinned before it was looked up (nothing to show yet) is looked up at once
         let stale = json_str(body, "on", "") == "" and (pin_stale(json_str(body, "ask", ""), json_str(body, "at", ""), now) or (json_str(body, "ask", "") != "" and pin_unknown(json_str(body, "value", "")) and json_str(body, "until", "") == ""));
-        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}, \"held\": {if json_bool(body, "held", false) { "true" } else { "false" }}, \"place\": {json_i64(body, "place", 0)}, \"clock\": {json_quote(json_str(body, "clock", ""))}}}");
+        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}, \"again\": {if json_bool(body, "again", false) { "true" } else { "false" }}, \"at\": {json_quote(json_str(body, "at", ""))}, \"lines\": {if json_has(body, "lines") { json_raw(body, "lines") } else { "[]" }}, \"held\": {if json_bool(body, "held", false) { "true" } else { "false" }}, \"place\": {json_i64(body, "place", 0)}, \"clock\": {json_quote(json_str(body, "clock", ""))}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -3139,6 +3213,7 @@ pub fn pins_arranged(ids: str) -> bool uses Db {
 pub fn pin_fresh(id: i64) -> i64 uses Db {
     let d = open();
     let body = json_str(get_doc(d, id), "body", "{}");
+    if json_bool(body, "again", false) { replace_doc(d, id, set_field(body, "again", "false")); }
     let lane_id = if json_str(get_doc(d, id), "kind", "") == "pin" and json_str(body, "ask", "") != "" { put_doc(d, "away", "{\"state\": \"{}\", \"growing\": \"\"}") } else { 0 };
     db_close(d);
     return lane_id;
@@ -4371,7 +4446,7 @@ fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Cloc
     // unasked, the request is what they often ask, and the bar for speaking is high
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
-    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now (the time itself is never looked up: pin [{{what: {t.pin}, clock}}], and it stays right by itself), and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
+    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
     let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
@@ -4506,7 +4581,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         if not t.unasked { cues_from(d, a, said_last(t), t.outcome); }
     }
     // keeping a pin fresh, the one pin it gives is that pin, whatever word it calls it
-    pins_from(d, if t.pin != "" and json_len(a, "pin") == 1 { set_field(a, "pin", f"[{set_field(json_raw(a, "pin.0"), "what", json_quote(t.pin))}]") } else { a }, t.at);
+    let pinned = pins_told(d, if t.pin != "" and json_len(a, "pin") == 1 { set_field(a, "pin", f"[{set_field(set_field(json_raw(a, "pin.0"), "what", json_quote(t.pin)), "ask", json_quote(t.outcome))}]") } else { a });
+    pins_from(d, pinned, t.at);
+    if t.pin == "" { pins_again(d, a); }
     learn_about(d, a, t.settling, t.outcome, day_of(t.now, now_local()));
     // learned notes wait for the work to succeed: a turn that failed must not teach the next one
     for n in lines_at(a, "learned") { t.pending.push(n); }

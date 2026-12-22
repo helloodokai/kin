@@ -125,7 +125,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // only kin's own flock opens as the mark; the small ones (offshoots, the perch's) are just flock
   let fe = mark ? 1 : 0;
   const born = performance.now(), MARK_MS = 4600;
-  // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the Shoal has parted
+  // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the flock has parted
   let fields = null, filling = -1, f = 0;
   // a formation: the dots it forms on the screen ([[x, y]] in window pixels, from formations.js), and how far it has formed
   let figure = null, g = 0;
@@ -310,7 +310,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
         const ex = cx + (qx - hx) * dpr + 0.35 * dpr * Math.sin(t * 0.7 + p.s * 40), ey = cy + (qy - hy) * dpr + 0.35 * dpr * Math.cos(t * 0.6 + p.s * 31);
         gx += (ex - gx) * g; gy += (ey - gy) * g;
       }
-      // tending a form: the Shoal parts into faint lines of motes, one drifting just under each field, the one
+      // tending a form: the flock parts into faint lines of motes, one drifting just under each field, the one
       // being filled a little fuller
       let mine = 1;
       if (f > 0.001 && fields) {

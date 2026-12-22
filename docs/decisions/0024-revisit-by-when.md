@@ -1,7 +1,7 @@
 # 0024: Revisit by when: kin remembers when, as a person does
 
 Status: accepted
-Scope: the trail (`leave_trail`, `trail_for`, `lately`), revisit (`past_thread`, `back_when`, `within`), a new `Ask.LookBack`; the Shoal's remembering; docs/foundation.md F7.1
+Scope: the trail (`leave_trail`, `trail_for`, `lately`), revisit (`past_thread`, `back_when`, `within`), a new `Ask.LookBack`; the flock's remembering; docs/foundation.md F7.1
 
 ## Context
 
@@ -42,7 +42,7 @@ actually said.
 - A trail line costs one embedding, as now, and more storage for the full words.
 - "moment" stays the name of a picture way and "recall" the asking what kin keeps; the new word is **look back**,
   and revisit gains time.
-- The Shoal is seen to remember: thinking back it turns slowly the other way, each mote drawn in and out again in
+- The flock is seen to remember: thinking back it turns slowly the other way, each mote drawn in and out again in
   its own time (**remembering**), before it answers or says its words again.
 - "Find out what John thinks about this House of Lords stuff" is not a look back: it reads John's words from the
   person's mail and messages, through doors and abilities, as an offshoot. Looking back is kin's own memory of

@@ -1876,7 +1876,7 @@ function moving(doing) {
   return "thinking";
 }
 
-// a form kin asks with: the Shoal parts into faint lines under its fields, fuller under the one being filled, and
+// a form kin asks with: the flock parts into faint lines under its fields, fuller under the one being filled, and
 // gathers again when the form goes, kin starts working, or something else needs showing
 function tendForm() {
   const form = stage.querySelector("form.ask");

@@ -1,6 +1,6 @@
 # 0027: Gathered: the past shown as things to pick up, not a history
 
-Status: accepted (talks, files, apps, photos and films gathered; a film's words at a time to come)
+Status: accepted (talks, files, apps, photos and films gathered; a film's words at a time to come); revised by ADR 0047 (talks are told, never gathered)
 Scope: the `gather` action, `gathered()` in main.vow, kind `watched`, the gathered block in blocks.js and kin.js,
 `bring to mind` for pages and files (ADR 0025)
 

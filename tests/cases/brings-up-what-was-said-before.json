@@ -1,0 +1,21 @@
+{
+ "name": "brings-up-what-was-said-before",
+ "turns": [
+  {
+   "text": "We're off to Edinburgh in February to see Tamsin. I'd rather take the train than fly, I hate airports.",
+   "now": "2026-12-14T19:00"
+  },
+  {
+   "text": "What's 15% of 60?",
+   "now": "2026-12-15T09:00"
+  },
+  {
+   "text": "Should I drive to Edinburgh in February, do you think?",
+   "now": "2026-12-17T12:00"
+  }
+ ],
+ "screen": [
+  "train"
+ ],
+ "search": "model"
+}

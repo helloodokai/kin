@@ -141,7 +141,7 @@ pub fn overlap(a: str, b: str) -> i64
 }
 
 // lower-case words of three letters or more, without the most common ones
-fn words_of(s: str) -> List[str]
+pub fn words_of(s: str) -> List[str]
   example words_of("Show me the weather, in Lisbon!") == list_of(["show", "weather", "lisbon"])
 {
     var out = list(str);

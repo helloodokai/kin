@@ -126,7 +126,7 @@ answers for the place its words will land.
 
 | Place | Holds | Voice |
 |---|---|---|
-| Top left: the thread | the gist (what this is about and how it is going, kept by the model), firm; while kin works, what it is doing now, under it | kin's, firm |
+| Top left: the thread | the gist (what you are on and how it is going, kept by the model), firm, only while that is worth a title; while kin works, what it is doing now, under it | kin's, firm |
 | Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
 | Right: pins | small readings kin keeps up to date because the person asked (their next meeting, the weather), each a word, what it is now and a line, kept fresh; faint until looked at (ADR 0029) | none: they are your things |
 | Left: the edge | the cues (ADR 0046): what you asked kin to hold on to, in every conversation until you let it go, each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
@@ -134,15 +134,16 @@ answers for the place its words will land.
 | Bottom: the composer | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |
 | kin itself | a cloud of motes that works under the thread and rests in empty space, clear of anything you need | none |
 
-Words form out of blur and dissolve back; nothing pops in. When the answer recedes the thread stays,
-fainter: where you were. Later, sight and video join the same places (what kin sees is context in the
+Words form out of blur and dissolve back; nothing pops in. When the answer recedes the thread
+goes with it. Later, sight and video join the same places (what kin sees is context in the
 thread, what it shows is the answer). kin is always watching while it runs, sitting in the menu bar so the person
 knows, and offers help when it can (ADR 0032). Asked to do something, it uses the person's apps as they would: it
 searches, opens and finds freely, and sends, posts, deletes, pays or changes anything only on a yes to that one
 thing (ADR 0037).
 
-The thread is a conversation (ADR 0030). kin holds all of it, however long it runs, and the screen never shows it
-back; letting go starts a new one, and kin can be asked about, or taken back into, any it has had.
+kin is company, in the room with you, not a conversation to manage (ADR 0047). You talk of what you like and it keeps
+up; it holds everything said, never shows it back, and there is nothing to start, end or look through. Asked to
+remember, it tells you in its own words, and it brings up what was said before when that helps.
 
 Nothing past stays on screen, but nothing is lost: every answer leaves a trail line kin can be asked back for by when
 as well as what ("what did you just say?", "back to what we were saying at lunchtime"; ADR 0024). Anything

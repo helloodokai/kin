@@ -1,6 +1,6 @@
 # 0024: Revisit by when: kin remembers when, as a person does
 
-Status: accepted
+Status: accepted; revised by ADR 0047 (told in kin's own words, found by meaning across everything)
 Scope: the trail (`leave_trail`, `trail_for`, `lately`), revisit (`past_thread`, `back_when`, `within`), a new `Ask.LookBack`; the flock's remembering; docs/foundation.md F7.1
 
 ## Context

@@ -1,7 +1,6 @@
 {"name": "keeps-a-cue",
  "turns": [{"text": "My friend Anna Price's birthday is 3 May.", "now": "2026-12-17T09:00"},
            {"text": "Keep Anna in mind for now.", "now": "2026-12-17T09:01"},
-           {"let_go": true},
            {"text": "When is her birthday?", "now": "2026-12-17T09:05"}],
  "screen": ["May"],
  "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'cue'", "is": "1"},

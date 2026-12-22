@@ -24,8 +24,8 @@ How each works, where it lives in the code and the words we no longer use for it
 |---|---|
 | **fact**, **cue**, **focus**, **pin** | what kin knows about you; what you asked kin to hold on to; what this conversation is about; a reading kin keeps up to date for you |
 | **fact**, **observation** | something lasting kin knows about you; something it noticed you doing in the last two days |
-| **clear**, **let go**, **forget** | the answer leaves the screen; the conversation ends but is kept; kin drops what it knew |
-| **thread**, **conversation**, **turn** | the line in the top left; everything until you let go; one exchange in it |
+| **clear**, **let go**, **forget** | the answer leaves the screen; a cue goes; kin drops what it knew |
+| **thread**, **conversation**, **turn** | the line in the top left; what kin has in mind while you stay on a subject, never shown; one exchange in it |
 | **gist**, **note** | what this is about; what kin is doing right now |
 | **ask**, **request** | kin asks you; you ask kin |
 | **ways**, **placement** | how to save an answer; where its pictures sit |
@@ -39,7 +39,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **kin** | the whole thing; always lower case |
 | **screen** | the whole window |
 | **thread** | the line in the top left where kin speaks about the work |
-| **gist** | a few words in the thread on what this is about |
+| **gist** | a few words in the thread on what you are on, only while that is worth a title |
 | **note** | what kin is doing now, after the gist, only while it works |
 | **answer** | the one thing in the middle: words, a table, a form, a page |
 | **composer** | where you type, at the bottom |
@@ -97,14 +97,15 @@ How each works, where it lives in the code and the words we no longer use for it
 | Word | What it is |
 |---|---|
 | **request** | what you say or do: words, a dropped file, a filled form |
-| **conversation** | everything from your first words until you let go |
+| **conversation** | what kin has in mind while you stay on a subject; kin's own, never shown |
 | **turn** | one exchange: what you said and what kin said back |
 | **ask** | kin asking you something only you know, as a form |
 | **not now** | the quiet way out of kin's question |
-| **let go** | ending the conversation; it becomes a past thread |
-| **revisit** | going back into a past thread |
-| **look back** | asking what was said before, just to hear it |
-| **gathered** | past talks, files, photos and films laid out when you ask |
+| **moving on** | you change the subject and kin comes with you; nothing to start or end |
+| **let go** | sending a cue away |
+| **revisit** | carrying on with something from before |
+| **look back** | asking kin to remember; it tells you in its own words, never a list |
+| **gathered** | files, pages, photos and films laid out when you ask |
 | **voice** | talking with kin out loud |
 | **kin's voices** | the voices it can speak in: kin, mist, moss, fern... |
 | **glance** | kin's one unasked line on opening, only when something changed |
@@ -144,7 +145,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **forget** | telling kin to drop or change something |
 | **forget everything** | the reset in settings; keys and theme stay |
 | **trail** | one line kept about every answer, so kin can find it again |
-| **past thread** | a conversation you let go, kept |
+| **past thread** | a conversation you moved on from, kept |
 | **summary** | the older part of a long conversation, shortened |
 | **fold** | moving its oldest turns into the summary |
 | **began** | the first thing you said in a conversation, kept word for word |

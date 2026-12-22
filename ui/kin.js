@@ -110,7 +110,6 @@ async function go(input, picture = "") {
   // kin rises to the top of the middle and works there, under the height of the thread
   const top = document.getElementById("thread").getBoundingClientRect();
   kin.to(innerWidth / 2, top.bottom + 110);
-  gistEl.classList.remove("faded");
   let blocks;
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
@@ -140,6 +139,7 @@ async function go(input, picture = "") {
       if (last.doing === "wait") await wait(TURN_AT_APP);
       blocks = JSON.parse(await vow.turn(JSON.stringify(last.type === "signin" ? { signin: true } : { next: true })));
       signing = false; document.body.classList.remove("signing");
+      keepGist();
       // what it began to say was not the answer after all (refused, or more work): it goes
       if (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type)) clearLive();
     }
@@ -1229,10 +1229,8 @@ async function feelNow() {
 }
 feelNow();
 
-// picking something up from a gathering: a talk is gone back to; anything else is held on to as a cue,
-// where the flock greets it, and stays marked here
+// picking something up from a gathering: it is held on to as a cue, where the flock greets it, and stays marked here
 async function pickUp(it, el) {
-  if (it.kind === "talk") return go({ text: `Back to ${it.label}` });
   if (el.classList.contains("picked")) return;
   el.classList.add("picked");
   notice(el, 1600);
@@ -1373,8 +1371,8 @@ function echo(text) {
   guessing = "";
   requestAnimationFrame(centre);
 }
-// the gist: a few words kin keeps at the top on what this conversation is about and how it is going. It
-// reforms only when it changes, and stays, softer, after the answer has receded: where you were.
+// the gist: a few words at the top on what you and kin are on and how it is going, only while that is worth a title
+// (ADR 0047): work of a few steps, or a subject stayed on. It reforms only when it changes, and leaves with the answer.
 const gistEl = document.getElementById("gist");
 // a gist reads as a sentence does: its first letter a capital, unless its first word has its own (iPhone, eBay)
 const sentence = (s) => /^\p{Ll}[^\p{Lu}\s]*(\s|$)/u.test(s) ? s[0].toUpperCase() + s.slice(1) : s;
@@ -1389,32 +1387,17 @@ function letters(text) {
     return s;
   });
 }
-// letting go: the thread ends, from the screen (near the top line) or by telling kin; what lasts stays in the store
-const leave = document.getElementById("leave");
-// the cross fades as the gist dissolves, so the screen clears as one
-async function letGo() {
-  if (!document.body.classList.contains("held")) return;
-  document.body.classList.remove("held");
-  gistEl.classList.add("go");
-  outOfMind();
-  await vow.let_go();
-  keepCues(true);   // the cues stay; none is what the answer is about now
-  gistNow = "";
-  await recede();
-  await wait(700);
-  gistEl.replaceChildren(); gistEl.classList.remove("go", "faded");
-}
-leave.addEventListener("click", letGo);
-addEventListener("pointermove", (e) => document.body.classList.toggle("near", e.clientY < 110), { passive: true });
 async function keepGist() {
   let g = "";
   try { g = sentence((await vow.gist()) || ""); } catch (_) { g = ""; }
-  if (g === "null") g = "";
-  gistEl.classList.remove("faded");
+  await showGist(g);
+}
+async function showGist(g) {
   if (g === gistNow) return;
-  if (gistNow) { gistEl.classList.add("go"); await wait(700); }
+  const had = gistNow;
   gistNow = g;
-  document.body.classList.toggle("held", !!g);
+  if (had) { gistEl.classList.add("go"); await wait(700); }
+  if (g !== gistNow) return;   // it changed again while the old words left
   // the new words go in before the old ones lose their dissolve, so the old never flash back
   gistEl.replaceChildren(...letters(g));
   gistEl.classList.remove("go");
@@ -1532,7 +1515,6 @@ if (typeof vow !== "undefined") {
   const keepUp = () => vow.mac_sync().catch(() => {});
   keepUp(); setInterval(keepUp, 15 * 60 * 1000);
   unasked("opened").then(() => { if (!stage.childElementCount) suggest(); });
-  keepGist().then(() => { if (!stage.childElementCount) gistEl.classList.add("faded"); });
   setInterval(() => { if (free()) unasked("tick"); keepCues(); }, 60000);
 }
 
@@ -1559,7 +1541,7 @@ function gone(nodes) {
   for (const n of nodes) n.remove();
   if (stage.childElementCount || document.body.classList.contains("busy")) return;
   document.body.classList.remove("asking");
-  gistEl.classList.add("faded");
+  showGist("");
   composing.focus({ preventScroll: true });
   suggest();
 }

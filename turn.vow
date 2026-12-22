@@ -1,5 +1,6 @@
 import "time";
 import "ability";
+import "folders";
 // Pure pieces of a turn: how the person's input, a block and a document read in a step's prompt.
 
 // a submitted form as one line for the summary; the page has already kept any secret and sends "kept as NAME"
@@ -583,6 +584,7 @@ pub fn doing(a: str) -> str
   example doing("{\"action\": \"use\", \"name\": \"day_events\"}") == "Using day events"
   example doing("{\"action\": \"save\", \"name\": \"plan.md\"}") == "Saving it"
   example doing("{\"action\": \"look\"}") == "Looking at your screen"
+  example doing("{\"action\": \"folder\", \"folder\": \"Desktop\"}") == "Looking in Desktop"
   example doing("{\"action\": \"go\", \"app\": \"Google Chrome\", \"url\": \"https://www.netflix.com/search?q=documentary\"}") == "Opening Netflix"
   example doing("{\"action\": \"fill\", \"app\": \"Spotify\", \"name\": \"Search\", \"text\": \"Bowie\"}") == "Searching in Spotify"
 {
@@ -597,6 +599,7 @@ pub fn doing(a: str) -> str
     }
     if k == "read" { return "Reading closely"; }
     if k == "look" { return "Looking at your screen"; }
+    if k == "folder" { return f"{if json_str(a, "name", "") == "" { "Looking in" } else { "Reading" }} {folder_named(a)}"; }
     if k == "launch" { return f"Opening {json_str(a, "app", "").trim()}"; }
     if k == "go" { return f"Opening {service_name(url_host(json_str(a, "url", "")))}"; }
     if k == "fill" { return f"Searching in {json_str(a, "app", "").trim()}"; }

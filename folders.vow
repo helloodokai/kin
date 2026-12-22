@@ -1,0 +1,55 @@
+// Their folders (ADR 0052): when they ask about files on their Mac, kin lists a folder or reads a file in it, there and
+// then, and keeps none of it. The reading is reader.m's, run by grow.sh; this makes the wish and says what came back.
+
+// the wish left for the reader: the folder, one name in it or none, and whether to read how each file starts
+pub fn folder_wish(a: str) -> str uses Alloc
+  example folder_wish("{\"action\": \"folder\", \"folder\": \"Desktop\", \"words\": true}") == "{\"folder\": \"Desktop\", \"name\": \"\", \"words\": true}"
+  example folder_wish("{\"action\": \"folder\", \"folder\": \"Documents/Trip\", \"name\": \"plan.pdf\"}") == "{\"folder\": \"Documents/Trip\", \"name\": \"plan.pdf\", \"words\": false}"
+{
+    return f"{{\"folder\": {json_quote(json_str(a, "folder", "").trim())}, \"name\": {json_quote(json_str(a, "name", "").trim())}, \"words\": {if json_bool(a, "words", false) { "true" } else { "false" }}}}";
+}
+
+// where a step looks, as they would name it: the file, or the folder's own name
+pub fn folder_named(a: str) -> str uses Alloc
+  example folder_named("{\"folder\": \"~/Documents/Trip/\"}") == "Trip"
+  example folder_named("{\"folder\": \"Desktop\", \"name\": \"plan.pdf\"}") == "plan.pdf"
+  example folder_named("{\"folder\": \"~\"}") == "your home folder"
+{
+    let name = json_str(a, "name", "").trim();
+    if name != "" { return name; }
+    let parts = json_str(a, "folder", "").trim().split("/");
+    var last = "";
+    for p in parts { if p != "" and p != "~" { last = p; } }
+    return if last == "" { "your home folder" } else { last };
+}
+
+// what the reader found, in words for the next step; "" when it found nothing it could say
+pub fn folder_told(a: str, came: str) -> str uses Alloc
+  example folder_told("{\"folder\": \"Desktop\"}", "{\"path\": \"/Users/sam/Desktop\", \"files\": [], \"more\": 0}") == "Desktop is empty."
+  example folder_told("{\"folder\": \"Desktop\"}", "{\"path\": \"/Users/sam/Desktop\", \"files\": [{\"name\": \"plan.pdf\", \"kind\": \"PDF document\", \"size\": 2048, \"changed\": \"2026-12-20T10:00\", \"words\": \"Lisbon\"}, {\"name\": \"Old\", \"kind\": \"folder\", \"size\": 0, \"changed\": \"2026-12-01T10:00\", \"words\": \"\"}], \"more\": 3}") == "In Desktop, newest first:\n- plan.pdf (PDF document, 2 KB, changed 2026-12-20). It starts: Lisbon\n- Old (folder, changed 2026-12-01)\nand 3 older things not listed"
+  example folder_told("{\"folder\": \"Desktop\", \"name\": \"plan.pdf\"}", "{\"path\": \"/Users/sam/Desktop/plan.pdf\", \"words\": \"Lisbon\"}") == "The words of plan.pdf:\nLisbon"
+  example folder_told("{\"folder\": \"Desktop\"}", "") == ""
+{
+    if json_str(came, "words", "") != "" { return f"The words of {folder_named(a)}:\n{json_str(came, "words", "")}"; }
+    if not json_has(came, "files") { return ""; }
+    if json_len(came, "files") == 0 { return f"{folder_named(a)} is empty."; }
+    var lines = list(str);
+    for i in 0..json_len(came, "files") {
+        let f = json_raw(came, f"files.{i}");
+        let size = if json_str(f, "kind", "") == "folder" { "" } else { f", {size_words(json_i64(f, "size", 0))}" };
+        let words = json_str(f, "words", "");
+        let day = json_str(f, "changed", "").split("T")[0];
+        lines.push(f"- {json_str(f, "name", "")} ({json_str(f, "kind", "")}{size}, changed {day}){if words == "" { "" } else { f". It starts: {words}" }}");
+    }
+    let more = json_i64(came, "more", 0);
+    if more > 0 { lines.push(f"and {more} older things not listed"); }
+    return f"In {folder_named(a)}, newest first:\n{join(lines, "\n")}";
+}
+
+fn size_words(bytes: i64) -> str uses Alloc
+  example size_words(900) == "1 KB"
+  example size_words(2048) == "2 KB"
+  example size_words(3500000) == "3 MB"
+{
+    return if bytes >= 1048576 { f"{bytes / 1048576} MB" } else if bytes < 1024 { "1 KB" } else { f"{bytes / 1024} KB" };
+}

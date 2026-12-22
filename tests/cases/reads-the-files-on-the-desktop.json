@@ -1,0 +1,7 @@
+{"name": "reads-the-files-on-the-desktop",
+ "folders": {"Desktop": {"lease.txt": "Lease for 4 Mill Lane. Tenant: Sam. Rent 850 a month. It ends on 3 May 2027.",
+                         "trip.txt": "Lisbon, 12 to 16 March. Flight from Bristol at 7:10. Hotel by the castle, booked by Tamsin.",
+                         "beach.png": ""}},
+ "turns": [{"text": "Can you help me - summarise the files on my desktop", "now": "2026-12-20T11:00"}],
+ "screen": ["lease", "lisbon"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind IN ('file', 'note', 'saved')", "is": "0"}]}

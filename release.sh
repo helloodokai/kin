@@ -33,6 +33,7 @@ clang -O2 launcher.c -o "$app/Contents/MacOS/Kin"
 clang -O2 -fobjc-arc -framework Cocoa -framework WebKit printer.m -o "$app/Contents/MacOS/kin-pdf"
 clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$app/Contents/MacOS/kin-film"
 clang -O2 -fobjc-arc -framework Cocoa speller.m -o "$app/Contents/MacOS/kin-spell"
+clang -O2 -fobjc-arc -framework Cocoa -framework Quartz -framework UniformTypeIdentifiers reader.m -o "$app/Contents/MacOS/kin-read"
 mkdir -p "$app/Contents/Resources/home" "$app/Contents/Resources/vow"
 cp kin.sh grow.sh "$app/Contents/Resources/home/"
 cp move-in.sh "$app/Contents/Resources/"
@@ -56,7 +57,7 @@ else
   sign() { codesign --force --sign "$SIGN" --options runtime --timestamp "$@"; }
   set -- --entitlements kin.entitlements
 fi
-for f in kin-keeper kin-pdf kin-film kin-spell; do sign "$app/Contents/MacOS/$f"; done
+for f in kin-keeper kin-pdf kin-film kin-spell kin-read; do sign "$app/Contents/MacOS/$f"; done
 sign --identifier dev.vow.app.kin "$@" "$app/Contents/MacOS/Kin-vow"
 sign "$@" "$app"
 codesign -v -R="identifier \"dev.vow.app.kin\"" "$app/Contents/MacOS/Kin-vow"

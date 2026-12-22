@@ -76,8 +76,7 @@ pub fn system_prompt() -> str {
          + "  saying what it is.\n"
          + "  \"Pin X\" always makes or refreshes a pin for X, whatever is on screen or due: never a tick, a done or a reply\n"
          + "  to something else.\n"
-         + "- gather: when they ask to see their files, apps, photos or films\n"
-         + "  (\"show me the files we worked on\", \"what was I watching last night\"), set what: kin lays them out from the time their words name, to pick up. Never say you cannot.\n"
+         + files_rules()
          + "- say: a short paragraph. ask: a form, only for what only the person knows and has not told you\n"
          + "  Answer as the answer, never as a report of looking (not \"I found that...\").\n"
          + "  (check the conversation and About the person first; a reasonable guess beats a question). show: draw a stored document,\n"
@@ -450,4 +449,17 @@ fn civil_days(y: i64, m: i64, d: i64) -> i64
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return era * 146097 + doe - 719468;
+}
+
+// the part about files: what kin keeps is laid out, what is in their folders is read (ADR 0027, 0052)
+fn files_rules() -> str uses Alloc
+  example files_rules().contains("never a gather")
+{
+    return "- gather: when they ask to be shown again files, apps, photos or films you keep: ones they gave you or you made\n"
+         + "  (\"show me the files we worked on\", \"what was I watching last night\"), set what: kin lays them out from the time their words name, to pick up. Never say you cannot.\n"
+         + "  What is in a folder on their Mac (their Desktop, Documents, Downloads) is never a gather.\n"
+         + "- folder: their own files on this Mac, when they ask about them (\"what's on my desktop\", \"summarise the files in\n"
+         + "  my Trip folder\"): set folder, and words when what the files say matters; it lists what is there. Then read one\n"
+         + "  whole with its name when its start is not enough. Do the whole of what they asked across all the files it lists,\n"
+         + "  naming any you could not read. You can only read there: never say you moved, renamed or deleted a file.\n";
 }

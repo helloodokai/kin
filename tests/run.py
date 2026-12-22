@@ -17,6 +17,7 @@ A case is JSON:
    "saves": "PDF",      # the last answer goes to the page to be made a PDF
    "told": ["words the keeper said", ...],   # with keeper turns: each said by the keeper at some minute
    "not_told": ["words"],
+   "folders": {"Desktop": {"plan.txt": "what it says"}},   # what is in their folders; a name with "" has no words to read
    "search": "model"}   # kin's web search for the case; a case that searches says "model", since a search on
                         # ollama.com brings back whatever the web says that day and would never play the same twice
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
@@ -27,7 +28,7 @@ tells is checked by told, or that minute alone by the turn's own "says" and "not
 "text" sends the work away after its first step, as an offshoot that is still working when the next turn comes; "now" is the
 page's clock, so a replay sees the same time it was recorded at.
 """
-import json, os, sqlite3, sys
+import json, os, sqlite3, sys, threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -65,6 +66,9 @@ def play(case, record):
     # whichever keys are there
     d.call("set_search", choice=case.get("search", "model"))
     problems = []
+    over = threading.Event()
+    (d.dir / "folders").mkdir()
+    threading.Thread(target=read_folders, args=(d, case.get("folders", {}), over), daemon=True).start()
     try:
         blocks = []
         given = 0
@@ -148,9 +152,32 @@ def play(case, record):
     except Exception as e:
         problems.append(f"stopped: {e}")
     finally:
+        over.set()
         d.close()
         stand_in.close()
     return problems
+
+
+def folder_came(folders, wish):
+    """what kin's reader (reader.m) would say of the case's folders for a wish"""
+    files = folders.get(wish["folder"].replace("~/", "").strip("/"))
+    name = wish["name"]
+    if files is None:
+        return {"problem": "there is no such folder"}
+    if name:
+        return {"path": name, "words": files[name]} if files.get(name) else {"problem": f"{name} has no words to read (a picture, a film, or still in iCloud)"}
+    return {"path": wish["folder"], "more": 0, "files": [
+        {"name": n, "kind": "Plain Text Document" if w else "PNG image", "size": 1024, "changed": "2026-12-20T10:00",
+         "words": w[:1500] if wish["words"] else ""} for n, w in files.items()]}
+
+
+def read_folders(d, folders, over):
+    """stands in for grow.sh and kin-read while a case plays"""
+    here = d.dir / "folders"
+    while not over.wait(0.05):
+        if (here / "want").exists():
+            (here / "want").unlink()
+            (here / "came").write_text(json.dumps(folder_came(folders, json.loads((here / "wish").read_text()))))
 
 
 def main(words):

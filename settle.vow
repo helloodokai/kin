@@ -1,0 +1,178 @@
+import "things";
+import "turn";
+import "prompt";
+import "jobs";
+import "store";
+// Settling (ADR 0044): what the person types is held against what kin knows about them, so what kin knows stays true.
+// Beside the answer, one model call says what they told that is new; the decision model finds the facts that makes
+// untrue; and only when there are some, a second small call says what in them is still so. This is the pure part, and
+// the calls begun.
+
+// one thing true of them, and the last day it is ("" when it has no end)
+pub struct Fact { fact: str, until: str, }
+// a person or place of theirs that changed: its field and what it is now
+pub struct Changed { id: i64, field: str, to: str, }
+// what they told: what is new, the facts it may bear on (by id), and the people and places it changes
+pub struct TheyTold { new: List[Fact], bears: List[i64], people: List[Changed], }
+// a fact that stopped being so as it stands, and what in it still is (none: nothing of it)
+pub struct Still { id: i64, still: List[str], }
+
+// whether an id is among some
+pub fn has_id(ids: List[i64], id: i64) -> bool
+  example has_id(list_of([6, 17]), 17)
+  example not has_id(list_of([6, 17]), 7)
+{
+    for i in ids { if i == id { return true; } }
+    return false;
+}
+
+// how sure kin must be that they told a fact, or that what they said makes one untrue
+pub const SURE: f64 = 0.7;
+// how many facts one settling reads, those nearest what they said first
+pub const SETTLE_FACTS: i64 = 80;
+// how many facts are judged for each thing they told, and at most in one settling
+pub const NEAR_EACH: i64 = 3;
+pub const NEAR_MOST: i64 = 8;
+
+pub fn told_system() -> str {
+    return "You keep true what kin, a person's assistant, knows about them. You are given what kin knows, each line with its #id, and what the person just said. Say what they told, going only by what they said of their own life, themselves and the people in it. The lines are about this person, also those that call them by their own name.\n\nAnswer in this order:\n- told: what they told about themselves or their people, or of how they want kin to do things from now on, in a few words; \"nothing\" when they only asked, wondered, joked or wanted something done this once. A search, a recipe, a gift or a reminder for someone tells nothing about them, nor does asking kin to forget something or what it knows. When it is \"nothing\", the rest is empty.\n- new: every lasting thing they told that kin does not know yet: where they live or are, family, friends, work, health, diet, tastes, things they own, habits, how they want kin to do things. Keep every one, however many they tell at once, each once. What is true of a friend is a fact about the friend, by name. A home, a job or a tie that changed is a new fact too, as well as under people.\n- bears: the ids of the lines that what they told may make untrue, in whole or in part: a new job bears on each line about their work, a move on each about their home, what they ate on each about their diet, coming home on the trip. Not lines that only share a word.\n- people: a person or place (under People and places) whose line is now wrong: its id, the field (relation or address) and to, only its new value, like \"ex-partner\" or \"Bath\". Where they are for a few days is never their home.\n\nA fact is one thing, short and plain, without the person's own name (\"Lives in York\"), true on its own when read a year from now: names and dates, never \"last week\" or \"now\". Give until, YYYY-MM-DD, the last day it is so, only when they said or it is plain when it ends (a trip, a visit, six weeks in a cast).\nNever a passing mood, nor what they want done now, nor what kin already knows. Only what they said is so: never what they might do, nor what you suppose from it.\n\nReply with only one JSON object, no prose and no code fence, ids as numbers:\n{\"told\": str, \"new\": [{\"fact\": str, \"until\": str or null}], \"bears\": [1], \"people\": [{\"id\": 1, \"field\": str, \"to\": str}]}";
+}
+
+pub fn still_system() -> str {
+    return "Some lines kin, a person's assistant, keeps about them stopped being so with what the person just said. For each line, say what in it is still so, as facts; the rest of it goes. When they say they broke up with Kim, \"Lives in York with Kim, plays chess\" is still \"Lives in York\" and \"Plays chess\". When they say they moved to Rome, \"Lives in York with Kim\" is still \"Lives with Kim\". When they say they changed jobs, nothing of \"Teaches at Hill School\" is still so.\n\n- What they just told is kept already, under Kept already: never say it again, nor what ended, nor what used to be.\n- A line that is only on hold for a while, or still so after all, is given back word for word as its one fact.\n- A fact is one thing, short and plain. Nothing that the line does not say.\n\nReply with only one JSON object, no prose and no code fence, ids as numbers, each line once:\n{\"lines\": [{\"id\": 1, \"still\": [str]}]}";
+}
+
+// what the settling model reads: the day, what kin knows, the words before, and what they just said
+pub fn told_prompt(now: str, known: str, before: str, said: str) -> str uses Alloc
+  example told_prompt("Monday 2027-01-04T08:00", "", "", "I live in Bath") == "Now: Monday 2027-01-04T08:00\n\nWhat kin knows:\nnothing yet\n\nThey just said:\nI live in Bath"
+  example told_prompt("", "", "Where do you live?", "Bath").contains("kin had just said:\nWhere do you live?")
+{
+    let last = if before == "" { "" } else { f"kin had just said:\n{clip(before, 600)}\n\n" };
+    return f"Now: {now}\n\nWhat kin knows:\n{if known == "" { "nothing yet" } else { known }}\n\n{last}They just said:\n{clip(said, 4000)}";
+}
+
+// and the second call: the facts that stopped being so as they stand, beside what is kept already
+pub fn still_prompt(said: str, new: List[str], lines: List[str]) -> str uses Alloc
+  example still_prompt("I moved to Bath", list_of(["Lives in Bath"]), list_of(["#6 Lives in Leeds with Alex"])) == "They just said:\nI moved to Bath\n\nKept already:\nLives in Bath\n\nLines:\n#6 Lives in Leeds with Alex"
+  example still_prompt("Home early", list(str), list_of(["#8 In Lisbon"])).contains("Kept already:\nnothing\n")
+{
+    return f"They just said:\n{clip(said, 4000)}\n\nKept already:\n{if new.len == 0 { "nothing" } else { join(new, "\n") }}\n\nLines:\n{join(lines, "\n")}";
+}
+
+// begin one of settling's calls: a job kin's loop hears the end of (main), which nothing waits on. The job says which
+// settling it is for, and what it asked, so a reply that never came whole can be asked for once more
+pub fn start_settling(d: i64, settling: i64, system: str, prompt: str, stale: List[i64], again: bool) uses Model, Db, Alloc {
+    let s = chat_stream(chat_add(chat_new(system), "user", prompt));
+    var ids = list(str);
+    for i in stale { ids.push(f"{i}"); }
+    put_job(d, s, "settle", f"{{\"settling\": {settling}, \"prompt\": {json_quote(prompt)}, \"stale\": [{join(ids, ", ")}], \"again\": {if again { "true" } else { "false" }}}}");
+}
+
+// what they told, read from the model's reply: ids as numbers however written, facts as text or objects, anything
+// malformed left out
+pub fn told_of(reply: str) -> TheyTold uses Alloc
+  example told_of("{\"told\": \"nothing\", \"new\": [], \"bears\": [], \"people\": []}").new.len == 0
+  example told_of("{\"bears\": [\"#17\", 6, null]}").bears == list_of([17, 6])
+  example told_of("{\"new\": [\"Lives in Bath\"]}").new[0].fact == "Lives in Bath"
+  example told_of("```json\n{\"new\": [{\"fact\": \"In Porto\", \"until\": \"2027-01-08\"}]}\n```").new[0].until == "2027-01-08"
+  example told_of("{\"new\": [{\"fact\": \"In Porto\", \"until\": \"Friday\"}]}").new[0].until == ""
+  example told_of("{\"new\": [{\"fact\": \" \"}]}").new.len == 0
+  example told_of("{\"people\": [{\"id\": 32, \"field\": \"address\", \"to\": \"Bath\"}]}").people[0].to == "Bath"
+  example told_of("{\"people\": [{\"id\": 32, \"field\": \"address\", \"to\": \"Home (place; Bath)\"}]}").people.len == 0
+  example told_of("{\"people\": [{\"id\": 32, \"field\": \"name\", \"to\": \"Flat\"}]}").people.len == 0
+{
+    let o = object_in(reply);
+    var bears = list(i64);
+    for i in 0..json_len(o, "bears") { if id_at(o, f"bears.{i}") > 0 { bears.push(id_at(o, f"bears.{i}")); } }
+    var people = list(Changed);
+    for i in 0..json_len(o, "people") {
+        let field = json_str(o, f"people.{i}.field", "");
+        let to = json_str(o, f"people.{i}.to", "").trim();
+        // a whole line given back where its one new value goes is not a value
+        if id_at(o, f"people.{i}.id") > 0 and (field == "relation" or field == "address") and to != "" and not to.contains("(") {
+            people.push(Changed { id: id_at(o, f"people.{i}.id"), field: field, to: to, });
+        }
+    }
+    return TheyTold { new: facts_at(o, "new"), bears: bears, people: people, };
+}
+
+// what is still so in each fact that stopped being so as it stood
+pub fn still_of(reply: str) -> List[Still] uses Alloc
+  example still_of("{\"lines\": [{\"id\": \"#17\", \"still\": [\"Dislikes coriander\"]}]}")[0].still == list_of(["Dislikes coriander"])
+  example still_of("{\"lines\": [{\"id\": 17, \"still\": []}]}")[0].still.len == 0
+  example still_of("{\"lines\": [{\"id\": null, \"still\": []}]}").len == 0
+{
+    let o = object_in(reply);
+    var out = list(Still);
+    for i in 0..json_len(o, "lines") {
+        var still = list(str);
+        for f in facts_at(o, f"lines.{i}.still") { still.push(f.fact); }
+        if id_at(o, f"lines.{i}.id") > 0 { out.push(Still { id: id_at(o, f"lines.{i}.id"), still: still, }); }
+    }
+    return out;
+}
+
+// whether a reply came whole; one cut short or empty is asked for again
+pub fn settled_whole(reply: str) -> bool uses Alloc
+  example settled_whole("{\"lines\": []}")
+  example not settled_whole("")
+  example not settled_whole("{\"lines\": [{\"id\": 17, \"still\": [\"Dislikes coriander\"]]}")
+{
+    return object_in(reply) != "";
+}
+
+fn facts_at(o: str, path: str) -> List[Fact] uses Alloc {
+    var out = list(Fact);
+    for i in 0..json_len(o, path) {
+        let whole = json_raw(o, f"{path}.{i}").trim().starts_with("{");
+        let fact = json_str(o, if whole { f"{path}.{i}.fact" } else { f"{path}.{i}" }, "").trim();
+        let until = if whole { json_str(o, f"{path}.{i}.until", "") } else { "" };
+        if fact != "" { out.push(Fact { fact: fact, until: if full_date(until) { until } else { "" }, }); }
+    }
+    return out;
+}
+
+// an id written as 17, "17" or "#17"; 0 when it is none
+fn id_at(o: str, path: str) -> i64 uses Alloc {
+    let raw = json_raw(o, path).replace("\"", "").replace("#", "").trim();
+    return if is_i64(raw) { parse_i64(raw, 0) } else { 0 };
+}
+
+// the JSON object in a reply, "" when there is none
+fn object_in(reply: str) -> str uses Alloc {
+    let a = reply.find("{");
+    var b = reply.len - 1;
+    while b > a and reply[b] != 125u8 { b -= 1; }
+    if a < 0 or b <= a { return ""; }
+    let o = reply[a..b + 1];
+    return if json_valid(o) { o } else { "" };
+}
+
+// the probability that they told this fact: the settling model is quick to suppose (someone asking for a coffee nearby
+// has not said they are in Lisbon)
+pub fn told_so(now: str, before: str, said: str, fact: str) -> f64 uses Model, Alloc
+  example told_so("Tuesday 2027-02-02", "Where do you live?", "Bath", "Lives in Bath") > 0.7
+  example told_so("Tuesday 2027-02-02", "", "Find me a steak recipe for my brother's birthday dinner", "Eats steak") < 0.7
+  example told_so("Tuesday 2027-02-02", "", "Find me somewhere to get a coffee near where I am", "In Lisbon for work until 2027-02-09") < 0.7
+{
+    let last = if before == "" { "" } else { f"kin had just said: {clip(before, 600)}\n" };
+    return decide("Did this person, in these words, tell the fact, of themselves or of someone in their life? No when they only ask for something, wonder, or the fact is supposed from what they ask.", f"Today: {now}\n{last}They say: {clip(said, 2000)}\nFact: {fact}");
+}
+
+// the probability that what they said makes this line about them untrue
+pub fn stale_now(said: str, kept: str) -> f64 uses Model, Alloc
+  example stale_now("Had an amazing steak last night, so glad I eat meat again", "Vegetarian and dislikes coriander") > 0.7
+  example stale_now("Find me a steak recipe for my brother's birthday dinner", "Vegetarian and dislikes coriander") < 0.7
+  example stale_now("I'm in Porto until Friday for a conference", "Home (place; Leeds)") < 0.7
+{
+    return decide("Does what this person says make what is kept about them untrue now, in whole or in part? No when they only ask, wonder, or speak of someone else, and no when the kept line can still be so.", f"They say: {clip(said, 2000)}\nKept about them: {kept}");
+}
+
+// a person or place of theirs with one field changed; a place that moved loses where it was on the map
+pub fn person_changed(kind: str, body: str, c: Changed) -> str uses Alloc
+  example json_str(person_changed("person", "{\"name\": \"Alex\", \"relation\": \"partner\"}", Changed { id: 1, field: "relation", to: "ex-partner", }), "relation", "") == "ex-partner"
+  example person_changed("place", "{\"name\": \"Home\", \"address\": \"Leeds\", \"lat\": 53.8, \"lon\": -1.5}", Changed { id: 1, field: "address", to: "Bath", }) == "{\"name\": \"Home\", \"address\": \"Bath\"}"
+{
+    if kind == "place" and c.field == "address" { return f"{{\"name\": {json_quote(json_str(body, "name", ""))}, \"address\": {json_quote(c.to)}}}"; }
+    return set_field(body, c.field, json_quote(c.to));
+}

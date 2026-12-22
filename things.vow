@@ -160,7 +160,7 @@ fn number_at(body: str, field: str) -> bool {
 }
 
 // YYYY-MM-DD, a real day
-fn full_date(s: str) -> bool
+pub fn full_date(s: str) -> bool
   example full_date("2026-02-28")
   example not full_date("2026-02-30")
   example not full_date("26-02-28")
@@ -437,14 +437,26 @@ pub fn as_fact(body: str, at: str) -> str uses Alloc
 pub fn fact_line(id: i64, body: str) -> str uses Alloc
   example fact_line(12, fact_body("Lives in Bath", "told", "2026-12-17", "")) == "#12 Lives in Bath (they told you, 2026-12-17)"
   example fact_line(13, fact_body("Likes jazz", "guessed", "2026-12-17", "")) == "#13 Likes jazz (your guess, 2026-12-17: say it as a guess)"
+  example fact_line(15, "{\"fact\": \"In Lisbon for work\", \"from\": \"told\", \"on\": \"2026-12-23\", \"until\": \"2026-12-27\"}") == "#15 In Lisbon for work (they told you, 2026-12-23, so until 2026-12-27)"
   example fact_line(14, fact_body("Dentist on Friday", "seen", "2026-12-17", "")) == "#14 Dentist on Friday (seen in their things, 2026-12-17)"
 {
     let from = json_str(body, "from", "told");
     let on = json_str(body, "on", "");
     let how = if from == "seen" { "seen in their things" } else { if from == "guessed" { "your guess" } else { "they told you" } };
     let tail = if from == "guessed" { ": say it as a guess" } else { "" };
-    let when = if on == "" { "" } else { f", {on}" };
+    let until = json_str(body, "until", "");
+    let when = f"{if on == "" { "" } else { f", {on}" }}{if until == "" { "" } else { f", so until {until}" }}";
     return f"#{id} {json_str(body, "fact", "")} ({how}{when}{tail})";
+}
+
+// whether a fact has run out: its last day is past (a trip that ended)
+pub fn fact_over(body: str, today: str) -> bool
+  example fact_over("{\"fact\": \"In Lisbon\", \"until\": \"2026-12-27\"}", "2026-12-28")
+  example not fact_over("{\"fact\": \"In Lisbon\", \"until\": \"2026-12-27\"}", "2026-12-27")
+  example not fact_over("{\"fact\": \"Lives in Bath\"}", "2030-01-01")
+{
+    let until = json_str(body, "until", "");
+    return full_date(until) and full_date(today) and date_days(until) < date_days(today);
 }
 
 // how kin knows a fact, in the person's words: for "how do you know?"

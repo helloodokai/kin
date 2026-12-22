@@ -1,0 +1,4 @@
+{"name": "keeps-all-they-tell",
+ "turns": [{"text": "I run on Tuesdays, I play the cello, I read mostly crime novels, I drink oat milk, and I take size 9 shoes.", "now": "2026-12-10T09:00"}],
+ "store": [{"sql": "SELECT count(*) FROM (SELECT 1 FROM docs WHERE kind = 'about' AND lower(body) LIKE '%\"fact\"%cello%' LIMIT 1)", "is": "1"},
+           {"sql": "SELECT count(DISTINCT json_extract(body, '$.fact')) FROM docs WHERE kind = 'about'", "is": "5"}]}

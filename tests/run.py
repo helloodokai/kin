@@ -59,6 +59,7 @@ def play(case, record):
                 "OLLAMA_API_KEY": "stand-in",
                 "VOW_CONFIRM": "1"})   # nothing opens on this Mac: Vow asks at a terminal first, and there is none
     d = Doors(env)
+    d.answered = stand_in.answered
     (d.dir / "Downloads").mkdir()
     # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
     # whichever keys are there

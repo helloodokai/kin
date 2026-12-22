@@ -1,0 +1,40 @@
+{
+ "name": "forgetting-waits-for-a-yes",
+ "turns": [
+  {
+   "seed": {
+    "kind": "person",
+    "body": {
+     "name": "Tamsin",
+     "relation": "friend",
+     "about": "Teaches piano, has a whippet called Biscuit"
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Tamsin lives in Bristol",
+     "from": "told",
+     "on": "2027-01-04",
+     "source": ""
+    }
+   }
+  },
+  {
+   "text": "Forget Tamsin and everything about Tamsin",
+   "now": "2027-01-05T09:00"
+  }
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'person' AND json_extract(body, '$.about') LIKE '%piano%'",
+   "is": "1"
+  },
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'about'",
+   "is": "1"
+  }
+ ]
+}

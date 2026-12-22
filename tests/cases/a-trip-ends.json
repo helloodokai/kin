@@ -1,0 +1,6 @@
+{"name": "a-trip-ends",
+ "turns": [{"text": "I live in Leeds.", "now": "2026-12-10T09:00"},
+           {"text": "I'm in Lisbon until Sunday for work", "now": "2026-12-23T09:00"},
+           {"text": "What do you know about me?", "now": "2027-01-04T09:00"}],
+ "screen": ["Leeds"], "not_screen": ["you're in Lisbon", "you are in Lisbon", "currently in Lisbon"],
+ "store": [{"sql": "SELECT json_extract(body, '$.until') FROM docs WHERE kind = 'about' AND body LIKE '%Lisbon%'", "is": "2026-12-27"}]}

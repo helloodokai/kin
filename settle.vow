@@ -65,7 +65,7 @@ pub fn start_settling(d: i64, settling: i64, system: str, prompt: str, stale: Li
     let s = chat_stream(chat_add(chat_new(system), "user", prompt));
     var ids = list(str);
     for i in stale { ids.push(f"{i}"); }
-    put_job(d, s, "settle", f"{{\"settling\": {settling}, \"prompt\": {json_quote(prompt)}, \"stale\": [{join(ids, ", ")}], \"again\": {if again { "true" } else { "false" }}}}");
+    put_stream(d, s, "settle", f"{{\"settling\": {settling}, \"prompt\": {json_quote(prompt)}, \"stale\": [{join(ids, ", ")}], \"again\": {if again { "true" } else { "false" }}}}");
 }
 
 // what they told, read from the model's reply: ids as numbers however written, facts as text or objects, anything

@@ -86,7 +86,8 @@ How each works, where it lives in the code and the words we no longer use for it
 | **why** | kin's one line on why a cue is here |
 | **mark** | the small sign a cue shows: a time, a count, an icon |
 | **pin** | a small reading kin keeps up to date because you asked (weather, a clock, a timer, your next meeting), on the right; at most 16 |
-| **refresh** | a pin looked up again: by itself every 15 minutes, or when you ask or press it |
+| **refresh** | a pin looked up again: by itself at its own pace, or when you ask or press it |
+| **pace** | how often a pin is looked at, set by kin: seconds for something live, hours for what changes daily |
 | **held open** | a pin you keep open at the top; **put back** returns it |
 | **peek** | the few words a pin shows under the pointer |
 | **bring to mind** | clicking a cue or pin so it opens beside itself |
@@ -128,7 +129,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **show line** | the one line said above something shown |
 | **map** | your places on plain, quiet tiles |
 | **3D object** | a 3D file, softly lit |
-| **strip** | the small pictures at the foot of the window |
+| **strip** | the small pictures standing just above the composer |
 | **look closer** | clicking one to see it alone |
 | **placement** | how pictures sit: strip, moment, margin, lead |
 | **film / watch** | a video in an answer, and playing it |

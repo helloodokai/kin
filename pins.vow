@@ -1,12 +1,19 @@
 import "things";
+import "browser";
 // Pins (ADR 0029): small live things kin keeps in view down the right edge because the person asked to keep them
 // there. These are the pure parts: what a pin is, and how one on their own thing reads now.
 
 // how many pins kin keeps; past that the oldest go. Where the window is too short for them all, the oldest step
 // out of view (still kept) until the rest fit
 pub const PIN_MAX: i64 = 16;
-// how old, in minutes, a pin from the world may get before it is looked up again
-pub const PIN_FRESH: i64 = 15;
+// how often a pin from the world is looked at, in seconds: kin sets each one's pace (ADR 0050), never quicker than
+// PIN_QUICK nor slower than a day; PIN_PACE until it has
+pub const PIN_QUICK: i64 = 10;
+pub const PIN_SLOW: i64 = 86400;
+pub const PIN_PACE: i64 = 900;
+// a look that finds its source as it was needs no model, but its words are gone over again once they are this many
+// minutes old: "clearing by 10" stops being true with nothing changing where it came from
+pub const PIN_REWORD: i64 = 15;
 // the most lines a pin that is several things (headlines, scores, trains) keeps
 pub const PIN_LINES: i64 = 5;
 // the most of a picture a pin keeps; a bigger one is left out
@@ -79,6 +86,9 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_len(pin_merged("{\"what\": \"news\", \"value\": \"a\", \"lines\": [{\"text\": \"a\", \"link\": \"\"}]}", "{\"what\": \"news\", \"value\": \"b\"}", "09:00"), "lines") == 0
   example json_len(pin_merged("{\"what\": \"news\", \"value\": \"a\", \"lines\": [{\"text\": \"a\", \"link\": \"\"}]}", "{\"what\": \"news\", \"icon\": \"radio\"}", "09:00"), "lines") == 1
   example json_str(pin_merged(pin_body("news", "", "the BBC headlines", "a", "", "08:00"), "{\"what\": \"news\", \"ask\": \"the BBC headlines, in full\", \"value\": \"b\"}", "09:00"), "ask", "") == "the BBC headlines"
+  example json_i64(pin_merged("", "{\"what\": \"now playing\", \"every\": 4}", "09:00"), "every", 0) == 10
+  example json_i64(pin_merged("{\"what\": \"w\", \"every\": 300}", "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "every", 0) == 300
+  example json_str(pin_merged("{\"what\": \"w\", \"ask\": \"rain\", \"source\": {\"action\": \"look\", \"app\": \"Notes\"}, \"worded\": \"08:00\"}", "{\"what\": \"w\", \"every\": 60}", "09:00"), "source.app", "") == "Notes"
   example json_i64(pin_merged("{\"what\": \"w\", \"held\": true, \"place\": 2}", "{\"what\": \"w\", \"place\": 9}", "09:00"), "place", 0) == 2
 {
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
@@ -105,7 +115,12 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
     let first = pin_first(lines);
     let shown = if first == "" { with_lines } else { set_field(set_field(with_lines, "value", json_quote(first)), "line", "\"\"") };
     let with_held = with_field(shown, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
-    return with_field(with_held, "place", f"{json_i64(kept, "place", 0)}");
+    let with_place = with_field(with_held, "place", f"{json_i64(kept, "place", 0)}");
+    let every = pin_pace(json_i64(given, "every", 0));
+    let paced = with_field(with_place, "every", f"{if every > 0 { every } else { json_i64(kept, "every", 0) }}");
+    // looked up by the same words, it is still read where it was
+    if json_str(kept, "source.action", "") == "" or json_str(paced, "ask", "") != json_str(kept, "ask", "") { return paced; }
+    return with_field(with_field(paced, "source", json_raw(kept, "source")), "worded", json_quote(json_str(kept, "worded", "")));
 }
 
 // what looks a pin up, without what opening it in kin adds to it
@@ -271,18 +286,114 @@ pub fn pin_face(kind: str, body: str, today: str) -> List[str] uses Alloc
     return list_of([name, ""]);
 }
 
-// whether a pin from the world wants looking up again: never looked at, or older than PIN_FRESH minutes. Times are
-// the person's own, "2026-12-18T08:00"
-pub fn pin_stale(ask: str, at: str, now: str) -> bool uses Alloc
-  example pin_stale("the weather today", "2026-12-18T08:00", "2026-12-18T08:10") == false
-  example pin_stale("the weather today", "2026-12-18T08:00", "2026-12-18T08:20") == true
-  example pin_stale("the weather today", "2026-12-17T23:55", "2026-12-18T00:05") == false
-  example pin_stale("the weather today", "", "2026-12-18T08:20") == true
-  example pin_stale("", "", "2026-12-18T08:20") == false
+// how long between a pin's looks: its own pace when kin can look straight where its reading came from; never under
+// PIN_THINKS when every look is kin's model finding it afresh, which is slow and costs; PIN_PACE until it has one
+pub const PIN_THINKS: i64 = 60;
+pub fn pin_wait(every: i64, straight: bool) -> i64
+  example pin_wait(10, true) == 10
+  example pin_wait(10, false) == 60
+  example pin_wait(300, false) == 300
+  example pin_wait(0, true) == 900
 {
-    if ask.trim() == "" { return false; }
-    if at.len < 16 or now.len < 16 { return true; }
-    return minutes_of(now) - minutes_of(at) > PIN_FRESH;
+    if every <= 0 { return PIN_PACE; }
+    return if straight or every > PIN_THINKS { every } else { PIN_THINKS };
+}
+
+// how kin is told to set a pace: by how far behind the reading may fall, never by how long the thing it shows lasts
+pub fn pace_scale() -> str {
+    return "how many seconds behind it may fall before they would call it wrong, not how long the thing it shows lasts, never under 10: something live they could check with a glance 10, a score or departures 30, a price 60, news 300, weather 900, what changes once a day 3600 or more";
+}
+
+// a pin's pace as it is kept: seconds between looks, 0 when kin has not set one
+pub fn pin_pace(every: i64) -> i64
+  example pin_pace(300) == 300
+  example pin_pace(3) == 10
+  example pin_pace(0) == 0
+  example pin_pace(-5) == 0
+  example pin_pace(999999) == 86400
+{
+    if every <= 0 { return 0; }
+    return if every < PIN_QUICK { PIN_QUICK } else if every > PIN_SLOW { PIN_SLOW } else { every };
+}
+
+// where a pin's reading came from, as an action that looks there again: a plain page fetched, an
+// app's window read (never a browser's, which shows whatever tab they are on), or an ability used. ""
+// for anything else. saw is what was there, as a fingerprint, so the next look can tell whether anything changed
+pub fn pin_source(a: str, saw: str) -> str uses Alloc
+  example pin_source("{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"https://a.example/now\"}", "f1") == "{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"https://a.example/now\", \"headers\": [], \"saw\": \"f1\"}"
+  example json_str(pin_source("{\"action\": \"look\", \"app\": \"Notes\"}", "f1"), "app", "") == "Notes"
+  example pin_source("{\"action\": \"look\", \"app\": \"Google Chrome\"}", "f1") == ""
+  example json_str(pin_source("{\"action\": \"use\", \"name\": \"now_playing\", \"input\": \"{}\"}", "f1"), "name", "") == "now_playing"
+  example pin_source("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://a.example/now\"}", "f1") == ""
+  example pin_source("{\"action\": \"fetch\", \"url\": \"https://a.example/now\", \"scraped\": true}", "f1") == ""
+  example pin_source("{\"action\": \"search\", \"query\": \"news\"}", "f1") == ""
+  example pin_source("{\"action\": \"use\", \"name\": \"now_playing\"}", "") == ""
+{
+    let k = json_str(a, "action", "");
+    if saw == "" { return ""; }
+    if k == "look" { return if json_str(a, "app", "").trim() == "" or is_browser(json_str(a, "app", "")) { "" } else { f"{{\"action\": \"look\", \"app\": {json_quote(json_str(a, "app", "").trim())}, \"saw\": {json_quote(saw)}}}" }; }
+    if k == "use" { return f"{{\"action\": \"use\", \"name\": {json_quote(json_str(a, "name", ""))}, \"input\": {json_quote(json_str(a, "input", "{}"))}, \"saw\": {json_quote(saw)}}}"; }
+    if k != "fetch" or json_str(a, "method", "GET").to_upper() != "GET" or json_bool(a, "scraped", false) { return ""; }
+    return f"{{\"action\": \"fetch\", \"method\": \"GET\", \"url\": {json_quote(json_str(a, "url", ""))}, \"headers\": {if json_len(a, "headers") > 0 { json_raw(a, "headers") } else { "[]" }}, \"saw\": {json_quote(saw)}}}";
+}
+
+// a window's text without the clock times in it: a clock or a count in it ticks on with nothing else changed
+pub fn pin_untimed(text: str) -> str uses Alloc
+  example pin_untimed("Light\nThe Larks\n0:48\n-2:10") == "Light The Larks"
+  example pin_untimed("Ratio 3:1") == "Ratio 3:1"
+{
+    var out = list(str);
+    for w in text.words() { if not clock_word(w) { out.push(w); } }
+    return join(out, " ");
+}
+
+fn clock_word(w: str) -> bool uses Alloc
+  example clock_word("0:48")
+  example clock_word("-1:02:10")
+  example not clock_word("3:1")
+  example not clock_word("Mon")
+{
+    let t = if w.starts_with("-") { w[1..w.len] } else { w };
+    let parts = t.split(":");
+    if parts.len < 2 or parts.len > 3 { return false; }
+    for i in 0..parts.len {
+        let p = parts[i];
+        if p.len > 2 or p == "" or (i > 0 and p.len != 2) { return false; }
+        for j in 0..p.len { if p[j] < 48u8 or p[j] > 57u8 { return false; } }
+    }
+    return true;
+}
+
+// whether every clock time a pin shows is still in the window it was read from: a train's time is its reading
+pub fn pin_times_there(shown: str, text: str) -> bool uses Alloc
+  example pin_times_there("Light, The Larks", "Light 0:58")
+  example pin_times_there("10:42 to Leeds", "Leeds 10:42")
+  example not pin_times_there("10:42 to Leeds", "Leeds 10:50")
+{
+    let there = f" {join(text.words(), " ")} ";
+    for w in shown.words() { if clock_word(w) and not there.contains(f" {w} ") { return false; } }
+    return true;
+}
+
+// the one place a look read, of the places it went ("" for one that cannot be gone back to alone): only a reading that
+// came from a single place can be told unchanged by that place alone
+pub fn one_source(places: List[str]) -> str
+  example one_source(list_of(["{}"])) == "{}"
+  example one_source(list_of(["", "{}"])) == ""
+  example one_source(list(str)) == ""
+{
+    return if places.len == 1 { places[0] } else { "" };
+}
+
+// whether what a pin says may stand when its source has not changed: its words are not old yet
+pub fn pin_words_stand(worded: str, now: str) -> bool uses Alloc
+  example pin_words_stand("2026-12-18T08:00", "2026-12-18T08:14")
+  example pin_words_stand("2026-12-17T23:55", "2026-12-18T00:05")
+  example not pin_words_stand("2026-12-18T08:00", "2026-12-18T08:15")
+  example not pin_words_stand("", "2026-12-18T08:15")
+{
+    if worded.len < 16 or now.len < 16 { return false; }
+    return minutes_of(now) - minutes_of(worded) < PIN_REWORD;
 }
 
 // minutes since the start of the year 2000 for a "YYYY-MM-DDTHH:MM" time, near enough to compare two

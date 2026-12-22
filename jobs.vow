@@ -7,21 +7,60 @@ import "prompt";
 import "action";
 import "talk";
 
-// a job begun: its document holds what it is for, and what has come back
-pub fn put_job(d: i64, id: i64, kind: str, about: str) uses Db(write), Alloc {
-    // job numbers start again when kin does: an old document under the same number goes
-    db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"]));
-    put_doc(d, "job", f"{{\"job\": {id}, \"for\": {json_quote(kind)}, \"about\": {json_quote(about)}, \"text\": \"\", \"code\": 0, \"ok\": true, \"done\": false}}");
+// A job's number is kin's own, and never comes round again. Vow gives a stream its slot (free for the next one the
+// moment it ends) and a request a count of its own, so the same number can be both, or a stream's twice in a second:
+// a reply not yet taken would be the next one's. What Vow calls it (its run, on the line "stream" or "request") is
+// kept beside it, to hear it by.
+
+// a model call begun, streaming: its document holds what it is for, and what has come back. The job's number
+pub fn put_stream(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc { return put_job(d, "stream", run, kind, about); }
+
+// a web request begun, the same
+pub fn put_request(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc { return put_job(d, "request", run, kind, about); }
+
+fn put_job(d: i64, line: str, run: i64, kind: str, about: str) -> i64 uses Db, Alloc {
+    // Vow's numbers start again when kin does: one left unfinished under this one is no longer coming, and one
+    // nobody took in a day is not wanted
+    db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND (at < datetime('now', '-1 day') OR (NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = ? AND json_extract(body, '$.run') = CAST(? AS INTEGER)))", list_of([line, f"{run}"]));
+    // the time in milliseconds, or one more than the last when two begin together
+    let rows = db_query(d, "SELECT MAX(CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), COALESCE((SELECT MAX(json_extract(body, '$.job')) + 1 FROM docs WHERE kind = 'job'), 0)) AS n", list(str));
+    let id = json_i64(rows, "0.n", 0);
+    put_doc(d, "job", f"{{\"job\": {id}, \"line\": {json_quote(line)}, \"run\": {run}, \"for\": {json_quote(kind)}, \"about\": {json_quote(about)}, \"text\": \"\", \"code\": 0, \"ok\": true, \"done\": false}}");
+    return id;
+}
+
+// the job a stream's news is for, or a request's; 0 when kin waits on no such thing
+pub fn stream_job(d: i64, run: i64) -> i64 uses Db(read), Alloc { return job_on(d, "stream", run); }
+pub fn request_job(d: i64, run: i64) -> i64 uses Db(read), Alloc { return job_on(d, "request", run); }
+
+fn job_on(d: i64, line: str, run: i64) -> i64 uses Db(read), Alloc {
+    return json_i64(db_query(d, "SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = ? AND json_extract(body, '$.run') = CAST(? AS INTEGER)", list_of([line, f"{run}"])), "0.n", 0);
+}
+
+example "a reply waiting to be taken is never the next one's, nor a page's" {
+    let d = store_open(":memory:");
+    let first = put_stream(d, 1, "step", "the weather");
+    let page = put_request(d, 1, "fetch", "https://a.example");
+    job_piece(d, stream_job(d, 1), "rain");
+    job_end(d, stream_job(d, 1), true, 0, "");
+    // its slot is free again, and the next reply takes it before the first is taken
+    let second = put_stream(d, 1, "step", "the news");
+    check first != second and first != page and second != page;
+    job_piece(d, stream_job(d, 1), "headlines");
+    job_end(d, request_job(d, 1), true, 200, "a page");
+    check json_str(job_body(d, first), "text", "") == "rain";
+    check json_str(job_body(d, second), "text", "") == "headlines";
+    check json_str(job_body(d, page), "text", "") == "a page";
+    check stream_job(d, 2) == 0;
+    db_close(d);
 }
 
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
 pub fn start_step(d: i64, messages: List[str]) -> i64 uses Model, Db, Alloc {
     var c = chat_new(f"{system_prompt()}\n\nReply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}");
     for x in messages { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
-    let s = chat_stream(c);
     // the chat as text goes with the job, so a reply that is not one action can be asked for again whole
-    put_job(d, s, "step", chat_text(messages));
-    return s;
+    return put_stream(d, chat_stream(c), "step", chat_text(messages));
 }
 
 // a piece of a streamed reply has come: kept, and for a step that is saying something, the words so far for the page
@@ -38,15 +77,16 @@ pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, 
     let j = job_body(d, id);
     if j == "" { return ""; }
     // a stream's text has come in pieces; a fetch's comes whole
-    let whole = if json_str(j, "for", "") == "step" or (json_str(j, "for", "") == "settle" and ok) or (json_str(j, "for", "") == "search" and code == 0 and ok) { json_str(j, "text", "") } else { text };
-    db_exec(d, "UPDATE docs SET body = ? WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{{\"job\": {id}, \"for\": {json_quote(json_str(j, "for", ""))}, \"about\": {json_quote(json_str(j, "about", ""))}, \"text\": {json_quote(whole)}, \"code\": {code}, \"ok\": {if ok { "true" } else { "false" }}, \"done\": true}}", f"{id}"]));
+    let pieces = json_str(j, "line", "") == "stream" and (ok or json_str(j, "for", "") == "step");
+    let whole = if pieces { json_str(j, "text", "") } else { text };
+    db_exec(d, "UPDATE docs SET body = ? WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([set_field(set_field(set_field(set_field(j, "text", json_quote(whole)), "code", f"{code}"), "ok", if ok { "true" } else { "false" }), "done", "true"), f"{id}"]));
     return f"{{\"job\": {id}, \"done\": true}}";
 }
 
 // what a job left, as its document's body ("" if there is none), and the job is let go
 pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = job_body(d, id);
-    if j != "" and not json_bool(j, "done", false) and json_str(j, "for", "") != "fetch" { chat_stream_stop(id); }
+    if j != "" and not json_bool(j, "done", false) and json_str(j, "line", "") == "stream" { chat_stream_stop(json_i64(j, "run", 0)); }
     db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"]));
     return j;
 }

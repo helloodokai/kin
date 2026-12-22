@@ -451,7 +451,7 @@ async function keepPins() {
       el = pinThing(p); pinsGlide(() => pinsEl.append(el)); el.getBoundingClientRect(); el.classList.add("on");
       if (pinsKnown && pinPicture(p)) pinFormation(el, pinPicture(p));
     }
-    if (p.stale || p.again) freshen(p, p.again);
+    if (p.stale || p.again) freshen(p, p.again, p.stale);
   }
   pinsOrder = items.map((p) => String(p.id));
   pinsInOrder();
@@ -592,6 +592,12 @@ function pinToMind(el) {
     parts.push(from);
   }
   if (p.ask && p.at) parts.push(Blocks.el("p", "looked", lookedWords(p)));
+  // kin could not read it: one press, and it works out a way, learning one if it has to
+  if (missed.has(p.id)) {
+    const way = Blocks.el("button", "way", "find a way to read it");
+    way.addEventListener("click", () => { outOfMind(); if (!working()) go({ text: `You can’t read my “${p.what}” pin (${p.ask}). Find a way to, learning how if you need to, and keep it up to date.` }); });
+    parts.push(way);
+  }
   const nav = Blocks.el("nav", "choices");
   nav.append(
     choice("drop", `Take ${p.what} down`, () => takeDown(el)),
@@ -685,6 +691,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 function pinNow(el, p) {
   if (!!el.p.held !== !!p.held) { el.p.held = p.held; el.classList.toggle("held", !!p.held); }
   if (!dragging) el.p.place = p.place;
+  el.p.every = p.every;
   const v = el.querySelector(".v");
   const same = p.clock ? el.dataset.clock === p.clock
     : !el.dataset.clock && (p.until ? el.dataset.until === p.until : v.textContent === p.value) && (el.p.line || "") === (p.line || "");
@@ -692,6 +699,8 @@ function pinNow(el, p) {
   const inside = same && (JSON.stringify(el.p.lines) !== JSON.stringify(p.lines) || el.p.at !== p.at);
   if (inside) { el.p = p; if (recalling === el) pinToMind(el); }
   if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
+  // known at once, though its words take a moment to change: whoever asks what it says now is told the new
+  el.p = p;
   el.classList.add("changing");
   setTimeout(() => { pinDressed(el, p); el.classList.remove("changing"); if (recalling === el) pinToMind(el); }, 320);
 }
@@ -742,15 +751,29 @@ setInterval(() => {
 const freshened = new Map();
 // the pins whose last look came back with nothing
 const missed = new Set();
+// one that came back with nothing, or has nothing yet, is left this long before it is tried again
+const MISSED_RESTS = 60000;
+// each pin from the world at its own pace, as kin set it (ADR 0050), while kin is in sight and has nothing of theirs in hand
+function pinsKeepPace() {
+  if (document.hidden || working()) return;
+  for (const el of pinsEl.querySelectorAll(".pin:not(.going)")) {
+    const p = el.p;
+    if (!p || !p.ask || p.clock || p.until || p.on) continue;
+    const last = freshened.get(p.id) || new Date(p.at).getTime() || 0;
+    if (Date.now() - last >= p.every * 1000) freshen(p);
+  }
+}
+setInterval(pinsKeepPace, 1000);
 // asked for (the refresh on an open pin, or in words) it is looked up at once, however lately it was
-async function freshen(p, asked) {
-  if (freshening.has(p.id) || (!asked && Date.now() - (freshened.get(p.id) || 0) < 120000)) return;
+async function freshen(p, asked, empty) {
+  if (freshening.has(p.id) || (!asked && (empty || missed.has(p.id)) && Date.now() - (freshened.get(p.id) || 0) < MISSED_RESTS)) return;
   freshening.add(p.id);
   freshened.set(p.id, Date.now());
   const before = clock().now;
   const el = pinsEl.querySelector(`.pin[data-id="${p.id}"]`);
-  if (el) el.classList.add("looking");
-  if (el && recalling === el) recallEl.classList.add("looking");
+  // one that keeps itself fresh does it unseen: only a new reading shows. Asked for, or with nothing yet, it breathes
+  if (el && (asked || empty)) el.classList.add("looking");
+  if (el && recalling === el && (asked || empty)) recallEl.classList.add("looking");
   let lane = 0;
   try {
     lane = Number(await vow.pin_fresh(p.id));
@@ -775,7 +798,7 @@ async function freshen(p, asked) {
   if (stands && recalling === el) pinToMind(el);
 }
 keepPins();
-// an event pin reads its time from the clock, and one from the world grows old: looked at again each minute
+// an event pin reads its time from the clock: drawn again each minute
 setInterval(() => { if (!document.hidden) keepPins(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) keepPins(); });
 // an offer taken in the perch (ADR 0032) is asked as if they had typed it; otherwise a fresh offer joins the guesses
@@ -1762,6 +1785,11 @@ aside();
 const strip = document.createElement("div");
 strip.id = "strip";
 document.body.append(strip);
+// where the top of the line they type is, up from the foot of the window: it grows as they write, and the pictures and
+// the end of the answer keep clear of it
+function lineTop() { document.body.style.setProperty("--line-top", `${Math.round(innerHeight - composerEl.getBoundingClientRect().top)}px`); }
+new ResizeObserver(lineTop).observe(composerEl);
+addEventListener("resize", lineTop);
 // an answer drawn again as it forms brings the same pictures: they are noticed once
 let noticed = "";
 new MutationObserver(() => {
@@ -1770,8 +1798,10 @@ new MutationObserver(() => {
   if (rows.length) {
     strip.replaceChildren(...rows.flatMap((r) => { const figs = [...r.children]; r.remove(); return figs; }));
     strip.classList.add("on");
+    document.body.classList.add("pictures");
   } else {
     strip.classList.remove("on");
+    document.body.classList.remove("pictures");
     setTimeout(() => { if (!strip.classList.contains("on")) strip.replaceChildren(); }, 500);
   }
   const shown = rows.length ? strip : stage.querySelector(".media");

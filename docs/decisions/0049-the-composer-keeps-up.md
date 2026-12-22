@@ -12,8 +12,10 @@ held arrow not until the key was let go. A slip in the words went to kin as it w
   answer waits a moment and is shown with the next one. No answer is lost.
 - **Each key is felt.** The caret swells a little and glides to the next letter, and follows a held arrow. A guess that
   finishes what is being typed forms at once.
-- **Two seconds after the last key, plain slips are put right.** The old word dissolves off the new one where it stands,
-  and an **undo** forms after the last letter. A press puts their own words back in the same frame, keeping whatever they
+- **Two thirds of a second after a change, plain slips are put right**, once: the same line is never looked at twice,
+  one look is out at a time, and a word put right and then written again stays. The word the caret is still in waits until
+  1.4 seconds, as it may be half written. The old word dissolves off the new one where it stands,
+  a hairline draws in under it, and an **undo** forms after the last letter. A press puts their own words back in the same frame, keeping whatever they
   typed since. Those words are theirs from then on (`word` documents) and never changed again.
 - **macOS's own checker finds the slips, never a model.** The words are not sent yet, so they do not leave the Mac, and it
   answers in about a tenth of a second in the languages the Mac is set to. kin's sandbox cannot run it, so `kin-spell` does,
@@ -25,4 +27,4 @@ held arrow not until the key was let go. A slip in the words went to kin as it w
 ## Consequences
 
 A slip that is itself a real word ("by milk") is not caught; kin's model reads through those as before. The check shares
-the one line of calls to the Vow program, so while kin is mid-step it can come a little later than two seconds.
+the one line of calls to the Vow program, so while kin is mid-step it can come a little later than that.

@@ -24,8 +24,17 @@ where they had watched, and answers were refused because the suggestion did not 
   judge.
 - **A part that is not there is not pressed again** until something in the window has changed. A name given as the list
   shows it ("link: TraumaZone") is pressed as its name.
+- **A change to their own conversation's work joins it too.** "Update that: it has to be about the sea", said while kin
+  waits for their yes, keeps the place and the ask it changes. Said of an answer on the screen, it changes that answer,
+  not something kin keeps about them.
+- **The app is the proof.** How the app stands now, read afresh, goes in the record a reply is held against (ADR 0040),
+  so a true reply is not taken back because the record was cut short.
+- **Whose it is, they say.** When a site asks who is using it, kin presses theirs only if it knows which that is, and
+  asks if not. It never presses an advert as the thing they asked it to find.
 
 ## Consequences
 
 - One more quick decision when they speak while offshoots are working, one for each.
 - A short ask that needs a busy app waits behind the longer work there.
+- The everyday jobs (`journeys/everyday.json`) are ten asks run live in the person's own apps before a release. They
+  catch what replays cannot: the first run found three of ten failing with every test green.

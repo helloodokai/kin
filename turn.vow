@@ -976,8 +976,8 @@ pub fn is_task(ask: str) -> bool uses Alloc
     return false;
 }
 
-// the app or site an ask wants something done in ("find me a documentary on Netflix", "play Bowie in Spotify"),
-// as the ask names it, or "" when it names none or only asks about it; apps: the apps on their screen, by comma
+// the app or site an ask names a thing on or in ("find me a documentary on Netflix", "play Bowie in Spotify"), or ""
+// when it names none; whether they want it done there is wants_it_there()'s to judge. apps: the apps on their screen, by comma
 // (ADR 0037)
 pub fn in_app(ask: str, apps: str) -> str uses Alloc
   example in_app("Find me something intelligent on Netflix, a documentary", "") == "netflix"
@@ -986,18 +986,13 @@ pub fn in_app(ask: str, apps: str) -> str uses Alloc
   example in_app("open the BBC News website in Chrome", "Google Chrome") == "chrome"
   example in_app("what's the best documentary on Netflix?", "") == "netflix"
   example in_app("is Netflix worth it?", "") == ""
-  example in_app("I watched it on Netflix last night", "") == ""
+  example in_app("How long is the drive to Oxford? Look on Google Maps in Chrome", "Google Chrome") == "google maps"
   example in_app("find me a recipe", "Google Chrome") == ""
   example in_app("show me the weather in Leeds", "") == ""
 {
     let w = f" {ask.to_lower().replace("?", " ").replace(",", " ").replace(".", " ")} ";
-    var doing = false;
-    for v in ["find", "search", "look for", "look up", "play", "open", "put on", "watch", "listen", "show me", "get me", "pick", "choose", "best", "start", "go to", "take me"] {
-        if w.contains(f" {v} ") { doing = true; }
-    }
-    if not doing { return ""; }
     var places = list(str);
-    for p in ["netflix", "youtube", "spotify", "apple music", "music", "amazon", "prime video", "iplayer", "disney+", "bbc", "chrome", "safari", "arc", "firefox", "mail", "gmail", "outlook", "notes", "finder", "calendar", "slack", "maps", "photos", "podcasts", "tv", "reddit", "ebay", "twitch", "github", "notion", "whatsapp", "messages"] { places.push(p); }
+    for p in ["google maps", "google calendar", "netflix", "youtube", "spotify", "apple music", "music", "amazon", "prime video", "iplayer", "disney+", "bbc", "chrome", "safari", "arc", "firefox", "mail", "gmail", "outlook", "notes", "finder", "calendar", "slack", "maps", "photos", "podcasts", "tv", "reddit", "ebay", "twitch", "github", "notion", "whatsapp", "messages"] { places.push(p); }
     for a in apps.to_lower().split(",") { if a.trim() != "" { places.push(a.trim()); } }
     for p in places {
         if w.contains(f" on {p} ") or w.contains(f" in {p} ") or w.contains(f" in my {p} ") or w.contains(f" my {p} ") or w.contains(f" on my {p} ") or w.contains(f" in google {p} ") { return p; }
@@ -1015,10 +1010,13 @@ pub fn press_changes(name: str) -> bool uses Alloc
   example not press_changes("Show trimmed content")
   example not press_changes("Inbox")
   example not press_changes("Older")
+  example not press_changes("Planet Earth III. Description: David Attenborough shares amazing footage")
+  example press_changes("Share")
   example not press_changes("")
 {
     let n = f" {name.to_lower()} ";
     let words = ["send", "post", "reply", "forward", "delete", "remove", "trash", "archive", "submit", "buy", "pay", "order", "checkout", "purchase", "confirm", "sign", "publish", "share", "save", "accept", "decline", "unsubscribe", "transfer", "book", "install", "allow", "log out", "sign out", "move to", "mark as", "block", "report", "invite", "upload"];
-    for w in words { if n.contains(f" {w}") { return true; } }
+    // a button tells (share, post); a word with an s tells about something (shares footage, posts), and is only read
+    for w in words { if n.replace(f" {w}s ", " ").contains(f" {w}") { return true; } }
     return false;
 }

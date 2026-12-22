@@ -425,7 +425,7 @@ body.watching main, body.watching #strip { opacity: 0; transition: opacity var(-
 /* the voice: a quiet mic, bottom left, beside the cog; steady while kin is listening, breathing slowly while
    it hears or speaks. Esc or a second click ends the call. */
 #voice {
-  position: fixed; z-index: 2; left: 56px; bottom: 16px; width: 28px; height: 28px; padding: 5px;
+  position: fixed; z-index: 2; left: 54px; bottom: 16px; width: 28px; height: 28px; padding: 3px;
   border: 0; background: none; color: var(--soft); opacity: .45; cursor: pointer;
   transition: opacity var(--fade) ease, color var(--fade) ease;
 }

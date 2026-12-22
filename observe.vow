@@ -33,7 +33,7 @@ pub fn stretches_near(d: i64, now: str) -> str uses Db(read), Alloc {
     for i in 0..json_len(rows, "") {
         out += f"- {json_str(rows, f"{i}.name", "")} (in {json_str(rows, f"{i}.apps", "")}, last at {json_str(rows, f"{i}.til", "")[11..16]})\n";
     }
-    return if out == "" { "none yet" } else { out.trim() };
+    return if out == "" { "none yet: name the first" } else { out.trim() };
 }
 
 // everything observed, as stretches, latest first: [{name, since, til, apps, lines}], lines being JSON of its own,
@@ -85,7 +85,7 @@ example "lines become stretches" {
     check json_str(json_str(got, "1.lines", "[]"), "0.doing", "") == "looking up the way";    // latest first
     check json_len(json_str(got, "1.lines", "[]"), "") == 2;
     check stretches_near(d, "2026-12-21 09:12:00").starts_with("- Budgeting the kitchen (in Numbers, last at 09:10)");
-    check stretches_near(d, "2026-12-21 13:00:00") == "none yet";
+    check stretches_near(d, "2026-12-21 13:00:00") == "none yet: name the first";
     observe(d, "2026-12-21 15:00:00", "Mail", "writing to Ruth", "Planning Saturday with Ruth");
     check json_len(stretches(d), "") == 3;    // hours later, it is another stretch
     observe(d, "2026-12-21 15:01:00", "Mail", "sorting the inbox", "");

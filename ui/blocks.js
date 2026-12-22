@@ -329,29 +329,65 @@ const Blocks = (() => {
     if (watching && ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); unwatch(); }
   }, true);
 
-  // A long answer shows its start, cut at a paragraph, and ends in …; a document (one that opens with a # title)
-  // ends in … too. A click on … keeps the whole of it, pictures and all, as a PDF in the person's Downloads and
-  // opens it.
+  // A long answer shows its start, cut at a paragraph, and ends in …; under it, and under a document (one that opens
+  // with a # title), are the ways to keep the whole of it (ADR 0042).
   const LONG = 2400;
   function say(b) {
     const text = String(b.text || "").trim();
     const title = (text.match(/^#\s+(.+)$/m) || [])[1];
     const short = shortened(text, LONG);
-    if (!short && !/^#\s/.test(text)) return rich("say", text);
+    if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return rich("say", text);
     const box = rich("say", short || text);
     box.classList.add("long");
-    const more = el("button", "more", "…");
-    more.type = "button";
-    more.title = "Save it as a PDF";
-    more.setAttribute("aria-label", "Save it as a PDF");
-    more.addEventListener("click", async () => {
-      if (more.disabled) return;
-      more.disabled = true;
-      try { await vow.print_pdf(slug(title || "kin"), await printable(title || "kin", text)); }
-      finally { setTimeout(() => { more.disabled = false; }, 2000); }
-    });
-    box.append(more);
+    if (short) box.append(el("span", "more", "…"));
+    box.append(ways(title || "kin", text, b));
     return box;
+  }
+  // the ways to keep an answer, each a picture and a word: a click saves the whole of it in their Downloads and opens
+  // it. The one saved says so where it is. The page hears each (kin:ways), so the flock can tell it too
+  const WAYS_TO_KEEP = [
+    ["PDF", "file-text", async (title, text) => printed(await vow.print_pdf(slug(title), await printable(title, text)))],
+    ["Markdown", "hash", (title, text) => vow.save_words(`${slug(title)}.md`, text)],
+    ["Text", "align-left", (title, text) => vow.save_words(`${slug(title)}.txt`, text)],
+  ];
+  function ways(title, text, { save, saved }) {
+    const row = el("div", "ways"), note = el("span", "note");
+    note.setAttribute("role", "status");
+    const tell = (what) => document.dispatchEvent(new CustomEvent("kin:ways", { detail: { what, row } }));
+    WAYS_TO_KEEP.forEach(([name, icon, keep], i) => {
+      const b = el("button", "way"), mark = el("i");
+      b.type = "button";
+      b.style.setProperty("--i", i);
+      b.title = `Save it to your Downloads as ${name}`;
+      b.append(mark, el("span", null, name));
+      const now = (state) => { b.dataset.state = state; mark.innerHTML = Icons.svg(state === "saved" ? "check" : icon); };   // a fixed icon
+      const go = async () => {
+        if (b.dataset.state) return;
+        now("saving"); note.textContent = "Saving";
+        tell("saving");
+        let ok = false;
+        try { ok = !!(await keep(title, text)); } catch (_) { ok = false; }
+        now(ok ? "saved" : "");
+        note.textContent = ok ? "In your Downloads" : `Couldn't save it as ${name}`;
+        tell(ok ? "saved" : "missed");
+      };
+      b.addEventListener("click", go);
+      now(saved === name ? "saved" : "");
+      row.append(b);
+      if (save === name) queueMicrotask(go);   // asked for as a file already
+    });
+    if (saved) note.textContent = "In your Downloads";
+    row.append(note);
+    return row;
+  }
+  // whether the PDF being printed came: asked for up to a minute
+  async function printed(base) {
+    for (let t = 0; base && t < 120; t++) {
+      const came = await vow.pdf_came(base);
+      if (came) return came === "yes";
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return false;
   }
   // the whole text as a page of its own for print: drawn the way kin draws it, kept out of sight while its
   // pictures come (each given up on after 15 seconds), then written out with them inside it

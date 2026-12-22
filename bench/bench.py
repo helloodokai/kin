@@ -33,6 +33,8 @@ def screen_text(doors, blocks):
         t = b.get("type")
         if t == "say":
             out.append(f"SAYS: {b.get('text', '')}")
+            if b.get("saved") or b.get("save"):
+                out.append(f"[under it: {'saved to' if b.get('saved') else 'being saved to'} their Downloads as {b.get('saved') or b.get('save')}]")
         elif t == "ask":
             fields = "; ".join(f"{f.get('name')} ({f.get('label', '')}, {f.get('kind', 'text')}"
                                + (f", choices {f.get('choices')}" if f.get("choices") else "") + ")" for f in b.get("fields") or [])

@@ -581,6 +581,7 @@ pub fn doing(a: str) -> str
   example doing("{\"action\": \"fetch\", \"url\": \"https://www.bbc.co.uk/weather\"}") == "Reading BBC"
   example doing("{\"action\": \"put\", \"kind\": \"table\"}") == "Writing it down"
   example doing("{\"action\": \"use\", \"name\": \"day_events\"}") == "Using day events"
+  example doing("{\"action\": \"save\", \"name\": \"plan.md\"}") == "Saving it"
   example doing("{\"action\": \"look\"}") == "Looking at your screen"
   example doing("{\"action\": \"go\", \"app\": \"Google Chrome\", \"url\": \"https://www.netflix.com/search?q=documentary\"}") == "Opening Netflix"
   example doing("{\"action\": \"fill\", \"app\": \"Spotify\", \"name\": \"Search\", \"text\": \"Bowie\"}") == "Searching in Spotify"
@@ -601,6 +602,7 @@ pub fn doing(a: str) -> str
     if k == "fill" { return f"Searching in {json_str(a, "app", "").trim()}"; }
     if k == "press" or k == "scroll" or k == "keys" { return f"Working in {json_str(a, "app", "").trim()}"; }
     if k == "put" { return "Writing it down"; }
+    if k == "save" { return "Saving it"; }
     if k == "grow" { return "Learning to do this"; }
     if k == "use" { return f"Using {json_str(a, "name", "").replace("_", " ")}"; }
     return "Remembering";
@@ -816,45 +818,6 @@ pub fn picture_address(url: str) -> bool
     let photo = path.ends_with(".jpg") or path.ends_with(".jpeg") or path.ends_with(".png") or path.ends_with(".webp");
     let small = path.contains("logo") or path.contains("icon") or path.contains("sprite") or path.contains("avatar") or path.contains("pixel") or path.contains("badge");
     return photo and not small;
-}
-
-// a name safe to save under: only its last part, plain letters, digits, spaces, dots, dashes and underscores,
-// never hidden, at most 80 characters; "kin.txt" if nothing is left
-pub fn file_name(name: str) -> str uses Alloc
-  example file_name("lotus-cars.md") == "lotus-cars.md"
-  example file_name("../../etc/passwd") == "passwd"
-  example file_name(".zshrc") == "zshrc"
-  example file_name("a/b: notes?.txt") == "b notes.txt"
-  example file_name("") == "kin.txt"
-{
-    var last = name;
-    let parts = name.split("/");
-    if parts.len > 0 { last = parts[parts.len - 1]; }
-    var out = "";
-    for i in 0..last.len {
-        let c = last[i];
-        let ok = (c >= 97u8 and c <= 122u8) or (c >= 65u8 and c <= 90u8) or (c >= 48u8 and c <= 57u8)
-            or c == 32u8 or c == 46u8 or c == 45u8 or c == 95u8;
-        if ok and out.len < 80 { out = f"{out}{last[i..i + 1]}"; }
-    }
-    var clean = out.trim();
-    while clean.starts_with(".") { clean = clean[1..clean.len].trim(); }
-    if clean == "" { return "kin.txt"; }
-    return clean;
-}
-
-// a name with a number before its extension, as the Mac numbers copies: "notes.md", 2 -> "notes 2.md"
-pub fn numbered(name: str, n: i64) -> str uses Alloc
-  example numbered("notes.md", 2) == "notes 2.md"
-  example numbered("notes", 3) == "notes 3"
-  example numbered("a.b.txt", 2) == "a.b 2.txt"
-{
-    var dot = -1;
-    for i in 0..name.len {
-        if name[i] == 46u8 { dot = i; }
-    }
-    if dot <= 0 { return f"{name} {n}"; }
-    return f"{name[0..dot]} {n}{name[dot..name.len]}";
 }
 
 // the window kin looks at: the frontmost one of another app, big enough to hold something (not a menu-bar item

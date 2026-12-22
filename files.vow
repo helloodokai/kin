@@ -1,0 +1,153 @@
+// Files kin gives the person, saved in their Downloads: what each is called and the words that go in it (ADR 0042).
+
+// a name safe to save under: only its last part, plain letters, digits, spaces, dots, dashes and underscores,
+// never hidden, at most 80 characters; "kin.txt" if nothing is left
+pub fn file_name(name: str) -> str uses Alloc
+  example file_name("lotus-cars.md") == "lotus-cars.md"
+  example file_name("../../etc/passwd") == "passwd"
+  example file_name(".zshrc") == "zshrc"
+  example file_name("a/b: notes?.txt") == "b notes.txt"
+  example file_name("") == "kin.txt"
+{
+    var last = name;
+    let parts = name.split("/");
+    if parts.len > 0 { last = parts[parts.len - 1]; }
+    var out = "";
+    for i in 0..last.len {
+        let c = last[i];
+        let ok = (c >= 97u8 and c <= 122u8) or (c >= 65u8 and c <= 90u8) or (c >= 48u8 and c <= 57u8)
+            or c == 32u8 or c == 46u8 or c == 45u8 or c == 95u8;
+        if ok and out.len < 80 { out = f"{out}{last[i..i + 1]}"; }
+    }
+    var clean = out.trim();
+    while clean.starts_with(".") { clean = clean[1..clean.len].trim(); }
+    if clean == "" { return "kin.txt"; }
+    return clean;
+}
+
+// a name with a number before its extension, as the Mac numbers copies: "notes.md", 2 -> "notes 2.md"
+pub fn numbered(name: str, n: i64) -> str uses Alloc
+  example numbered("notes.md", 2) == "notes 2.md"
+  example numbered("notes", 3) == "notes 3"
+  example numbered("a.b.txt", 2) == "a.b 2.txt"
+{
+    var dot = -1;
+    for i in 0..name.len {
+        if name[i] == 46u8 { dot = i; }
+    }
+    if dot <= 0 { return f"{name} {n}"; }
+    return f"{name[0..dot]} {n}{name[dot..name.len]}";
+}
+
+// a document's file name: Markdown (.md) or plain text (.txt) as it was named, Markdown when it names neither
+pub fn words_name(name: str) -> str uses Alloc
+  example words_name("leaving-aws.md") == "leaving-aws.md"
+  example words_name("notes.TXT") == "notes.TXT"
+  example words_name("Leaving AWS") == "Leaving AWS.md"
+  example words_name("report.pdf") == "report.md"
+  example words_name("v1.2 plan") == "v1.2 plan.md"
+  example words_name("") == "kin.md"
+{
+    if name.trim() == "" { return "kin.md"; }
+    let clean = file_name(name);
+    let low = clean.to_lower();
+    if low.ends_with(".md") or low.ends_with(".txt") { return clean; }
+    for other in [".pdf", ".markdown", ".text", ".docx", ".doc", ".html", ".rtf"] {
+        if low.ends_with(other) { return f"{clean[0..clean.len - other.len]}.md"; }
+    }
+    return f"{clean}.md";
+}
+
+// a document's words as its file holds them: plain in a .txt; in Markdown as kin wrote them, but for photos kept in
+// kin, which no other app can open, so their captions stand in
+pub fn words_in(name: str, markdown: str) -> str uses Alloc
+  example words_in("a.md", "# Bath\n\n**Warm**") == "# Bath\n\n**Warm**\n"
+  example words_in("a.txt", "# Bath\n\n**Warm**") == "Bath\n\nWarm\n"
+  example words_in("a.md", "![The boiler](photo:12)\n\n![Bath](https://a.example/b.jpg)") == "The boiler\n\n![Bath](https://a.example/b.jpg)\n"
+{
+    let plain = name.to_lower().ends_with(".txt");
+    var out = list(str);
+    var code = false;
+    for line in markdown.trim().split("\n") {
+        let fence = line.trim().starts_with("```");
+        if fence { code = not code; }
+        if not plain { out.push(if code or fence { line } else { links_as(line, false) }); }
+        else if code and not fence { out.push(line); }
+        else if not fence { out.push(plain_line(line)); }
+    }
+    return f"{join(out, "\n")}\n";
+}
+
+// one line of Markdown as plain words: no heading, bold or code marks; a list and a table's rows stay as they are
+fn plain_line(line: str) -> str uses Alloc
+  example plain_line("## What it costs") == "What it costs"
+  example plain_line("- **Gitea**: a `git` service") == "- Gitea: a git service"
+  example plain_line("*A plan for a small business.*") == "A plan for a small business."
+  example plain_line("2 * 3 is 6, and a_b stays") == "2 * 3 is 6, and a_b stays"
+  example plain_line("See [the docs](https://a.example/x).") == "See the docs (https://a.example/x)."
+  example plain_line("#hashtag") == "#hashtag"
+{
+    var s = line;
+    var marks = 0;
+    while marks < s.len and s[marks] == 35u8 { marks += 1; }
+    if marks > 0 and marks < s.len and s[marks] == 32u8 { s = s[marks..s.len].trim(); }
+    s = links_as(s, true).replace("**", "").replace("`", "");
+    return without_stars(s);
+}
+
+// *words* without their stars; a star with a space inside it (a sum, a bullet) is left
+fn without_stars(s: str) -> str uses Alloc
+  example without_stars("read *Emma* first") == "read Emma first"
+  example without_stars("* one") == "* one"
+  example without_stars("2 * 3 * 4") == "2 * 3 * 4"
+{
+    var out = "";
+    var from = 0;
+    while from < s.len {
+        let rest = s[from..s.len];
+        let open = rest.find("*");
+        if open < 0 { break; }
+        let after = rest[open + 1..rest.len];
+        let shut = after.find("*");
+        if shut > 0 and after[0] != 32u8 and after[shut - 1] != 32u8 {
+            out = f"{out}{rest[0..open]}{after[0..shut]}";
+            from += open + shut + 2;
+        } else {
+            out = f"{out}{rest[0..open + 1]}";
+            from += open + 1;
+        }
+    }
+    return f"{out}{s[from..s.len]}";
+}
+
+// a line's [words](address) links and ![caption](address) pictures: plain, they are their words with a web address
+// after; in Markdown only kin's own photos change, to their captions
+fn links_as(line: str, plain: bool) -> str uses Alloc
+  example links_as("![Bath](https://a.example/b.jpg)", true) == "Bath (https://a.example/b.jpg)"
+  example links_as("![A leak](photo:3) by the tap", false) == "A leak by the tap"
+  example links_as("[a](https://a.example) and [b](https://b.example)", false) == "[a](https://a.example) and [b](https://b.example)"
+  example links_as("- [ ] call Mum (today)", true) == "- [ ] call Mum (today)"
+{
+    var out = "";
+    var from = 0;
+    while from < line.len {
+        let rest = line[from..line.len];
+        let mid = rest.find("](");
+        if mid < 0 { break; }
+        var open = mid;
+        while open >= 0 and rest[open] != 91u8 { open -= 1; }
+        let end = rest[mid..rest.len].find(")");
+        if open < 0 or end < 0 { break; }
+        let picture = open > 0 and rest[open - 1] == 33u8;
+        let start = if picture { open - 1 } else { open };
+        let words = rest[open + 1..mid];
+        let address = rest[mid + 2..mid + end];
+        let as_text = if address.starts_with("photo:") { words }
+            else if not plain { rest[start..mid + end + 1] }
+            else if words == "" or words == address { address }
+            else { f"{words} ({address})" };
+        out = f"{out}{rest[0..start]}{as_text}";
+        from += mid + end + 1;
+    }
+    return f"{out}{line[from..line.len]}";
+}

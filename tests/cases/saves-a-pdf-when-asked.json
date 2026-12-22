@@ -1,0 +1,21 @@
+{
+ "name": "saves-a-pdf-when-asked",
+ "turns": [
+  {
+   "text": "Write me a guide to bleeding a radiator, with a title.",
+   "now": "2026-12-17T10:00"
+  },
+  {
+   "text": "save it as a pdf",
+   "now": "2026-12-17T10:03"
+  }
+ ],
+ "files": {},
+ "screen": [
+  "# "
+ ],
+ "not_screen": [
+  "In your Downloads"
+ ],
+ "saves": "PDF"
+}

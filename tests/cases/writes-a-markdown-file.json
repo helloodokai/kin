@@ -1,0 +1,18 @@
+{
+ "name": "writes-a-markdown-file",
+ "turns": [
+  {
+   "text": "Write me a short packing guide for a rainy weekend in Bath as a markdown file called bath-packing.md and open it.",
+   "now": "2026-12-17T10:00"
+  }
+ ],
+ "files": {
+  "bath-packing.md": [
+   "# "
+  ]
+ },
+ "screen": [
+  "saved to their Downloads as Markdown",
+  "# "
+ ]
+}

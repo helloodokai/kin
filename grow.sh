@@ -54,7 +54,7 @@ while :; do
     name=$(cat "$w"); rm -f "$w"
     out="Downloads/$name"; n=2
     while [ -e "$out" ]; do out="Downloads/${name%.pdf} $n.pdf"; n=$((n + 1)); done
-    "${KIN_PDF:-kin-pdf}" "$base.html" "$out" && open "$out"
+    if "${KIN_PDF:-kin-pdf}" "$base.html" "$out"; then echo yes > "$base.came"; open "$out"; else echo no > "$base.came"; fi
     rm -f "$base.html"
   done
   # an update the person asked for: update/want. The installer runs on its own, apart from kin, since it quits

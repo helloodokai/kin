@@ -126,10 +126,27 @@ body.dragging #composer { opacity: 1; }
 .say code, .say pre.code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .72em; color: var(--soft); }
 .say pre.code { margin: 0 0 .9em; white-space: pre; overflow-x: auto; line-height: 1.55; max-width: 100%; }
 .say pre.code:last-child { margin-bottom: 0; }
-/* … at the end of a long answer or a document: the rest, whole, in its own app */
-.say .more { display: block; margin-top: .4em; padding: 0 .2em; font: inherit; font-size: 22px; line-height: 1; letter-spacing: .1em;
-  color: var(--soft); background: none; border: 0; cursor: pointer; transition: color .3s ease; }
-.say .more:hover { color: var(--ink); }
+/* … at the end of a long answer: it goes on past here */
+.say .more { display: block; margin-top: .2em; font-size: 22px; line-height: 1; letter-spacing: .1em; color: var(--soft); }
+/* the ways to keep an answer (ADR 0042): a small picture and a word each, soft, a margin under it, forming one after
+   another out of blur; near, one comes to ink. Saving, its picture breathes; saved, it is a tick in kin's colour, and one note at the end says where */
+.ways { display: flex; flex-wrap: wrap; gap: 10px 30px; margin-top: 30px; white-space: normal; }
+.way { all: unset; display: inline-flex; align-items: center; gap: 9px; font-size: 15px; line-height: 24px; letter-spacing: 0; color: var(--soft);
+  cursor: pointer; animation: way-in .7s cubic-bezier(.2, .7, .2, 1) calc(300ms + var(--i, 0) * 90ms) both; transition: color .3s ease; }
+.way i, .way svg { display: block; width: 20px; height: 20px; }
+.way svg { stroke-width: 1.2; transition: transform .45s cubic-bezier(.2, .7, .2, 1); }
+.way:hover, .way:focus-visible, .way[data-state="saving"] { color: var(--ink); }
+.way:hover svg, .way:focus-visible svg { transform: translateY(2px); }
+.way:focus-visible span { text-decoration: underline; text-underline-offset: .3em; text-decoration-thickness: 1px; }
+.way[data-state="saving"], .way[data-state="saved"] { cursor: default; }
+.way[data-state="saving"] i { animation: way-breathe 1.6s ease-in-out infinite; }
+.way[data-state="saved"] { color: var(--ink); }
+.way[data-state="saved"] svg { color: var(--accent); transform: none; animation: way-in .6s ease both; }
+.ways .note { font-size: 15px; line-height: 24px; letter-spacing: 0; color: var(--soft); animation: way-in .7s ease 600ms both; }
+.ways .note:empty { display: none; }
+@keyframes way-in { from { opacity: 0; filter: blur(5px); transform: translateY(5px); } }
+@keyframes way-breathe { 50% { opacity: .35; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .way, .way i, .way svg { animation: none !important; transition: none; } }
 .say ul, .say ol { margin: 0 0 .7em; padding-left: 1.3em; white-space: normal; }
 .say ol li, .say li { margin: 0 0 .35em; }
 .say a, td a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em;

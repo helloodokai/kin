@@ -1,0 +1,13 @@
+{
+ "name": "a-document-saves-nothing-unasked",
+ "turns": [
+  {
+   "text": "Write a one page document on how to bleed a radiator, with a title.",
+   "now": "2026-12-17T10:00"
+  }
+ ],
+ "files": {},
+ "screen": [
+  "# "
+ ]
+}

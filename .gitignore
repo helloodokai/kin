@@ -30,3 +30,5 @@ __pycache__/
 *.tested.json
 .test.out
 dist/
+# written by the Vow compiler beside the page
+ui/vow.d.ts

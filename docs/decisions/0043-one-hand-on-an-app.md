@@ -29,6 +29,10 @@ where they had watched, and answers were refused because the suggestion did not 
   not something kin keeps about them.
 - **The app is the proof.** How the app stands now, read afresh, goes in the record a reply is held against (ADR 0040),
   so a true reply is not taken back because the record was cut short.
+- **Reading the app they named is working there.** Whether a look was enough is judged by what the app shows, so a right
+  answer is not turned down for want of a press.
+- **Only the front window's parts.** An app with several windows gives the parts of all of them but the text of one;
+  kin keeps to the one it reads.
 - **Whose it is, they say.** When a site asks who is using it, kin presses theirs only if it knows which that is, and
   asks if not. It never presses an advert as the thing they asked it to find.
 

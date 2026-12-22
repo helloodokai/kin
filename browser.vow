@@ -1,0 +1,169 @@
+// Their browser (ADR 0048): kin only ever changes a tab it opened itself, and opens it in the Chrome profile the work
+// belongs to. These are the pure parts: which apps are browsers, which tab is kin's, which profile is meant.
+
+pub fn is_browser(app: str) -> bool uses Alloc
+  example is_browser("Google Chrome")
+  example is_browser("Safari")
+  example not is_browser("Spotify")
+  example not is_browser("")
+{
+    let a = app.trim().to_lower();
+    for b in ["google chrome", "safari", "arc", "firefox", "microsoft edge", "brave browser", "opera", "vivaldi", "chromium", "orion", "dia", "zen", "comet"] { if a == b { return true; } }
+    return false;
+}
+
+// a tab as kin can tell it from another: the address its window reads first, and the window's title
+pub fn tab_of(read: str, title: str) -> str uses Alloc
+  example tab_of("bbc.co.uk/news\nHome\nNews", "BBC News") == "{\"address\": \"bbc.co.uk/news\", \"title\": \"BBC News\"}"
+  example tab_of("Gmail\nImages", "New Tab") == "{\"address\": \"\", \"title\": \"New Tab\"}"
+  example tab_of("", "New Tab") == "{\"address\": \"\", \"title\": \"New Tab\"}"
+{
+    let first = read.split("\n")[0].trim();
+    let address = if first.contains(" ") or not (first.contains(".") or first.contains(":")) { "" } else { first };   // a blank tab starts with its page's words
+    return f"{{\"address\": {json_quote(address)}, \"title\": {json_quote(title)}}}";
+}
+
+// whether the tab in front is the one kin last left: the same whole address, or, where a browser shows only the site,
+// the same title too. In any doubt it is theirs
+pub fn same_tab(left: str, now: str) -> bool uses Alloc
+  example same_tab("{\"address\": \"bbc.co.uk/news\", \"title\": \"News\"}", "{\"address\": \"bbc.co.uk/news\", \"title\": \"(1) News\"}")
+  example not same_tab("{\"address\": \"bbc.co.uk/news\", \"title\": \"News\"}", "{\"address\": \"bbc.co.uk/sport\", \"title\": \"News\"}")
+  example same_tab("{\"address\": \"bbc.co.uk\", \"title\": \"Home\"}", "{\"address\": \"bbc.co.uk\", \"title\": \"Home\"}")
+  example not same_tab("{\"address\": \"bbc.co.uk\", \"title\": \"Home\"}", "{\"address\": \"bbc.co.uk\", \"title\": \"Sport\"}")
+  example not same_tab("", "{\"address\": \"\", \"title\": \"New Tab\"}")
+{
+    let a = json_str(left, "address", "");
+    if a == "" or a != json_str(now, "address", "") { return false; }
+    return a.contains("/") or json_str(left, "title", "") == json_str(now, "title", "");
+}
+
+// whether the tab kin has in hand is still the one in front, while its page may be settling: its address or its title is
+// as it was
+pub fn still_there(ours: str, now: str) -> bool uses Alloc
+  example still_there("{\"address\": \"\", \"title\": \"New Tab\"}", "{\"address\": \"Search or type a URL\", \"title\": \"New Tab\"}")
+  example still_there("{\"address\": \"bbc.co.uk/news\", \"title\": \"News\"}", "{\"address\": \"bbc.co.uk/news\", \"title\": \"(1) News\"}")
+  example not still_there("{\"address\": \"\", \"title\": \"New Tab\"}", "{\"address\": \"bbc.co.uk/news\", \"title\": \"News\"}")
+  example not still_there("{\"address\": \"\", \"title\": \"New Tab\"}", "{\"address\": \"\", \"title\": \"\"}")
+{
+    let title = json_str(ours, "title", "");
+    let address = json_str(ours, "address", "");
+    return (title != "" and title == json_str(now, "title", "")) or (address != "" and address == json_str(now, "address", ""));
+}
+
+// whether what kin is about to do in a page would take its tab somewhere else: following a link, a search sent off,
+// or the keys that go back, reload or reach the address bar
+pub fn leaves_page(a: str, role: str) -> bool uses Alloc
+  example leaves_page("{\"action\": \"press\", \"name\": \"Reply\"}", "link")
+  example not leaves_page("{\"action\": \"press\", \"name\": \"Show more\"}", "button")
+  example leaves_page("{\"action\": \"press\", \"name\": \"Back\"}", "button")
+  example leaves_page("{\"action\": \"fill\", \"name\": \"Search\", \"enter\": true}", "")
+  example not leaves_page("{\"action\": \"fill\", \"name\": \"Message\"}", "")
+  example leaves_page("{\"action\": \"fill\", \"name\": \"Address and search bar\"}", "")
+  example leaves_page("{\"action\": \"keys\", \"keys\": \"cmd+l\"}", "")
+  example not leaves_page("{\"action\": \"keys\", \"keys\": \"mod+f\"}", "")
+  example not leaves_page("{\"action\": \"scroll\"}", "")
+{
+    let k = json_str(a, "action", "");
+    if k == "fill" {
+        let field = json_str(a, "name", "").trim().to_lower();
+        return json_bool(a, "enter", false) or field.contains("address and search bar") or field.contains("smart search field");
+    }
+    if k == "press" {
+        let name = json_str(a, "name", "").trim().to_lower();
+        return role.to_lower() == "link" or name.starts_with("link: ") or name == "back" or name == "forward" or name == "reload" or name == "home";
+    }
+    if k != "keys" { return false; }
+    for c in json_str(a, "keys", "").to_lower().replace("cmd", "mod").split(" ") {
+        for away in ["mod+l", "mod+r", "mod+shift+r", "mod+left", "mod+right", "mod+[", "mod+]", "f5"] { if c == away { return true; } }
+    }
+    return false;
+}
+
+// the Chrome profiles as the model reads them, by name and account; "" when there is only one, as there is no choice
+pub fn profiles_line(profiles: str) -> str uses Alloc
+  example profiles_line("[{\"dir\": \"Default\", \"name\": \"Sam\", \"account\": \"sam@example.com\"}, {\"dir\": \"Profile 2\", \"name\": \"Work\", \"account\": \"\"}]") == "Sam (sam@example.com); Work"
+  example profiles_line("[{\"dir\": \"Default\", \"name\": \"Sam\", \"account\": \"sam@example.com\"}]") == ""
+  example profiles_line("") == ""
+{
+    if json_len(profiles, "") < 2 { return ""; }
+    var out = list(str);
+    for i in 0..json_len(profiles, "") {
+        let account = json_str(profiles, f"{i}.account", "");
+        out.push(if account == "" { json_str(profiles, f"{i}.name", "") } else { f"{json_str(profiles, f"{i}.name", "")} ({account})" });
+    }
+    return join(out, "; ");
+}
+
+// the folder of the profile the model named, by its name or its account; "" when none is, or it could be two
+pub fn profile_named(profiles: str, said: str) -> str uses Alloc
+  example profile_named("[{\"dir\": \"Default\", \"name\": \"Sam\", \"account\": \"sam@example.com\"}, {\"dir\": \"Profile 2\", \"name\": \"Work\", \"account\": \"sam@work.example\"}]", "work") == "Profile 2"
+  example profile_named("[{\"dir\": \"Default\", \"name\": \"Sam\", \"account\": \"sam@example.com\"}, {\"dir\": \"Profile 2\", \"name\": \"Work\", \"account\": \"sam@work.example\"}]", "Work (sam@work.example)") == "Profile 2"
+  example profile_named("[{\"dir\": \"Default\", \"name\": \"Sam\", \"account\": \"sam@example.com\"}, {\"dir\": \"Profile 2\", \"name\": \"Work\", \"account\": \"sam@work.example\"}]", "sam@example.com") == "Default"
+  example profile_named("[{\"dir\": \"Default\", \"name\": \"Sam\", \"account\": \"a@x.example\"}, {\"dir\": \"Profile 2\", \"name\": \"Sam\", \"account\": \"b@x.example\"}]", "Sam") == ""
+  example profile_named("[]", "Work") == ""
+{
+    let want = said.trim().to_lower();
+    if want == "" { return ""; }
+    var found = "";
+    for i in 0..json_len(profiles, "") {
+        let name = json_str(profiles, f"{i}.name", "").to_lower();
+        let account = json_str(profiles, f"{i}.account", "").to_lower();
+        if want == name or want == account or want == f"{name} ({account})" {
+            if found != "" { return ""; }
+            found = json_str(profiles, f"{i}.dir", "");
+        }
+    }
+    return found;
+}
+
+// the profile a Chrome window belongs to, from its title ("News - Google Chrome – Sam (Work)"): its folder, or ""
+// when the title does not say, or says one that could be two
+pub fn profile_of_window(profiles: str, title: str) -> str uses Alloc
+  example profile_of_window("[{\"dir\": \"Default\", \"name\": \"Sam\", \"person\": \"Sam\"}, {\"dir\": \"Profile 2\", \"name\": \"Work\", \"person\": \"Sam\"}]", "News - Google Chrome – Sam (Work)") == "Profile 2"
+  example profile_of_window("[{\"dir\": \"Default\", \"name\": \"Sam\", \"person\": \"Sam\"}, {\"dir\": \"Profile 2\", \"name\": \"Work\", \"person\": \"Sam\"}]", "News - Google Chrome – Sam") == "Default"
+  example profile_of_window("[{\"dir\": \"Default\", \"name\": \"Sam\", \"person\": \"Sam\"}]", "News") == ""
+{
+    let parts = title.split("Google Chrome – ");
+    if parts.len < 2 { return ""; }
+    let who = parts[parts.len - 1].trim();
+    var found = "";
+    for i in 0..json_len(profiles, "") {
+        let name = json_str(profiles, f"{i}.name", "");
+        if who == name or who == f"{json_str(profiles, f"{i}.person", "")} ({name})" {
+            if found != "" { return ""; }
+            found = json_str(profiles, f"{i}.dir", "");
+        }
+    }
+    return found;
+}
+
+// a page's own title, out of its window's: "News – Pinned - Google Chrome – Sam" is on the page News
+pub fn page_title(app: str, title: str) -> str uses Alloc
+  example page_title("Google Chrome", "News – Pinned - Google Chrome – Sam (Work)") == "News"
+  example page_title("Google Chrome", "News - BBC - Google Chrome") == "News - BBC"
+  example page_title("Safari", "News") == "News"
+{
+    return title.split(f" - {app}")[0].split(" – Pinned")[0].trim();
+}
+
+// how many of the parts found are tabs
+pub fn tabs_in(found: str) -> i64 uses Alloc
+  example tabs_in("[{\"role\": \"standard window\", \"name\": \"News\"}, {\"role\": \"tab\", \"name\": \"News\"}, {\"role\": \"tab\", \"name\": \"News – Pinned\"}]") == 2
+  example tabs_in("[{\"role\": \"table\", \"name\": \"News\"}]") == 0
+  example tabs_in("") == 0
+{
+    var n = 0;
+    for i in 0..json_len(found, "") { if json_str(found, f"{i}.role", "").to_lower() == "tab" { n = n + 1; } }
+    return n;
+}
+
+// whether a tab has gone to another page: its address changed, beyond the place in the page (#...)
+pub fn moved_on(before: str, now: str) -> bool uses Alloc
+  example moved_on("{\"address\": \"bbc.co.uk/news\"}", "{\"address\": \"bbc.co.uk/sport\"}")
+  example not moved_on("{\"address\": \"mail.example/#inbox\"}", "{\"address\": \"mail.example/#inbox/1\"}")
+  example not moved_on("{\"address\": \"\"}", "{\"address\": \"bbc.co.uk\"}")
+{
+    let was = json_str(before, "address", "").split("#")[0];
+    let is = json_str(now, "address", "").split("#")[0];
+    return was != "" and is != "" and was != is;
+}

@@ -12,8 +12,8 @@ their Mac, not only a browser: Music, Spotify, Mail, Notes, Finder, Slack.
 
 - Three more actions work an app as a person would. The app comes forward first, since keys and typing go to the app
   in front; after each, kin waits for the app to answer and reads its window again (`read_window`).
-  - **go** (`app`, `url`, `new_tab`): their browser goes to an address, through its address bar (mod+l, or mod+t for a
-    new tab). The site's own search pages make this the quickest way in (netflix.com/search?q=...).
+  - **go** (`app`, `url`, `profile`): their browser goes to an address, in a tab of kin's own, never over one of theirs
+    (ADR 0048). The site's own search pages make this the quickest way in (netflix.com/search?q=...).
   - **fill** (`app`, `name`, `text`, `enter`): a field found by its name is pressed (or clicked where it has no press
     action), its text replaced, and Return pressed when `enter`. A look now lists the fields that can be filled
     (`fillable`) beside the parts that can be pressed.

@@ -197,6 +197,8 @@ How each works, where it lives in the code and the words we no longer use for it
 | **offer** | help kin brings without being asked |
 | **look** | kin reading the window you are in |
 | **launch, go, fill, keys** | kin opening an app, going to an address, filling a field, pressing keys |
+| **kin's own tab** | the browser tab kin opened; it never takes one of yours anywhere else |
+| **profile** | which of your Chrome profiles a page opens in |
 | **scroll, press** | kin moving through an app and pressing its parts |
 | **type** | kin putting words into another app, on your yes |
 | **in hand** | an app one piece of work is using, so others wait |

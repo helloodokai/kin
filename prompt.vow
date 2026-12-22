@@ -11,7 +11,7 @@ const CUES_SHOWN: i64 = 8000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, }
+pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, profiles: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -224,9 +224,14 @@ pub fn system_prompt() -> str {
          + "  stock or not), keep going until you have what they asked for or have checked enough places, then give the\n"
          + "  answer with where, the price and a link, and open the best one that meets what they asked in their browser.\n"
          + "  Never stop at a plan. A page a fetch cannot read (blocked, no answer) is read with go in their browser.\n"
-         + "- go: go to an address in their browser, as they would: app (Google Chrome, Safari, Arc) and url, in the\n"
-         + "  tab they are on, or new_tab beside it. Use the site's own pages, e.g. https://www.netflix.com/search?q=\n"
-         + "  documentary, https://www.youtube.com/results?search_query=..., https://www.amazon.co.uk/s?k=....\n"
+         + "- go: go to an address in their browser, as they would: app (Google Chrome, Safari, Arc) and url. It opens a\n"
+         + "  tab of your own and stays in it; their tabs are theirs, and you never take one somewhere else. Use the\n"
+         + "  site's own pages, e.g. https://www.netflix.com/search?q=documentary,\n"
+         + "  https://www.youtube.com/results?search_query=..., https://www.amazon.co.uk/s?k=....\n"
+         + "  When their Chrome profiles are listed, set profile to the one this belongs to: the account it is in, the\n"
+         + "  work or the person it is for, what they told you. Leave it out when nothing says, and it opens in the one\n"
+         + "  they are using. When it must be the right account and could be two, ask which; told which is for what, keep\n"
+         + "  that in about, so you never ask again.\n"
          + "- fill: type into a field of an app, with app, name (exactly as the fields you read list it) and text; enter\n"
          + "  presses Return after, to search. A search field is filled freely; any other field is asked first.\n"
          + "- keys: press keys in an app (app and keys, one combination per word: mod+f, escape, down down enter), for\n"
@@ -327,11 +332,11 @@ pub fn system_prompt() -> str {
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", }).contains("Keys:")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", }).contains("Watched lately")
+  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).contains("Keys:")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", profiles: "", }).contains("Watched lately")
 {
     var p = "";
     if s.today != "" { p += f"Now: {s.today}\n"; }
@@ -345,6 +350,7 @@ pub fn step_prompt(s: Step) -> str
     if s.about != "" { p += f"About the person:\n{clip(s.about, 900)}\n"; }
     if s.apps != "" { p += f"Apps made before:\n{clip(s.apps, 1500)}\n"; }
     if s.abilities != "" { p += f"Abilities you grew (call with use, its name and input):\n{clip(s.abilities, 1200)}\n"; }
+    if s.profiles != "" { p += f"Their Chrome profiles: {clip(s.profiles, 600)}\n"; }
     if s.keys != "" { p += f"Keys: {clip(s.keys, 400)}\n"; }
     if s.known != "" { p += f"Known (learned before):\n{clip(s.known, 1200)}\n"; }
     if s.before != "" { p += f"Said before, earlier in this conversation or on other days (what you and they said then. When one of these bears on this, use it, and say so in passing as a friend who was there would, with when: you were leaning towards the train on Monday. Never bring one up for its own sake):\n{clip(s.before, 2000)}\n"; }

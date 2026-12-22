@@ -35,6 +35,10 @@ allow Fs(write, "print");
 // plays it over kin's window. kin itself never loads the film
 allow Fs(read, "film");
 allow Fs(write, "film");
+// their browser (ADR 0048): kin leaves the address in browser/, and grow.sh opens it in a new tab, in Chrome in the right
+// profile; grow.sh lists the profiles there, by name and account, and nothing else of Chrome's
+allow Fs(read, "browser");
+allow Fs(write, "browser");
 // updates the person asks for: kin leaves the wish in update/, and grow.sh runs kin's installer, which puts the
 // latest release in place of this one and keeps everything kin knows
 allow Fs(read, "update");

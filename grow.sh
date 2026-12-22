@@ -6,11 +6,28 @@
 # abilities/NAME/grown. To use one, kin writes abilities/NAME/args (a JSON object) and abilities/NAME/call; this
 # starts its program, which runs in its own sandbox made from its policy, calls it over MCP and writes what it
 # said to abilities/NAME/answer. It also prints the documents kin leaves in print/ as PDFs, and starts and ends the
-# player (kin-film) for the film kin wants watched in film/. kin itself never runs a program or reads a file outside
-# the abilities, print, film and Downloads folders.
+# player (kin-film) for the film kin wants watched in film/, and opens the pages kin leaves in browser/ in a tab of
+# their own. kin itself never runs a program or reads a file outside
+# the abilities, print, film, browser and Downloads folders.
 cd "$(dirname "$0")"
 V="${VOWC:-vowc}"
-mkdir -p abilities print film update
+mkdir -p abilities print film update browser
+# their Chrome profiles, for the page to be opened in the right one (ADR 0048): only each one's folder, name and account.
+# macOS asks the person before kin may read them; refused, there is no list, and pages open in the profile in use
+chrome_profiles() {
+  local_state="$HOME/Library/Application Support/Google/Chrome/Local State"
+  [ -f "$local_state" ] || { rm -f browser/profiles; return; }
+  osascript -l JavaScript - "$local_state" > browser/profiles.part 2>/dev/null <<'JS' && mv browser/profiles.part browser/profiles || rm -f browser/profiles
+ObjC.import("Foundation");
+function run([path]) {
+  const all = JSON.parse($.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null).js).profile.info_cache;
+  return JSON.stringify(Object.entries(all).map(([dir, p]) => ({ dir, name: p.name || dir, person: p.gaia_given_name || p.gaia_name || "", account: p.user_name || "" })));
+}
+JS
+  rm -f browser/profiles.part
+}
+# read again as kin opens only once they are allowed: the first asking waits until kin has worked in Chrome for them
+[ -f browser/profiles ] && chrome_profiles
 film=
 trap 'kill $film 2>/dev/null; exit 0' INT TERM
 while :; do
@@ -62,6 +79,16 @@ while :; do
   if [ -f update/want ]; then
     rm -f update/want
     nohup sh -c "curl -fsSL https://raw.githubusercontent.com/helloodokai/kin/main/install.sh | sh" > update/said 2>&1 &
+  fi
+  # a page in a tab of kin's own: browser/go holds the browser, the Chrome profile's folder ("" for the one in use) and
+  # the address, a web address only. A page opened this way is always a new tab
+  if [ -f browser/want ]; then
+    rm -f browser/want
+    { read -r app; read -r who; read -r url; } < browser/go
+    case "$url" in
+      http://*|https://*) if [ -n "$who" ]; then open -na "$app" --args "--profile-directory=$who" "$url"; else open -a "$app" "$url"; fi ;;
+    esac
+    [ "$app" = "Google Chrome" ] && chrome_profiles
   fi
   # a film to watch: film/want says play (film/spec.json says what and where) or stop. The last wish wins; a new film
   # takes the place of the one before, which dissolves as it comes

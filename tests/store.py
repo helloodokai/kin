@@ -164,7 +164,7 @@ def check(name, store):
         said = [w for (w,) in db.execute("SELECT what FROM record ORDER BY id DESC LIMIT 3")]
         if db.execute("SELECT count(*) FROM record").fetchone()[0] - lines != 3 or "Test record" not in said[0]:
             problems.append(f"a drop, undo and drop did not leave three record lines: {said}")
-        # past the grace, a dropped thing is gone for good: its versions go when the store next opens
+        # past the grace, a dropped thing is gone for good: its earlier copies go when the store next opens
         db.execute("UPDATE versions SET at = datetime('now', '-31 days') WHERE doc = ?", (n,)); db.commit(); db.close()
         kept = Path(tempfile.mkdtemp(prefix="kin-grace-")) / "kin.db"
         shutil.copy(d.dir / "kin.db", kept)

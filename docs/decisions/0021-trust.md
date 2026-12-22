@@ -22,8 +22,8 @@ or take everything with them.
   `asking` document, and shown as one plain line and "Yes, do it". The yes comes back as its own input, naming
   that one held action, and is spent on it: two sends need two yeses, the model can't grant itself one, and a
   remembered recipe never replays a send.
-- **Undo, with grace.** Every change keeps the old version (ADR 0017's versions); a dropped thing can be
-  brought back for 30 days, then its versions go when the store next opens.
+- **Undo, with grace.** Every change keeps an earlier copy (ADR 0017); a dropped thing can be
+  brought back for 30 days, then its earlier copies go when the store next opens.
 - **What kin can reach.** The settings list each kept ability, sign-in and learned key with what it may do in
   plain words (from what the compiler proved for an ability). Remove turns one off for good: the ability's
   program goes, a sign-in's tokens and a key leave the keychain. Turning off one of the Mac's stores lets go
@@ -31,7 +31,7 @@ or take everything with them.
 - **Export and import.** Export writes a folder in Downloads: `kin.json`, which a fresh kin takes back whole
   (things, facts, habits, photos and their links; not kin's working notes), a Markdown file per kind as kin
   draws it, and the photos. Import matches what is already there by kind and body, so it never doubles up.
-  Forgetting everything now takes versions and the record with it.
+  Forgetting everything now takes earlier copies and the record with it.
 
 ## Tests
 

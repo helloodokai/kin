@@ -15,8 +15,8 @@ Loosening the runtime's policy is a change to Vow, and kin's work stays in kin.
 
 ## Decision
 
-- A film is written like a picture, `![what it shows](address)`, and sits in the same places (the ways) as its
-  still with a play mark. With no way given it leads, because they asked to watch it. A link to a film plays it
+- A film is written like a picture, `![what it shows](address)`, and sits in the same places (the placements) as its
+  still with a play mark. With no placement given it leads, because they asked to watch it. A link to a film plays it
   in kin too.
 - A click **watches** it: the page steps back as it does when looking closer and holds the still where the film
   will be. kin leaves the wish in `film/`, and the grower starts the **player**, `kin-film`, a small program in

@@ -60,7 +60,7 @@ Pictures, films, maps and 3D objects are parts like any other, and follow the sa
 - **Colour is earned.** At rest a medium is muted, as the strip's pictures are now; colour comes back under the
   pointer or when it is the thing now.
 - **The size it is given.** A medium takes the size of where it sits: a thumbnail in the strip or on the edge, one of
-  the four ways in an answer, one of a spread's parts, the whole screen. The same thing moves between them without being
+  the four placements in an answer, one of a spread's parts, the whole screen. The same thing moves between them without being
   fetched again.
 - **Maps** are drawn by the page from places in the store (a place has where it is), over plain muted tiles kept
   through a door. Only the places that matter are marked; no controls but a drag and a pinch.

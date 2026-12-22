@@ -2,7 +2,7 @@
 // may exist, and a kept one runs as its own program that kin starts, calls and stops. Nothing the model writes
 // runs unless the compiler proved it fits the ability policy.
 
-import "fold";
+import "intake";
 
 pub struct Grown {
     ok: bool,

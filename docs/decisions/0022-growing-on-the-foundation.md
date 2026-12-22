@@ -2,7 +2,7 @@
 
 Status: accepted, built (Vow v0.43.0's Net(read): a reading ability's card says "reading only" and the compiler
 refuses it a send, E0596, so it runs unasked)
-Scope: fold.vow (`to_keep`, `fold`), `thing_from`, the `origin` field; kind `run`, `run_minutes`, `next_run`, the
+Scope: intake.vow (`to_keep`, `take_in`), `thing_from`, the `origin` field; kind `run`, `run_minutes`, `next_run`, the
 keeper's `due_runs`, `call_ability`, `ran`; grow.sh's test step, `tested`; `app_things`, `app_keep`,
 `kin.things`/`kin.keep` in blocks.js; `reach`, `turn_off`; docs/foundation.md F6
 
@@ -15,12 +15,12 @@ without being trusted with the store, and keep at it while kin is closed.
 ## Decision
 
 - **Abilities answer; kin keeps.** An ability never opens the store. Its answer may ask kin to keep things:
-  `{"keep": [{"kind", "id", "thing"}], "said", "state"}`. Each comes through the fold: only the person's kinds,
+  `{"keep": [{"kind", "id", "thing"}], "said", "state"}`. Each comes through the intake: only the person's kinds,
   each checked against its kind's shape, matched by `origin` ("read_mail:18c2f", as the Mac's mirror uses
   "cal:E1") so a run every 15 minutes updates rather than doubles, and recorded as the ability's doing.
 - **Runs.** `put kind run {"ability", "input", "every"}` sets a kept ability to run on its own: every N minutes
   (5 or more), hours, or any day-based repeat. The keeper runs what is due each minute, kin open or closed, by
-  starting the ability's own program (in its own sandbox) and calling it over MCP, as kin does; it folds the
+  starting the ability's own program (in its own sandbox) and calling it over MCP, as kin does; it takes the
   answer in, keeps the ability's `state` for its next run, and records a failure once, not every run. The keeper
   may start only kin's kept abilities; its policy says so.
 - **Tested before kept.** grow.sh runs `vowc test` before it builds, and kin refuses an ability with no example:
@@ -34,6 +34,6 @@ without being trusted with the store, and keep at it while kin is closed.
 
 ## Tests
 
-Examples: `to_keep`, an answer folded in twice, `run_minutes`, `next_run`, `run_input`, an ability's run kept
+Examples: `to_keep`, an answer taken in twice, `run_minutes`, `next_run`, `run_input`, an ability's run kept
 and moved on, `tested`, `without_id`. tests/store.py: an app keeps a list and reads it back, a list with no
 title is refused, and the keep is recorded as the app's doing.

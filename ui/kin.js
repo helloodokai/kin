@@ -1172,7 +1172,7 @@ async function feelNow() {
   let f = null;
   try { f = JSON.parse(await vow.feeling()); } catch (_) { return; }
   // a feeling that changed with this answer shows for a moment as a face of dots, where kin is; never as kin opens,
-  // when the feeling it opens with is only noted (it opens as its mark, the turn)
+  // when the feeling it opens with is only noted (it opens as its mark, the bank)
   if (felt !== null && f.now && f.now !== felt && FACE[f.now] && !drewSubject) { const [x, y] = kin.at(); formation(Formations.face(FACE[f.now], x, y), 2400); }
   felt = f.now || felt || "";
   const word = f.now || f.often, m = FEELS[word] || FEELS.calm;
@@ -1693,7 +1693,7 @@ document.body.append(strip);
 let noticed = "";
 new MutationObserver(() => {
   const rows = [...stage.querySelectorAll(".media.strip, .media.moment")];
-  const moment = rows.some((r) => r.dataset.way === "moment");
+  const moment = rows.some((r) => r.dataset.placement === "moment");
   if (rows.length) {
     strip.replaceChildren(...rows.flatMap((r) => { const figs = [...r.children]; r.remove(); return figs; }));
     strip.classList.add("on");

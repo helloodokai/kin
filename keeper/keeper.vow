@@ -1,7 +1,7 @@
 import "../store";
 import "../things";
 import "../time";
-import "../fold";
+import "../intake";
 // kin's keeper (ADR 0018): a small program beside kin in Kin.app. `keeper start` asks the system to run it once a
 // minute; each run reads kin's store once, tells the person, as Kin, what has come, and runs the abilities
 // set to run on their own (ADR 0022).
@@ -71,13 +71,13 @@ fn run_input(body: str) -> str uses Alloc
     return f"{given[0..given.len - 1].trim()}, {state}}}";
 }
 
-// after a run: what it asked kin to keep folds in, its state is kept for next time, and it is set for its next
+// after a run: what it asked kin to keep is taken in, its state is kept for next time, and it is set for its next
 // time. A failure is recorded once, not every run
 fn ran(d: i64, id: i64, answer: str, now: str) uses Db(read), Db(write), Alloc {
     let body = json_str(get_doc(d, id), "body", "{}");
     let name = json_str(body, "ability", "");
     let failed = answer.starts_with("failed");
-    if not failed { fold(d, name, answer); }
+    if not failed { take_in(d, name, answer); }
     if failed and not json_bool(body, "failing", false) { record(d, f"{name.replace("_", " ")} could not run: {answer[8..answer.len].trim()}", id); }
     let state = if not failed and json_object(answer) and json_has(answer, "state") { json_str(answer, "state", "") } else { json_str(body, "state", "") };
     let next = next_run(json_str(body, "at", now), json_str(body, "every", ""), now);

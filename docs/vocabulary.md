@@ -27,11 +27,9 @@ How each works, where it lives in the code and the words we no longer use for it
 | **thread**, **conversation**, **turn** | the line in the top left; everything until you let go; one exchange in it |
 | **gist**, **note** | what this is about; what kin is doing right now |
 | **ask**, **request** | kin asks you; you ask kin |
+| **ways**, **placement** | how to save an answer; where its pictures sit |
+| **record**, **evidence** | everything kin did; what one reply is checked against |
 | **reminder**, **timed ask** | kin tells you something at a time; kin does something at a time |
-
-A few words still have two meanings: **turn** (an exchange, or kin's mark), **ways** (to save an answer, or to
-lay out pictures), **record** (what kin did, or what a reply is checked against), **fold** (shortening a
-conversation, or taking in what an ability brings) and **version** (of a thing, or of kin). Say which you mean.
 
 ## The screen
 
@@ -62,7 +60,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 |---|---|
 | **the flock** | kin's presence on screen; our word, never said to the person |
 | **motes** | the points it is made of |
-| **the turn** | kin's mark, a flock banking: the icon, and how kin opens |
+| **the bank** | kin's mark, the curve of a flock banking: the icon, and how kin opens |
 | **the cog** | the flock while settings are open |
 | **the mic** | the part of the flock that listens |
 | **split** | part of the flock going off on its own |
@@ -116,7 +114,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 | Word | What it is |
 |---|---|
 | **more** | the rest of a long answer |
-| **ways** (to save) | PDF, Markdown and Text, under a long answer |
+| **ways** | PDF, Markdown and Text, under a long answer |
 | **save** | kin writing a file to your Downloads when you ask |
 | **files** | what kin has put in your Downloads |
 | **make** | kin building something you can use |
@@ -128,7 +126,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 | **3D object** | a 3D file, softly lit |
 | **strip** | the small pictures at the foot of the window |
 | **look closer** | clicking one to see it alone |
-| **ways** (for pictures) | how pictures sit: strip, moment, margin, lead |
+| **placement** | how pictures sit: strip, moment, margin, lead |
 | **film / watch** | a video in an answer, and playing it |
 | **watched** | the films kin has played for you |
 
@@ -146,7 +144,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 | **trail** | one line kept about every answer, so kin can find it again |
 | **past thread** | a conversation you let go, kept |
 | **summary** | the older part of a long conversation, shortened |
-| **fold** (a conversation) | moving its oldest turns into the summary |
+| **fold** | moving its oldest turns into the summary |
 | **began** | the first thing you said in a conversation, kept word for word |
 | **habit** | something you ask for again and again |
 | **recipe** | the saved steps that answer a habit with no model |
@@ -163,7 +161,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 | **link** | how two things belong together: an event with a person |
 | **photo** | a picture you gave kin |
 | **message** | an email dropped on kin |
-| **version** (of a thing) | how it was before a change |
+| **earlier copy** | a thing as it was before a change |
 | **undo** | putting it back |
 | **grace** | the 30 days a dropped thing can come back |
 | **export / import** | everything you have, out to a folder and back in |
@@ -210,6 +208,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 | **offshoot** | longer work gone off with its own small flock while you talk |
 | **comes home / joins** | an offshoot returning done, or returning because you changed it |
 | **told** | whether kin's words are true to what it did |
+| **evidence** | what a reply is checked against: what you asked, and what kin did and kept |
 | **left undone** | part of your request kin has not done yet, so it carries on |
 | **record** | one line for everything kin did |
 
@@ -223,6 +222,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 | **tested before kept** | its own examples must pass first |
 | **reads only** | an ability that cannot send, so it runs without asking |
 | **run** | an ability that works by itself every so often |
+| **intake** | how what an ability brings becomes your things |
 
 ## Settings
 
@@ -235,7 +235,7 @@ conversation, or taking in what an ability brings) and **version** (of a thing, 
 | **what kin can reach** | every ability, sign-in and key, each removable |
 | **kin's colour** | the background you gave it; **swatches** are ones it offers |
 | **update** | getting the latest kin |
-| **version** (kin's) | its release number |
+| **version** | kin's release number |
 
 ## Building kin
 

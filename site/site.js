@@ -7,7 +7,7 @@
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const span = (p, a, b) => clamp((p - a) / (b - a));
 const between = (p, a, b) => p > a && p < b;
-// kin opens as its mark, the turn, then loosens into the murmuration
+// kin opens as its mark, the bank, then loosens into the murmuration
 const kin = Presence(document.getElementById("kin"), { count: 520, scale: 1.1, at: [innerWidth / 2, innerHeight * 0.36], mark: true });
 const root = document.documentElement;
 const wide = () => innerWidth > 800;

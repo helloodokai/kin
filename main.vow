@@ -4115,7 +4115,7 @@ fn own_turn(d: i64, input: str) -> str uses Env, Control, Model, Net, Secret, Db
         var told = "";
         match ask {
             Recall => { told = ""; }
-            Change => { told = "They asked you to forget, stop or change something you keep (listed in Documents with ids): a pin is taken down with its word in unpin; otherwise put the id of each thing to remove in forget; if only part of a line should go, also put the rest back in about. Then confirm in one short line. If nothing fits, say so."; }
+            Change => { told = "They asked you to forget, stop or change something you keep (listed in Documents with ids): a pin is taken down with its word in unpin; otherwise put the id of each thing to remove in forget, and when they name a person or place to forget, its own id as well as each fact about it; if only part of a line should go, also put the rest back in about. Then confirm in one short line. If nothing fits, say so."; }
             LookBack => {
                 // "what did you just say?" is answered at once, with kin's own words, no model
                 if back_when(typed, json_str(input, "now", "")) == "just" {
@@ -4137,7 +4137,7 @@ fn own_turn(d: i64, input: str) -> str uses Env, Control, Model, Net, Secret, Db
         }
         begin(d, t, input);
         // whatever they type is settled while kin answers: "remember I'm vegetarian" can sound like a question of memory
-        if typed != "" { t.settling = settle_begin(d, t, typed); }
+        if typed != "" { t.settling = settle_begin(d, t, typed, changes(ask)); }
         if told != "" { t.talk = said_by(t.talk, "user", told); }
         if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{lately(d)}\nWhat you did for them this past week, newest first (the record):\n{record_lines(d, date_add_days(day_of(t.now, now_local()), -7))}"; }
         if changes(ask) { t.docs = f"Everything you keep about them, with ids:\n{kept_lines(d, true)}"; }
@@ -4352,6 +4352,25 @@ fn fact_not_put(a: str) -> str uses Alloc
     return set_field(said, "about", f"[{if json_object(b) { b } else { json_quote(b) }}]");
 }
 
+// a fact replaced with nothing is one to forget, so it is asked about and goes as any other
+fn blank_is_forgotten(a: str) -> str uses Alloc
+  example json_raw(blank_is_forgotten("{\"action\": \"say\", \"about\": [{\"fact\": \"\", \"replaces\": 3}, {\"fact\": \" \", \"replaces\": 4}], \"forget\": [5, 3]}"), "forget") == "[5, 3, 4]"
+  example json_raw(blank_is_forgotten("{\"action\": \"say\", \"about\": [{\"fact\": \"\", \"replaces\": 3}]}"), "forget") == "[3]"
+  example blank_is_forgotten("{\"action\": \"say\", \"about\": [{\"fact\": \"Vegan\", \"replaces\": 3}, \"Runs\"]}") == "{\"action\": \"say\", \"about\": [{\"fact\": \"Vegan\", \"replaces\": 3}, \"Runs\"]}"
+{
+    var ids = list(i64);
+    for i in 0..json_len(a, "forget") { ids.push(json_i64(a, f"forget.{i}", 0)); }
+    let named = ids.len;
+    for i in 0..json_len(a, "about") {
+        let id = json_i64(a, f"about.{i}.replaces", 0);
+        if id > 0 and json_str(a, f"about.{i}.fact", "").trim() == "" and not has_id(ids, id) { ids.push(id); }
+    }
+    if ids.len == named { return a; }
+    var out = list(str);
+    for id in ids { out.push(f"{id}"); }
+    return set_field(a, "forget", f"[{join(out, ", ")}]");
+}
+
 // a plain question changes nothing: one of their things put again in answer to it is shown as it is
 fn shown_not_put(a: str) -> str uses Alloc
   example json_str(shown_not_put("{\"action\": \"put\", \"doc\": 33, \"kind\": \"list\", \"body\": \"{}\", \"text\": \"Here it is.\"}"), "action", "") == "show"
@@ -4371,7 +4390,7 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Control, Model, Net, Secret, D
         if in_other_hands(d, t.outcome, app) { t.app = app; return waits_for(app); }
         take_in_hand(d, t.outcome, app);
     }
-    let b = fact_not_put(a);
+    let b = blank_is_forgotten(fact_not_put(a));
     return carry_out(d, t, if t.pin == "" and asks_what(t.outcome) { shown_not_put(b) } else { b }, false);
 }
 
@@ -5352,11 +5371,11 @@ const ENDED_DAYS: i64 = 30;
 
 // begin holding what they said against what kin knows of them, beside the answer, which never waits for it. Its own
 // document keeps the words, and what the answer learns meanwhile
-fn settle_begin(d: i64, t: Thread, said: str) -> i64 uses Secret, Db, Model, Clock, Alloc {
+fn settle_begin(d: i64, t: Thread, said: str, change: bool) -> i64 uses Secret, Db, Model, Clock, Alloc {
     if not has_mind() { return 0; }
     db_exec(d, "DELETE FROM docs WHERE kind = 'settling' AND (json_extract(body, '$.state') != '' OR at < datetime('now', '-10 minutes'))", list(str));
     let before = if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "said", "") } else { "" };
-    let id = put_doc(d, "settling", f"{{\"said\": {json_quote(said)}, \"before\": {json_quote(before)}, \"now\": {json_quote(t.now)}, \"on\": {json_quote(day_of(t.now, now_local()))}, \"about\": [], \"state\": \"\"}}");
+    let id = put_doc(d, "settling", f"{{\"said\": {json_quote(said)}, \"before\": {json_quote(before)}, \"now\": {json_quote(t.now)}, \"on\": {json_quote(day_of(t.now, now_local()))}, \"change\": {if change { "true" } else { "false" }}, \"about\": [], \"state\": \"\"}}");
     start_settling(d, id, told_system(), told_prompt(t.now, known_about(d, said, SETTLE_FACTS, 0.001), before, said), list(i64), false);
     return id;
 }
@@ -5394,6 +5413,8 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     let said = json_str(w, "said", "");
     var new = list(Fact);
     for f in told.new { if told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE { new.push(f); } }
+    // asked to forget or change something and told nothing new, the answer does it, and asks first when it should
+    if new.len == 0 and json_bool(w, "change", false) { end_settling(d, id); return; }
     let known = facts_now(d, 1000);
     var near = list(i64);
     for b in told.bears { if near.len < NEAR_MOST and not has_id(near, b) { near.push(b); } }
@@ -5407,9 +5428,8 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
         let fact = json_str(json_str(known, f"{i}.body", "{}"), "fact", "");
         if has_id(near, n) and stale_now(said, fact) >= SURE { stale.push(n); lines.push(f"#{n} {fact}"); }
     }
-    // the note kin keeps with a person or place they speak of goes stale the same way, but only by something they told:
-    // "forget Tamsin" waits for their yes
-    for id in if new.len > 0 { notes_named(d, said, new) } else { list(i64) } {
+    // the note kin keeps with a person or place they speak of goes stale the same way
+    for id in notes_named(d, said, new) {
         let line = note_line(get_doc(d, id));
         if stale_now(said, line) >= SURE { stale.push(id); lines.push(f"#{id} {line}"); }
     }

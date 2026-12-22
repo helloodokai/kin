@@ -15,7 +15,29 @@
    "seed": {
     "kind": "about",
     "body": {
-     "fact": "Tamsin lives in Bristol",
+     "fact": "Tamsin teaches piano",
+     "from": "told",
+     "on": "2027-01-04",
+     "source": ""
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Tamsin has a whippet called Biscuit",
+     "from": "told",
+     "on": "2027-01-04",
+     "source": ""
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Their friend Tamsin lives in Bristol",
      "from": "told",
      "on": "2027-01-04",
      "source": ""
@@ -34,7 +56,7 @@
   },
   {
    "sql": "SELECT count(*) FROM docs WHERE kind = 'about'",
-   "is": "1"
+   "is": "3"
   }
  ]
 }

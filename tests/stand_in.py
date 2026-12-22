@@ -18,6 +18,7 @@ from pathlib import Path
 CLOUD = "https://ollama.com"
 DECIDE = "/v1/systemone"          # the decision model's path: SubQ Snap's, which kin decides with
 SUBQ = "https://api.subq.ai"
+SETTLING = ("You keep true what", "Some lines kin,")   # how settling's two calls begin (settle.vow)
 
 
 def call_kind(path, req):
@@ -46,6 +47,9 @@ class StandIn:
         self.seen = {}
         self.lock = threading.Lock()
         self.answers = {}
+        # settling runs beside the answer, and which comes first would change the ids kin gives things, which recorded
+        # answers name: so its calls are answered only once the runner says the answer is done
+        self.answered = threading.Event()
         if not record and self.cassette.exists():
             for line in self.cassette.read_text().splitlines():
                 if line.strip():
@@ -63,6 +67,8 @@ class StandIn:
                     n = me.seen.get(kind, 0)
                     me.seen[kind] = n + 1
                 got = me.answers.get((kind, n))
+                if any(f"| {s}" in kind for s in SETTLING):
+                    me.answered.wait(60)
                 if me.record or (me.fill and not got):
                     req = urllib.request.Request((SUBQ if self.path == DECIDE else CLOUD) + self.path, data=raw, headers={"Content-Type": "application/json", "User-Agent": "kin", "Authorization": f"Bearer {me.subq_key if self.path == DECIDE else me.key}"})
                     try:

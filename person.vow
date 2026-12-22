@@ -47,7 +47,7 @@ pub fn best(scores: List[f64], n: i64) -> List[i64] uses Alloc
 // how near by meaning a line must be to bear on a request (cosine, text-embedding-3-small; unrelated text sits
 // near 0.1-0.2)
 pub const TRAIL_BAR: f64 = 0.3;
-const FACTS_SHOWN: i64 = 12;      // facts in a step's prompt
+pub const FACTS_SHOWN: i64 = 12;      // facts in a step's prompt
 const ABOUT_NEWEST: i64 = 4;      // of them, always the newest few
 const WHO_MAX: i64 = 8;           // people and places in a step's prompt
 
@@ -74,19 +74,19 @@ pub fn nearness(q: []f64, v: []f64, words: i64) -> f64
 
 // the facts, people and places that bear on a request: the facts nearest it by meaning (q, the request's
 // vector) or shared words, and the newest few always; the people and places it names, then those who are
-// someone to them. `facts` are [{id, body}] newest first, `who` [{id, kind, body}]. However much is kept, this
-// is a few lines
-pub fn about_text(facts: str, who: str, q: []f64, outcome: str) -> str uses Alloc {
+// someone to them. At most `n` facts; a `floor` above 0 lets in facts that share nothing with it.
+// `facts` are [{id, body}] newest first, `who` [{id, kind, body}]. However much is kept, this is a few lines
+pub fn about_text(facts: str, who: str, q: []f64, outcome: str, n: i64, floor: f64) -> str uses Alloc {
     var lines = list(str);
     var scores = list(f64);
     for i in 0..json_len(facts, "") {
         let b = json_str(facts, f"{i}.body", "{}");
         let near = nearness(q, json_vec(b, "vec"), overlap(json_str(b, "fact", ""), outcome));
         lines.push(fact_line(json_i64(facts, f"{i}.id", 0), b));
-        scores.push(if i < ABOUT_NEWEST { near + 1.0 } else { near });
+        scores.push(near + if i < ABOUT_NEWEST { 1.0 } else { floor });
     }
     var out = list(str);
-    for k in best(scores, FACTS_SHOWN) { out.push(lines[k]); }
+    for k in best(scores, n) { out.push(lines[k]); }
     var names = list(str);
     var near_who = list(f64);
     for i in 0..json_len(who, "") {
@@ -105,6 +105,20 @@ pub fn about_text(facts: str, who: str, q: []f64, outcome: str) -> str uses Allo
     return join(out, "\n");
 }
 
+// the facts nearest one in meaning (q, its vector) or words, by id, nearest first
+pub fn nearest_facts(facts: str, q: []f64, fact: str, n: i64) -> List[i64] uses Alloc
+  example nearest_facts("[{\"id\": 6, \"body\": \"{\\\"fact\\\": \\\"Lives in Leeds\\\"}\"}, {\"id\": 7, \"body\": \"{\\\"fact\\\": \\\"Plays chess\\\"}\"}]", json_vec("[]", ""), "Lives in Bath", 1) == list_of([6])
+{
+    var scores = list(f64);
+    for i in 0..json_len(facts, "") {
+        let b = json_str(facts, f"{i}.body", "{}");
+        scores.push(nearness(q, json_vec(b, "vec"), overlap(json_str(b, "fact", ""), fact)));
+    }
+    var out = list(i64);
+    for k in best(scores, n) { out.push(json_i64(facts, f"{k}.id", 0)); }
+    return out;
+}
+
 example "a few lines, however much is kept" {
     var facts = list(str);
     for i in 0..1000 { facts.push(f"{{\"id\": {2000 - i}, \"body\": {json_quote(fact_body(f"Fact number {i} about stamps", "told", "2026-12-01", ""))}}}"); }
@@ -112,9 +126,11 @@ example "a few lines, however much is kept" {
     var who = list(str);
     for i in 0..1000 { who.push(f"{{\"id\": {i + 3000}, \"kind\": \"person\", \"body\": {json_quote(f"{{\"name\": \"Contact {i}\"}}")}}}"); }
     who.push("{\"id\": 7, \"kind\": \"person\", \"body\": \"{\\\"name\\\": \\\"Anna\\\", \\\"relation\\\": \\\"sister\\\"}\"}");
-    let text = about_text(f"[{join(facts, ", ")}]", f"[{join(who, ", ")}]", json_vec("[]", ""), "what can my sister not eat? peanuts?");
+    let text = about_text(f"[{join(facts, ", ")}]", f"[{join(who, ", ")}]", json_vec("[]", ""), "what can my sister not eat? peanuts?", FACTS_SHOWN, 0.0);
     check text.len < 1500;
     check text.contains("#5 Is allergic to peanuts");
     check text.contains("#7 Anna (sister)");
     check text.contains("#2000 Fact number 0");          // the newest always
+    let steak = about_text(f"[{join(facts, ", ")}]", "[]", json_vec("[]", ""), "so glad of that steak", 2000, 0.001);
+    check steak.contains("#5 Is allergic to peanuts");   // what they say is settled against facts it does not name
 }

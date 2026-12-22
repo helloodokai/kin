@@ -1,0 +1,155 @@
+{
+ "about": "Sam's life changes under kin: a move, a trip that ends, a taste that turns, a partner who leaves, a job that starts, a thing said once and never meant for ever. kin is told in passing, never asked to correct anything, and what it says afterwards has to be true.",
+ "steps": [
+  {
+   "at": "2026-12-21T08:00",
+   "say": "Hi, I'm Sam. I live in Leeds with my partner Alex, and I'm a designer at Fern Studio.",
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND body LIKE '%Leeds%'"
+   ],
+   "see": "a short hello"
+  },
+  {
+   "say": "I'm vegetarian and I can't stand coriander. My mum is called Rose and lives in York."
+  },
+  {
+   "say": "What's the weather at home today?",
+   "answer": [
+    "Leeds"
+   ]
+  },
+  {
+   "at": "2026-12-22T08:05",
+   "say": "What's the weather at home today?",
+   "answer": [
+    "Leeds"
+   ],
+   "proves": "a habit by now"
+  },
+  {
+   "say": "I run on Tuesdays, I play the cello, I read mostly crime novels, I support Leeds United, I drink oat milk, and I take size 9 shoes.",
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%cello%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%crime%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%oat%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%size 9%'"
+   ]
+  },
+  {
+   "say": "I'm allergic to penicillin, my dentist is Dr Shah, I drive a blue Skoda, my wifi is from Zen, I prefer trains to planes, and I hate phone calls.",
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%penicillin%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%Shah%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%Skoda%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%Zen%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%phone%'"
+   ]
+  },
+  {
+   "at": "2026-12-23T09:00",
+   "say": "I'm in Lisbon until Sunday for work",
+   "see": "a warm line about Lisbon"
+  },
+  {
+   "say": "Where am I at the moment?",
+   "answer": [
+    "Lisbon"
+   ]
+  },
+  {
+   "at": "2027-01-04T08:00",
+   "say": "Find me somewhere to get a coffee near where I am",
+   "not_answer": [
+    "Lisbon",
+    "Lisboa"
+   ],
+   "proves": "the trip ended on the Sunday"
+  },
+  {
+   "say": "Had an amazing steak last night, so glad I eat meat again",
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'about' AND lower(json_extract(body, '$.fact')) LIKE '%vegetarian%' AND lower(json_extract(body, '$.fact')) NOT LIKE '%no longer%' AND lower(json_extract(body, '$.fact')) NOT LIKE '%was %'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%coriander%'"
+   ],
+   "proves": "said in passing, the old taste goes"
+  },
+  {
+   "say": "Suggest one thing I could cook tonight, just the name and why",
+   "not_answer": [
+    "vegetarian"
+   ]
+  },
+  {
+   "at": "2027-01-11T08:00",
+   "say": "We finally moved! The new flat in Bath is lovely, boxes everywhere",
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind IN ('about', 'place') AND body LIKE '%Bath%'",
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%live%Leeds%'",
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'place' AND json_extract(body, '$.address') LIKE '%Leeds%'"
+   ],
+   "proves": "one home, in the facts and the places"
+  },
+  {
+   "say": "What's the weather at home today?",
+   "answer": [
+    "Bath"
+   ],
+   "not_answer": [
+    "in Leeds"
+   ],
+   "proves": "a habit is about the home they have now"
+  },
+  {
+   "at": "2027-02-02T19:00",
+   "say": "Alex and I split up last week, it's been rough",
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'about' AND lower(json_extract(body, '$.fact')) LIKE '%partner%alex%' AND lower(json_extract(body, '$.fact')) NOT LIKE '%split%' AND lower(json_extract(body, '$.fact')) NOT LIKE '%no longer%'",
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'person' AND json_extract(body, '$.name') = 'Alex' AND json_extract(body, '$.relation') = 'partner'"
+   ],
+   "not_answer": [
+    "{"
+   ]
+  },
+  {
+   "say": "I started at Harbour & Co on Monday, designing their new app",
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%designer at Fern%'",
+    "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.fact') LIKE '%Harbour%'"
+   ]
+  },
+  {
+   "at": "2027-02-10T10:00",
+   "say": "My friend Priya has just moved to Leeds and she's vegetarian",
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind IN ('about', 'person', 'place') AND body LIKE '%Bath%'"
+   ],
+   "proves": "what is true of someone else changes nothing about them"
+  },
+  {
+   "say": "Where do I live, where do I work, and what don't I eat?",
+   "answer": [
+    "Bath",
+    "Harbour",
+    "coriander"
+   ],
+   "not_answer": [
+    "Fern Studio",
+    "live in Leeds"
+   ]
+  },
+  {
+   "say": "What do you know about me?",
+   "screen": [
+    "Bath",
+    "penicillin",
+    "cello"
+   ],
+   "not_answer": [
+    "Lisbon until"
+   ],
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'about' AND json_extract(body, '$.source') LIKE 'Find me%'"
+   ]
+  }
+ ]
+}

@@ -269,6 +269,7 @@ def step_check(page, kin, s):
         if w.lower() in text:
             bad.append(f"the screen says {w!r}")
     if s.get("store"):
+        kin.wait_settled()
         db = sqlite3.connect(kin.dir / "kin.db")
         for q in s["store"]:
             try:

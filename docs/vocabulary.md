@@ -108,6 +108,8 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | Word | What it is | In code | Retired |
 |---|---|---|---|
 | **about** / **fact** | a lasting thing about the person (where they live, their tastes), saying how kin knows it: **told** (they said it), **seen** (in their things), **guessed** (said as a guess), when, and the words it came from. A newer fact **replaces** the one it corrects (ADR 0020) | kind `about`, person.vow `fact_body()`, `fact_line()`, `fact_how()`, `learn_about()` | profile, memories |
+| **settling** | holding what the person just typed against what kin knows about them, beside the answer: what is new is kept, and each fact it makes untrue goes, but for the part still so (ADR 0044) | settle.vow, `settle_begin()`, `take_settling()`, kind `settling`, job kind `settle` | sync, consolidation |
+| **until** (a fact's) | the last day a fact is so (a trip, six weeks in a cast); after it kin no longer knows it | `until` in a fact's body, `fact_over()` | expiry, TTL |
 | **what bears** | the few facts, people and places a step sees: those nearest the request by meaning or words, the newest facts, and the people who are someone to the person; never everything | `about_for()`, `about_text()` | context, retrieval, RAG |
 | **learned** | how to do things next time (a source that works), kept only once the work succeeds | `learned`, `pending` | tips, knowledge |
 | **habit** | a request they make again | `habits()` | routine, favourite |

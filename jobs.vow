@@ -38,7 +38,7 @@ pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, 
     let j = job_body(d, id);
     if j == "" { return ""; }
     // a stream's text has come in pieces; a fetch's comes whole
-    let whole = if json_str(j, "for", "") == "step" or (json_str(j, "for", "") == "search" and code == 0 and ok) { json_str(j, "text", "") } else { text };
+    let whole = if json_str(j, "for", "") == "step" or (json_str(j, "for", "") == "settle" and ok) or (json_str(j, "for", "") == "search" and code == 0 and ok) { json_str(j, "text", "") } else { text };
     db_exec(d, "UPDATE docs SET body = ? WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{{\"job\": {id}, \"for\": {json_quote(json_str(j, "for", ""))}, \"about\": {json_quote(json_str(j, "about", ""))}, \"text\": {json_quote(whole)}, \"code\": {code}, \"ok\": {if ok { "true" } else { "false" }}, \"done\": true}}", f"{id}"]));
     return f"{{\"job\": {id}, \"done\": true}}";
 }
@@ -495,7 +495,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
     return "";
 }
 
-fn job_body(d: i64, id: i64) -> str uses Db(read), Alloc {
+pub fn job_body(d: i64, id: i64) -> str uses Db(read), Alloc {
     let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER) ORDER BY id DESC LIMIT 1", list_of([f"{id}"]));
     return if json_len(rows, "") > 0 { json_str(rows, "0.body", "") } else { "" };
 }

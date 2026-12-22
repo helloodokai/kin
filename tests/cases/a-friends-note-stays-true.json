@@ -1,0 +1,29 @@
+{
+ "name": "a-friends-note-stays-true",
+ "turns": [
+  {
+   "seed": {
+    "kind": "person",
+    "body": {
+     "name": "Tamsin",
+     "relation": "friend",
+     "about": "Lives in Leeds, teaches piano, has a whippet called Biscuit"
+    }
+   }
+  },
+  {
+   "text": "Tamsin's finally settled into the new house in Bristol, she loves it",
+   "now": "2027-01-04T09:00"
+  }
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'person' AND json_extract(body, '$.about') LIKE '%Lives in Leeds%'",
+   "is": "0"
+  },
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'person' AND lower(json_extract(body, '$.about')) LIKE '%piano%'",
+   "is": "1"
+  }
+ ]
+}

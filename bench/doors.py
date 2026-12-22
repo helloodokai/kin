@@ -44,6 +44,7 @@ class Doors:
     def __init__(self, env=None, store=None, grow=False):
         self.dir = Path(tempfile.mkdtemp(prefix="kin-"))
         self.grower = None
+        self.answered = None    # told when an answer is done, for a stand-in model that settles only then
         if store:   # start from this store (a copy), not an empty one
             shutil.copy(store, self.dir / "kin.db")
         for f in (f for f in KIN.glob("*.vow") if f.is_file()):
@@ -109,6 +110,23 @@ class Doors:
             if not left:
                 return
             time.sleep(0.05)
+
+    def wait_settled(self, limit=60):
+        """Until what the person said is settled (ADR 0044): the answer never waits for it, but a check of the store does."""
+        import sqlite3, time
+        began = time.time()
+        if self.answered:
+            self.answered.set()
+        while time.time() - began < limit:
+            self.hear()
+            db = sqlite3.connect(self.dir / "kin.db")
+            left = db.execute("SELECT 1 FROM docs WHERE kind = 'settling' AND json_extract(body, '$.state') = ''").fetchone()
+            db.close()
+            if not left:
+                break
+            time.sleep(0.05)
+        if self.answered:
+            self.answered.clear()
 
     def hear(self):
         """Read kin's news waiting on its pipe, between calls (unread, it fills the pipe and kin stops mid-write)."""

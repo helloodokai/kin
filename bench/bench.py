@@ -67,6 +67,7 @@ def turn(doors, inp):
         doors.wait_jobs(blocks[-1].get("jobs") or [])
         blocks = json.loads(doors.call("turn", input=json.dumps({"next": True})))
         steps += 1
+    doors.wait_settled()
     return blocks, steps
 
 

@@ -32,6 +32,7 @@ import "flock";
 import "pins";
 import "talk";
 import "watch";
+import "settle";
 
 const MAX_STEPS: i64 = 7;
 // a task that works their apps or hunts across sites (find it in stock under a price) runs through many steps
@@ -89,7 +90,10 @@ fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Cam
                 if w != "" { came_of_look(d, watch_look(d, w, watch_known(d))); }
             }
             else if e.kind == "model" { tell(job_piece(d, e.id, e.text)); }
-            else if e.kind == "model_end" or e.kind == "http" { tell(job_end(d, e.id, e.ok, e.code, e.text)); }
+            else if e.kind == "model_end" or e.kind == "http" {
+                tell(job_end(d, e.id, e.ok, e.code, e.text));
+                if json_str(job_body(d, e.id), "for", "") == "settle" { take_settling(d, e.id); }
+            }
             else if e.kind == "shutdown" { return; }
         }
     }
@@ -2043,6 +2047,7 @@ struct Thread {
     began: str,       // what they first said in this conversation, kept word for word
     pin: str,        // a pin being kept fresh, by its word: the turn only looks, learns nothing and leaves no trail
     place: str,      // the app or site they asked to have it done in, by their word, "" when none
+    settling: i64,   // the settling of what they just said (ADR 0044), 0 when none was begun
     app: str,        // the app kin worked in this ask, "" when none: it is looked at again before kin says it is done
 }
 
@@ -2281,7 +2286,7 @@ fn asks(said: str) -> Ask uses Model, Alloc
 // everything kin keeps that the person could ask about or have it forget: one line each, with its id
 fn kept(d: i64) -> List[str] uses Db(read), Alloc {
     var out = list(str);
-    let about = bodies_of_kind(d, "about", 1000);
+    let about = facts_now(d, 1000);
     for i in 0..json_len(about, "") {
         let b = json_str(about, f"{i}.body", "{}");
         out.push(f"{json_i64(about, f"{i}.id", 0)}\tabout you: {json_str(b, "fact", "")} ({fact_how(b)})");
@@ -4131,6 +4136,8 @@ fn own_turn(d: i64, input: str) -> str uses Env, Control, Model, Net, Secret, Db
             Task => { told = ""; }
         }
         begin(d, t, input);
+        // whatever they type is settled while kin answers: "remember I'm vegetarian" can sound like a question of memory
+        if typed != "" { t.settling = settle_begin(d, t, typed); }
         if told != "" { t.talk = said_by(t.talk, "user", told); }
         if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{lately(d)}\nWhat you did for them this past week, newest first (the record):\n{record_lines(d, date_add_days(day_of(t.now, now_local()), -7))}"; }
         if changes(ask) { t.docs = f"Everything you keep about them, with ids:\n{kept_lines(d, true)}"; }
@@ -4212,6 +4219,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     t.failed = false;
     t.did = false;
     t.app = "";
+    t.settling = 0;
     t.sent = "";
     t.unshown = "";
     t.was = t.data;
@@ -4327,6 +4335,23 @@ fn asks_what(said: str) -> bool uses Alloc
     return false;
 }
 
+// a fact about them put as if it were a document ("put", kind about) is something learned: said with it in about
+fn fact_not_put(a: str) -> str uses Alloc
+  example json_str(fact_not_put("{\"action\": \"put\", \"kind\": \"about\", \"body\": \"{\\\"fact\\\": \\\"Lives in Bath\\\"}\", \"text\": \"Lovely.\"}"), "about.0.fact", "") == "Lives in Bath"
+  example json_str(fact_not_put("{\"action\": \"put\", \"kind\": \"fact\", \"body\": \"Lives in Bath\", \"text\": \"Lovely.\"}"), "about.0", "") == "Lives in Bath"
+  example json_str(fact_not_put("{\"action\": \"put\", \"kind\": \"about\", \"about\": [{\"fact\": \"Vegetarian\"}], \"text\": \"Noted.\"}"), "about.0.fact", "") == "Vegetarian"
+  example json_str(fact_not_put("{\"action\": \"put\", \"kind\": \"about\", \"body\": {\"fact\": \"Vegetarian\"}, \"text\": \"Noted.\"}"), "about.0.fact", "") == "Vegetarian"
+  example json_str(fact_not_put("{\"action\": \"put\", \"kind\": \"about\", \"body\": \"x\", \"text\": \"Lovely.\"}"), "action", "") == "say"
+  example json_str(fact_not_put("{\"action\": \"put\", \"kind\": \"note\", \"body\": \"{}\"}"), "action", "") == "put"
+{
+    if json_str(a, "action", "") != "put" or not among(json_str(a, "kind", ""), "about,fact") { return a; }
+    let said = set_field(a, "action", "\"say\"");
+    // its body is the fact, unless about says it already
+    let b = if json_object(json_raw(a, "body")) { json_raw(a, "body") } else { json_str(a, "body", "").trim() };
+    if b == "" or json_len(a, "about") > 0 { return said; }
+    return set_field(said, "about", f"[{if json_object(b) { b } else { json_quote(b) }}]");
+}
+
 // a plain question changes nothing: one of their things put again in answer to it is shown as it is
 fn shown_not_put(a: str) -> str uses Alloc
   example json_str(shown_not_put("{\"action\": \"put\", \"doc\": 33, \"kind\": \"list\", \"body\": \"{}\", \"text\": \"Here it is.\"}"), "action", "") == "show"
@@ -4346,7 +4371,8 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Control, Model, Net, Secret, D
         if in_other_hands(d, t.outcome, app) { t.app = app; return waits_for(app); }
         take_in_hand(d, t.outcome, app);
     }
-    return carry_out(d, t, if t.pin == "" and asks_what(t.outcome) { shown_not_put(a) } else { a }, false);
+    let b = fact_not_put(a);
+    return carry_out(d, t, if t.pin == "" and asks_what(t.outcome) { shown_not_put(b) } else { b }, false);
 }
 
 // the app an action works in or reads, or ""
@@ -4393,7 +4419,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     if t.pin == "" { t.cues = cues_from(d, if asks_to_keep_cued(t.outcome) { kept_from_cues(a) } else { a }, t.cues); }
     // keeping a pin fresh, the one pin it gives is that pin, whatever word it calls it
     pins_from(d, if t.pin != "" and json_len(a, "pin") == 1 { set_field(a, "pin", f"[{set_field(json_raw(a, "pin.0"), "what", json_quote(t.pin))}]") } else { a }, t.at);
-    learn_about(d, a, t.outcome, day_of(t.now, now_local()));
+    learn_about(d, a, t.settling, t.outcome, day_of(t.now, now_local()));
     // learned notes wait for the work to succeed: a turn that failed must not teach the next one
     for n in lines_at(a, "learned") { t.pending.push(n); }
     // what the person said (the request, earlier ones, their form answers) is a source too: an address they give may be fetched
@@ -4963,7 +4989,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"cues\": [{join(t.cues, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"app\": {json_quote(t.app)}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"cues\": [{join(t.cues, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -4993,7 +5019,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), cues: cues, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), app: json_str(s, "app", ""), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), cues: cues, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), };
 }
 
 // the state is one document, replaced each step
@@ -5275,40 +5301,252 @@ fn keep_note(d: i64, kind: str, note: str) uses Db {
 }
 
 // what the model learned about the person, kept as facts that say where each came from and the words it came
-// from; one that corrects an older fact replaces it (the old one stays a version, so undo brings it back)
-fn learn_about(d: i64, a: str, said: str, on: str) uses Db, Model {
+// from; one that corrects an older fact replaces it (the old one stays a version, so undo brings it back), though a
+// guess never replaces what they told. What they told in words being settled is the settling's to keep (ADR 0044):
+// it waits there, and is kept from here only when the settling comes to nothing
+fn learn_about(d: i64, a: str, settling: i64, said: str, on: str) uses Db, Model {
     for i in 0..json_len(a, "about") {
         let whole = json_raw(a, f"about.{i}").trim().starts_with("{");
         let fact = if whole { json_str(a, f"about.{i}.fact", "") } else { json_str(a, f"about.{i}", "") };
         if fact.trim() == "" { continue; }
+        let from = if whole { json_str(a, f"about.{i}.from", "told") } else { "told" };
+        if from == "told" and settling > 0 {
+            match settling_state(d, settling) {
+                Settling => { hold_fact(d, settling, json_raw(a, f"about.{i}")); continue; }
+                Settled => { continue; }
+                Nothing => {}
+            }
+        }
         let old = json_i64(a, f"about.{i}.replaces", 0);
-        if old > 0 and json_str(get_doc(d, old), "kind", "") == "about" { drop_doc(d, old); }
-        if has_fact(d, fact) { continue; }
-        record(d, if old > 0 { f"Corrected what I know: {fact}" } else { f"Learned: {fact}" }, 0);
-        let body = fact_body(fact, if whole { json_str(a, f"about.{i}.from", "told") } else { "told" }, on, said);
-        let v = meant(d, fact);
-        put_doc(d, "about", if v.len > 0 { f"{body[0..body.len - 1]}, \"vec\": {vec_json(v)}}}" } else { body });
+        let kept = get_doc(d, old);
+        let goes = old > 0 and json_str(kept, "kind", "") == "about" and (from != "guessed" or json_str(json_str(kept, "body", "{}"), "from", "told") == "guessed");
+        if old > 0 and not goes and from == "guessed" { continue; }
+        if goes { drop_doc(d, old); }
+        learn_fact(d, Fact { fact: fact, until: "", }, from, on, said, goes);
     }
 }
 
-fn has_fact(d: i64, fact: str) -> bool uses Db(read) {
-    let rows = bodies_of_kind(d, "about", 1000);
-    for i in 0..json_len(rows, "") {
-        if json_str(json_str(rows, f"{i}.body", "{}"), "fact", "").trim().to_lower() == fact.trim().to_lower() { return true; }
+// keep one fact about them, unless kin knows it already; the same fact with another last day takes its place
+fn learn_fact(d: i64, f: Fact, from: str, on: str, said: str, corrects: bool) uses Db, Model {
+    let known = facts_now(d, 1000);
+    for i in 0..json_len(known, "") {
+        let b = json_str(known, f"{i}.body", "{}");
+        if json_str(b, "fact", "").trim().to_lower() != f.fact.trim().to_lower() { continue; }
+        if json_str(b, "until", "") == f.until { return; }
+        drop_doc(d, json_i64(known, f"{i}.id", 0));
     }
-    return false;
+    record(d, if corrects { f"Corrected what I know: {f.fact}" } else { f"Learned: {f.fact}" }, 0);
+    let plain = fact_body(f.fact, from, on, said);
+    let body = if f.until == "" { plain } else { set_field(plain, "until", json_quote(f.until)) };
+    let v = meant(d, f.fact);
+    put_doc(d, "about", if v.len > 0 { f"{body[0..body.len - 1]}, \"vec\": {vec_json(v)}}}" } else { body });
+}
+
+// ---- settling (ADR 0044): what they say held against what kin knows ----
+
+// how a settling stands: still going, done with what they told kept, or come to nothing (it failed, or found nothing)
+union SettlingState { Settling, Settled, Nothing }
+
+// how many days after a fact's last day kin still says it is over
+const ENDED_DAYS: i64 = 30;
+
+// begin holding what they said against what kin knows of them, beside the answer, which never waits for it. Its own
+// document keeps the words, and what the answer learns meanwhile
+fn settle_begin(d: i64, t: Thread, said: str) -> i64 uses Secret, Db, Model, Clock, Alloc {
+    if not has_mind() { return 0; }
+    db_exec(d, "DELETE FROM docs WHERE kind = 'settling' AND (json_extract(body, '$.state') != '' OR at < datetime('now', '-10 minutes'))", list(str));
+    let before = if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "said", "") } else { "" };
+    let id = put_doc(d, "settling", f"{{\"said\": {json_quote(said)}, \"before\": {json_quote(before)}, \"now\": {json_quote(t.now)}, \"on\": {json_quote(day_of(t.now, now_local()))}, \"about\": [], \"state\": \"\"}}");
+    start_settling(d, id, told_system(), told_prompt(t.now, known_about(d, said, SETTLE_FACTS, 0.001), before, said), list(i64), false);
+    return id;
+}
+
+// one of settling's calls has come back. One that did not come whole is asked for once more
+fn take_settling(d: i64, job: i64) uses Db, Model {
+    let j = take_job(d, job);
+    let ask = json_str(j, "about", "{}");
+    let id = json_i64(ask, "settling", 0);
+    let doc = get_doc(d, id);
+    if json_str(doc, "kind", "") != "settling" { return; }
+    let w = json_str(doc, "body", "{}");
+    var stale = list(i64);
+    for i in 0..json_len(ask, "stale") { stale.push(json_i64(ask, f"stale.{i}", 0)); }
+    let text = json_str(j, "text", "");
+    if not json_bool(j, "ok", false) or not settled_whole(text) {
+        if not json_bool(ask, "again", false) {
+            start_settling(d, id, if stale.len > 0 { still_system() } else { told_system() }, json_str(ask, "prompt", ""), stale, true);
+        } else {
+            end_settling(d, id);
+        }
+        return;
+    }
+    if stale.len > 0 {
+        keep_what_holds(d, still_of(text), stale);
+        end_settling(d, id);
+    } else {
+        keep_what_they_told(d, id, w, told_of(text));
+    }
+}
+
+// what they told is kept, each fact judged to be theirs first, and the facts it makes untrue are found: judged one at
+// a time, those the model named and those nearest in meaning to what is new
+fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
+    let said = json_str(w, "said", "");
+    var new = list(Fact);
+    for f in told.new { if told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE { new.push(f); } }
+    let known = facts_now(d, 1000);
+    var near = list(i64);
+    for b in told.bears { if near.len < NEAR_MOST and not has_id(near, b) { near.push(b); } }
+    for f in new {
+        for n in nearest_facts(known, meant(d, f.fact), f.fact, NEAR_EACH) { if near.len < NEAR_MOST and not has_id(near, n) { near.push(n); } }
+    }
+    var stale = list(i64);
+    var lines = list(str);
+    for i in 0..json_len(known, "") {
+        let n = json_i64(known, f"{i}.id", 0);
+        let fact = json_str(json_str(known, f"{i}.body", "{}"), "fact", "");
+        if has_id(near, n) and stale_now(said, fact) >= SURE { stale.push(n); lines.push(f"#{n} {fact}"); }
+    }
+    // the note kin keeps with a person or place they speak of goes stale the same way, but only by something they told:
+    // "forget Tamsin" waits for their yes
+    for id in if new.len > 0 { notes_named(d, said, new) } else { list(i64) } {
+        let line = note_line(get_doc(d, id));
+        if stale_now(said, line) >= SURE { stale.push(id); lines.push(f"#{id} {line}"); }
+    }
+    for f in new { learn_fact(d, f, "told", json_str(w, "on", ""), said, stale.len > 0); }
+    change_people(d, said, told.people);
+    if new.len > 0 { db_exec(d, "UPDATE docs SET body = json_set(body, '$.kept', json('true')) WHERE id = CAST(? AS INTEGER)", list_of([f"{id}"])); }
+    if stale.len == 0 { end_settling(d, id); return; }
+    var words = list(str);
+    for f in new { words.push(f.fact); }
+    start_settling(d, id, still_system(), still_prompt(said, words, lines), stale, false);
+}
+
+// their people and places with a note, that these words or facts name (at most NEAR_EACH); one the Mac keeps is left be
+fn notes_named(d: i64, said: str, new: List[Fact]) -> List[i64] uses Db(read), Alloc {
+    var words = said.to_lower();
+    for f in new { words = f"{words}\n{f.fact.to_lower()}"; }
+    var out = list(i64);
+    for kind in ["person", "place"] {
+        let rows = bodies_of_kind(d, kind, 5000);
+        for i in 0..json_len(rows, "") {
+            let b = json_str(rows, f"{i}.body", "{}");
+            let name = json_str(b, "name", "").trim().to_lower();
+            if out.len < NEAR_EACH and name != "" and words.contains(name) and json_str(b, "about", "").trim() != "" and json_str(b, "mac", "") == "" { out.push(json_i64(rows, f"{i}.id", 0)); }
+        }
+    }
+    return out;
+}
+
+// a person's or place's note as a line about them: "Tamsin: teaches piano, has a whippet"
+fn note_line(doc: str) -> str uses Alloc
+  example note_line("{\"body\": \"{\\\"name\\\": \\\"Tamsin\\\", \\\"about\\\": \\\"Teaches piano\\\"}\"}") == "Tamsin: Teaches piano"
+{
+    let b = json_str(doc, "body", "{}");
+    return f"{json_str(b, "name", "")}: {json_str(b, "about", "")}";
+}
+
+// each fact that stopped being so as it stood goes, and what in it still is so is kept, known as the old one was; one
+// given back as it was (only on hold for a while) stays
+fn keep_what_holds(d: i64, lines: List[Still], stale: List[i64]) uses Db, Model {
+    for l in lines {
+        let doc = get_doc(d, l.id);
+        if not has_id(stale, l.id) { continue; }
+        let b = json_str(doc, "body", "{}");
+        if among(json_str(doc, "kind", ""), "person,place") {
+            if l.still.len == 1 and l.still[0] == note_line(doc) { continue; }
+            replace_doc(d, l.id, set_field(b, "about", json_quote(join(l.still, ", "))));
+            record(d, record_words("Changed", json_str(doc, "kind", ""), b), l.id);
+            continue;
+        }
+        if json_str(doc, "kind", "") != "about" { continue; }
+        let fact = json_str(b, "fact", "");
+        if l.still.len == 1 and l.still[0].to_lower() == fact.trim().to_lower() { continue; }
+        drop_doc(d, l.id);
+        record(d, f"No longer so: {fact}", l.id);
+        for s in l.still { learn_fact(d, Fact { fact: s, until: json_str(b, "until", ""), }, json_str(b, "from", "told"), json_str(b, "on", ""), json_str(b, "source", ""), true); }
+    }
+}
+
+// their people and places as they are now, each judged first; one the Mac keeps changes in Contacts, not here
+fn change_people(d: i64, said: str, people: List[Changed]) uses Db, Model {
+    for c in people {
+        let doc = get_doc(d, c.id);
+        let kind = json_str(doc, "kind", "");
+        let body = json_str(doc, "body", "{}");
+        if not among(kind, "person,place") or json_str(body, "mac", "") != "" or json_str(body, c.field, "") == c.to { continue; }
+        let line = who_line(0, kind, body);
+        if stale_now(said, line[3..line.len]) < SURE { continue; }
+        let now = person_changed(kind, body, c);
+        if thing_problem(kind, now) != "" { continue; }
+        replace_doc(d, c.id, now);
+        record(d, record_words("Changed", kind, now), c.id);
+    }
+}
+
+// a settling is over. When it kept nothing new, what the answer learned meanwhile is kept, as it learned it
+fn end_settling(d: i64, id: i64) uses Db, Model {
+    let w = json_str(get_doc(d, id), "body", "{}");
+    let kept = json_bool(w, "kept", false);
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.state', ?) WHERE id = CAST(? AS INTEGER)", list_of([if kept { "settled" } else { "nothing" }, f"{id}"]));
+    if not kept { learn_about(d, w, 0, json_str(w, "said", ""), json_str(w, "on", "")); }
+}
+
+fn settling_state(d: i64, id: i64) -> SettlingState uses Db(read), Alloc {
+    let doc = get_doc(d, id);
+    if json_str(doc, "kind", "") != "settling" { return SettlingState.Nothing; }
+    let state = json_str(json_str(doc, "body", "{}"), "state", "");
+    return if state == "" { SettlingState.Settling } else { if state == "settled" { SettlingState.Settled } else { SettlingState.Nothing } };
+}
+
+// a fact the answer learned, held with the settling of the same words in case that comes to nothing
+fn hold_fact(d: i64, id: i64, fact: str) uses Db {
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.about[#]', json(?)) WHERE id = CAST(? AS INTEGER)", list_of([fact, f"{id}"]));
 }
 
 // what kin knows about the person, newest first, for a glance
 fn about_lines(d: i64) -> str uses Db(read) {
-    let rows = bodies_of_kind(d, "about", ABOUT_MAX);
+    let rows = facts_now(d, ABOUT_MAX);
     var out = list(str);
     for i in 0..json_len(rows, "") { out.push(json_str(json_str(rows, f"{i}.body", "{}"), "fact", "")); }
     return join(out, "\n");
 }
 
+// the facts that are so today, newest first, as [{id, body}]: one whose last day is past is not known any more
+fn facts_now(d: i64, limit: i64) -> str uses Db(read) {
+    let rows = bodies_of_kind(d, "about", 1000);
+    let today = their_day(d);
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        if out.len < limit and not fact_over(json_str(rows, f"{i}.body", "{}"), today) { out.push(json_raw(rows, f"{i}")); }
+    }
+    return f"[{join(out, ", ")}]";
+}
+
+// what ended in the last month, said as over: the talk so far can still speak of it as now
+fn ended_lines(d: i64) -> str uses Db(read) {
+    let rows = bodies_of_kind(d, "about", 1000);
+    let today = their_day(d);
+    var out = "";
+    for i in 0..json_len(rows, "") {
+        let b = json_str(rows, f"{i}.body", "{}");
+        if fact_over(b, today) and not fact_over(b, date_add_days(today, -ENDED_DAYS)) { out = f"{out}\nOver since {json_str(b, "until", "")}, no longer so: {json_str(b, "fact", "")}"; }
+    }
+    return out;
+}
+
+// the person's day: the page's clock at their last words, else this Mac's
+fn their_day(d: i64) -> str uses Db(read) {
+    return json_str(db_query(d, "SELECT COALESCE((SELECT substr(json_extract(body, '$.now'), 1, 10) FROM docs WHERE kind = 'clock' AND at > datetime('now', '-10 minutes') ORDER BY id DESC LIMIT 1), strftime('%Y-%m-%d', 'now', 'localtime')) AS day", list(str)), "0.day", "");
+}
+
 // the facts, people and places that bear on this request (ADR 0020), from all that is kept
 fn about_for(d: i64, outcome: str) -> str uses Db, Model {
+    return known_about(d, outcome, FACTS_SHOWN, 0.0);
+}
+
+// the same with up to `n` facts, and, with a floor above 0, those that share nothing with the words too
+fn known_about(d: i64, outcome: str, n: i64, floor: f64) -> str uses Db, Model {
     var who = list(str);
     for kind in ["person", "place"] {
         let rows = bodies_of_kind(d, kind, 5000);
@@ -5316,7 +5554,7 @@ fn about_for(d: i64, outcome: str) -> str uses Db, Model {
             who.push(f"{{\"id\": {json_i64(rows, f"{i}.id", 0)}, \"kind\": {json_quote(kind)}, \"body\": {json_quote(json_str(rows, f"{i}.body", "{}"))}}}");
         }
     }
-    return about_text(bodies_of_kind(d, "about", 1000), f"[{join(who, ", ")}]", asked_vec(d, outcome), outcome);
+    return about_text(facts_now(d, 1000), f"[{join(who, ", ")}]", asked_vec(d, outcome), outcome, n, floor) + ended_lines(d);
 }
 
 // the apps kin has made, newest first, so one can be opened again without making it anew

@@ -34,6 +34,7 @@ import "talk";
 import "watch";
 import "observe";
 import "settle";
+import "browser";
 
 const MAX_STEPS: i64 = 7;
 // a task that works their apps or hunts across sites (find it in stock under a price) runs through many steps
@@ -69,7 +70,7 @@ struct Request { problem: str, url: str, headers: List[str], }
 
 // kin's one loop (ADR 0013). The page's door calls are answered as they come; work running in the background
 // (a step's model call, a fetch, a search) is heard here as it arrives, kept in its job, and the page is told.
-fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io, Calendar(read), Contacts(read), Reminders(read), Fs(read, "abilities"), Fs(write, "abilities"), Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "print"), Fs(write, "print"), Open {
+fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io, Calendar(read), Contacts(read), Reminders(read), Fs(read, "abilities"), Fs(write, "abilities"), Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser"), Fs(read, "print"), Fs(write, "print"), Open {
     let d = open();
     use_settings(d);
     recard(d);
@@ -674,26 +675,119 @@ fn things_named(d: i64) -> str uses Db(read), Alloc {
 }
 
 // the words typed into an app, after it comes forward: false if it would not come
+// the browser tab in front, as kin tells one from another (ADR 0048)
+fn tab_now(app: str) -> str uses Screen, Alloc {
+    return tab_of(ui_text(app), front_title(app));
+}
+
+// the title of an app's front window, as the app itself gives it: Chrome's says whose profile it is
+fn front_title(app: str) -> str uses Screen, Alloc {
+    let found = ui_find(app, "");
+    for i in 0..json_len(found, "") {
+        if json_str(found, f"{i}.role", "").to_lower().contains("window") { return json_str(found, f"{i}.name", ""); }
+    }
+    return "";
+}
+
+// how many tabs this browser has open on the page in front, in all its windows; 0 when it does not say
+fn tabs_like(app: str, title: str) -> i64 uses Screen, Alloc {
+    let page = page_title(app, title);
+    return if page == "" { 0 } else { tabs_in(ui_find(app, page)) };
+}
+
+// whether the tab in front of this browser is the one kin opened and left; any other is theirs, and so is one that
+// could be either, when two tabs are open on the same page
+fn own_tab(d: i64, app: str) -> bool uses Db(read), Screen, Alloc {
+    let left = json_str(latest_doc(d, "tab"), "body", "{}");
+    if json_str(left, "app", "") != app { return false; }
+    let now = tab_now(app);
+    return same_tab(left, now) and tabs_like(app, json_str(now, "title", "")) < 2;
+}
+
+// kin's own tab as it leaves it, so it knows it again
+fn left_tab(d: i64, app: str) uses Db, Screen, Alloc {
+    let old = json_i64(latest_doc(d, "tab"), "id", 0);
+    put_doc(d, "tab", set_field(tab_now(app), "app", json_quote(app)));
+    if old > 0 { drop_doc(d, old); }
+}
+
+// go to an address in their browser: in kin's own tab when that is in front, else in a new one, never over a tab of
+// theirs (ADR 0048). In Chrome the new tab opens in the profile named, or the one they are using. "" when it went
+fn go_there(d: i64, app: str, a: str) -> str uses Db, Control, Screen, Clock, Fs(read, "browser"), Fs(write, "browser"), Alloc {
+    let url = json_str(a, "url", "");
+    let profiles = if app == "Google Chrome" { chrome_profiles() } else { "" };
+    let named = json_str(a, "profile", "").trim();
+    let wanted = profile_named(profiles, named);
+    if named != "" and wanted == "" and json_len(profiles, "") > 1 { return f"there is no one Chrome profile called {named}: they have {profiles_line(profiles)}"; }
+    let before = tab_now(app);
+    let title = json_str(before, "title", "");
+    let using = profile_of_window(profiles, title);
+    let mine = own_tab(d, app) and (wanted == "" or wanted == using);
+    if not mine {
+        let like = tabs_like(app, title);
+        write_file("browser/go", f"{app}\n{if wanted == "" { using } else { wanted }}\n{url}\n");
+        write_file("browser/want", "go");   // last: grow.sh starts on this
+        for n in 0..10 {
+            sleep_ms(if n == 0 { 2600 } else { 700 });
+            let now = tab_now(app);
+            // the tab they were on may be on the same site, so it only went if another tab came in front of it
+            if went_to(now, url) and (now != before or tabs_like(app, title) > like) { left_tab(d, app); return ""; }
+        }
+        return f"opened {url} in a new tab in {app}, but the window in front does not show {url_host(url)}: look, then say so";
+    }
+    // through the address bar, then checked; a lost keystroke gets one more try. Each time the tab in front must still
+    // be kin's: they may have gone to another meanwhile
+    for attempt in 0..2 {
+        if not still_there(before, tab_now(app)) { return f"another tab came in front in {app}, so nothing was typed: look, then say so"; }
+        if not keys_in(app, "mod+l") { return f"could not reach the address bar in {app}"; }
+        sleep_ms(500);
+        if not in_front(app) or not type_text(url) { return f"could not type the address into {app}"; }
+        sleep_ms(200);
+        if not keys_in(app, "enter") { return f"could not press Return in {app}"; }
+        sleep_ms(2600);
+        if went_to(tab_now(app), url) { left_tab(d, app); return ""; }
+    }
+    return f"typed the address into {app} twice, but the window does not show {url_host(url)}: look, then say so";
+}
+
+// their Chrome profiles, as grow.sh lists them beside kin; "" until macOS and they allow it, and with no Chrome
+fn chrome_profiles() -> str uses Fs(read, "browser") {
+    return if file_exists("browser/profiles") { read_file("browser/profiles") } else { "" };
+}
+
+// what stops a step that would take a tab of theirs somewhere else; "" when it may go on
+fn over_theirs(d: i64, app: str, a: str) -> str uses Db(read), Screen, Alloc {
+    if not is_browser(app) { return ""; }
+    let name = json_str(a, "name", "").trim();
+    let role = if json_str(a, "action", "") == "press" { role_named(front_window(ui_find(app, "")), without_role(name)) } else { "" };
+    if not leaves_page(a, role) or own_tab(d, app) { return ""; }
+    return theirs_line(app, json_str(tab_now(app), "address", ""));
+}
+
+fn theirs_line(app: str, address: str) -> str uses Alloc {
+    return f"that tab in {app} is theirs, and you never take a tab you did not open somewhere else. Go to {if address == "" { "the page" } else { address }} first, or straight to the page you want: go opens a tab of your own, and there you can do it";
+}
+
+// the role of the part with this name, a link before anything else that shares it; "" when there is none
+fn role_named(found: str, name: str) -> str uses Alloc
+  example role_named("[{\"role\": \"button\", \"name\": \"News\"}, {\"role\": \"link\", \"name\": \"News\"}]", "news") == "link"
+  example role_named("[{\"role\": \"button\", \"name\": \"Play\"}]", "Play") == "button"
+  example role_named("[]", "Play") == ""
+{
+    var role = "";
+    for i in 0..json_len(found, "") {
+        if json_str(found, f"{i}.name", "").trim().to_lower() != name.trim().to_lower() { continue; }
+        role = json_str(found, f"{i}.role", "").to_lower();
+        if role == "link" { return role; }
+    }
+    return role;
+}
+
 // working an app as a person would (ADR 0037): "" when it went, else what stopped it. Keys and typing go to the
 // app in front, and Vow waits while the person is using their Mac, so the app is brought forward again right
 // before each, in case they moved to another meanwhile
 fn work_app(app: str, a: str) -> str uses Control, Screen, Clock, Alloc {
     let k = json_str(a, "action", "");
-    if k == "go" {
-        let url = json_str(a, "url", "");
-        // through the address bar, then checked: the address bar's text leads the window's read, so the site's
-        // name is there once it went; a lost keystroke gets one more try in the tab now in front
-        for attempt in 0..2 {
-            if not keys_in(app, if attempt == 0 and json_bool(a, "new_tab", false) { "mod+t" } else { "mod+l" }) { return f"could not reach the address bar in {app}"; }
-            sleep_ms(500);
-            if not in_front(app) or not type_text(url) { return f"could not type the address into {app}"; }
-            sleep_ms(200);
-            if not keys_in(app, "enter") { return f"could not press Return in {app}"; }
-            sleep_ms(2600);
-            if went_to(ui_text(app), url) { return ""; }
-        }
-        return f"typed the address into {app} twice, but the window does not show {url_host(url)}: look, then say so";
-    }
     if k == "fill" {
         let name = without_role(json_str(a, "name", "").trim());
         if not in_front(app) { return f"could not bring {app} forward"; }
@@ -3964,7 +4058,7 @@ fn come_home_in(d: i64, id: i64) -> bool uses Db {
 // or {"next": true} to take the next step of the work in cues; with "away": an offshoot's id, the step is
 // that offshoot's. The answer is a list of blocks; a last block {"type": "working", "text": ...} means the
 // work goes on and the page should call again.
-pub fn turn(input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+pub fn turn(input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let d = open();
     let r = turn_in(d, input);
     db_close(d);
@@ -3972,7 +4066,7 @@ pub fn turn(input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db
 }
 
 // turn, with the store already open
-fn turn_in(d: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+fn turn_in(d: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     come_back(d);
     let id = json_i64(input, "away", 0);
     if id == 0 {
@@ -4047,7 +4141,7 @@ fn asked_now(before: str, said: str) -> str uses Alloc
 }
 
 // an offshoot comes home still working, with what they just changed: it keeps what it has found and goes on
-fn join_offshoot(d: i64, id: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+fn join_offshoot(d: i64, id: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     return if come_home_in(d, id) { carry_changed(d, input) } else { own_turn(d, input) };
 }
 
@@ -4060,7 +4154,7 @@ fn changes_own(d: i64, input: str) -> bool uses Db(read), Model, Alloc {
 }
 
 // the work in the person's own thread goes on with what they just changed about it
-fn carry_changed(d: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+fn carry_changed(d: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     let said = json_str(input, "text", "").trim();
     // the step it was on was for the old ask
@@ -4221,7 +4315,7 @@ example "a lane's step cut short gives the person their thread back" {
     check json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "") == "theirs";
 }
 
-fn own_turn(d: i64, input: str) -> str uses Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+fn own_turn(d: i64, input: str) -> str uses Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     // they kept an ability kin grew for this work: it can use it now, and carry on
     if json_has(input, "keep") {
@@ -4449,7 +4543,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
 }
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
-fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     // what the step waited on is back: its own model call's reply is the action, and the step goes on from there;
     // the web work of an action that was held is finished, and the action goes on
     if t.jobs.len > 0 {
@@ -4486,7 +4580,7 @@ fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Cloc
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again, then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), });
+    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -4563,7 +4657,7 @@ fn shown_not_put(a: str) -> str uses Alloc
 }
 
 // the model's chosen action for this step, checked and carried out
-fn act(d: i64, mut t: Thread, a: str) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+fn act(d: i64, mut t: Thread, a: str) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     // work in an app waits its turn there; what it meant to do was for a window the other work has moved, so it
     // looks again and chooses afresh when its turn comes
     let app = app_worked(a);
@@ -4588,7 +4682,7 @@ fn waits_for(app: str) -> str uses Alloc {
 }
 
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)
-fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
+fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     if a == "" {
@@ -4809,13 +4903,22 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         return worked(d, t, a, Done { line: f"opened {name}; it gives no text to read, look to see it", doc: "", ok: true, full: "", });
     }
     // go, fill and keys work an app as they would (ADR 0037): it comes forward, kin goes to an address in their
-    // browser, types into a field it found by name, or presses keys, waits for the app to answer, and reads it again
+    // browser, types into a field it found by name, or presses keys, waits for the app to answer, and reads it again.
+    // A tab of theirs is never taken anywhere else (ADR 0048)
     if k == "go" or k == "fill" or k == "keys" {
         let ws = windows();
         let i = window_for(ws, json_str(a, "app", "").trim());
-        if i < 0 { return worked(d, t, a, Done { line: no_such_window(ws, json_str(a, "app", "")), doc: "", ok: false, full: "", }); }
-        let app = json_str(ws, f"{i}.app", "");
-        let went = work_app(app, a);
+        // a browser that is not open is opened by the page itself
+        let asked = if same_app("Google Chrome", json_str(a, "app", "")) { "Google Chrome" } else { json_str(a, "app", "").trim() };
+        let closed = k == "go" and i < 0 and is_browser(asked);
+        if i < 0 and not closed { return worked(d, t, a, Done { line: no_such_window(ws, json_str(a, "app", "")), doc: "", ok: false, full: "", }); }
+        let app = if closed { asked } else { json_str(ws, f"{i}.app", "") };
+        // their yes was to this very thing, in this very tab; keys that go elsewhere never are
+        let theirs = if yes and k == "fill" { "" } else { over_theirs(d, app, a) };
+        if theirs != "" { return worked(d, t, a, Done { line: theirs, doc: "", ok: false, full: "", }); }
+        let mine = k != "go" and is_browser(app) and own_tab(d, app);
+        let went = if k == "go" { go_there(d, app, a) } else { work_app(app, a) };
+        if went == "" and mine { left_tab(d, app); }
         if went != "" { return worked(d, t, a, Done { line: f"{went}. If their Mac asked to let kin control the computer, say that once they allow it they quit and reopen kin", doc: "", ok: false, full: "", }); }
         if asks_first(d, t.recent, a) { record(d, f"{send_words(a)} with your yes", 0); }
         let what = if k == "go" { f"went to {json_str(a, "url", "")} in {app}" } else if k == "fill" { f"filled {json_str(a, "name", "")} in {app}{if json_bool(a, "enter", false) { " and pressed Return" } else { "" }}" } else { f"pressed {json_str(a, "keys", "")} in {app}" };
@@ -4830,8 +4933,18 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         if i < 0 { return worked(d, t, a, Done { line: no_such_window(ws, json_str(a, "app", "")), doc: "", ok: false, full: "", }); }
         let app = json_str(ws, f"{i}.app", "");
         let name = without_role(json_str(a, "name", "").trim());
+        let theirs = if yes { "" } else { over_theirs(d, app, a) };
+        if theirs != "" { return worked(d, t, a, Done { line: theirs, doc: "", ok: false, full: "", }); }
+        let mine = k == "press" and is_browser(app) and own_tab(d, app);
+        let before = if k == "press" and is_browser(app) and not mine and not yes { tab_now(app) } else { "" };
         let done = if k == "scroll" { ui_scroll(app, max(-20, min(20, json_i64(a, "pages", 1)))) } else { press_named(app, name) or press_near(app, name) };
         if done and k == "press" { sleep_ms(1200); }   // an app answers a press a moment later: read it once it has
+        if done and mine { left_tab(d, app); }
+        // a button can go somewhere too: their tab is put back where it was
+        if done and before != "" and moved_on(before, tab_now(app)) {
+            keys_in(app, "mod+[");
+            return worked(d, t, a, Done { line: f"pressing {name} took their tab to another page, so you put it back: {theirs_line(app, json_str(before, "address", ""))}", doc: "", ok: false, full: "", });
+        }
         if done and k == "press" and asks_first(d, t.recent, a) { record(d, f"Pressed {name} in {app} with your yes", 0); }
         if not done {
             return worked(d, t, a, Done { line: if k == "scroll" { f"could not scroll {app}" } else { f"could not press {name} in {app}: it is not there or would not press. Parts there with like names: {names_like(ui_find(app, first_part(name)))}" }, doc: "", ok: false, full: "", });

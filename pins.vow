@@ -86,13 +86,21 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_len(pin_merged("{\"what\": \"news\", \"value\": \"a\", \"lines\": [{\"text\": \"a\", \"link\": \"\"}]}", "{\"what\": \"news\", \"value\": \"b\"}", "09:00"), "lines") == 0
   example json_len(pin_merged("{\"what\": \"news\", \"value\": \"a\", \"lines\": [{\"text\": \"a\", \"link\": \"\"}]}", "{\"what\": \"news\", \"icon\": \"radio\"}", "09:00"), "lines") == 1
   example json_str(pin_merged(pin_body("news", "", "the BBC headlines", "a", "", "08:00"), "{\"what\": \"news\", \"ask\": \"the BBC headlines, in full\", \"value\": \"b\"}", "09:00"), "ask", "") == "the BBC headlines"
+  example json_str(pin_merged(pin_body("w", "", "rain", "9° rain", "clearing by 10", "08:00"), "{\"what\": \"w\", \"value\": \"11° dry\"}", "09:00"), "line", "x") == ""
   example json_i64(pin_merged("", "{\"what\": \"now playing\", \"every\": 4}", "09:00"), "every", 0) == 10
+  example json_str(pin_merged("", "{\"what\": \"w\", \"value\": \"a\", \"picture\": \"https://p.example/a.jpg\"}", "09:00"), "picture", "") == "https://p.example/a.jpg"
+  example json_str(pin_merged("{\"what\": \"w\", \"value\": \"a\", \"pictured\": true, \"picture\": \"https://p.example/a.jpg\"}", "{\"what\": \"w\", \"value\": \"a\", \"every\": 60}", "09:00"), "picture", "") == "https://p.example/a.jpg"
+  example json_str(pin_merged("{\"what\": \"w\", \"value\": \"a\", \"pictured\": true, \"picture\": \"https://p.example/a.jpg\"}", "{\"what\": \"w\", \"value\": \"b\"}", "09:00"), "picture", "x") == ""
+  example json_bool(pin_merged("{\"what\": \"w\", \"value\": \"a\", \"pictured\": true, \"picture\": \"https://p.example/a.jpg\"}", "{\"what\": \"w\", \"value\": \"b\"}", "09:00"), "pictured", false)
+  example json_bool(pin_merged("{\"what\": \"w\", \"value\": \"a\"}", "{\"what\": \"w\", \"picture\": \"find\"}", "09:00"), "pictured", false)
+  example not json_bool(pin_merged("{\"what\": \"w\", \"value\": \"a\", \"pictured\": true, \"picture\": \"https://p.example/a.jpg\"}", "{\"what\": \"w\", \"picture\": \"none\"}", "09:00"), "pictured", true)
   example json_i64(pin_merged("{\"what\": \"w\", \"every\": 300}", "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "every", 0) == 300
   example json_str(pin_merged("{\"what\": \"w\", \"ask\": \"rain\", \"source\": {\"action\": \"look\", \"app\": \"Notes\"}, \"worded\": \"08:00\"}", "{\"what\": \"w\", \"every\": 60}", "09:00"), "source.app", "") == "Notes"
   example json_i64(pin_merged("{\"what\": \"w\", \"held\": true, \"place\": 2}", "{\"what\": \"w\", \"place\": 9}", "09:00"), "place", 0) == 2
 {
+    let moved_on = json_str(given, "value", "").trim() != "" and json_str(given, "value", "").trim() != json_str(kept, "value", "").trim();
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
-    let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), asked_plainly(picked(kept, given, "ask")), picked(kept, given, "value"), picked(kept, given, "line"), if fresh { at } else { json_str(kept, "at", "") });
+    let body = pin_body(picked(kept, given, "what"), picked(kept, given, "on"), asked_plainly(picked(kept, given, "ask")), picked(kept, given, "value"), if moved_on { json_str(given, "line", "") } else { picked(kept, given, "line") }, if fresh { at } else { json_str(kept, "at", "") });
     let link = pin_link(json_str(given, "link", ""));
     let until = json_str(given, "until", "").trim();
     let size = pin_size(picked(kept, given, "size"));
@@ -117,10 +125,27 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
     let with_held = with_field(shown, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
     let with_place = with_field(with_held, "place", f"{json_i64(kept, "place", 0)}");
     let every = pin_pace(json_i64(given, "every", 0));
-    let paced = with_field(with_place, "every", f"{if every > 0 { every } else { json_i64(kept, "every", 0) }}");
+    // a picture is of the reading it came with: another reading without one waits for its own
+    let picture = json_str(given, "picture", "").trim();
+    let found = pin_picture(picture);
+    let shows = if picture == "none" or picture == "find" or moved_on { found } else if found != "" { found } else { json_str(kept, "picture", "") };
+    let pictured = picture != "none" and (found != "" or picture == "find" or json_bool(kept, "pictured", false));
+    let with_picture = with_field(with_field(with_place, "pictured", if pictured { "true" } else { "false" }), "picture", json_quote(shows));
+    // whether the times it shows only count on, as judged once, goes with what looks it up
+    let counts = if json_str(with_picture, "ask", "") == json_str(kept, "ask", "") { json_str(kept, "counts", "") } else { "" };
+    let paced = with_field(if counts == "" { with_picture } else { with_field(with_picture, "counts", json_quote(counts)) }, "every", f"{if every > 0 { every } else { json_i64(kept, "every", 0) }}");
     // looked up by the same words, it is still read where it was
     if json_str(kept, "source.action", "") == "" or json_str(paced, "ask", "") != json_str(kept, "ask", "") { return paced; }
     return with_field(with_field(paced, "source", json_raw(kept, "source")), "worded", json_quote(json_str(kept, "worded", "")));
+}
+
+// the address of a picture a pin may show: one on the web, or a photo of theirs; "" for anything else
+fn pin_picture(given: str) -> str
+  example pin_picture("https://p.example/a.gif") == "https://p.example/a.gif"
+  example pin_picture("photo:12") == "photo:12"
+  example pin_picture("a sunset") == ""
+{
+    return if given.starts_with("https://") or given.starts_with("http://") or given.starts_with("photo:") { given } else { "" };
 }
 
 // what looks a pin up, without what opening it in kin adds to it
@@ -375,14 +400,56 @@ pub fn pin_times_there(shown: str, text: str) -> bool uses Alloc
     return true;
 }
 
-// the one place a look read, of the places it went ("" for one that cannot be gone back to alone): only a reading that
-// came from a single place can be told unchanged by that place alone
-pub fn one_source(places: List[str]) -> str
-  example one_source(list_of(["{}"])) == "{}"
-  example one_source(list_of(["", "{}"])) == ""
-  example one_source(list(str)) == ""
+// a pin whose times only count on (how far through a track is), with what it says freed of them: the words up to the
+// first one stay. Any other pin is as it was, and so is a value that is nothing else
+pub fn pin_uncounted(body: str) -> str uses Alloc
+  example json_str(pin_uncounted("{\"counts\": \"yes\", \"value\": \"Light, 0:17 into 4:30\", \"line\": \"The Larks\"}"), "value", "") == "Light"
+  example json_str(pin_uncounted("{\"counts\": \"yes\", \"value\": \"Light\", \"line\": \"The Larks · 0:17 into 4:30\"}"), "line", "") == "The Larks"
+  example json_str(pin_uncounted("{\"counts\": \"no\", \"value\": \"Leeds 10:42\"}"), "value", "") == "Leeds 10:42"
+  example json_str(pin_uncounted("{\"counts\": \"yes\", \"value\": \"4:05 left\"}"), "value", "") == "4:05 left"
 {
-    return if places.len == 1 { places[0] } else { "" };
+    if json_str(body, "counts", "") != "yes" { return body; }
+    let value = without_count(json_str(body, "value", ""));
+    let named = if value == "" { body } else { set_field(body, "value", json_quote(value)) };
+    return if json_has(body, "line") { set_field(named, "line", json_quote(without_count(json_str(body, "line", "")))) } else { named };
+}
+
+fn without_count(said: str) -> str uses Alloc
+  example without_count("Light, 0:17 into 4:30") == "Light"
+  example without_count("Light (0:17 of 4:30)") == "Light"
+  example without_count("AC/DC, Thunderstruck") == "AC/DC, Thunderstruck"
+  example without_count("0:07 into 4:30 · Light Radio") == ""
+{
+    var out = list(str);
+    for w in said.words() {
+        if clock_word(if w.starts_with("(") { w[1..w.len] } else { w }) { return unmarked(join(out, " ")); }
+        out.push(w);
+    }
+    return said;
+}
+
+// words without the mark they were left ending in
+fn unmarked(said: str) -> str uses Alloc
+  example unmarked("Light,") == "Light"
+  example unmarked("Light ·") == "Light"
+  example unmarked("Light") == "Light"
+{
+    for mark in list_of([",", "·", "-", "—", "–", "|", ":"]) {
+        if said.ends_with(mark) { return said[0..said.len - mark.len].trim(); }
+    }
+    return said.trim();
+}
+
+// the one place a look read, of the places it went ("" for one that cannot be gone back to alone): only a reading that
+// came from a single place can be told unchanged by that place alone. A pin with a picture is read first and its
+// picture found after, so where it went first is where its reading came from
+pub fn one_source(places: List[str], pictured: bool) -> str
+  example one_source(list_of(["{}"]), false) == "{}"
+  example one_source(list_of(["", "{}"]), false) == ""
+  example one_source(list_of(["{\"a\": 1}", "{}"]), true) == "{\"a\": 1}"
+  example one_source(list(str), true) == ""
+{
+    return if places.len == 1 or (pictured and places.len > 1) { places[0] } else { "" };
 }
 
 // whether what a pin says may stand when its source has not changed: its words are not old yet

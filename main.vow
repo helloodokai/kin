@@ -5004,14 +5004,27 @@ fn start_work(d: i64, a: str, keys: Map[str, str]) -> Out uses Net, Secret, Mode
 
 // what a fetch job brought back: the site's own answer, or Firecrawl's reading of it when it was scraped
 fn fetch_sent(d: i64, a: str, job: i64) -> Sent uses Model, Db, Alloc {
-    let j = take_job(d, job);
-    let url = json_str(a, "url", "");
-    let by = if json_bool(a, "scraped", false) { "Firecrawl" } else { url_host(url) };
-    if not json_bool(j, "done", false) { return Sent { problem: f"no answer from {by} in time", status: 0, body: "", }; }
-    if not json_bool(j, "ok", false) { return Sent { problem: f"no answer from {by}: {json_str(j, "text", "")}", status: 0, body: "", }; }
+    return answer_sent(take_job(d, job), json_str(a, "url", ""), json_bool(a, "scraped", false));
+}
+
+// what a fetch's job came to. A page that turns kin away (403) is an answer with a status, so it can be read again
+// with a browser; no answer at all says why in a few words, never the page it came with
+fn answer_sent(j: str, url: str, scraped: bool) -> Sent uses Alloc
+  example answer_sent("{\"done\": true, \"ok\": false, \"code\": 403, \"text\": \"<html>Forbidden</html>\"}", "https://a.example/x", false).status == 403
+  example answer_sent("{\"done\": true, \"ok\": false, \"code\": 403, \"text\": \"<html>Forbidden</html>\"}", "https://a.example/x", false).problem == ""
+  example answer_sent("{\"done\": true, \"ok\": false, \"code\": 0, \"text\": \"could not connect\"}", "https://a.example/x", false).problem == "no answer from a.example: could not connect"
+  example answer_sent(f"{{\"done\": true, \"ok\": false, \"code\": 0, \"text\": {json_quote(repeat("<p>", 5000))}}}", "https://a.example/x", false).problem.len < 300
+  example answer_sent("{\"done\": false}", "https://a.example/x", false).problem == "no answer from a.example in time"
+  example answer_sent("{\"done\": true, \"ok\": false, \"code\": 500, \"text\": \"<html></html>\"}", "https://a.example/x", true).problem.starts_with("Firecrawl answered 500")
+  example answer_sent("{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"hello\"}", "https://a.example/x", false).body == "hello"
+{
+    let by = if scraped { "Firecrawl" } else { url_host(url) };
+    let code = json_i64(j, "code", 0);
     let text = json_str(j, "text", "");
-    if not json_bool(a, "scraped", false) { return Sent { problem: "", status: json_i64(j, "code", 0), body: text, }; }
-    if json_i64(j, "code", 0) != 200 { return Sent { problem: f"Firecrawl answered {json_i64(j, "code", 0)}{search_trouble(json_i64(j, "code", 0))}", status: 0, body: "", }; }
+    if not json_bool(j, "done", false) { return Sent { problem: f"no answer from {by} in time", status: 0, body: "", }; }
+    if not json_bool(j, "ok", false) and code == 0 { return Sent { problem: f"no answer from {by}: {clip(text, 200)}", status: 0, body: "", }; }
+    if not scraped { return Sent { problem: "", status: code, body: text, }; }
+    if code != 200 { return Sent { problem: f"Firecrawl answered {code}{search_trouble(code)}", status: 0, body: "", }; }
     return Sent { problem: "", status: json_i64(text, "data.metadata.statusCode", 200), body: json_str(text, "data.markdown", ""), };
 }
 

@@ -1770,7 +1770,7 @@ async function away(id, last) {
       if (l.text || l.type === "signin") offshootSays(s.label, await awayAbout(id), said(l));
       s.p.set(l.type === "signin" ? "waiting" : moving(l.doing));
       if (l.type === "signin") window.open(l.url);
-      if (l.jobs && l.jobs.length) await hear(l.jobs);
+      if (l.jobs && l.jobs.length) await hear(l.jobs, () => {}, () => offshoots.get(id) !== s);
       if (l.doing === "wait") await wait(TURN_AT_APP);
       if (offshoots.get(id) !== s) return;   // it joined what they just said, and works on in the middle
       blocks = JSON.parse(await vow.turn(JSON.stringify(l.type === "signin" ? { signin: true, away: id } : { next: true, away: id })));
@@ -1793,6 +1793,8 @@ function joined(blocks) {
     const s = offshoots.get(b.id);
     if (!s) continue;
     offshoots.delete(b.id);
+    // job numbers are used again, so its old wait stops now, before it can take the news of the new step's job
+    for (const w of [...waiters]) w(null);
     s.label.classList.remove("on");
     rejoin(s);
     setTimeout(() => s.label.remove(), 1400);

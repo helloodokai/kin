@@ -1,0 +1,76 @@
+{
+ "name": "forgets-a-friend-whole",
+ "turns": [
+  {
+   "seed": {
+    "kind": "person",
+    "body": {
+     "name": "Tamsin",
+     "relation": "friend",
+     "about": ""
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Tamsin teaches piano",
+     "from": "told",
+     "on": "2027-01-04",
+     "source": ""
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Tamsin has a whippet called Biscuit",
+     "from": "told",
+     "on": "2027-01-04",
+     "source": ""
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Their friend Tamsin lives in Bristol",
+     "from": "told",
+     "on": "2027-01-04",
+     "source": ""
+    }
+   }
+  },
+  {
+   "seed": {
+    "kind": "about",
+    "body": {
+     "fact": "Plays the cello",
+     "from": "told",
+     "on": "2027-01-04",
+     "source": ""
+    }
+   }
+  },
+  {
+   "text": "Forget Tamsin, that Tamsin teaches piano, that Tamsin has a whippet and that Tamsin lives in Bristol",
+   "now": "2027-01-05T09:00"
+  },
+  {
+   "yes": true
+  }
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind IN ('about', 'person') AND body LIKE '%Tamsin%'",
+   "is": "0"
+  },
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'about'",
+   "is": "1"
+  }
+ ]
+}

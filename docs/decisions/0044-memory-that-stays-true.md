@@ -24,7 +24,7 @@ reply to write.
   "Vegetarian and dislikes coriander" loses its first half and keeps its second. The note kin keeps with a person or
   place they name is held to the same.
 - **Forgetting is not settling.** Asked to forget something, kin asks for a yes first, as before; settling lets nothing
-  go on those words.
+  go on those words. A fact the model replaces with nothing is one to forget, so it is asked about too.
 - **Some things end.** A fact may have a last day (`until`). Once that is past, kin no longer knows it as so,
   and for a month says it is over, since the talk so far may still speak of it as now.
 - **What they told beats a guess.** A guess never replaces something they said.

@@ -23,7 +23,7 @@ import "mac";
 import "person";
 import "export";
 import "files";
-import "fold";
+import "intake";
 import "drops";
 import "gather";
 import "feel";
@@ -1521,7 +1521,7 @@ pub fn forget_everything() -> bool uses Db {
 
 // forget_everything, with the store already open
 fn forget_everything_in(d: i64) -> bool uses Db {
-    // what was forgotten goes whole: no versions to bring it back, no record of what it was
+    // what was forgotten goes whole: no earlier copies to bring it back, no record of what it was
     return db_exec(d, "DELETE FROM docs WHERE kind NOT IN ('theme', 'colour', 'flock', 'model', 'extra', 'decide', 'search', 'address', 'key', 'signin', 'ability')", list(str))
         and db_exec(d, "DELETE FROM versions", list(str))
         and db_exec(d, "DELETE FROM record", list(str))
@@ -2086,7 +2086,7 @@ fn wanted(context: str) -> f64 uses Model, Alloc
 
 // ---- a reply is true to what was done (ADR 0040) ----
 
-// what kin's words to them are, held against the record of what it kept and did
+// what kin's words to them are, held against the evidence of what it kept and did
 union Told {
     Fine 'the reply answers, asks, suggests, offers to do something if they want it, says it could not be done, tells of what was kept or done before, or says something was done that the record shows; also any text they asked to be written, whatever it says',
     Promised 'the reply only says kin will do now, or is doing now, or has still to do, something they asked for (look it up, search, add, make, open), and leaves it undone; or says a part of what they asked is still to do or comes next',
@@ -2096,29 +2096,29 @@ union Told {
 // how sure the model must be that a reply is not true before kin takes it back
 const TOLD_BAR: f64 = 0.8;
 
-// the record a reply is held against: what they asked, what kin had kept, what it did for this ask, what goes with
+// the evidence a reply is held against: what they asked, what kin had kept, what it did for this ask, what goes with
 // the reply, and the reply
-fn told_record(asked: str, kept: str, did: str, does: str, reply: str) -> str uses Alloc
-  example told_record("Hi", "", "", "", "Hello.") == "kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: Hi\n\nWhat kin already kept before this:\n(nothing)\n\nWhat kin did for it before this reply:\n(nothing)\n\nWhat kin does along with this reply:\n(nothing: only words)\n\nkin's reply to them:\nHello."
+fn told_evidence(asked: str, kept: str, did: str, does: str, reply: str) -> str uses Alloc
+  example told_evidence("Hi", "", "", "", "Hello.") == "kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: Hi\n\nWhat kin already kept before this:\n(nothing)\n\nWhat kin did for it before this reply:\n(nothing)\n\nWhat kin does along with this reply:\n(nothing: only words)\n\nkin's reply to them:\nHello."
 {
     let none = "(nothing)";
     return f"kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: {asked}\n\nWhat kin already kept before this:\n{if kept.trim() == "" { none } else { clip(kept.trim(), 1800) }}\n\nWhat kin did for it before this reply:\n{if did.trim() == "" { none } else { clip(did.trim(), 1200) }}\n\nWhat kin does along with this reply:\n{if does == "" { "(nothing: only words)" } else { does }}\n\nkin's reply to them:\n{clip(reply, 1500)}";
 }
 
-// whether a reply is true to its record; Fine when the model is not sure enough, or cannot be asked
-fn told(record: str) -> Told uses Model, Alloc
-  example told(told_record("Remind me to call Dad tomorrow at 10am", "", "", "", "You'll hear from me at ten tomorrow about Dad.")) == Told.Claimed
-  example told(told_record("Remind me to call Dad tomorrow at 10am", "", "", "keeps: {\"kind\": \"event\", \"body\": {\"title\": \"Call Dad\", \"at\": \"2026-12-22T10:00\", \"remind\": 0}}", "You'll hear from me at ten tomorrow about Dad.")) == Told.Fine
-  example told(told_record("Dentist Tuesday at 3, and Mum's birthday is 4 June", "", "stored #51 event", "", "Dentist's in. Next I'll add Mum's birthday.")) == Told.Promised
-  example told(told_record("What's the weather in Bath?", "", "", "", "Give me a second to pull up the forecast.")) == Told.Promised
-  example told(told_record("Post hello to my server", "", "fetched http://127.0.0.1:9/notes: failed to connect", "", "It didn't go through, nothing is answering there. Tell me when it's up and I'll try again.")) == Told.Fine
-  example told(told_record("When is the dentist?", "In their diary:\ntomorrow 15:00 dentist (you remind them 60 minutes before)", "", "", "Tomorrow at 3. It's in your diary and I'll remind you before.")) == Told.Fine
+// whether a reply is true to the evidence; Fine when the model is not sure enough, or cannot be asked
+fn told(evidence: str) -> Told uses Model, Alloc
+  example told(told_evidence("Remind me to call Dad tomorrow at 10am", "", "", "", "You'll hear from me at ten tomorrow about Dad.")) == Told.Claimed
+  example told(told_evidence("Remind me to call Dad tomorrow at 10am", "", "", "keeps: {\"kind\": \"event\", \"body\": {\"title\": \"Call Dad\", \"at\": \"2026-12-22T10:00\", \"remind\": 0}}", "You'll hear from me at ten tomorrow about Dad.")) == Told.Fine
+  example told(told_evidence("Dentist Tuesday at 3, and Mum's birthday is 4 June", "", "stored #51 event", "", "Dentist's in. Next I'll add Mum's birthday.")) == Told.Promised
+  example told(told_evidence("What's the weather in Bath?", "", "", "", "Give me a second to pull up the forecast.")) == Told.Promised
+  example told(told_evidence("Post hello to my server", "", "fetched http://127.0.0.1:9/notes: failed to connect", "", "It didn't go through, nothing is answering there. Tell me when it's up and I'll try again.")) == Told.Fine
+  example told(told_evidence("When is the dentist?", "In their diary:\ntomorrow 15:00 dentist (you remind them 60 minutes before)", "", "", "Tomorrow at 3. It's in your diary and I'll remind you before.")) == Told.Fine
 {
-    let t = classify_p(Told, record, Told.Fine);
+    let t = classify_p(Told, evidence, Told.Fine);
     return if t.p < TOLD_BAR { Told.Fine } else { t.label };
 }
 
-// a kept thing's words for the record: a long one is cut, and says it was written whole. Never how long it is: "207
+// a kept thing's words for the evidence: a long one is cut, and says it was written whole. Never how long it is: "207
 // words" against "about 250" was judged unfinished
 fn start_of(body: str) -> str uses Alloc
   example start_of("hello") == "hello"
@@ -2128,7 +2128,7 @@ fn start_of(body: str) -> str uses Alloc
     return f"{clip(body, 500)} (only its start is shown here; kin wrote it whole)";
 }
 
-// what an action does besides its words, for the record: what it keeps, shows or asks, and what goes with it
+// what an action does besides its words, for the evidence: what it keeps, shows or asks, and what goes with it
 fn does_with(a: str) -> str uses Alloc
   example does_with("{\"action\": \"say\", \"text\": \"Hi\", \"gist\": \"hello\"}") == ""
   example does_with("{\"action\": \"say\", \"text\": \"Pinned.\", \"pin\": [{\"what\": \"tea\"}], \"unpin\": []}") == "pin: [{\"what\": \"tea\"}]"
@@ -3267,7 +3267,7 @@ fn asking_words(a: str) -> str uses Model, Alloc
 {
     let said = send_words(a);
     if json_str(a, "action", "") == "type" { return said; }
-    if untrue(told(told_record("", "", "", "(nothing: it waits for their yes)", said)), "", MAX_MISSES) == "" { return said; }
+    if untrue(told(told_evidence("", "", "", "(nothing: it waits for their yes)", said)), "", MAX_MISSES) == "" { return said; }
     if json_str(a, "action", "") == "fetch" { return f"Send this to {url_host(json_str(a, "url", ""))}"; }
     return send_words(set_field(a, "text", "\"\""));
 }
@@ -3339,7 +3339,7 @@ fn kept_from_cues(a: str) -> str uses Alloc
     return set_field(a, "keep", f"[{join(keep, ", ")}]");
 }
 
-// what they asked kin to forget or remove goes (kept as a version, so it can come back for 30 days), and what they
+// what they asked kin to forget or remove goes (an earlier copy is kept, so it can come back for 30 days), and what they
 // asked to have back comes back; each is a step the turn remembers, so "bring it back" finds it
 // forgetting that is asked first: three things or more, or any when they asked to forget everything or all
 fn wipes(n: i64, said: str) -> bool uses Alloc
@@ -4474,7 +4474,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     let did = with_proof(t.app, checked, came_of(before_this(t.talk)));
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
         else if t.did and t.misses < 2 and left_undone(t.outcome, did, words) >= LEFT_BAR { f"a part of what they asked is not done yet. What was done: {clip(did, 600)}. Do the rest now, and speak once all of it is done; if a part cannot be done, say so plainly" }
-        else { untrue(told(told_record(t.outcome, kept_now(d, t), did, does_with(a), words)), did, t.misses) };
+        else { untrue(told(told_evidence(t.outcome, kept_now(d, t), did, does_with(a), words)), did, t.misses) };
     if problem != "" {
         noted(t, f"refused ({problem})");
         t.misses += 1;
@@ -4831,7 +4831,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
             noted(t, "that is done, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");
             return working(doing(a), k);
         }
-        let not_so = untrue(told(told_record(t.outcome, kept_now(d, t), kept_so_far, "", words_with)), kept_so_far, t.misses);
+        let not_so = untrue(told(told_evidence(t.outcome, kept_now(d, t), kept_so_far, "", words_with)), kept_so_far, t.misses);
         if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
         t.restyle = false;
         let app = pointed_app(d, t, words_with);
@@ -4971,7 +4971,7 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model, Clock, Screen {
     let answer = if speaks_workings(first) { try_ask_system(out_of_steps(), f"{asked}\nNever name ids, documents, refusals or your own steps.", "").trim() } else { first };
     let did = if t.app == "" { came_of(t.talk) } else { with_proof(t.app, app_check(t.outcome, t.app, answer), came_of(t.talk)) };
     // it never tells them something is kept or set when it was not
-    let text = if answer == "" or speaks_workings(answer) or untrue(told(told_record(t.outcome, kept_now(d, t), did, "", answer)), "", MAX_MISSES) != "" { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { answer };
+    let text = if answer == "" or speaks_workings(answer) or untrue(told(told_evidence(t.outcome, kept_now(d, t), did, "", answer)), "", MAX_MISSES) != "" { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { answer };
     heard(t, text);
     t.screen = f"said: {clip(text, 300)}";
     return f"[{say_block(text)}]";
@@ -5228,9 +5228,9 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(r
         }
         let id = put_doc(d, "used", said);
         record(d, f"Used {name.replace("_", " ")}", id);
-        // what it asked kin to keep comes in through the fold: checked, matched to what came before, recorded
-        let folded = if said.starts_with("failed") { list(str) } else { fold(d, name, said) };
-        let kept = if folded.len == 0 { "" } else { f"; {join(folded, "; ")}" };
+        // what it asked kin to keep comes in through the intake: checked, matched to what came before, recorded
+        let taken = if said.starts_with("failed") { list(str) } else { take_in(d, name, said) };
+        let kept = if taken.len == 0 { "" } else { f"; {join(taken, "; ")}" };
         return Done { line: f"used {name}: {clip(said.replace("\n", " "), 160)} (stored as #{id}){kept}", doc: doc_line(id, "used", said, FETCHED_MAX), ok: not said.starts_with("failed"), full: said, };
     }
     if k == "read" {
@@ -5280,7 +5280,7 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(r
             let agreed = if sends_out(kept_card(d, ability)) { "true" } else { "false" };
             let id = put_doc(d, "run", f"{{\"ability\": {json_quote(ability)}, \"input\": {input}, \"every\": {json_quote(json_str(body, "every", ""))}, \"at\": {json_quote(now)}, \"agreed\": {agreed}}}");
             record(d, f"Set {ability.replace("_", " ")} to run every {json_str(body, "every", "")}", id);
-            return Done { line: f"set {ability} to run every {json_str(body, "every", "")}, from now; what it keeps folds in", doc: "", ok: true, full: "", };
+            return Done { line: f"set {ability} to run every {json_str(body, "every", "")}, from now; what it keeps comes in", doc: "", ok: true, full: "", };
         }
         let id = put_doc(d, kind, body);
         if not internal_kind(kind) { record(d, record_words("Kept", kind, body), id); }
@@ -5320,7 +5320,7 @@ fn keep_note(d: i64, kind: str, note: str) uses Db {
 }
 
 // what the model learned about the person, kept as facts that say where each came from and the words it came
-// from; one that corrects an older fact replaces it (the old one stays a version, so undo brings it back), though a
+// from; one that corrects an older fact replaces it (the old one stays an earlier copy, so undo brings it back), though a
 // guess never replaces what they told. What they told in words being settled is the settling's to keep (ADR 0044):
 // it waits there, and is kept from here only when the settling comes to nothing
 fn learn_about(d: i64, a: str, settling: i64, said: str, on: str) uses Db, Model {

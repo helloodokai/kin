@@ -51,13 +51,13 @@ const Blocks = (() => {
       const pics = picturesOnly(line);
       if (pics) {
         endPara(); list = null;
-        // a film with no way given leads: they asked to watch it
-        const way = WAYS.includes(pics[0][2]) ? pics[0][2] : filmOf(pics[0][1]) ? "lead" : "strip";
+        // a film with no placement given leads: they asked to watch it
+        const placement = PLACEMENTS.includes(pics[0][2]) ? pics[0][2] : filmOf(pics[0][1]) ? "lead" : "strip";
         if (!gallery) {
-          gallery = el("div", `media ${way}`); gallery.dataset.way = way;
+          gallery = el("div", `media ${placement}`); gallery.dataset.placement = placement;
           // a leading picture goes above everything; one beside the words takes its own column
-          if (way === "lead") box.prepend(gallery); else box.append(gallery);
-          if (way === "margin") box.classList.add("beside");
+          if (placement === "lead") box.prepend(gallery); else box.append(gallery);
+          if (placement === "margin") box.classList.add("beside");
         }
         for (const [alt, url] of pics) gallery.append(filmOf(url) ? film(alt, url) : figure(alt, url));
         continue;
@@ -125,15 +125,15 @@ const Blocks = (() => {
 
   // an address may hold brackets of its own, as Wikimedia's do: "...S1_(51179795259).jpg"
   const URL = "(?:photo:\\d+|https?:\\/\\/(?:[^\\s()]|\\([^\\s()]*\\))+)";   // photo:ID is a photo the person gave kin
-  // ![what it shows](address "way"): the way, if any, says how the pictures sit (see WAYS)
+  // ![what it shows](address "placement"): the placement, if any, says how the pictures sit (see PLACEMENTS)
   const PIC = new RegExp(`!\\[([^\\]]*)\\]\\((${URL})(?:\\s+"(\\w+)")?\\)`, "g");
   function picturesOnly(line) {
     if (!line.trim() || line.replace(PIC, "").trim()) return null;
     return [...line.matchAll(PIC)].map((m) => [m[1], m[2], m[3]]);
   }
-  // how pictures sit: strip (small, apart, at the foot), moment (the middle for a moment, then the strip),
+  // the placements, how pictures sit: strip (small, apart, at the foot), moment (the middle for a moment, then the strip),
   // margin (beside the words), lead (wide, above the words)
-  const WAYS = ["strip", "moment", "margin", "lead"];
+  const PLACEMENTS = ["strip", "moment", "margin", "lead"];
 
   function inline(parent, s) {
     const re = new RegExp(`!\\[([^\\]]*)\\]\\((${URL})\\)|\\[([^\\]]+)\\]\\((${URL})\\)|(https?:\\/\\/[^\\s)\\]]+)|\\*\\*(.+?)\\*\\*|\\x60([^\\x60\\n]+)\\x60|(?<![\\w*])\\*(?![\\s*])([^*\\n]+?)(?<!\\s)\\*(?![\\w*])`, "g");

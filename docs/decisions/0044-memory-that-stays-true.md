@@ -36,6 +36,6 @@ reply to write.
 - One more model call for each new thing they type, two when something went stale. When they tell kin something, a few
   quick decisions follow (about a fifth of a second each), which other calls to kin wait behind.
 - A fact changes a moment after the answer, so a question asked in the same second may still be answered from the old one.
-- A fact let go is still a version, so undo brings it back, and the record says what went.
+- A fact let go is still an earlier copy, so undo brings it back, and the record says what went.
 - A note is looked at only when its person or place is named: Home's note can still say who it was shared with.
 - Only what they type is settled. What kin sees while it watches changes nothing it was told.

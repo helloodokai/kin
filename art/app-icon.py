@@ -1,4 +1,4 @@
-# kin's app icon: the turn as kin's flock forms it on opening, on the macOS icon tile.
+# kin's app icon: the bank as kin's flock forms it on opening, on the macOS icon tile.
 #   python3 art/app-icon.py > art/icon.svg && sips -s format png art/icon.svg --out icon.png
 import math
 MOTES, WIDE, THICK, RMIN, RMAX = 300, 590, 0.095, 3.5, 13
@@ -26,7 +26,7 @@ ox = 512 - (min(x - r for x, _, r in motes) + max(x + r for x, _, r in motes)) /
 oy = 512 - (min(y - r for _, y, r in motes) + max(y + r for _, y, r in motes)) / 2
 circles = "".join(f'<circle cx="{x + ox:.1f}" cy="{y + oy:.1f}" r="{r:.1f}"/>' for x, y, r in motes)
 print(f'''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- drawn by art/app-icon.py: an 824px rounded square inside 1024, the macOS icon grid; kin's mark, the turn -->
+  <!-- drawn by art/app-icon.py: an 824px rounded square inside 1024, the macOS icon grid; kin's mark, the bank -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="#f6f5f2"/>
   <g fill="#1d1d1b">{circles}</g>
 </svg>''')

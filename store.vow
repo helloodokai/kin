@@ -143,18 +143,18 @@ pub fn doc_of(db: i64, kind: str, of: i64) -> str uses Db(read) {
 // give a document a new body, keeping its id, kind and owner; false when there is no such document.
 // The person's documents keep the body they had, so the change can be undone.
 pub fn replace_doc(db: i64, id: i64, body: str) -> bool uses Db(read), Db(write) {
-    keep_version(db, id);
+    keep_earlier(db, id);
     return db_exec(db, "UPDATE docs SET body = ? WHERE id = ?", list_of([body, f"{id}"])) and db_changes(db) == 1;
 }
 
-// the newest VERSIONS_KEPT bodies of each of the person's documents are kept; kin's bookkeeping keeps none
-pub const VERSIONS_KEPT: i64 = 20;
+// the newest EARLIER_KEPT bodies of each of the person's documents are kept; kin's bookkeeping keeps none
+pub const EARLIER_KEPT: i64 = 20;
 
-fn keep_version(db: i64, id: i64) uses Db(read), Db(write) {
+fn keep_earlier(db: i64, id: i64) uses Db(read), Db(write) {
     let doc = get_doc(db, id);
     if doc == "" or internal_kind(json_str(doc, "kind", "")) { return; }
     db_exec(db, "INSERT INTO versions(doc, kind, body, of) SELECT id, kind, body, of FROM docs WHERE id = ?", list_of([f"{id}"]));
-    db_exec(db, "DELETE FROM versions WHERE doc = ? AND id NOT IN (SELECT id FROM versions WHERE doc = ? ORDER BY id DESC LIMIT ?)", list_of([f"{id}", f"{id}", f"{VERSIONS_KEPT}"]));
+    db_exec(db, "DELETE FROM versions WHERE doc = ? AND id NOT IN (SELECT id FROM versions WHERE doc = ? ORDER BY id DESC LIMIT ?)", list_of([f"{id}", f"{id}", f"{EARLIER_KEPT}"]));
 }
 
 // a document back as it was before its last change, or back at all after it was dropped (its links stay gone);
@@ -338,7 +338,7 @@ fn internal_kinds() -> str uses Alloc {
 }
 
 pub fn drop_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {
-    keep_version(db, id);
+    keep_earlier(db, id);
     let gone = db_exec(db, "DELETE FROM docs WHERE id = ?", list_of([f"{id}"])) and db_changes(db) == 1;
     if gone { db_exec(db, "DELETE FROM links WHERE from_id = ? OR to_id = ?", list_of([f"{id}", f"{id}"])); }
     return gone;
@@ -410,7 +410,7 @@ example "put, get, find and drop" {
     check get_doc(db, a) == "";
 }
 
-// three changes then an undo leave the second; a dropped thing comes back; bookkeeping keeps no versions
+// three changes then an undo leave the second; a dropped thing comes back; bookkeeping keeps no earlier copies
 example "the record" {
     let db = store_open(":memory:");
     check record(db, "Kept the list “Films”", 7);
@@ -422,7 +422,7 @@ example "the record" {
     check json_len(record_since(db, "2999-01-01", 10), "") == 0;
 }
 
-example "versions and undo" {
+example "earlier copies and undo" {
     let db = store_open(":memory:");
     let a = put_doc(db, "note", "{\"title\": \"n\", \"text\": \"one\"}");
     check replace_doc(db, a, "two");
@@ -439,7 +439,7 @@ example "versions and undo" {
     check replace_doc(db, s, "y");
     check not undo_doc(db, s);
     for i in 0..30 { replace_doc(db, a, f"{i}"); }
-    check json_i64(db_query(db, "SELECT count(*) AS n FROM versions WHERE doc = ?", list_of([f"{a}"])), "0.n", 0) == VERSIONS_KEPT;
+    check json_i64(db_query(db, "SELECT count(*) AS n FROM versions WHERE doc = ?", list_of([f"{a}"])), "0.n", 0) == EARLIER_KEPT;
 }
 
 // the person's content is found; kin's own bookkeeping never is

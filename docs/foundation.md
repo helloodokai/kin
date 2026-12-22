@@ -37,7 +37,7 @@ Done: G0 (spec v1, ADR 0017, Vow v0.32, test.sh), G1 (store versions).
 |---|---|---|
 | F1.1 | Typed kinds with a shape each (`list`, `note`, `person`, `place`, `event`, `money`, `saved`), checked when kept; a refusal goes back to the model as one line it can act on | examples on each shape; case: a refused put is put right on the next step |
 | F1.2 | Links between things (from, to, how), shown to the model in words ("with Anna, at home") | examples; store check: dropping a thing drops its links |
-| F1.3 | Versions: each change keeps the old body | store check: three edits then undo gives the second |
+| F1.3 | Earlier copies: each change keeps the old body | store check: three edits then undo gives the second |
 | F1.4 | Today's documents moved to the kinds where they fit; the rest stay as they were | store check on a copy of the real store: nothing lost, each moved document opens as its kind |
 
 ### F2. Time
@@ -92,7 +92,7 @@ code from us. A failure is a foundation gap to fix (above), not a feature to han
 | Kin builds | Needs | Test |
 |---|---|---|
 | Reading Gmail and Google Calendar into people and events | F4, F5, F6 | case against the bench mail server: "keep my mail in mind" ends in an ability that brings new mail in |
-| Keeping current: new mail and events folded in on a schedule | F2.4, F6.2 | store check: a new test message becomes a linked thing within 15 minutes |
+| Keeping current: new mail and events taken in on a schedule | F2.4, F6.2 | store check: a new test message becomes a linked thing within 15 minutes |
 | Sending an email or invite, with a yes | F5.2, F6.1 | case: drafted, confirmed, sent to the bench server; never sent without the yes |
 | Follow-ups on things in flight (a parcel, a promised call) | F2, F4 | case: "the parcel comes Friday", and on Saturday kin asks |
 | Preferences in what it suggests | F4 | case: "I'm vegetarian", then dinner ideas with no meat |

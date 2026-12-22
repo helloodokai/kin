@@ -25,7 +25,7 @@ find. Apps kin makes keep their own private data, so what they hold is lost to t
 - **The store knows its version** (`PRAGMA user_version`) and moves itself forward when kin opens it, one step
   per version, each step tested on a copy of a real store before it ships. Nothing is lost in a move: what cannot
   become a typed thing stays a document as it was.
-- **Every change keeps the old body** (a `versions` table), so any change to a thing can be undone.
+- **Every change keeps the old body** as an earlier copy (the `versions` table), so any change to a thing can be undone.
 - Made apps reach the shared kinds through two calls (`kin.things(kind)`, `kin.keep(thing)`), checked the same way.
 
 ## Consequences

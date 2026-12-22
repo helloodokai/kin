@@ -40,7 +40,7 @@ actually said.
 - The conversations kin has become something the person can come back to, by when as well as what, with no
   history list.
 - A trail line costs one embedding, as now, and more storage for the full words.
-- "moment" stays the name of a picture way and "recall" the asking what kin keeps; the new word is **look back**,
+- "moment" stays the name of a placement and "recall" the asking what kin keeps; the new word is **look back**,
   and revisit gains time.
 - The flock is seen to remember: thinking back it turns slowly the other way, each mote drawn in and out again in
   its own time (**remembering**), before it answers or says its words again.

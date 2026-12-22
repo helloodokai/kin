@@ -1,8 +1,8 @@
 import "store";
 import "things";
-// Folding in (ADR 0022): an ability never touches the person's things itself. It answers, and what its answer
+// The intake (ADR 0022): an ability never touches the person's things itself. It answers, and what its answer
 // asks kin to keep comes in here: each thing checked against its kind's shape, matched to the one it came from
-// before (so a run every 15 minutes updates rather than doubles), and recorded. kin and the keeper both fold in
+// before (so a run every 15 minutes updates rather than doubles), and recorded. kin and the keeper both take in
 // through this one door.
 
 // what one answer asks kin to keep: {"keep": [{"kind", "id", "thing": {...}}], ...}. Each is given back as
@@ -41,9 +41,9 @@ pub fn to_keep(ability: str, answer: str) -> List[str] uses Alloc
     return out;
 }
 
-// fold one answer into the store: new things kept, changed ones changed, each recorded as the ability's doing.
+// take one answer into the store: new things kept, changed ones changed, each recorded as the ability's doing.
 // Gives one line per thing for the model ("kept #12 event Lunch"), problems included
-pub fn fold(d: i64, ability: str, answer: str) -> List[str] uses Db(read), Db(write), Alloc {
+pub fn take_in(d: i64, ability: str, answer: str) -> List[str] uses Db(read), Db(write), Alloc {
     var lines = list(str);
     let who = ability.replace("_", " ");
     for w in to_keep(ability, answer) {
@@ -67,13 +67,13 @@ pub fn fold(d: i64, ability: str, answer: str) -> List[str] uses Db(read), Db(wr
     return lines;
 }
 
-example "an ability's answer folded in twice" {
+example "an ability's answer taken in twice" {
     let d = store_open(":memory:");
     let answer = "{\"keep\": [{\"kind\": \"event\", \"id\": \"m1\", \"thing\": {\"title\": \"Lunch with Tom\", \"at\": \"2026-12-19T13:00\"}}, {\"kind\": \"person\", \"id\": \"tom@x.com\", \"thing\": {\"name\": \"Tom\", \"email\": \"tom@x.com\"}}]}";
-    check fold(d, "read_mail", answer).len == 2;
-    check fold(d, "read_mail", answer).len == 0;                     // the same answer again changes nothing
+    check take_in(d, "read_mail", answer).len == 2;
+    check take_in(d, "read_mail", answer).len == 0;                     // the same answer again changes nothing
     let moved = answer.replace("13:00", "14:00");
-    let again = fold(d, "read_mail", moved);
+    let again = take_in(d, "read_mail", moved);
     check again.len == 1;
     check again[0].starts_with("changed #");
     check json_len(docs_of_kind(d, "event", 10), "") == 1;

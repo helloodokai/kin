@@ -1,7 +1,7 @@
-# kin's menu bar icon: the turn as a few heavy dots, black on clear (macOS tints it).
-#   python3 art/turn-icon.py ui/perch.png 44 36
+# kin's menu bar icon: the bank as a few heavy dots, black on clear (macOS tints it).
+#   python3 art/bank-icon.py ui/perch.png 44 36
 # The same dots as a drawing for the site, in the text's colour (an .svg out):
-#   python3 art/turn-icon.py site/brand/kin-mark.svg 44 36
+#   python3 art/bank-icon.py site/brand/kin-mark.svg 44 36
 import math, struct, sys, zlib
 out, W, H = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 N, RMAX, RMIN, SS = 6, H * 0.108, H * 0.062, 4

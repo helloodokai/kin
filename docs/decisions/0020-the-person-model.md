@@ -15,7 +15,7 @@ can't scale to the people, places and facts of a real life, nor tell "my sister"
 
 - **A fact is shaped**: `{"fact", "from": told | seen | guessed, "on", "source"}`, where source is the words
   it came from. The model gives `from`, and `replaces` with the id of a fact it corrects: the old fact is
-  dropped (kept as a version, so undo brings it back). Old plain facts become `told` facts on the day they were
+  dropped (kept as an earlier copy, so undo brings it back). Old plain facts become `told` facts on the day they were
   kept (store step 5).
 - **Each line says how kin knows it**: `#12 Lives in Bath (they told you, 2026-12-17)`, and a guess says
   "say it as a guess". Asked how it knows, kin answers from `fact_how`: "You told me on 2026-12-17: ...".

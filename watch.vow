@@ -1,7 +1,8 @@
 // Watching (ADR 0032): while kin runs it notes what the person has in front of them in other apps. The front app and
 // window are checked every few seconds; once a window has settled on something new, kin looks at it, as a look
-// does, and keeps one line of what they are doing. Never the picture: only these lines, a day of them.
+// does, and keeps one line of what they are doing, an observation (observe.vow). Never the picture: only the lines.
 import "store";
+import "observe";
 import "turn";
 import "prompt";
 import "time";
@@ -16,6 +17,7 @@ pub const OFFER_FRESH_S: i64 = 1800;
 
 fn notice_system() -> str uses Alloc {
     return "You are kin, a companion on the person's Mac, glancing at the front window of the app they are using. Say in one short line what they are doing, plainly, as a friend glancing over would: \"writing back to Ruth about Saturday in Mail\", \"reading about sourdough starters\". Never copy out passwords, card numbers or other private details. If you cannot tell, say what is open.\n\n"
+        + "Say too which stretch it is part of. A stretch is one piece of what they set out to do, lasting many minutes or hours, across as many apps as it takes: \"Planning the weekend in Porto\", \"Working through the kitchen budget\". A day has about ten. If what they are doing serves the same purpose as one of the stretches so far, or is about the same thing in other words, answer with that one's name word for word: checking, reading, replying, fixing and testing are all part of the work they serve. Only when it is plainly something else, name a new one: three to seven words, starting with a verb, naming the thing itself (the project, person or subject), broad enough to hold the next hour of it, never the app or the small step, and never so broad it could be anything (\"Sorting things out\").\n\n"
         + "Then offer one thing only when all of these hold: it would save them real effort now; you can do all of it yourself; and it is about something named on screen. What you can do: write words for them and, on their yes, type them into this app where their cursor is (a reply, a message, a form field; never sending it); look something up on the web; keep a note, list, reminder or event; pin something to keep in view. Name the thing: \"Want me to write back to Ruth saying Saturday at 12:30 works?\", never \"want help?\" or \"want me to keep a note of this?\". Never offer what they are already doing well, what they have just done, or anything like the last offer. Most glances have no offer: leave it empty.\n\n"
         + "ask is the offer as they would ask you for it once they say yes, standing on its own with every detail it needs from the screen (names, times, what to say) and the app, since you will not see this window again: \"Write a reply to Ruth's email in Mail saying Saturday at 12:30 works and asking for her new address, then type it into Mail\".";
 }
@@ -66,7 +68,7 @@ pub fn pause_until(now: str, minutes: i64) -> str uses Alloc
     return f"{t[0..10]} {t[11..16]}{now[16..19]}";
 }
 
-// a local time `minutes` before now, to the minute, as the noticed lines keep it
+// a local time `minutes` before now, to the minute, as observations keep it
 pub fn minutes_ago(now: str, minutes: i64) -> str uses Alloc
   example minutes_ago("2026-12-19 00:10:30", 30) == "2026-12-18 23:40"
   example minutes_ago("2026-12-19 13:30:00", 1440) == "2026-12-18 13:30"
@@ -124,9 +126,9 @@ pub fn watch_due(d: i64) -> str uses Screen, Db, Clock, Alloc {
     return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}}}";
 }
 
-// kin looks at that window, keeps a line when what they are doing has changed, and offers help when it can;
+// kin looks at that window, keeps an observation when what they are doing has changed, and offers help when it can;
 // `known` is what kin knows that might bear on it. What came of it: {offer (to tell them, or ""), doing, app,
-// cue and pin, in an action's shape}
+// fresh (an observation was kept), pin in an action's shape}
 pub fn watch_look(d: i64, w: str, known: str) -> str uses Screen, Model, Db, Clock, Alloc {
     let now = now_local();
     let st = watch_state(d);
@@ -138,24 +140,34 @@ pub fn watch_look(d: i64, w: str, known: str) -> str uses Screen, Model, Db, Clo
     if shot == "" { save_watch(d, set_field(st, "blind", "true")); return "{}"; }
     let before = json_str(st, "doing", "");
     let last_offer = json_str(st, "offer", "");
-    let p = f"The app is {app}; its window is called \"{title}\".\nLast time you saw: {if before == "" { "nothing yet" } else { before }}\nYour last offer: {if last_offer == "" { "none" } else { last_offer }}\nWhat you know about them:\n{clip(known, 2500)}";
-    let o = try_ask_json_image(notice_system(), p, "doing: str 'one short line of what they are doing', same: bool 'true when it is still what you saw last time', offer: str 'one concrete thing you could do now, as a short question to them, or empty', ask: str 'the offer as they would ask kin for it, or empty', cue: [{what: str 'the #id of one of their own things (from What you know), or a few words for a subject of their life this is about', why: str 'a few words to them on why, e.g. You are writing to her.', icon: str? 'its picture on the edge, one Lucide name that fits what it is about, from: " + pin_icons() + "'}]? 'what in view is one of their things, or a subject they will want cued when they come back: only theirs, never the app or the web page itself; empty when nothing', pin: [{what: str 'one or two words, e.g. train or lunch', value: str 'what it is, a few words, e.g. 9:12 to Bath', line: str 'one short line under it'}]? 'rarely: a fact they looked up and will want in view, e.g. the train they chose; empty almost always'", shot, "");
+    let p = f"The app is {app}; its window is called \"{title}\".\nLast time you saw: {if before == "" { "nothing yet" } else { before }}\nYour last offer: {if last_offer == "" { "none" } else { last_offer }}\nStretches so far, latest first:\n{stretches_near(d, now)}\nWhat you know about them:\n{clip(known, 2500)}";
+    let o = try_ask_json_image(notice_system(), p, "doing: str 'one short line of what they are doing', same: bool 'true when it is still what you saw last time', stretch: str 'the name of the stretch it is part of', offer: str 'one concrete thing you could do now, as a short question to them, or empty', ask: str 'the offer as they would ask kin for it, or empty', pin: [{what: str 'one or two words, e.g. train or lunch', value: str 'what it is, a few words, e.g. 9:12 to Bath', line: str 'one short line under it'}]? 'rarely: a fact they looked up and will want in view, e.g. the train they chose; empty almost always'", shot, "");
     let doing = clip(json_str(o, "doing", "").trim(), 160);
     var next = set_field(set_field(st, "looked", json_quote(f"{app}\t{title}")), "looked_at", f"{s}");
     let same = json_bool(o, "same", false) and before != "";
-    if doing != "" and not same {
+    // the same thing again lasts until now; after a pause it is seen afresh
+    let fresh = doing != "" and not (same and still_observed(d, now));
+    if fresh {
         next = set_field(set_field(next, "doing", json_quote(doing)), "app", json_quote(app));
-        put_doc(d, "noticed", f"{{\"at\": {json_quote(now[0..16])}, \"app\": {json_quote(app)}, \"doing\": {json_quote(doing)}}}");
-        db_exec(d, "DELETE FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.at') < ?", list_of([f"{minutes_ago(now, 1440)}"]));
+        observe(d, now, app, doing, clip(json_str(o, "stretch", "").trim(), 60));
     }
     let offer = clip(json_str(o, "offer", "").trim(), 160);
     let ask = clip(json_str(o, "ask", "").trim(), 300);
     let told = offer_ok(st, offer, ask, s);
     if told { next = set_field(set_field(set_field(set_field(next, "offer", json_quote(offer)), "offer_ask", json_quote(ask)), "offer_at", f"{s}"), "offer_taken", "false"); }
     save_watch(d, next);
-    let cue = if json_has(o, "cue") { json_raw(o, "cue") } else { "[]" };
     let pin = if json_has(o, "pin") { json_raw(o, "pin") } else { "[]" };
-    return f"{{\"offer\": {json_quote(if told { offer } else { "" })}, \"doing\": {json_quote(doing)}, \"app\": {json_quote(app)}, \"cue\": {cue}, \"pin\": {pin}}}";
+    return f"{{\"offer\": {json_quote(if told { offer } else { "" })}, \"doing\": {json_quote(doing)}, \"app\": {json_quote(app)}, \"fresh\": {if fresh { "true" } else { "false" }}, \"pin\": {pin}}}";
+}
+
+// what they had kin forget is not what it last saw either: the next look sees afresh, and an offer that came of it goes
+pub fn unwatch_forgotten(d: i64) uses Db, Alloc {
+    let st = watch_state(d);
+    let doing = json_str(st, "doing", "");
+    if doing == "" or observed(d, doing) { return; }
+    var next = set_field(set_field(st, "doing", "\"\""), "app", "\"\"");
+    next = set_field(set_field(set_field(next, "offer", "\"\""), "offer_ask", "\"\""), "offer_taken", "true");
+    save_watch(d, set_field(next, "offer_asked", "true"));
 }
 
 // whether an offer is worth telling: something to offer and ask, not what was last offered, and not too soon
@@ -184,7 +196,7 @@ pub fn offer_standing(st: str, now: i64) -> str uses Alloc
 // what kin watched in the last half hour, newest first, for a step: "13:02 Mail: writing back to Ruth"
 pub fn watched_lines(d: i64, now: str) -> str uses Db(read), Alloc {
     let since = minutes_ago(now, 30);
-    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.at') >= ? ORDER BY id DESC LIMIT 4", list_of([since]));
+    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'noticed' AND json_extract(body, '$.at') >= ? ORDER BY json_extract(body, '$.at') DESC, id DESC LIMIT 4", list_of([since]));
     var out = "";
     for i in 0..json_len(rows, "") {
         let b = json_str(rows, f"{i}.body", "{}");

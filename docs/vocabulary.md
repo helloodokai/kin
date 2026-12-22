@@ -23,6 +23,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | These | The difference |
 |---|---|
 | **fact**, **cue**, **kept cue**, **pin** | what kin knows about you; what this conversation is about; what you asked kin to hold on to; something live you asked to see |
+| **fact**, **observation** | something lasting kin knows about you; something it noticed you doing in the last two days |
 | **clear**, **let go**, **forget** | the answer leaves the screen; the conversation ends but is kept; kin drops what it knew |
 | **thread**, **conversation**, **turn** | the line in the top left; everything until you let go; one exchange in it |
 | **gist**, **note** | what this is about; what kin is doing right now |
@@ -186,6 +187,9 @@ How each works, where it lives in the code and the words we no longer use for it
 | Word | What it is |
 |---|---|
 | **watching** | kin noticing what you are doing while it runs |
+| **observation** | one line of what kin noticed you doing; gone after two days |
+| **stretch** | observations that are all part of one thing you were doing |
+| **footprints** | the icon, bottom right, that opens your observations and closes them |
 | **perch** | kin's icon in the menu bar, and what drops down |
 | **ask from the perch** | a quick question about the window in front of you |
 | **offer** | help kin brings without being asked |

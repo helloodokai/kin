@@ -11,6 +11,7 @@
 </head>
 <body data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false">
 <canvas id="kin" aria-hidden="true"></canvas>
+<canvas id="motes" aria-hidden="true"></canvas>
 <header data-vow-drag></header>
   <!-- the thread: kin's few words at the top on what this is about and, while it works, what it is doing -->
   <p id="thread" aria-live="polite"><span id="gist"></span><span id="note"></span><button id="leave" type="button" tabindex="-1" aria-label="Something else" title="Something else"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></p>
@@ -24,6 +25,8 @@
     <div id="thinking"></div>
   </div>
 </main>
+<!-- what kin has noticed them doing (ADR 0045), opened and closed by the footprints -->
+<section id="observations" aria-label="What I've noticed"><div></div></section>
 <form id="composer" autocomplete="off">
   <span id="held" hidden></span>
   <span id="guess" aria-hidden="true"></span>
@@ -37,6 +40,8 @@
     <circle cx="12" cy="12" r="3"/>
   </svg>
 </button>
+<button id="footprints" type="button" aria-label="What I've noticed" aria-expanded="false" aria-controls="observations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="left"><g transform="translate(1.6 8.6) rotate(-6 4 7) scale(1.06)"><path d="M1.2 6.4C1.2 4.500 2.600 3.700 4.200 3.700 6 3.700 7.200 4.900 7 6.700 6.800 8.300 5.800 8.900 5.900 10.500 6 12.200 5.400 13.500 3.900 13.500 2.400 13.500 2 12.100 2 10.700 2 9.100 1.200 8 1.200 6.400Z" stroke-width="1.35"/><circle cx="6.4" cy="1.5" r="1.265" fill="currentColor" stroke="none"/><circle cx="4.2" cy="0.9" r="0.935" fill="currentColor" stroke="none"/><circle cx="2.4" cy="1.4" r="0.8250000000000001" fill="currentColor" stroke="none"/><circle cx="1" cy="2.6" r="0.7150000000000001" fill="currentColor" stroke="none"/></g></g><g class="right"><g transform="translate(22.4 1.4) scale(-1 1) rotate(-6 4 7) scale(1.06)"><path d="M1.2 6.4C1.2 4.500 2.600 3.700 4.200 3.700 6 3.700 7.200 4.900 7 6.700 6.800 8.300 5.800 8.900 5.900 10.500 6 12.200 5.400 13.500 3.900 13.500 2.400 13.500 2 12.100 2 10.700 2 9.100 1.200 8 1.200 6.400Z" stroke-width="1.35"/><circle cx="6.4" cy="1.5" r="1.265" fill="currentColor" stroke="none"/><circle cx="4.2" cy="0.9" r="0.935" fill="currentColor" stroke="none"/><circle cx="2.4" cy="1.4" r="0.8250000000000001" fill="currentColor" stroke="none"/><circle cx="1" cy="2.6" r="0.7150000000000001" fill="currentColor" stroke="none"/></g></g></svg></button>
+<p id="noticed" aria-hidden="true">What I've noticed<small></small></p>
 <section id="settings" aria-label="Settings" hidden>
   <dl>
     <div class="set">
@@ -111,6 +116,7 @@
 <script src="formations.js"></script>
 <script src="icons.js"></script>
 <script src="voice.js"></script>
+<script src="observations.js"></script>
 <script src="kin.js"></script>
 </body>
 </html>

@@ -130,6 +130,7 @@ answers for the place its words will land.
 | Middle: the answer | the one thing now: words, a table, a form, a page. No title, never the question again | kin's |
 | Right: pins | small live things kin keeps in view because the person asked (their next meeting, the weather), each a word, what it is now and a line, kept fresh; faint until looked at (ADR 0029) | none: they are your things |
 | Left: the edge | the cues (ADR 0025): what the conversation is about (at most 7), and a few kept cues beyond it (at most 5), each as itself (a face, a thumbnail, a sender, a word), quiet until touched or used | none: they are your things |
+| Bottom right: the footprints | what kin has noticed you doing, two days of it, each removable; closed until you open it, over the answer's place (ADR 0045) | kin's |
 | Bottom: the composer | what you type, under a crisp caret; what you just asked, for a moment; guesses at what you might say next | yours, crisp |
 | kin itself | a cloud of motes that works under the thread and rests in empty space, clear of anything you need | none |
 

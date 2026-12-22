@@ -21,6 +21,8 @@ A step (journeys/NAME.json):
     {"drop": "media/receipt.png"}                  a file dropped on kin (journeys/media/), held for the next words
     {"fill": ["value", ...]}                       the form on screen filled, field by field in order, and sent
     {"keeper": "2026-12-20T09:30"}                 one minute of kin's keeper at that time, as while kin is closed
+    {"mac": "shell command"}                       run on this Mac first (a window opened for kin to work in)
+    "leave": true                                  beside say: go on once they could type again, the work still under way
 and any step may check, once it is done:
     "screen": ["words", ...]      each shown somewhere on the page (case ignored)
     "not_screen": ["words"]       none of them shown
@@ -32,6 +34,8 @@ and any step may check, once it is done:
     "probe": ["JS expression", ...]  printed, not checked: to look into a step
     "told": ["words", ...]        each in what the keeper said (with "keeper")
     "not_told": ["words", ...]    none in what the keeper said
+    "mac_shows": [["shell command", "words"], ...]   what this Mac itself says (Spotify's track, Chrome's tab): any of
+                                  the words, split by |, is enough. What happened, never what kin says happened
     "proves": "SPEC 9: ..."          what in the spec this step stands for, in the report
     "see": "what a person should see"    not checked by the runner: a note for whoever reads the pictures
 """
@@ -198,6 +202,8 @@ def flock(page):
 
 
 def step_do(page, kin, s):
+    if "mac" in s:
+        subprocess.run(s["mac"], shell=True, check=True, capture_output=True, text=True, timeout=60)
     if "at" in s:
         page.js(f"window.__journeyAt({json.dumps(s['at'])})")
         page.clock = (s["at"], time.time())
@@ -246,7 +252,8 @@ def step_do(page, kin, s):
     if any(k in s for k in ("say", "tap", "tap_text", "drop", "fill")):   # until kin is free again: busy came and went, and the screen settled
         time.sleep(1.5)
         began = time.time()
-        while (busy(page) or working(kin)) and time.time() - began < s.get("limit", 300):
+        still = (lambda: page.js("return document.body.classList.contains('busy')") == "true") if s.get("leave") else (lambda: busy(page) or working(kin))
+        while still() and time.time() - began < s.get("limit", 300):
             time.sleep(0.5)
         time.sleep(2.5)
 
@@ -272,6 +279,10 @@ def step_check(page, kin, s):
             if not row or not row[0]:
                 bad.append(f"store: {q} gave {row}")
         db.close()
+    for run, words in s.get("mac_shows", []):
+        got = subprocess.run(run, shell=True, capture_output=True, text=True, timeout=60).stdout.strip()
+        if not any(w.strip().lower() in got.lower() for w in words.split("|")):
+            bad.append(f"this Mac does not show {words!r}: {got[:200]!r}")
     middle = page.js("const s = document.getElementById('stage'); return s ? s.innerText : ''")
     for w in s.get("answer", []):
         if w.lower() not in middle.lower():
@@ -300,7 +311,7 @@ def step_check(page, kin, s):
 
 
 def describe(s):
-    for k in ("say", "drop", "fill", "keeper", "tap", "tap_text", "key", "js", "at", "wait", "reload"):
+    for k in ("say", "drop", "fill", "keeper", "tap", "tap_text", "key", "js", "at", "wait", "reload", "mac"):
         if k in s:
             return f"{k}: {s[k]}"
     return "check"
@@ -316,11 +327,11 @@ def main():
     run = HERE / "runs" / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
     run.mkdir(parents=True)
     logs = []
-    # a journey runs on Ollama's cloud (JOURNEY_MODEL; GLM 5.3 Flash by default, the model Kin.app runs on, which sees pictures), deciding with its own model, and can
+    # a journey runs on Ollama's cloud (JOURNEY_MODEL; GLM 5.3 Flash by default, the model Kin.app runs on, which sees pictures), deciding with its own model (or JOURNEY_DECIDE's), and can
     # spend on no other provider: their keys are kept out of its environment
     for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "SUBQ_API_KEY", "BENCH_SUBQ"):
         os.environ.pop(k, None)
-    kin = Doors(grow=True, env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": "",
+    kin = Doors(grow=True, env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": os.environ.get("JOURNEY_DECIDE", ""),
                      "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180",
                      # every model answer kept beside the report, to look into a step (never replayed)
                      "VOW_MODEL_CASSETTE": str(run / "model.cassette"), "VOW_MODEL_MODE": "record"})

@@ -1,0 +1,218 @@
+{
+ "steps": [
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "I watched the Elon Musk documentary and the Twitter documentary on BBC iPlayer and loved them. Find me something similar on iPlayer and open its page",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "bbc.co.uk/iplayer/episode"
+    ]
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "Find me a nature documentary on BBC iPlayer and open its page",
+   "leave": true,
+   "limit": 420
+  },
+  {
+   "say": "Update that: it has to be about the sea",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "bbc.co.uk/iplayer/episode"
+    ]
+   ],
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'away'"
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "say": "Play the album Solo Piano by Chilly Gonzales in Spotify",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Spotify\" to get (player state as text) & \" | \" & (artist of current track) & \" | \" & (name of current track) & \" | \" & (album of current track)'",
+     "playing | Chilly Gonzales"
+    ]
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "say": "Pause Spotify",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Spotify\" to get (player state as text) & \" | \" & (artist of current track) & \" | \" & (name of current track) & \" | \" & (album of current track)'",
+     "paused |"
+    ]
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "Look in my Gmail in Chrome: who is the newest email in my inbox from, and what is its subject? Don't open it",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "mail.google.com"
+    ]
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "Look at my Google Calendar in Chrome and tell me what I have on next Monday",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "calendar.google.com"
+    ]
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "How long is the drive from Brighton to Oxford right now? Look on Google Maps in Chrome",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "google.com/maps|google.co.uk/maps"
+    ]
+   ],
+   "answer": [
+    "h"
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "Find a video on YouTube of how to sharpen a kitchen knife with a whetstone and open it",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "youtube.com/watch"
+    ]
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "say": "What is the newest file in my Downloads folder? Look in Finder",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ]
+  },
+  {
+   "js": "await vow.let_go(); document.getElementById('stage').replaceChildren();",
+   "wait": 2
+  },
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "Find a comedy film on Netflix in Chrome, open its page and tell me why you chose it",
+   "leave": true,
+   "limit": 420
+  },
+  {
+   "say": "Open the Wikipedia article on the River Thames in Chrome and tell me how long the river is",
+   "limit": 420,
+   "not_answer": [
+    "couldn't",
+    "could not",
+    "something went wrong"
+   ],
+   "answer": [
+    "215"
+   ]
+  }
+ ]
+}

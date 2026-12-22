@@ -10,7 +10,7 @@
   {"say": "Pin the weather in London", "store": ["SELECT count(*) FROM docs WHERE kind = 'pin'"]},
   {"say": "What would make a good present for Anna?", "answer": ["garden"], "not_answer": ["{"],
    "proves": "a cue's facts are at hand"},
-  {"tap": "#leave", "maybe": true, "wait": 2, "see": "the conversation let go; kept cues and pins stay"},
+  {"tap": "#leave", "maybe": true, "wait": 2, "see": "the conversation let go; the cues and pins stay"},
   {"say": "When is her birthday?", "answer": ["May"],
    "proves": "'her' is Anna, from the cue, in a fresh conversation"},
   {"say": "You can let go of the kitchen refit now.",

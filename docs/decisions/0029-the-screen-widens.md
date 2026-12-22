@@ -17,7 +17,7 @@ these, and moves between them all day:
 1. **nothing**: a blank screen and kin resting
 2. **a line**: kin says something and it dissolves
 3. **an answer**: a few blocks in the middle (say, ask, show), as now
-4. **cues**: what the conversation is about, and the kept cues, down the left edge (ADR 0025)
+4. **cues**: what the person asked kin to hold on to, down the left edge (ADR 0046)
 5. **pins**: small live things kin keeps in view because the person keeps wanting them (the 8am weather, the next
    train, a running total, a timer), down the right edge
 6. **a spread**: a few things side by side for one task (the packing list, the bookings, a map)
@@ -97,7 +97,7 @@ and 3D.
   Where the window is too short for them all, the oldest step out of view (still kept) until the rest fit.
 - A timer pin keeps an event at its end with `remind: 0`, so the keeper tells them it is up even when kin is
   closed; the event goes when the pin goes.
-- Tapped, a pin with a link opens it, and one on their own thing is cued in the conversation.
+- Tapped, a pin with a link opens it, and one on their own thing is shown in full.
 
 ### Pins like widgets (2026-12-18)
 

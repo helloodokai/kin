@@ -22,7 +22,7 @@ How each works, where it lives in the code and the words we no longer use for it
 
 | These | The difference |
 |---|---|
-| **fact**, **cue**, **kept cue**, **pin** | what kin knows about you; what this conversation is about; what you asked kin to hold on to; something live you asked to see |
+| **fact**, **cue**, **focus**, **pin** | what kin knows about you; what you asked kin to hold on to; what this conversation is about; something live you asked to see |
 | **fact**, **observation** | something lasting kin knows about you; something it noticed you doing in the last two days |
 | **clear**, **let go**, **forget** | the answer leaves the screen; the conversation ends but is kept; kin drops what it knew |
 | **thread**, **conversation**, **turn** | the line in the top left; everything until you let go; one exchange in it |
@@ -80,8 +80,8 @@ How each works, where it lives in the code and the words we no longer use for it
 
 | Word | What it is |
 |---|---|
-| **cue** | a thing this conversation is about, on the left; at most 7 |
-| **kept cue** | a cue you asked kin to hold on to past the conversation; at most 5 |
+| **cue** | something you asked kin to hold on to, wait for or do later; on the left, in every conversation, until you let it go |
+| **focus** | what this conversation is about, so "it" and "her" mean the right thing; kin's own, never shown |
 | **why** | kin's one line on why a cue is here |
 | **mark** | the small sign a cue shows: a time, a count, an icon |
 | **pin** | a small live thing you asked to keep in view, on the right; at most 16 |

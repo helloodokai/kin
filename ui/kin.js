@@ -219,28 +219,23 @@ async function present(blocks, asked = "", picture = "") {
   keepPins();
 }
 
-// cues (ADR 0025): what the conversation is about rests small along the left edge, each as itself (a face or
-// initials, a picture, a sender, a word), quiet until used, with the few things kept beyond it at the top. They form
-// and dissolve; a touch brings one into the answer, the small cross lets it go. When an answer is about one, kin
-// passes by it so it is noticed.
-const cuesEl = document.getElementById("cues");
+// cues (ADR 0046): what the person asked kin to hold on to, small along the left edge in every conversation, each as
+// itself (a face or initials, a picture, a time, a word), quiet until used. They form and dissolve; a touch brings one to
+// mind, the small cross lets it go, and nothing else takes one away. When an answer is about one, kin passes by it so
+// it is noticed. More than fit the window scroll, fading out where there are more.
+const cuesEl = document.querySelector("#cues .col");
+function cuesReach() {
+  cuesEl.classList.toggle("above", cuesEl.scrollTop > 2);
+  cuesEl.classList.toggle("below", cuesEl.scrollTop + cuesEl.clientHeight < cuesEl.scrollHeight - 2);
+}
+cuesEl.addEventListener("scroll", () => { cuesReach(); if (recalling && cuesEl.contains(recalling)) outOfMind(); }, { passive: true });
+addEventListener("resize", cuesReach);
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 // the cues are kin's company too: the flock comes to greet a thing as it is cued, circling round the whole
 // of it, its mark and its name, and passes round the ones the newest answer was about, which stand out until the next.
 // It flies round them, never over them, and never settles on the edge.
 // Nothing is greeted as kin opens: what was already cued is simply there
 let cuesSeen = false;
-// how many things fit down the edge: kin is told on opening and when the window changes, and keeps that many cues (at most 7)
-const CUE_ROW = 60;   // a thing's place on the edge with the space after it (#cues .at)
-let cueRoomNow = 0, cueRoomWait = 0;
-async function cueRoom() {
-  const n = Math.max(3, Math.floor((innerHeight - 160) / CUE_ROW));
-  if (typeof vow === "undefined" || n === cueRoomNow) return;
-  cueRoomNow = n;
-  await vow.cue_room(n);
-}
-addEventListener("resize", () => { clearTimeout(cueRoomWait); cueRoomWait = setTimeout(cueRoom, 400); });
-cueRoom();
 const cueAt = new Map();   // each thing's place in the conversation when last seen, so what the answer touched is lit
 async function keepCues(answered = false) {
   if (typeof vow === "undefined") return;
@@ -251,25 +246,26 @@ async function keepCues(answered = false) {
   const keys = new Set(items.map((i) => String(i.key)));
   const live = () => [...cuesEl.querySelectorAll(".at:not(.going)")];
   cuesLeave(live().filter((el) => !keys.has(el.dataset.key)));
-  // where each was, so whatever changes place (one kept, one come) glides there rather than jumping
+  // where each was, so whatever changes place as one comes glides there rather than jumping
   const was = new Map(live().map((el) => [el.dataset.key, el.getBoundingClientRect().top]));
   const fresh = [], lit = [];
   for (const it of items) {
     const key = String(it.key);
     const before = cueAt.get(key);
     cueAt.set(key, it.at || 0);
-    const touched = greet && !it.kept && (before === undefined || (it.at || 0) > before);
     let el = live().find((e) => e.dataset.key === key);
+    // new here, what the newest answer was about, or come due just now
+    const touched = greet && (before === undefined || (it.at || 0) > before || (it.due && el && !el.classList.contains("due")));
     if (el) cueNow(el, it);
-    else { el = cueThing(it); cuesEl.insertBefore(el, cuesEl.querySelector(".all")); fresh.push(el); }
+    else { el = cueThing(it); cuesEl.append(el); fresh.push(el); }
     // lit until the next answer: one let go beside it changes nothing here
-    if (answered || before === undefined || it.kept) el.classList.toggle("lit", touched);
+    if (answered || before === undefined) el.classList.toggle("lit", touched);
     if (touched && !fresh.includes(el)) lit.push(el);
   }
   for (const k of [...cueAt.keys()]) if (!keys.has(k)) cueAt.delete(k);
-  // kept things first, then the conversation's in their places; what moved glides from where it was
+  // each in its place; what moved glides from where it was
   const order = items.map((it) => live().find((el) => el.dataset.key === String(it.key)));
-  for (const el of order) cuesEl.insertBefore(el, cuesEl.querySelector(".all"));
+  if (order.some((el, n) => el !== live()[n])) for (const el of order) cuesEl.append(el);
   for (const el of order) {
     const from = was.get(el.dataset.key);
     const by = from === undefined ? 0 : from - el.getBoundingClientRect().top;
@@ -281,11 +277,15 @@ async function keepCues(answered = false) {
     el.style.transform = "";
   }
   for (const el of fresh) { el.getBoundingClientRect(); el.classList.add("on"); }
+  // brought into view first, when there are more than fit
+  const seen = greet && [...fresh, ...lit].at(-1);
+  if (seen) seen.scrollIntoView({ block: "nearest" });
+  cuesReach();
   // the flock greets what came, then passes round what the answer was about
   const round = [...(greet ? fresh : []), ...lit];
   round.forEach((el, n) => setTimeout(() => { if (!recalling) notice(beside(el), 2200); }, FADE + n * 2400));
   // two or more cues: a soft line under them lets them all go, seen off together by the flock
-  const all = cuesEl.querySelector(".all");
+  const all = cuesEl.parentElement.querySelector(".all");
   const many = items.length > 1;
   if (many && !all) {
     const b = Blocks.el("button", "all", "let go of them all");
@@ -298,7 +298,7 @@ async function keepCues(answered = false) {
       await vow.let_go_of_all();
       keepCues();
     });
-    cuesEl.append(b);
+    cuesEl.after(b);
   } else if (!many && all) all.remove();
 }
 
@@ -328,7 +328,8 @@ function cuesLeave(els) {
 // one thing on the edge, as itself: a face or initials for a person, a picture for a photo, a time or a day for an
 // event, a sender for a message, a soft dot for the rest. Three states: present (just the thing), close by (under the
 // pointer: its name, why it is here and the cross that lets it go), and opened (a click: all of it, with close and let go)
-const whyOf = (it) => it.kept ? (sinceWords(it.since) || "Kept in mind").replace(/^in mind/, "Kept in mind") : it.why || "";
+const whyOf = (it) => it.why || heldSince(it);
+const heldSince = (it) => sinceWords(it.since).replace(/^in mind/, "Held");
 async function letGoOf(el) {
   notice(beside(el), 1500);
   cuesLeave([el]);
@@ -339,7 +340,6 @@ function cueThing(it) {
   const el = Blocks.el("div", `at ${it.kind}`);
   el.dataset.key = String(it.key);
   el.it = it;
-  el.classList.toggle("kept", !!it.kept);
   el.classList.toggle("due", !!it.due);
   const face = Blocks.el("button", `face ${it.kind}`);
   face.type = "button";
@@ -376,11 +376,9 @@ function cueIcon(face, it) {
   pic.src = inked(svg);
 }
 
-// a cue, as it is now: a new name or mark (a meeting moved to 11) dissolves and forms again in
-// place, and a thing kept beyond the conversation moves up among the kept
+// a cue, as it is now: a new name or mark (a meeting moved to 11) dissolves and forms again in place
 function cueNow(el, it) {
   el.it = it;
-  el.classList.toggle("kept", !!it.kept);
   el.classList.toggle("due", !!it.due);
   const name = el.querySelector(".name"), face = el.querySelector(".face");
   const mark = it.photo ? face.textContent : cueMark(it);
@@ -587,10 +585,9 @@ function pinToMind(el) {
   parts.push(nav);
   placeRecall(el, parts, "right");
 }
-// opened in kin: one on their own thing is cued in the conversation; anything else is asked for again, in full
-async function openPin(el) {
+// opened in kin: asked for again, in full
+function openPin(el) {
   const p = el.p;
-  if (el.dataset.on) { notice(el, 1600); await vow.cue(Number(el.dataset.on.slice(1))); return keepCues(); }
   if (!composing.disabled) go({ text: p.ask ? `${p.ask}, in full` : `Show me ${p.what} in full` });
 }
 async function takeDown(el) {
@@ -802,7 +799,7 @@ function markMinded(at) {
 }
 function bringToMind(at, it) {
   markMinded(at);
-  // first, in kin's soft voice, why it is here: what kin wrote when it was cued, or that it is kept
+  // first, in kin's soft voice, why it is here: what kin wrote when they asked, or since when
   const parts = [];
   const why = whyOf(it);
   if (why) parts.push(Blocks.el("p", "why", why));
@@ -1135,6 +1132,7 @@ function placeOf(said) {
 async function pointTo(said, open) {
   const hit = placeOf(said);
   if (!hit) return;
+  if (hit.kind === "cue") hit.el.scrollIntoView({ block: "nearest" });
   // a pin or cue is swarmed round its icon, so its words stay clear to read
   const r = (hit.el.querySelector(".face") || hit.el).getBoundingClientRect();
   if (!r.width || !r.height) return;
@@ -1191,8 +1189,8 @@ async function feelNow() {
 }
 feelNow();
 
-// picking something up from a gathering: a talk is gone back to; anything else is cued, where the flock
-// greets it, and stays marked as in mind here
+// picking something up from a gathering: a talk is gone back to; anything else is held on to as a cue,
+// where the flock greets it, and stays marked here
 async function pickUp(it, el) {
   if (it.kind === "talk") return go({ text: `Back to ${it.label}` });
   if (el.classList.contains("picked")) return;
@@ -1360,7 +1358,7 @@ async function letGo() {
   gistEl.classList.add("go");
   outOfMind();
   await vow.let_go();
-  keepCues();   // its things go with it; the kept ones stay
+  keepCues(true);   // the cues stay; none is what the answer is about now
   gistNow = "";
   await recede();
   await wait(700);
@@ -1617,7 +1615,7 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
 
 // Anything dropped or pasted on kin (ADR 0026): a photo, a file, a message from Mail, a card from Contacts, a link
 // or some words. It is kept as what it is and held beside the composer, small and quiet, saying what it is, until the
-// next words go with it; then it is cued, where the flock greets it. Photos are made smaller here, so what kin
+// next words go with it. Photos are made smaller here, so what kin
 // keeps is light.
 const heldEl = document.getElementById("held");
 let holding = null;

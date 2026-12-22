@@ -1,0 +1,27 @@
+{
+ "name": "another-ask-leaves-the-work-under-way",
+ "turns": [
+  {
+   "text": "Compare the Kindle Paperwhite and the Kobo Clara for reading in bed, and tell me which to buy",
+   "now": "2026-12-22T09:00",
+   "goes_off": true
+  },
+  {
+   "text": "What is the capital of Peru?",
+   "now": "2026-12-22T09:01"
+  }
+ ],
+ "screen": [
+  "Lima"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'away'",
+   "is": "1"
+  },
+  {
+   "sql": "SELECT json_extract(body, '$.outcome') LIKE '%Peru%' FROM docs WHERE kind = 'state' ORDER BY id DESC LIMIT 1",
+   "is": "1"
+  }
+ ]
+}

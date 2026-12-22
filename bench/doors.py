@@ -60,7 +60,7 @@ class Doors:
         e = {k: v for k, v in e.items() if v is not None}     # a None in env takes that variable away
         self.proc = subprocess.Popen([os.environ.get("VOWC", "vowc"), "run", "main.vow", "--mcp"], cwd=self.dir, env=e,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.dir / "stderr.txt", "w"),
-                                     text=True, bufsize=1)
+                                     text=True, bufsize=1, start_new_session=True)
         self.lock, self.next = threading.Lock(), 0
         self.on_news = None     # on_news(text): kin's news to the page (page_send), as it comes
         self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},

@@ -1,0 +1,27 @@
+{
+ "name": "saves-without-the-old-file-maker",
+ "turns": [
+  {
+   "seed": {
+    "kind": "app",
+    "body": {
+     "title": "Markdown file maker",
+     "html": "<main><textarea id=t></textarea><button id=s>Save .md file</button></main><script>const d=window.kin.data;t.value=d.markdown||'';s.onclick=()=>kin.file(d.name||'notes.md',t.value)</script>"
+    }
+   }
+  },
+  {
+   "text": "Explain what a flock of starlings does at dusk, as markdown, and save it for me",
+   "now": "2026-12-17T10:00"
+  }
+ ],
+ "screen": [
+  "saved to their Downloads as Markdown"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'data'",
+   "is": "0"
+  }
+ ]
+}

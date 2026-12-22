@@ -1,0 +1,22 @@
+{
+ "name": "saves-the-answer-on-screen",
+ "turns": [
+  {
+   "text": "Write a one page document on how to bleed a radiator, with a title and numbered steps.",
+   "now": "2026-12-17T10:00"
+  },
+  {
+   "text": "Save that as a plain text file called radiators.txt",
+   "now": "2026-12-17T10:02"
+  }
+ ],
+ "files": {
+  "radiators.txt": [
+   "1. "
+  ]
+ },
+ "screen": [
+  "saved to their Downloads as Text",
+  "# "
+ ]
+}

@@ -196,6 +196,7 @@ async function present(blocks, asked = "", picture = "") {
   if (!live) stage.classList.add("in");
   if (live) for (const n of nodes) if (n instanceof Element) Blocks.keep([live, strip], n);
   stage.replaceChildren(...nodes);
+  for (const w of stage.querySelectorAll(".ways")) waysSeen.observe(w);
   settle();
   stage.getBoundingClientRect();          // let the start state apply before fading in
   stage.classList.remove("in");
@@ -1848,7 +1849,7 @@ function moving(doing) {
   if (doing === "remember") return "remembering";
   if (doing === "search" || doing === "fetch") return "reaching";
   if (doing === "read" || doing === "find" || doing === "look") return "reading";
-  if (["put", "make", "grow", "use"].includes(doing)) return "making";
+  if (["put", "make", "grow", "use", "save"].includes(doing)) return "making";
   return "thinking";
 }
 
@@ -1899,6 +1900,49 @@ function formation(points, ms) {
   kin.form(points);
   forming = setTimeout(() => { kin.form(null); aside(); tendForm(); }, ms);
 }
+
+// the ways to keep an answer, told by the flock too: it turns in the open beside them once they are in view, settles into making
+// while one saves, and forms an arrow coming down into a tray beside it when it is in their Downloads
+document.addEventListener("kin:ways", async ({ detail: { what, row } }) => {
+  if (document.body.classList.contains("busy") || settingsOpen()) return;
+  clearTimeout(noticing); kin.attend(null);
+  if (what === "saving") return kin.set("making");
+  kin.set("resting");
+  aside();
+  if (what === "saved") await savedMark(row);
+});
+// the open beside the answer, level with its ways, this far out, on the side the flock is on already: it never crosses
+// the words to get there. Nothing when the window is too narrow to have an open side: the tick and the note say it
+function openBy(row, out) {
+  const words = stage.getBoundingClientRect(), r = row.getBoundingClientRect();
+  const left = kin.at()[0] < words.left + words.width / 2;
+  if ((left ? words.left : innerWidth - words.right) < out + 90) return null;
+  return [left ? words.left - out : words.right + out, r.top + r.height / 2];
+}
+async function savedMark(row) {
+  const r = row.getBoundingClientRect();
+  if (!r.width || r.top > innerHeight || r.bottom < 0) return;
+  const spot = openBy(row, 160);
+  if (!spot) return;
+  const [x, y] = spot;
+  formation(await Formations.matrix(Icons.svg("download"), x, Math.min(y, innerHeight - 190), 170), 3400);
+}
+const waysSeen = new IntersectionObserver((seen) => {
+  for (const { isIntersecting, target } of seen) {
+    if (!isIntersecting) continue;
+    waysSeen.unobserve(target);
+    // once their words have formed, unless one is already being saved
+    setTimeout(() => {
+      if (!target.isConnected || target.querySelector('[data-state="saving"]')) return;
+      if (target.querySelector('[data-state="saved"]')) savedMark(target); else if (!kin.attending()) {
+        const spot = openBy(target, 90);
+        if (!spot) return;
+        const [x, y] = spot, box = { left: x - 17, right: x + 17, top: y - 17, bottom: y + 17, width: 34, height: 34 };
+        notice({ getBoundingClientRect: () => box }, 3200);
+      }
+    }, 1400);
+  }
+}, { threshold: 1 });
 
 function notice(target, ms = 4200) {
   const r = target.getBoundingClientRect();

@@ -22,6 +22,7 @@ import "time";
 import "mac";
 import "person";
 import "export";
+import "files";
 import "fold";
 import "drops";
 import "gather";
@@ -722,10 +723,28 @@ pub fn save_file(name: str, body: str) -> str uses Fs(read, "Downloads"), Fs(wri
     return path;
 }
 
+// a document's Markdown, given to the person as a Markdown or plain text file, by its name (save_file does the rest)
+pub fn save_words(name: str, markdown: str) -> str uses Fs(read, "Downloads"), Fs(write, "Downloads"), Open, Alloc {
+    let called = words_name(name);
+    return save_file(called, words_in(called, markdown));
+}
+
+// the Markdown a save writes: what kin wrote for it, else the thing of theirs it names, else the answer on screen;
+// "" when there is none of them
+fn words_to_save(d: i64, a: str, screen: str, year: str) -> str uses Db(read), Alloc {
+    let written = json_str(a, "body", "").trim();
+    if written != "" { return written; }
+    let doc = if json_i64(a, "doc", 0) > 0 { json_i64(a, "doc", 0) } else { shown_doc(screen) };
+    let thing = get_doc(d, doc);
+    if doc > 0 and thing_kind(json_str(thing, "kind", "")) { return thing_text(json_str(thing, "kind", ""), json_str(thing, "body", ""), year); }
+    if json_i64(a, "doc", 0) <= 0 and screen.starts_with("said: ") { return screen[6..screen.len]; }
+    return "";
+}
+
 // a document kin made, to be given to the person as a PDF: its page (self-contained HTML, pictures inside it) is
-// left in print/ for grow.sh, beside kin, which prints it to their Downloads and opens it; false if refused
-pub fn print_pdf(name: str, html: str) -> bool uses Fs(read, "print"), Fs(write, "print"), Alloc {
-    if html.len > PRINT_MAX or not file_exists("print") { return false; }
+// left in print/ for grow.sh, beside kin, which prints it to their Downloads and opens it. The page's place in print/, for pdf_came; "" if refused
+pub fn print_pdf(name: str, html: str) -> str uses Fs(read, "print"), Fs(write, "print"), Alloc {
+    if html.len > PRINT_MAX or not file_exists("print") { return ""; }
     let clean = file_name(name);
     var base = f"print/{clean}";
     var n = 2;
@@ -734,8 +753,15 @@ pub fn print_pdf(name: str, html: str) -> bool uses Fs(read, "print"), Fs(write,
         n += 1;
     }
     write_file(f"{base}.html", html);
+    write_file(f"{base}.came", "");
     write_file(f"{base}.want", f"{clean}.pdf");   // last: grow.sh starts on this
-    return true;
+    return base[6..base.len];
+}
+
+// what came of a PDF print_pdf began: "" while it is being printed, then "yes" once it is in their Downloads, or "no"
+pub fn pdf_came(base: str) -> str uses Fs(read, "print"), Alloc {
+    let path = f"print/{file_name(base)}.came";
+    return if file_exists(path) { read_file(path).trim() } else { "no" };
 }
 const PRINT_MAX: i64 = 30000000;
 
@@ -2027,11 +2053,13 @@ fn does_with(a: str) -> str uses Alloc
   example does_with("{\"action\": \"say\", \"text\": \"Hi\", \"gist\": \"hello\"}") == ""
   example does_with("{\"action\": \"say\", \"text\": \"Pinned.\", \"pin\": [{\"what\": \"tea\"}], \"unpin\": []}") == "pin: [{\"what\": \"tea\"}]"
   example does_with("{\"action\": \"put\", \"kind\": \"note\", \"body\": \"{}\", \"text\": \"Kept.\"}") == "keeps: note {}"
+  example does_with("{\"action\": \"save\", \"name\": \"plan.md\", \"body\": \"# Plan\"}") == "saves a file: plan.md"
   example does_with("{\"action\": \"show\", \"doc\": 5, \"text\": \"Here.\"}") == "shows them: #5"
 {
     var out = list(str);
     let act = json_str(a, "action", "");
     if act == "put" { out.push(f"keeps: {json_str(a, "kind", "")} {start_of(json_str(a, "body", json_raw(a, "body")))}"); }
+    if act == "save" { out.push(f"saves a file: {json_str(a, "name", "")}"); }
     if act == "show" { out.push(f"shows them: #{json_i64(a, "doc", 0)}"); }
     if act == "ask" { out.push(f"asks them, with a form: {json_str(a, "title", "")}"); }
     for k in ["about", "pin", "unpin", "keep", "uncue", "forget", "undo"] {
@@ -3745,7 +3773,7 @@ fn come_home_in(d: i64, id: i64) -> bool uses Db {
 // or {"next": true} to take the next step of the work in cues; with "away": an offshoot's id, the step is
 // that offshoot's. The answer is a list of blocks; a last block {"type": "working", "text": ...} means the
 // work goes on and the page should call again.
-pub fn turn(input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open {
+pub fn turn(input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
     let d = open();
     let r = turn_in(d, input);
     db_close(d);
@@ -3753,7 +3781,7 @@ pub fn turn(input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db
 }
 
 // turn, with the store already open
-fn turn_in(d: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open {
+fn turn_in(d: i64, input: str) -> str uses Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
     come_back(d);
     let id = json_i64(input, "away", 0);
     if id == 0 { return own_turn(d, input); }
@@ -3789,7 +3817,7 @@ example "a lane's step cut short gives the person their thread back" {
     check json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "") == "theirs";
 }
 
-fn own_turn(d: i64, input: str) -> str uses Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open {
+fn own_turn(d: i64, input: str) -> str uses Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     // they kept an ability kin grew for this work: it can use it now, and carry on
     if json_has(input, "keep") {
@@ -4005,7 +4033,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
 }
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
-fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open {
+fn step(d: i64, mut t: Thread) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
     // what the step waited on is back: its own model call's reply is the action, and the step goes on from there;
     // the web work of an action that was held is finished, and the action goes on
     if t.jobs.len > 0 {
@@ -4081,12 +4109,12 @@ fn shown_not_put(a: str) -> str uses Alloc
 }
 
 // the model's chosen action for this step, checked and carried out
-fn act(d: i64, mut t: Thread, a: str) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open {
+fn act(d: i64, mut t: Thread, a: str) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
     return carry_out(d, t, if t.pin == "" and asks_what(t.outcome) { shown_not_put(a) } else { a }, false);
 }
 
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)
-fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open {
+fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads") {
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     if a == "" {
@@ -4124,7 +4152,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
     let said = f"{t.outcome}\n{join(turn_asks(t.turns), "\n")}\n{t.recent}";
     // unasked, kin only looks and tells: it never changes anything, makes or asks
     let act = json_str(a, "action", "");
-    if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look") { t.active = false; return "[]"; }
+    if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look" or act == "save") { t.active = false; return "[]"; }
     // keeping a pin fresh, kin only looks: its answer is the pin, and a plain line without one is the pin's figure
     if t.pin != "" and act != "search" and act != "read" and act != "fetch" and act != "find" and act != "use" {
         if act == "say" and json_has(a, "pin") and json_len(a, "pin") == 0 { pins_from(d, f"{{\"pin\": [{{\"what\": {json_quote(t.pin)}, \"value\": {json_quote(clip(json_str(a, "text", ""), 60))}}}]}}", t.at); }
@@ -4210,6 +4238,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
         t.active = false;
         return f"[{b}]";
     }
+    let pointed = if k == "say" and not t.unasked { pointed_app(d, t, json_str(a, "text", "")) } else { 0 };
+    if pointed > 0 { return show_app(d, t, pointed, json_str(a, "text", "")); }
     if is_block(a) {
         let b = with_flock(with_swatches(with_formation(to_block(a), json_str(a, "formation", ""), json_bool(a, "held", false)), a), a);
         t.screen = block_line(b);
@@ -4253,6 +4283,28 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Control, Mode
             return waiting_on(doing(a), k, out.jobs);
         }
         return worked(d, t, a, Done { line: f"{k} failed: {out.problem}", doc: "", ok: false, full: "", });
+    }
+    // save: a document they asked for as a file, written in their Downloads and opened in its usual app (ADR 0042)
+    if k == "save" {
+        let words = words_to_save(d, a, t.screen, if t.at.len >= 4 { t.at[0..4] } else { "" });
+        if words == "" { return worked(d, t, a, Done { line: "save: there is no document on their screen or at that doc to save; write the whole of it in body, in Markdown", doc: "", ok: false, full: "", }); }
+        // a PDF is drawn by the page, pictures and all: the document is shown, and the page makes it and says how it went
+        if json_str(a, "name", "").trim().to_lower().ends_with(".pdf") {
+            noted(t, "showed it to them, and its PDF is being made for their Downloads; the screen says when it is there");
+            return kept_as(d, t, words, "save", "PDF");
+        }
+        let path = save_words(json_str(a, "name", ""), words);
+        if path == "" { return worked(d, t, a, Done { line: "could not write the file to their Downloads: say so plainly", doc: "", ok: false, full: "", }); }
+        let called = path[10..path.len];
+        record(d, f"Saved “{called}” in your Downloads", 0);
+        noted(t, f"saved the file {called} in their Downloads and opened it");
+        t.did = true;
+        if left_undone(t.outcome, came_of(t.talk), f"Saved as {called}.") >= LEFT_BAR {
+            noted(t, "the file is done, but a part of what they asked is not: do the next part now, never the file again, and speak once all of it is done; if a part cannot be done, say so plainly");
+            return working(doing(a), k);
+        }
+        // the document itself is the answer, with the way it was saved marked under it, so nothing more need be said
+        return kept_as(d, t, words, "saved", if called.to_lower().ends_with(".txt") { "Text" } else { "Markdown" });
     }
     // type: on their yes, the app they named comes forward and the words are typed where their cursor is; never a
     // send, and only this once (ADR 0032)
@@ -4378,6 +4430,58 @@ pub fn stored_id(line: str) -> i64 uses Alloc
     return parse_i64(line[at + 11..end], 0);
 }
 
+// how sure the model must be that a reply points at an app before kin puts the app on the screen with it
+const POINT_BAR: f64 = 0.7;
+
+// the app whose data kin changed in this ask, by the line that says so, or 0
+fn filled_app(came: str) -> i64 uses Alloc
+  example filled_app("keeps: data {}\nkept data for app #17163") == 17163
+  example filled_app("stored #4 event") == 0
+{
+    let mark = "kept data for app #";
+    let at = came.find(mark);
+    if at < 0 { return 0; }
+    let from = at + mark.len;
+    var end = from;
+    while end < came.len and "0123456789".contains(came[end..end + 1]) { end += 1; }
+    return parse_i64(came[from..end], 0);
+}
+
+// whether a reply sends them to something in an app: a button to press there, a thing to see in it
+fn points_at_app(reply: str) -> f64 uses Model, Alloc
+  example points_at_app("Written up as recent-activity.md in the file maker. Tap Save .md file and it'll land in your Downloads.") > 0.7
+  example points_at_app("It's in the budget planner now, have a look and press Recalculate.") > 0.7
+  example points_at_app("Two glasses, noted. That's five today.") < 0.5
+{
+    return decide("Does this reply tell them to press, use, open or look at something in an app or tool? No when it only says that something was noted, counted or kept.", f"The reply:\n{reply}");
+}
+
+// the app a reply sends them to that is not on their screen, or 0: they can only press what they can see
+fn pointed_app(d: i64, t: Thread, reply: str) -> i64 uses Db(read), Model, Alloc {
+    let app = filled_app(came_of(t.talk));
+    if app <= 0 or shown_doc(t.screen) == app or json_str(get_doc(d, app), "kind", "") != "app" { return 0; }
+    return if points_at_app(reply) >= POINT_BAR { app } else { 0 };
+}
+
+// an app put on the screen, with what kin says about it above
+fn show_app(d: i64, mut t: Thread, app: i64, text: str) -> str uses Db, Model, Clock {
+    t.restyle = false;
+    answered(d, t, 0, text);
+    let b = to_block(f"{{\"action\": \"show\", \"show_kind\": \"html\", \"doc\": {app}, \"text\": {json_quote(text)}}}");
+    t.screen = block_line(b);
+    t.active = false;
+    return f"[{b}]";
+}
+
+// a document saved as a file, shown with the way it was kept marked under it ("saved"), or for the page to keep ("save")
+fn kept_as(d: i64, mut t: Thread, words: str, how: str, way: str) -> str uses Db, Model, Clock {
+    t.restyle = false;
+    answered(d, t, 0, words);
+    t.screen = block_line(say_block(words));
+    t.active = false;
+    return f"[{set_field(say_block(words), how, json_quote(way))}]";
+}
+
 // what an action's work came to, kept in the thread, and what kin does next
 fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     let k = json_str(a, "action", "");
@@ -4385,7 +4489,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     // what this ask tried to send, so a send is never tried twice on one yes
     if k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" { t.sent = f"{t.sent}\n{send_key(a)}"; }
     // what this ask changed or sent, so kin never says it did what it did not
-    if w.ok and (did_keep(w.line) or (k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET") or k == "use" or k == "launch" or k == "go" or k == "fill" or k == "keys" or k == "press") { t.did = true; }
+    if w.ok and (did_keep(w.line) or (k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET") or k == "save" or k == "use" or k == "launch" or k == "go" or k == "fill" or k == "keys" or k == "press") { t.did = true; }
     if w.ok and json_str(a, "app", "").trim() != "" and has_any(k, "launch,go,fill,keys,press,scroll") { t.app = json_str(a, "app", "").trim(); }
     if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
     // this fetch's own page, never the newest one: a pin looked up meanwhile fetches too
@@ -4428,12 +4532,14 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     if k == "put" and w.ok and words_with != "" and t.unshown == "" and not t.unasked {
         let kept_so_far = came_of(t.talk);
         if left_undone(t.outcome, kept_so_far, words_with) >= LEFT_BAR {
-            noted(t, "that is kept, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");
+            noted(t, "that is done, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");
             return working(doing(a), k);
         }
         let not_so = untrue(told(told_record(t.outcome, kept_now(d, t), kept_so_far, "", words_with)), kept_so_far, t.misses);
         if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
         t.restyle = false;
+        let app = pointed_app(d, t, words_with);
+        if app > 0 { return show_app(d, t, app, words_with); }
         answered(d, t, 0, words_with);
         let b = say_block(words_with);
         t.screen = block_line(b);
@@ -4512,7 +4618,7 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
     if k == "make" and wants_list(said.split("\n")[0]) { return "a list of theirs is put (kind list, a title and items), never made as a page; put it"; }
     // a put's kind is a kind of thing, never an action ("pin"): a pin comes down with unpin (quiet, the person's
     // quiet hours, is a kind as well as an action, and is checked above)
-    if k == "put" and among(json_str(a, "kind", ""), "say,ask,show,make,gather,search,read,fetch,put,find,look,scroll,press,type,signin,grow,use,pin,unpin") {
+    if k == "put" and among(json_str(a, "kind", ""), "say,ask,show,make,gather,search,read,fetch,put,find,look,scroll,press,type,signin,grow,use,save,pin,unpin") {
         return f"{json_str(a, "kind", "")} is not a kind of thing to keep; a pin or timer comes down with unpin and its word, a cue with uncue";
     }
     if k == "put" {

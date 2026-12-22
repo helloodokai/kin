@@ -13,6 +13,8 @@ A case is JSON:
    "not_screen": ["words it must not contain", ...],
    "formation": true,   # the last answer came with a line drawing of its subject for the flock to form ("held": held large)
    "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...],
+   "files": {"plan.md": ["words the file must hold", ...]},   # exactly these files in Downloads, none opened
+   "saves": "PDF",      # the last answer goes to the page to be made a PDF
    "told": ["words the keeper said", ...],   # with keeper turns: each said by the keeper at some minute
    "not_told": ["words"],
    "search": "model"}   # kin's web search for the case; a case that searches says "model", since a search on
@@ -53,8 +55,10 @@ def play(case, record):
     env = {k: None for k in os.environ if k.endswith("_API_KEY")}
     env.update({"HOME": tempfile.mkdtemp(prefix="kin-home-"), "VOW_MODEL_CASSETTE": None, "VOW_MODEL_MODE": None,
                 "VOW_MODEL": "ollama-cloud:glm-5.3-flash", "VOW_DECIDE_MODEL": f"subq-snap-1.3@{stand_in.url}/v1/systemone", "OLLAMA_CLOUD_URL": stand_in.url,
-                "OLLAMA_API_KEY": "stand-in"})
+                "OLLAMA_API_KEY": "stand-in",
+                "VOW_CONFIRM": "1"})   # nothing opens on this Mac: Vow asks at a terminal first, and there is none
     d = Doors(env)
+    (d.dir / "Downloads").mkdir()
     # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
     # whichever keys are there
     d.call("set_search", choice=case.get("search", "model"))
@@ -118,6 +122,14 @@ def play(case, record):
         for w in case.get("not_told", []):
             if w.lower() in said:
                 problems.append(f"the keeper said {w!r}")
+        if case.get("saves", "") != "".join(b.get("save", "") for b in blocks):
+            problems.append(f"the page was not asked to save it as {case.get('saves', 'nothing')}")
+        if "files" in case:
+            saved = {p.name: p.read_text() for p in (d.dir / "Downloads").iterdir()}
+            if sorted(saved) != sorted(case["files"]):
+                problems.append(f"Downloads holds {sorted(saved)}, not {sorted(case['files'])}")
+            for name, words in case["files"].items():
+                problems += [f"{name} does not hold {w!r}; it is:\n{saved[name]}" for w in words if w not in saved.get(name, w)]
         db = sqlite3.connect(d.dir / "kin.db")
         for c in case.get("store", []):
             got = db.execute(c["sql"]).fetchone()

@@ -157,6 +157,48 @@ pub fn tabs_in(found: str) -> i64 uses Alloc
     return n;
 }
 
+// whether an address is the page a tab is on, however each is written
+pub fn same_page(url: str, address: str) -> bool uses Alloc
+  example same_page("https://www.bbc.co.uk/news/", "bbc.co.uk/news")
+  example same_page("http://localhost:8931", "localhost:8931/#top")
+  example not same_page("https://bbc.co.uk/news", "bbc.co.uk/sport")
+  example not same_page("https://bbc.co.uk", "")
+{
+    return address != "" and bare_page(url) == bare_page(address);
+}
+
+fn bare_page(address: str) -> str uses Alloc {
+    var a = address.split("#")[0];
+    for start in ["https://", "http://", "www."] { if a.starts_with(start) { a = a[start.len..a.len]; } }
+    return if a.ends_with("/") { a[0..a.len - 1] } else { a };
+}
+
+// an address that opens the same page, marked as kin's: what follows :~: in one is for the browser, and the page never
+// sees it
+pub fn marked(url: str) -> str uses Alloc
+  example marked("https://bbc.co.uk/news") == "https://bbc.co.uk/news#:~:kin"
+  example marked("https://mail.example/#inbox") == "https://mail.example/#inbox:~:kin"
+{
+    return if url.contains("#") { f"{url}:~:kin" } else { f"{url}#:~:kin" };
+}
+
+pub fn is_marked(address: str) -> bool uses Alloc
+  example is_marked("bbc.co.uk/news#:~:kin")
+  example not is_marked("bbc.co.uk/news")
+{
+    return address.ends_with(":~:kin");
+}
+
+// an address as a browser shows it, with the scheme it leaves out
+pub fn with_scheme(address: str) -> str uses Alloc
+  example with_scheme("bbc.co.uk/news") == "https://bbc.co.uk/news"
+  example with_scheme("http://bbc.co.uk") == "http://bbc.co.uk"
+  example with_scheme("localhost:8080/a") == "http://localhost:8080/a"
+{
+    if address.contains("://") { return address; }
+    return if address.starts_with("localhost") or address.starts_with("127.0.0.1") { f"http://{address}" } else { f"https://{address}" };
+}
+
 // whether a tab has gone to another page: its address changed, beyond the place in the page (#...)
 pub fn moved_on(before: str, now: str) -> bool uses Alloc
   example moved_on("{\"address\": \"bbc.co.uk/news\"}", "{\"address\": \"bbc.co.uk/sport\"}")

@@ -46,7 +46,7 @@ the tag and checks that it builds.
 - Site: https://helloodokai.github.io/kin/
 - How it works: [SPEC.md](SPEC.md) and the decisions in [docs/decisions](docs/decisions)
 - The look: [docs/look.html](docs/look.html), every motion live, plus the wordmark and mark
-- Names for every part: [docs/vocabulary.md](docs/vocabulary.md)
+- Names for every part, a line each: [docs/vocabulary.md](docs/vocabulary.md)
 
 kin is always written in lower case.
 

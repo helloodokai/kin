@@ -33,4 +33,4 @@ forgotten after one turn.
 - The past is never on screen unless asked for, and then only as things to pick up, not a log.
 - A gathering is one block in the middle, like a table: it recedes like any answer.
 - Holding things in mind costs prompt: each cue is clipped (a few thousand characters; an app more, as
-  it is worked on whole), and there are at most seven cues.
+  it is worked on whole), and only the newest few are held whole (ADR 0046).

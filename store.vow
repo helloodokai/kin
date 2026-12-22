@@ -9,7 +9,7 @@ pub const GRACE_DAYS: i64 = 30;
 // The store knows its version (SQLite's user_version) and moves itself forward when it is opened, one step per
 // version, all in one transaction (ADR 0017). A store that already holds documents is first copied whole beside
 // it, as kin-before-vN.db, so a move can never lose what was kept.
-pub const STORE_VERSION: i64 = 7;
+pub const STORE_VERSION: i64 = 8;
 
 pub fn store_open(path: str) -> i64 uses Db {
     let db = db_open(path);
@@ -86,9 +86,15 @@ fn store_step(db: i64, v: i64) -> bool uses Db {
             and db_exec(db, "CREATE INDEX IF NOT EXISTS record_at ON record(at)", list(str));
     }
     if v == 7 {
-        // "at hand" became cues: the kept ones are kept cues (a thread's own cues move as it is read, load_thread)
+        // "at hand" became cues: the ones they asked kin to keep (a thread's own move as it is read, load_thread)
         return db_exec(db, "UPDATE docs SET kind = 'cue' WHERE kind = 'hand'", list(str))
             and db_exec(db, "UPDATE versions SET kind = 'cue' WHERE kind = 'hand'", list(str));
+    }
+    if v == 8 {
+        // cues are held until let go, in every conversation (ADR 0046): what was on the edge for the conversation in
+        // hand stays there, each once, and how many fit the window is no longer asked
+        return db_exec(db, "INSERT INTO docs(kind, body) SELECT 'cue', json_remove(c.value, '$.at') FROM docs s, json_each(CASE WHEN json_valid(s.body) THEN json_extract(s.body, '$.cues') ELSE '[]' END) c WHERE s.id = (SELECT max(id) FROM docs WHERE kind = 'state') AND json_extract(c.value, '$.key') NOT IN (SELECT json_extract(body, '$.key') FROM docs WHERE kind = 'cue')", list(str))
+            and db_exec(db, "DELETE FROM docs WHERE kind = 'room'", list(str));
     }
     return false;
 }
@@ -334,7 +340,7 @@ pub fn internal_kind(kind: str) -> bool
 }
 // the same kinds, quoted for SQL
 fn internal_kinds() -> str uses Alloc {
-    return "'state', 'recipe', 'key', 'theme', 'colour', 'flock', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'search', 'search_choice', 'embed_choice', 'voice', 'address', 'signing', 'room', 'home', 'hand', 'feel', 'signin', 'ability', 'growing', 'away', 'job', 'settling', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock', 'watching', 'noticed'";
+    return "'state', 'recipe', 'key', 'theme', 'colour', 'flock', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'search', 'search_choice', 'embed_choice', 'voice', 'address', 'signing', 'home', 'hand', 'feel', 'signin', 'ability', 'growing', 'away', 'job', 'settling', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock', 'watching', 'noticed'";
 }
 
 pub fn drop_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {

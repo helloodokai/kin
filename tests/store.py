@@ -14,7 +14,9 @@ REAL = Path.home() / "Library/Application Support/kin/kin.db"
 def old_store(path):
     db = sqlite3.connect(path)
     db.execute("CREATE TABLE docs(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP)")
-    for kind, body in [("table", '{"columns": ["a"], "rows": [["1"]]}'), ("about", "vegetarian"), ("photo", "/9j/abc"), ("markdown", "# Notes"), ("link", "https://example.com/a-page")]:
+    for kind, body in [("table", '{"columns": ["a"], "rows": [["1"]]}'), ("about", "vegetarian"), ("photo", "/9j/abc"), ("markdown", "# Notes"), ("link", "https://example.com/a-page"),
+                       ("note", '{"title": "Packing"}'), ("cue", '{"key": "the house move"}'), ("room", '{"cues": 9}'),
+                       ("state", '{"cues": [{"key": "#6", "why": "The list.", "at": 2}, {"key": "the house move", "why": "", "at": 1}]}')]:
         db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (kind, body))
     db.commit(); db.close()
 
@@ -31,6 +33,9 @@ def kinds_by_id(path):
 
 def moved_right(before, after):
     """every document is still there, as its kind or the thing that kind becomes"""
+    # what was on the edge for the conversation is held as cues from version 8, and `room` is no longer kept (ADR 0046)
+    before = {i: k for i, k in before.items() if k != "room"}
+    after = {i: k for i, k in after.items() if i in before or k != "cue"}
     if before.keys() != after.keys():
         return f"{len(before)} documents became {len(after)}"
     wrong = [i for i in before if after[i] not in (before[i], MOVES.get(before[i]))]
@@ -73,6 +78,17 @@ def check(name, store):
                     problems.append(f"a moved {kind} is not in its shape: {body[:60]}")
         db.close()
         after = by_kind(d.dir / "kin.db")
+        # every cue there was is one now, each once: the kept ones and the conversation's
+        db = sqlite3.connect(store)
+        cues = {json.loads(b)["key"] for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'cue'")}
+        state = db.execute("SELECT body FROM docs WHERE kind = 'state' ORDER BY id DESC LIMIT 1").fetchone() if was < 8 else None
+        cues |= {c["key"] for c in json.loads(state[0]).get("cues", [])} if state else set()
+        db.close()
+        db = sqlite3.connect(d.dir / "kin.db")
+        now = [json.loads(b)["key"] for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'cue'")]
+        db.close()
+        if sorted(now) != sorted(cues):
+            problems.append(f"{len(cues)} cues became {len(now)}")
         db = sqlite3.connect(d.dir / "kin.db")
         v = db.execute("PRAGMA user_version").fetchone()[0]
         newest = int(next(l for l in (HERE.parent / "store.vow").read_text().splitlines() if "STORE_VERSION: i64 =" in l).split("=")[1].strip(" ;"))

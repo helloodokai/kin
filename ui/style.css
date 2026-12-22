@@ -507,11 +507,17 @@ body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); poin
 @media (max-width: 760px) { #observations > div { width: auto; margin: 0 6px 0 56px; } }
 @media (prefers-reduced-motion: reduce) { #observations *, #footprints * { animation: none !important; transition: none !important; } }
 
-/* cues (ADR 0025): the edge, along the left side. Each thing is itself and forms out of blur and dissolves back.
+/* cues (ADR 0046): the edge, along the left side. Each thing is itself and forms out of blur and dissolves back.
    Three states: present, just the thing; close by, under the pointer, its name and why beside it with the cross that
    lets it go; opened, on a click, all of it in #recall. Nothing else steps back: it is spacing, not light. */
-#cues { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 18px;
-  align-items: flex-start; z-index: 4; pointer-events: none; }
+#cues { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); z-index: 4; pointer-events: none; }
+/* more than fit scroll, with no bar: they thin away at the end where there are more */
+#cues .col { position: relative; display: flex; flex-direction: column; gap: 18px; align-items: flex-start;
+  max-height: calc(100vh - 220px); overflow: hidden auto; scrollbar-width: none; --over: 0px; --under: 0px;
+  mask-image: linear-gradient(transparent, #000 var(--over), #000 calc(100% - var(--under)), transparent); }
+#cues .col.above { --over: 56px; }
+#cues .col.below { --under: 56px; }
+#cues .at { flex: none; }
 #cues .at { display: flex; align-items: center; gap: 12px; min-height: 42px; opacity: 0; filter: blur(6px); cursor: pointer;
   transition: opacity var(--fade) ease, filter var(--fade) ease; pointer-events: auto; }
 #cues .at.on { opacity: .55; filter: blur(0); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
@@ -525,8 +531,6 @@ body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); poin
 #cues .at.on:hover .face.marked:not(.photo), #cues .at.minded .face.marked:not(.photo) { box-shadow: inset 0 0 0 1px var(--soft); }
 /* one let go leaves the column at once and dissolves where it was, so the others close up smoothly */
 #cues .at.going { position: absolute; left: 0; pointer-events: none; }
-/* the few things kept beyond the conversation sit at the top, a little apart from the conversation's */
-#cues .at.kept + .at:not(.kept) { margin-top: 16px; }
 /* a new name or mark dissolves and forms again in place */
 #cues .at .face, #cues .at .name { transition: filter .3s ease, opacity .3s ease; }
 #cues .at.changing .face, #cues .at.changing .name { filter: blur(5px); opacity: 0; }
@@ -536,9 +540,9 @@ body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); poin
   display: grid; place-items: center; font: inherit; font-size: 14px; letter-spacing: .03em; color: var(--ink);
   background: none; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .3s ease, filter .3s ease, opacity .3s ease; }
 #cues .face img { width: 100%; height: 100%; object-fit: cover; }
-#cues .face.event, #cues .face.list { font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#cues .face.event, #cues .face.when, #cues .face.list { font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 /* a date stands in two lines, the day over its month (the wide word space breaks it there), clear of its ring */
-#cues .face.event { font-size: 11px; line-height: 1.15; text-align: center; word-spacing: 38px; }
+#cues .face.event, #cues .face.when { font-size: 11px; line-height: 1.15; text-align: center; word-spacing: 38px; }
 #cues .face.list { border-radius: 10px; }
 #cues .face.message { border-radius: 10px; font-size: 12px; }
 #cues .face.photo { border-radius: 10px; box-shadow: none; }

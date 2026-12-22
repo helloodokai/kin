@@ -489,7 +489,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
     for k in ["items", "rows", "columns", "type", "kind"] {
         if json_has(x, k) { return ""; }
     }
-    for k in ["text", "pin", "unpin", "forget", "undo", "about", "keep", "formation"] {
+    for k in ["text", "pin", "unpin", "forget", "undo", "about", "cue", "formation"] {
         if json_has(x, k) { return action_fit(f"{{\"action\": \"say\", {x.trim()[1..x.trim().len]}"); }
     }
     return "";

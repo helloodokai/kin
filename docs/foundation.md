@@ -111,6 +111,6 @@ abilities changed can be seen and undone.
 | # | Deliver | Test |
 |---|---|---|
 | F7.1 | Revisit by when (ADR 0024): every answer's trail line kept in full; look back and revisit by time words on the person's clock and by meaning | examples on time windows (just, lunchtime, yesterday, on Monday across a week end); cases: "what did you just say?" repeats the last answer; "back to what we were saying at lunchtime" revisits that thread |
-| F7.2 | Cues (ADR 0025): up to 7 things in view on the edge, and up to 5 kept cues, in every prompt, "this" resolving to them | examples; case: "keep Anna in mind", then "when is her birthday?" answers from Anna; in the app: they form on the edge, a touch brings one into the answer, let go dissolves it |
-| F7.3 | Beyond the window (ADR 0026): Mail messages, contacts, links and text dropped are understood and cued; then kin's small presence outside its window and a key to bring kin forward | cases on a dropped message and vCard; in the app: drag a Mail message on kin, "reply saying yes" drafts to its sender |
+| F7.2 | Cues (ADR 0046): what the person asked kin to hold on to, on the edge in every conversation and in every prompt; and the focus, what the conversation is about, which "this" resolves to | examples; case: "keep Anna in mind", then "when is her birthday?" answers from Anna; in the app: they form on the edge, a touch brings one into the answer, let go dissolves it |
+| F7.3 | Beyond the window (ADR 0026): Mail messages, contacts, links and text dropped are understood and in focus; then kin's small presence outside its window and a key to bring kin forward | cases on a dropped message and vCard; in the app: drag a Mail message on kin, "reply saying yes" drafts to its sender |
 

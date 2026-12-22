@@ -240,9 +240,10 @@ pub fn thing_name(kind: str, body: str) -> str uses Alloc
   example thing_name("person", "{\"name\": \"Anna\"}") == "Anna"
   example thing_name("money", "{\"what\": \"Lunch\"}") == "Lunch"
   example thing_name("event", "{\"title\": \"Dentist\"}") == "Dentist"
+  example thing_name("when", "{\"ask\": \"the weather\"}") == "the weather"
   example thing_name("note", "not json") == "a note"
 {
-    let field = if kind == "person" or kind == "place" { "name" } else { if kind == "money" { "what" } else { "title" } };
+    let field = if kind == "person" or kind == "place" { "name" } else if kind == "money" { "what" } else if kind == "when" { "ask" } else { "title" };
     let name = json_str(body, field, "").trim();
     return if name == "" { article(kind) } else { name };
 }
@@ -475,7 +476,7 @@ pub fn fact_how(body: str) -> str uses Alloc
     return f"You told me{when}{words}";
 }
 
-// a thing's small mark on the edge: an event by when it is (its time today, its day this week, else its date), a
+// a thing's small mark on the edge: an event or a timed ask by when it is (its time today, its day this week, else its date), a
 // list by how many things are still on it, a message by who sent it (a short name in capitals such as FFA, else their initials); "" for the rest, which show as
 // themselves (a face, a picture) or a dot
 pub fn cue_mark(kind: str, body: str, today: str) -> str uses Alloc
@@ -486,6 +487,7 @@ pub fn cue_mark(kind: str, body: str, today: str) -> str uses Alloc
   example cue_mark("event", "{\"at\": \"2026-12-25T09:30\"}", "2026-12-18") == "25 Dec"
   example cue_mark("event", "{\"at\": \"2026-06-30\"}", "2026-12-18") == "30 Jun"
   example cue_mark("event", "{}", "2026-12-18") == ""
+  example cue_mark("when", "{\"at\": \"2026-12-18T08:00\", \"ask\": \"the weather\"}", "2026-12-18") == "08:00"
   example cue_mark("message", "{\"from\": \"FFA fixtures <fixtures@example.org>\"}", "") == "FFA"
   example cue_mark("message", "{\"from\": \"\\\"Rosa Delgado\\\" <rosa@example.com>\"}", "") == "RD"
   example cue_mark("message", "{\"from\": \"rosa@example.com\"}", "") == "R"
@@ -499,7 +501,7 @@ pub fn cue_mark(kind: str, body: str, today: str) -> str uses Alloc
         for i in 0..json_len(body, "items") { if not json_bool(body, f"items.{i}.done", false) { left = left + 1; } }
         return if left == 0 { "" } else { f"{left}" };
     }
-    if kind == "event" {
+    if kind == "event" or kind == "when" {
         let at = json_str(body, "at", "");
         if at.len < 10 or not when_text(at) { return ""; }
         let day = at[0..10];

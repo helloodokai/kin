@@ -16,7 +16,7 @@ years on, with the person's own life as its objects instead of files.
 
 - **Anything dropped is understood.** Dropped on kin: an image or a file, as now; a Mail message (it arrives as
   a message file: from, to, date, subject, words); a contact (a vCard: it becomes a person); a link or some
-  text. What was dropped is cued (ADR 0025) and the request can follow by voice or line ("who is this?",
+  text. What was dropped is in focus (ADR 0046) and the request can follow by voice or line ("who is this?",
   "reply to her saying yes"). Dropped with no words, kin says in a line what it is holding and waits.
 - **kin within reach.** A small presence of kin's own stays on screen outside its window while the window is
   away: a few motes in a corner, above other windows, that never take a click unless the person reaches for

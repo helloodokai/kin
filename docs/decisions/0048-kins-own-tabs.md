@@ -13,11 +13,14 @@ page could open signed in as home, or not signed in at all.
     go over the tab they are on, so `new_tab` is gone.
   - kin remembers the last tab it opened (the `tab` document: the app, its address and title, `left_tab`). The tab in
     front is kin's only when it is still on that page (`same_tab`) and no other tab is open on the same one
-    (`tabs_like`), which could be theirs. In any doubt it is theirs (`own_tab`).
+    (`tabs_like`), which could be theirs. In any doubt it is theirs (`own_tab`). When kin opens its own copy of the
+    page they are on, the address ends `#:~:kin` (`marked`), which browsers keep from the page, so the two can be told
+    apart.
   - In a tab of theirs, following a link, sending off a search, or the keys that go back, reload or reach the address
     bar are refused (`leaves_page`, `over_theirs`), and kin is told to open the page in a tab of its own and do it
     there. Reading, scrolling and pressing parts that stay on the page are as before. A button that turned out to go
-    somewhere is put back with mod+[ (`moved_on`).
+    somewhere is put back with mod+[ (`moved_on`), and where it led
+    opens in kin's own tab.
   - A press or a filled field they said yes to is done where they said it.
 - **In Chrome, kin opens a page in the profile it belongs to.** kin's prompt lists their profiles by name and account
   (only when there are two or more), and `go` takes `profile`. The model picks from what they asked and what kin knows

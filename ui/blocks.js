@@ -64,7 +64,7 @@ const Blocks = (() => {
       }
       if (line.trim()) gallery = null;
       const item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
-      const head = line.match(/^\s*#{1,6}\s+(.*)$/);
+      const head = line.match(/^\s*(#{1,6})\s+(.*)$/);
       if (item) {
         endPara();
         if (!list) { list = el(/^\s*\d/.test(line) ? "ol" : "ul"); box.append(list); }
@@ -74,7 +74,7 @@ const Blocks = (() => {
         continue;
       }
       list = null;
-      if (head) { endPara(); const h = el("p", "head"); inline(h, head[1]); box.append(h); }
+      if (head) { endPara(); const h = el("p", "head"); h.dataset.level = head[1].length; inline(h, head[2]); box.append(h); }
       else if (!line.trim()) endPara();
       else para.push(line);
     }
@@ -405,11 +405,10 @@ const Blocks = (() => {
     return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title.replace(/[*_`]/g, ""))}</title><style>${PRINT}</style></head><body>${box.innerHTML}</body></html>`;
   }
   const PRINT = "body{font:11.5pt/1.55 -apple-system,'Helvetica Neue',sans-serif;color:#1d1d1f;margin:0}"
-    + "h1{font-size:22pt;line-height:1.2;margin:0 0 .6em}h2{font-size:15pt;margin:1.4em 0 .4em}h3{font-size:12.5pt;margin:1.2em 0 .3em}"
-    + "p,ul,ol,table{margin:0 0 .8em}img{max-width:100%;height:auto}img.pic{display:block;margin:.6em 0}"
+    + "p,ul,ol,table{margin:0 0 .8em}.head{font-weight:600;font-size:12.5pt;margin:1.2em 0 .3em}.head[data-level='1']{font-size:22pt;line-height:1.2;margin:0 0 .6em}.head[data-level='2']{font-size:15pt;margin:1.4em 0 .4em}img{max-width:100%;height:auto}img.pic{display:block;margin:.6em 0}"
     + ".media{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 1em}figure{margin:0;flex:1 1 200px}figure img{width:100%;display:block;border-radius:4px}"
     + "figcaption{font-size:9pt;color:#6e6e73;margin-top:.3em}table{border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:.3em .6em;text-align:left}"
-    + "a{color:inherit}h1,h2,h3,figure,img,tr{break-inside:avoid}h1,h2,h3{break-after:avoid}button{display:none}";
+    + "a{color:inherit}.head,figure,img,tr{break-inside:avoid}.head{break-after:avoid}button{display:none}";
 
   // the text up to the last paragraph break before limit (a line break, then a sentence end, if none), or null
   // when it all fits

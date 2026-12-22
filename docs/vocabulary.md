@@ -85,6 +85,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **why** | kin's one line on why a cue is here |
 | **mark** | the small sign a cue shows: a time, a count, an icon |
 | **pin** | a small reading kin keeps up to date because you asked (weather, a clock, a timer, your next meeting), on the right; at most 16 |
+| **refresh** | a pin looked up again: by itself every 15 minutes, or when you ask or press it |
 | **held open** | a pin you keep open at the top; **put back** returns it |
 | **peek** | the few words a pin shows under the pointer |
 | **bring to mind** | clicking a cue or pin so it opens beside itself |

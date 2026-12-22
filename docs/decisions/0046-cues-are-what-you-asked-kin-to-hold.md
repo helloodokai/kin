@@ -25,6 +25,10 @@ without a word, so something the person had asked kin to hold could be pushed ou
 - **A pin is a reading, a cue is a thing.** A pin is for what kin keeps up to date (the weather, a clock, a timer, a
   score, the next meeting) and is never done. One particular list, person, note or event is held as a cue, even when
   they say pin, and kin says so. "My next meeting" stays a pin: which meeting that is keeps changing.
+- **A pin always has something in it that changes.** News is the headlines, each opening its page, never a count or
+  what they are about. What will not change is a cue. The person can have one, or all of them, refreshed.
+- **A clock is only the time.** kin had made a clock of a news pin, which emptied it for good and let kin say it was
+  filled. So the decision model is asked whether a pin is the time itself before it becomes one.
 
 ## Consequences
 

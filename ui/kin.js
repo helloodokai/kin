@@ -532,6 +532,7 @@ async function holdPin(el, held) {
   el.getBoundingClientRect();
   el.classList.add(held ? "lifting" : "settling");
   el.classList.toggle("held", held);
+  pinMoves(el, el.matches(":hover"));
   setTimeout(() => el.classList.remove("lifting", "settling"), 1200);
   const moved = () => { pinsInOrder(); pinsFit(); };
   if (held) moved(); else setTimeout(moved, 220);
@@ -563,7 +564,10 @@ function pinThing(p) {
   face.setAttribute("aria-label", `${p.what}: open`);
   const pic = Blocks.el("img", "pic");
   pic.alt = "";
-  face.append(pic);
+  const shown = Blocks.el("img", "shown");
+  shown.alt = "";
+  face.append(pic, shown);
+  for (const e of ["mouseenter", "mouseleave"]) el.addEventListener(e, () => pinMoves(el, e === "mouseenter"));
   const words = Blocks.el("span", "words");
   words.append(Blocks.el("span", "k", p.what), Blocks.el("span", "v", ""), Blocks.el("span", "s", ""));
   el.append(words, face);
@@ -579,7 +583,7 @@ function pinToMind(el) {
   recallEl.className = "pinned";
   recallEl.classList.toggle("looking", freshening.has(p.id));
   const reads = pinReads(p), lines = p.lines || [];
-  const parts = [Blocks.el("p", "why", p.what)];
+  const parts = [...(el.shows ? [pinFigure(el)] : []), Blocks.el("p", "why", p.what)];
   // several things (headlines, scores) are read as themselves, the first the largest; what the edge shows is said
   // above them only when it is something else
   if (!lines.length || !lines.some((l) => l.text === reads.value)) parts.push(Blocks.el("p", "title", reads.value));
@@ -656,6 +660,61 @@ function pinDressed(el, p) {
   // a headline is words to read, not a figure: smaller, and over two lines
   el.classList.toggle("told", !p.clock && !p.until && face.value.length > 24);
   el.querySelector(".s").textContent = face.line;
+  pinShows(el, p.picture || "");
+}
+// the pictures pins show, by address: { src, still, wide, high }, still the first frame of one that may move. Only
+// those the pins have now are kept
+const shownPics = new Map();
+async function pinPic(address) {
+  const src = String(await Blocks.source(address));
+  if (!src.startsWith("data:image/")) return null;
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const pic = { src, still: src, wide: img.naturalWidth, high: img.naturalHeight };
+  if (!/^data:image\/(gif|webp)/.test(src)) return pic;
+  const frame = document.createElement("canvas");
+  frame.width = pic.wide; frame.height = pic.high;
+  frame.getContext("2d").drawImage(img, 0, 0);
+  return { ...pic, still: frame.toDataURL("image/png") };
+}
+// a pin's picture forms in its icon's place once it is here; until then, or if it cannot be had, the icon stays
+async function pinShows(el, address) {
+  if (el.dataset.picture === address) return;
+  el.dataset.picture = address;
+  el.classList.remove("showing");
+  el.shows = null;
+  const theirs = [...pinsEl.querySelectorAll(".pin")].map((e) => e.dataset.picture);
+  for (const a of shownPics.keys()) if (!theirs.includes(a)) shownPics.delete(a);
+  if (!address) return;
+  if (!shownPics.has(address)) shownPics.set(address, pinPic(address).catch(() => null));
+  const pic = await shownPics.get(address);
+  // the reading may have moved on while it came
+  if (!pic || el.dataset.picture !== address) return;
+  el.shows = pic;
+  pinMoves(el, el.matches(":hover"));
+  el.classList.add("showing");
+  if (recalling === el) pinToMind(el);
+}
+// at rest a picture is still; one that moves does so only while you are near it, or keep it open
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+function pinMoves(el, near) {
+  if (!el.shows) return;
+  const src = (near || el.p.held) && !stillness.matches ? el.shows.src : el.shows.still;
+  const img = el.querySelector(".shown");
+  if (img.src !== src) img.src = src;
+}
+// the picture in an opened pin, as large as its place allows, its room taken before it is drawn; a click looks closer
+const SHOWN_WIDE = 300, SHOWN_HIGH = 220;
+function pinFigure(el) {
+  const fig = Blocks.el("figure", "shown in"), img = Blocks.el("img");
+  const by = Math.min(SHOWN_WIDE / el.shows.wide, SHOWN_HIGH / el.shows.high, 1);
+  img.width = Math.round(el.shows.wide * by); img.height = Math.round(el.shows.high * by);
+  img.src = stillness.matches ? el.shows.still : el.shows.src;
+  img.alt = pinReads(el.p).value;
+  fig.append(img);
+  fig.addEventListener("click", () => Blocks.look(fig));
+  return fig;
 }
 // what a pin says now: a clock its time and day, where it is; a timer what is left; anything else as last looked up
 function pinReads(p) {
@@ -689,7 +748,7 @@ new MutationObserver(reInk).observe(document.documentElement, { attributes: true
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 // a pin as it is now: what changed dissolves and forms again in place
 function pinNow(el, p) {
-  if (!!el.p.held !== !!p.held) { el.p.held = p.held; el.classList.toggle("held", !!p.held); }
+  if (!!el.p.held !== !!p.held) { el.p.held = p.held; el.classList.toggle("held", !!p.held); pinMoves(el, el.matches(":hover")); }
   if (!dragging) el.p.place = p.place;
   el.p.every = p.every;
   const v = el.querySelector(".v");
@@ -698,7 +757,7 @@ function pinNow(el, p) {
   // what it opens to is kept in step even when what the edge shows has not changed
   const inside = same && (JSON.stringify(el.p.lines) !== JSON.stringify(p.lines) || el.p.at !== p.at);
   if (inside) { el.p = p; if (recalling === el) pinToMind(el); }
-  if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "")) return;
+  if (same && el.dataset.svg === pinPicture(p) && el.dataset.size === (p.size || "medium") && el.dataset.link === (p.link || "") && el.dataset.picture === (p.picture || "")) return;
   // known at once, though its words take a moment to change: whoever asks what it says now is told the new
   el.p = p;
   el.classList.add("changing");

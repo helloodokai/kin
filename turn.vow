@@ -808,6 +808,8 @@ pub fn set_field(obj: str, key: str, value: str) -> str uses Alloc
 pub fn picture_address(url: str) -> bool
   example picture_address("https://c.example/i/car.jpg") == true
   example picture_address("https://c.example/i/car.webp?w=800") == true
+  example picture_address("https://c.example/i/waves.gif") == true
+  example picture_address("https://c.example/spacer.gif") == false
   example picture_address("https://c.example/logo.png") == false
   example picture_address("https://c.example/a.svg") == false
   example picture_address("data:image/png;base64,xx") == false
@@ -815,8 +817,8 @@ pub fn picture_address(url: str) -> bool
     if not url.starts_with("https://") and not url.starts_with("http://") { return false; }
     let q = url.find("?");
     let path = (if q < 0 { url } else { url[0..q] }).to_lower();
-    let photo = path.ends_with(".jpg") or path.ends_with(".jpeg") or path.ends_with(".png") or path.ends_with(".webp");
-    let small = path.contains("logo") or path.contains("icon") or path.contains("sprite") or path.contains("avatar") or path.contains("pixel") or path.contains("badge");
+    let photo = path.ends_with(".jpg") or path.ends_with(".jpeg") or path.ends_with(".png") or path.ends_with(".webp") or path.ends_with(".gif");
+    let small = path.contains("logo") or path.contains("icon") or path.contains("sprite") or path.contains("avatar") or path.contains("pixel") or path.contains("badge") or path.contains("spacer") or path.contains("blank");
     return photo and not small;
 }
 

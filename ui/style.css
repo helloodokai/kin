@@ -689,6 +689,17 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #pins .pin.on:hover .pic, #pins .pin.minded .pic { transform: scale(1.06); }
 #pins .pic { width: 22px; height: 22px; object-fit: contain; display: none; }
 #pins .pin.pictured .pic { display: block; }
+/* a pin's own picture takes the icon's place once it is here, forming out of blur: a small square, as it is, with no
+   border or shadow. Opened, it stands above the words, set right with them */
+#pins .face > * { grid-area: 1 / 1; }
+#pins .shown { width: 32px; height: 32px; object-fit: cover; border-radius: 3px; opacity: 0; filter: blur(5px);
+  transition: opacity .5s ease, filter .5s ease, transform .5s cubic-bezier(.2, .7, .2, 1); }
+#pins .pin.showing .shown { opacity: 1; filter: none; }
+#pins .pin.showing .pic { opacity: 0; }
+#pins .pin.showing .face::before { opacity: 0 !important; }
+#pins .pin.on:hover .shown, #pins .pin.minded .shown { transform: scale(1.06); }
+#recall.pinned .shown { margin: 0 0 12px; cursor: zoom-in; }
+#recall.pinned .shown img { display: block; margin-left: auto; border-radius: 3px; }
 #pins .pin:not(.pictured) .face::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--soft); opacity: .7; }
 /* the headline, right-aligned to the icon so its words end where the detail's will */
 #pins .words { display: grid; justify-items: end; gap: 2px; max-width: 250px; text-align: right; opacity: 0;
@@ -728,7 +739,7 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #pins .pin[data-until]:not([data-until=""]) .v, #pins .pin[data-clock]:not([data-clock=""]) .v { font-variant-numeric: tabular-nums; }
 #pins .pin.done .v { color: var(--accent); }
 #pins .v, #pins .s, #pins .pin.pictured .pic { transition: filter .3s ease, opacity .3s ease; }
-#pins .pin.changing .v, #pins .pin.changing .s, #pins .pin.changing .pic { filter: blur(5px); opacity: 0; }
+#pins .pin.changing .v, #pins .pin.changing .s, #pins .pin.changing .pic, #pins .pin.changing .shown { filter: blur(5px); opacity: 0; }
 #pins .pin.looking .pic, #pins .pin.looking:not(.pictured) .face::before { animation: pin-looking 2.4s ease-in-out infinite; }
 @keyframes pin-looking { 50% { opacity: .35; } }
 /* a pin opened: the detail on its left, set right so its edge meets the headline's; its choices mirrored, the cross

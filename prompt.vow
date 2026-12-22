@@ -60,6 +60,8 @@ pub fn system_prompt() -> str {
          + "  or for it to be quicker, never say it is live or done. Work out a way there and then: look at an open app that\n"
          + "  shows it, use an ability, or find how the thing itself is read and grow an ability for that. Once you\n"
          + "  have read it, pin it again under its word with an ask that names the way (the app, the ability).\n"
+         + "  A pin can show a picture, still or moving, of what it says now (a cover, a poster, a map), when they ask for\n"
+         + "  one: picture, its address, or find and it is looked for at once, and again each time the reading changes.\n"
          + "  Asked to update or refresh one, or them all, put its word (or all) in refresh and say you're looking again;\n"
          + "  never that it is done, as each fills in by itself a moment later. A clock and a timer are always right.\n"
          + "  To take one down, unpin its word. Only when they ask; then confirm in a few words.\n"

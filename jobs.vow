@@ -200,7 +200,8 @@ pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, 
     if j == "" { return ""; }
     // a stream's text has come in pieces; a fetch's comes whole
     let pieces = json_str(j, "line", "") == "stream" and (ok or json_str(j, "for", "") == "step");
-    let whole = if pieces { json_str(j, "text", "") } else { text };
+    // what a site gives an app may be a picture or a sound, which no document holds as text
+    let whole = if pieces { json_str(j, "text", "") } else if json_str(j, "for", "") == "web" { base64_encode(text) } else { text };
     db_exec(d, "UPDATE docs SET body = ? WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([set_field(set_field(set_field(set_field(j, "text", json_quote(whole)), "code", f"{code}"), "ok", if ok { "true" } else { "false" }), "done", "true"), f"{id}"]));
     return f"{{\"job\": {id}, \"done\": true}}";
 }

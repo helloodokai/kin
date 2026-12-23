@@ -1,6 +1,6 @@
 # 0006: Pages the model makes run in a sandbox
 
-Status: accepted (narrows 0002)
+Status: accepted (narrows 0002; what a page may use through kin, on the person's yes, is 0059)
 Scope: the `make` action, `ui/blocks.js`
 
 ## Context

@@ -39,6 +39,7 @@ import "spelling";
 import "folders";
 import "beside";
 import "maker";
+import "lend";
 import "up";
 
 const MAX_STEPS: i64 = 7;
@@ -2243,7 +2244,7 @@ fn keep_secret_in(d: i64, name: str, value: str, host: str) -> str uses Secret, 
 }
 
 // what kin can reach beyond the Mac, each with what it may do, in plain words (ADR 0021): kept abilities, sign-ins,
-// and keys kin learned. [{id, what, may}]; the provider keys are listed by the settings page itself
+// keys kin learned, and what is lent to apps. [{id, what, may}]; the provider keys are listed by the settings page itself
 pub fn reach() -> str uses Db {
     let d = open();
     let r = reach_in(d);
@@ -2284,6 +2285,8 @@ fn reach_in(d: i64) -> str uses Db {
         if signed_key(d, name) { continue; }
         out.push(reach_line(id, f"A key for {service_name(json_str(b, "host", ""))}", f"It only goes to {json_str(b, "host", "")}."));
     }
+    let lent = all_lent(d);
+    for i in 0..json_len(lent, "") { out.push(json_raw(lent, f"{i}")); }
     return f"[{join(out, ", ")}]";
 }
 
@@ -2342,6 +2345,11 @@ fn turn_off_in(d: i64, id: i64) -> bool uses Db, Secret, Fs(read, "abilities"), 
         keychain_delete(json_str(b, "name", ""));
         drop_doc(d, id);
         record(d, f"Forgot the key for {service_name(json_str(b, "host", ""))}", 0);
+        return true;
+    }
+    if kind == "lent" {
+        drop_doc(d, id);
+        record(d, "Took back something an app was using", 0);
         return true;
     }
     return false;
@@ -4315,10 +4323,14 @@ fn wants_list(said: str) -> bool uses Alloc
   example wants_list("Make me a list of what I need")
   example wants_list("a shopping list for Tuesday please")
   example not wants_list("make me an app to tick off my packing list")
+  example wants_list("start my Christmas checklist, would you")
   example not wants_list("what's the weather?")
+  example not wants_list("Make me a sound meter that listens to the room")
 {
-    let w = said.to_lower();
-    return w.contains("list") and not has_any(w, "app,page,tool,tracker,game,website,site,widget");
+    var w = said.to_lower();
+    for c in [",", ".", "!", "?", ":", ";", "'", "(", ")"] { w = w.replace(c, " "); }
+    w = f"{w} ";
+    return (w.contains("list ") or w.contains("lists ")) and not has_any(w, "app,page,tool,tracker,game,website,site,widget");
 }
 
 // a plain question (When is Ruth coming?), not a change asked politely (Can you set a timer?): an answer to it may
@@ -6402,9 +6414,10 @@ fn needs_data(said: str, brief: str) -> bool uses Model, Alloc
   example needs_data("Compare the running costs of electric and petrol cars here", "Two lines of cost by miles driven, from today's prices of electricity and petrol.")
   example not needs_data("Teach me how a neural network learns", "They draw two groups of dots and a small network learns the line between them, live.")
   example not needs_data("Make me an invoice maker", "They fill in who it is for and the lines of work, and it adds up and saves a file.")
+  example not needs_data("Something that tells me my heart rate from my fingertip", "The camera watches their fingertip and the page works their pulse out from it, live.")
   example not needs_data("I want to learn to touch type", "Words to type, with speed and slips shown, growing harder.")
 {
-    return decide("Would this page show measurements, statistics, records, prices, positions or events of the real world that somebody has to have looked up? Yes for real data: temperatures over the years, earthquakes, populations, share prices, where a satellite is, results. No when its numbers come from the person's own words, are worked out or simulated in the page, or it is a game, a tool, an explanation of how something works or an imagined scene.", f"They asked: {said}\nThe page: {brief}") >= DATA_BAR;
+    return decide("Would this page show measurements, statistics, records, prices, positions or events of the real world that somebody has to have looked up? Yes for real data: temperatures over the years, earthquakes, populations, share prices, where a satellite is, results. No when its numbers come from the person's own words, are heard, seen or timed by the page itself as it runs (the microphone, the camera, a clock), are worked out or simulated in the page, or it is a game, a tool, an explanation of how something works or an imagined scene.", f"They asked: {said}\nThe page: {brief}") >= DATA_BAR;
 }
 const DATA_BAR: f64 = 0.6;
 
@@ -6591,6 +6604,79 @@ pub fn app_use(app: i64, name: str, input: str) -> str uses Db, Net, Secret, Clo
     let r = if may { ability_says(d, f"{{\"name\": {json_quote(name)}, \"input\": {input}}}", card) } else { f"failed: a page cannot use {name}" };
     db_close(d);
     return r;
+}
+
+// ---- lending (ADR 0059): an app using what kin can use, on the person's yes ----
+
+// whether this app has been lent this: "microphone", "camera", "notices", "model", or a site's name
+pub fn lent(app: i64, what: str) -> bool uses Db {
+    let d = open();
+    let r = lent_id(d, app, what) > 0;
+    db_close(d);
+    return r;
+}
+
+// the person said yes to it, in kin's own question
+pub fn lend(app: i64, what: str) -> bool uses Db {
+    let d = open();
+    let r = lend_to(d, app, what);
+    db_close(d);
+    return r;
+}
+
+// a site an app asks for: {"host"} when it is not lent that site yet, {"job"} once it is on its way, or {"problem"}. None
+// of kin's keys is ever filled in, whatever the app writes. body is base64
+pub fn app_web(app: i64, method: str, url: str, headers: List[str], body: str) -> str uses Db, Net {
+    let host = url_host(url);
+    if not (url.starts_with("https://") or url.starts_with("http://")) or not lendable(host) { return "{\"problem\": \"that is not a web address\"}"; }
+    if not among(method, "GET,POST,PUT,PATCH,DELETE,HEAD") { return f"{{\"problem\": {json_quote(f"{method} is not a method an app can use")}}}"; }
+    let d = open();
+    let may = lent_id(d, app, host) > 0;
+    var job = 0;
+    if may {
+        var hs = list(str);
+        for h in headers { if not h.contains("\n") and not h.contains("\r") { hs.push(h); } }
+        job = put_request(d, http_start(method, url, hs, base64_decode(body)), "web", host);
+    }
+    db_close(d);
+    return if may { f"{{\"job\": {job}}}" } else { f"{{\"host\": {json_quote(host)}}}" };
+}
+
+// what the site answered: {"status", "type" (a picture's, else ""), "body" (base64)}; status 0 when it never did
+pub fn app_web_came(job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    let body = json_str(j, "text", "");
+    return f"{{\"status\": {json_i64(j, "code", 0)}, \"type\": {json_quote(image_type(base64_decode(body)))}, \"body\": {json_quote(body)}}}";
+}
+
+// an app asks the model something, in words alone: none of kin's memory or actions goes with it. The job, 0 if not lent
+pub fn app_think(app: i64, words: str) -> i64 uses Db, Model {
+    let d = open();
+    var job = 0;
+    if lent_id(d, app, "model") > 0 and words.trim() != "" and words.len <= APP_WORDS_MAX {
+        job = put_stream(d, chat_stream(chat_add(chat_new("You answer an app the person is using. Give exactly what is asked for, in the shape asked for, and nothing else."), "user", words)), "think", "");
+    }
+    db_close(d);
+    return job;
+}
+const APP_WORDS_MAX: i64 = 60000;
+
+pub fn app_thought(job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    return if json_bool(j, "ok", false) { json_str(j, "text", "") } else { "" };
+}
+
+// an app tells the person something, under its own name; never in their quiet hours
+pub fn app_notice(app: i64, words: str) -> bool uses Db, Clock, Notify {
+    let d = open();
+    let may = lent_id(d, app, "notices") > 0 and words.trim() != "" and not quiet_now(d);
+    let title = json_str(json_str(get_doc(d, app), "body", "{}"), "title", "kin");
+    db_close(d);
+    return may and notify(title, clip(words, 240));
 }
 
 // the page as the person sees it, for the maker to look at (a JPEG, base64); "" where there is no picture to have

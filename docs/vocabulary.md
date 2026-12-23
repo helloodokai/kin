@@ -137,6 +137,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **app** | what it made; it can keep its own data |
 | **in front** | an open app: everything but your line goes behind it until you close it |
 | **shared things** | an app reading and keeping your things through kin |
+| **lend / lent** | kin letting one app use what kin can use (the microphone, the camera, a site), on your yes |
 | **parts** | what kin can draw: words, list, table, chart, form, map... |
 | **show line** | the one line said above something shown |
 | **map** | your places on plain, quiet tiles |

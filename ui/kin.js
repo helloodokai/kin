@@ -2576,3 +2576,6 @@ function notice(target, ms = 4200) {
 
 // what kin makes says how it is going in the thread, and waits on the maker as any work waits (made.js)
 Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); });
+// what an app uses of kin's is asked for as making asks (lend.js); kin doing something for it is a request like any other,
+// in the words they said yes to, and its answer goes back to the app
+Lend.on(Made.allow, hear, async (words) => (await go({ text: words })).filter((b) => b.type === "say").map((b) => b.text).join("\n"));

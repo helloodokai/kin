@@ -55,6 +55,11 @@ CLOCK = """(() => { const R = Date; let off = 0;
   class D extends R { constructor(...a) { super(...(a.length ? a : [R.now() + off])); } static now() { return R.now() + off; } }
   window.Date = D; })();
 """
+# a microphone that hears a steady hum, never the room: in place before Vow's own rules about devices go round it
+HUM = """Object.defineProperty(navigator, 'mediaDevices', { value: { enumerateDevices: async () => [], getUserMedia: async () => {
+  const c = new AudioContext(), o = new OscillatorNode(c, { frequency: 440 }), g = new GainNode(c, { gain: .5 }), d = c.createMediaStreamDestination();
+  o.connect(g).connect(d); o.start(); await c.resume(); return d.stream; } } });
+"""
 
 
 def built_host():
@@ -67,7 +72,7 @@ def built_host():
 
 def bridge():
     """window.vow as vowc --app writes it for kin's doors, kept until kin's code changes."""
-    h = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(KIN.glob("*.vow")))).hexdigest()[:16]
+    h = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(KIN.glob("*.vow"))) + (CLOCK + HUM).encode()).hexdigest()[:16]
     js = BUILD / f"bridge-{h}.js"
     if not js.exists():
         BUILD.mkdir(exist_ok=True)
@@ -78,7 +83,7 @@ def bridge():
                        check=True, capture_output=True)
         m = re.search(r'const char vow_app_js\[\] = "((?:[^"\\]|\\.)*)";', c.read_text())
         raw = m.group(1).encode("latin-1").decode("unicode_escape").encode("latin-1").decode("utf-8")
-        js.write_text(CLOCK + raw)
+        js.write_text(CLOCK + HUM + raw)
     return js
 
 
@@ -118,6 +123,9 @@ class Page:
                     self.cv.notify_all()
 
     def answer(self, m):
+        if m["name"] == "eyes":     # never this Mac's own camera: the host's stand-in is always there
+            self.logs.append(f"eyes: {m['args']}")
+            return self.send({"reply": m["call"], "ok": True, "text": json.dumps(json.loads(m["args"])["on"])})
         try:
             text, ok = self.kin.call(m["name"], **json.loads(m["args"] or "{}")), True
         except Exception as e:     # the page hears the door failed, as in the app

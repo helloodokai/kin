@@ -1,0 +1,111 @@
+{
+ "steps": [
+  {
+   "js": "const id = Number(await vow.put('app', JSON.stringify({ title: 'Sound meter', html: \"<!doctype html><html class=\\\"sheet\\\"><body><h2>Sound meter</h2><p id=\\\"s\\\">waiting</p><script>\\nconst out = {}; const keep = (k, v) => { out[k] = v; kin.save(out); document.getElementById(\\\"s\\\").textContent = JSON.stringify(out); };\\n(async () => {\\n  const heard = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false } });\\n  const ctx = new AudioContext(), an = ctx.createAnalyser(), b = new Float32Array(an.fftSize);\\n  ctx.createMediaStreamSource(heard).connect(an); await ctx.resume();\\n  await new Promise(r => setTimeout(r, 1500));\\n  let gaps = 0, most = 0;\\n  for (let i = 0; i < 20; i++) { an.getFloatTimeDomainData(b); const rms = Math.sqrt(b.reduce((s, v) => s + v * v, 0) / b.length); most = Math.max(most, rms); if (rms < .15) gaps++; await new Promise(r => setTimeout(r, 50)); }\\n  keep(\\\"level\\\", most); keep(\\\"gaps\\\", gaps);\\n  heard.getTracks()[0].stop(); keep(\\\"stopped\\\", heard.getTracks()[0].readyState);\\n  const v = document.createElement(\\\"video\\\"); v.muted = true; v.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });\\n  document.body.append(v); await v.play(); await new Promise(r => setTimeout(r, 600));\\n  const c = document.createElement(\\\"canvas\\\"); c.width = c.height = 8; const x = c.getContext(\\\"2d\\\"); x.drawImage(v, 0, 0, 8, 8);\\n  keep(\\\"seen\\\", [...x.getImageData(4, 4, 1, 1).data].slice(0, 3)); keep(\\\"width\\\", v.videoWidth);\\n  const page = await fetch(\\\"https://example.com/\\\"); keep(\\\"site\\\", [page.status, (await page.text()).includes(\\\"Example Domain\\\")]);\\n  const pic = await (await fetch(\\\"https://raw.githubusercontent.com/helloodokai/kin/main/icon.png\\\")).blob(); keep(\\\"picture\\\", (await createImageBitmap(pic)).width);\\n  keep(\\\"thought\\\", await kin.think(\\\"Answer with the one word: blue\\\"));\\n  await kin.ask(\\\"What is 7 times 8?\\\").then((r) => keep(\\\"kin\\\", r), (e) => keep(\\\"kin\\\", \\\"no: \\\" + e.message));\\n  await fetch(\\\"https://no.example.org/x\\\").then(() => keep(\\\"no\\\", false), (e) => keep(\\\"no\\\", e.message));\\n})().catch((e) => keep(\\\"wrong\\\", String(e)));\\n</script></body></html>\" }))); if (!id) throw new Error('not kept');\nBlocks.show({ kind: 'html' }, await vow.read_doc(id).then(JSON.parse));\n",
+   "proves": "ADR 0059: an app asks for the microphone by the browser's own call, and kin asks them"
+  },
+  {
+   "wait": 3,
+   "screen": [
+    "Sound meter wants to use the microphone. Shall I let it?"
+   ],
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind='lent'"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 5,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.level') BETWEEN 0.25 AND 0.45",
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.gaps') < 3",
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.stopped') = 'ended'"
+   ],
+   "screen": [
+    "use the camera"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 5,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.seen[0]') > 150 AND json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.width') = 320"
+   ],
+   "screen": [
+    "reach example.com, and could send there what you put in it"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 3,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.site[1]')"
+   ],
+   "screen": [
+    "reach raw.githubusercontent.com"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 4,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.picture') > 100"
+   ],
+   "screen": [
+    "ask the model I think with"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 12,
+   "store": [
+    "SELECT lower(json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.thought')) LIKE '%blue%'"
+   ],
+   "screen": [
+    "asks me to: “What is 7 times 8?”"
+   ]
+  },
+  {
+   "tap_text": "Yes, do it"
+  },
+  {
+   "wait": 6,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.kin') LIKE '%56%'"
+   ],
+   "screen": [
+    "reach no.example.org"
+   ]
+  },
+  {
+   "tap_text": "Not now"
+  },
+  {
+   "wait": 2,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.no') LIKE 'The person did not want%'",
+    "SELECT count(*) = 5 FROM docs WHERE kind='lent'"
+   ],
+   "not_screen": [
+    "Shall I let it"
+   ]
+  },
+  {
+   "js": "Made.close();",
+   "see": "the app gone, and the camera let go"
+  },
+  {
+   "wait": 2
+  }
+ ]
+}

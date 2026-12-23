@@ -9,7 +9,7 @@ const Page = (() => {
     addEventListener("error", (e) => say((e.message || "error") + (e.lineno ? ` (line ${e.lineno})` : "")));
     addEventListener("unhandledrejection", (e) => say(e.reason));
     // what the frame's own rules refuse says nothing either, and a page whose scripts never ran looks still and well
-    addEventListener("securitypolicyviolation", (e) => say(`the page may not reach ${e.blockedURI || "that"} (${e.effectiveDirective}): it has no web of its own, only what it holds and what kin gives it`));
+    addEventListener("securitypolicyviolation", (e) => say(`the page may not reach ${e.blockedURI || "that"} (${e.effectiveDirective}): an address cannot be loaded straight into the page. Get it with fetch(), which asks the person, and use what comes: a picture or a sound as a blob`));
     const heard = console.error;
     console.error = (...a) => { say(a.map(String).join(" ")); heard.apply(console, a); };
     for (const G of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
@@ -161,6 +161,101 @@ const Page = (() => {
       if (k === "pointerdown" || k === "keydown") parent.postMessage({ used: true }, "*");
       if (Date.now() - last > 1000) { last = Date.now(); parent.postMessage({ here: [e.clientX || 0, e.clientY || 0] }, "*"); }
     }, { passive: true });
+  }
+
+  // what any web page can use, which here is lent by kin on the person's yes (lend.js): the microphone and the camera by
+  // getUserMedia, any site by fetch, a notification, the clipboard, the model kin thinks with, and kin itself
+  function borrow() {
+    const waits = new Map();
+    let last = 0;
+    const ask = (m, piece, moved = []) => new Promise((done, not) => {
+      const n = ++last;
+      waits.set(n, { done: (r) => (r.no ? not(new DOMException(r.no, "NotAllowedError")) : done({ ...r, n })), piece });
+      parent.postMessage({ ...m, n }, "*", moved);
+    });
+    addEventListener("message", (e) => {
+      const w = e.source === parent && e.data && waits.get(e.data.lent);
+      if (!w) return;
+      if (e.data.sound || e.data.frame) return w.piece && w.piece(e.data);
+      if (!w.piece || e.data.no) waits.delete(e.data.lent);
+      w.done(e.data);
+    });
+    // a track that goes back to kin when it is stopped
+    const track = (t, n, over) => {
+      const stop = t.stop.bind(t);
+      t.stop = () => { if (!waits.delete(n)) return; stop(); over(); parent.postMessage({ unlend: n }, "*"); };
+      return t;
+    };
+    const sound = async (how) => {
+      const ctx = new AudioContext(), to = ctx.createMediaStreamDestination(), play = (samples, rate) => {
+        const b = ctx.createBuffer(1, samples.length, rate), s = ctx.createBufferSource();
+        b.copyToChannel(samples, 0); s.buffer = b; s.connect(to);
+        // a little behind, so pieces that come unevenly join without a gap; never left far behind
+        if (at < ctx.currentTime || at > ctx.currentTime + .3) at = ctx.currentTime + .05;
+        s.start(at); at += b.duration;
+      };
+      let at = 0, tone = 0;
+      const pick = {};
+      for (const k of ["echoCancellation", "noiseSuppression", "autoGainControl"]) if (how && typeof how[k] === "boolean") pick[k] = how[k];
+      try {
+        const r = await ask({ lend: "microphone", how: Object.keys(pick).length ? pick : true }, (p) => play(p.sound, p.rate));
+        // a page only being tried hears a quiet hum
+        if (r.pretend) tone = setInterval(() => play(Float32Array.from({ length: 1024 }, (_, i) => Math.sin(i * 2 * Math.PI * 9 / 1024) * .1), 48000), 21);
+        ctx.resume();
+        return track(to.stream.getAudioTracks()[0], r.n, () => { clearInterval(tone); ctx.close(); });
+      } catch (e) { ctx.close(); throw e; }
+    };
+    const sight = async () => {
+      const c = document.createElement("canvas"), x = c.getContext("2d");
+      c.width = 1280; c.height = 960;
+      let shown, first = new Promise((r) => { shown = r; }), turn = 0;
+      const draw = (f) => { if (c.width !== f.width || c.height !== f.height) { c.width = f.width; c.height = f.height; } x.drawImage(f, 0, 0); f.close(); shown(); };
+      const r = await ask({ lend: "camera" }, (p) => draw(p.frame));
+      if (r.pretend) { turn = setInterval(() => { x.fillStyle = `hsl(${Date.now() / 20 % 360} 40% 50%)`; x.fillRect(0, 0, c.width, c.height); }, 50); shown(); }
+      // a camera that never gives a picture is not waited for for ever
+      await Promise.race([first, new Promise((r) => setTimeout(r, 6000))]);
+      return track(c.captureStream(30).getVideoTracks()[0], r.n, () => clearInterval(turn));
+    };
+    const media = {
+      getUserMedia: async (c) => {
+        if (!c || !c.audio && !c.video) throw new TypeError("getUserMedia needs audio or video");
+        const got = [];
+        try {
+          if (c.audio) got.push(await sound(c.audio));
+          if (c.video) got.push(await sight());
+        } catch (e) { for (const t of got) t.stop(); throw e; }
+        return new MediaStream(got);
+      },
+      enumerateDevices: async () => [["audioinput", "Microphone"], ["videoinput", "Camera"]].map(([kind, label]) => ({ kind, label, deviceId: "default", groupId: "" })),
+      getSupportedConstraints: () => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }),
+      addEventListener() {}, removeEventListener() {},
+    };
+    Object.defineProperty(navigator, "mediaDevices", { value: media, configurable: true });
+
+    // any site, by fetch as ever. What a page holds itself (blob:, data:) never leaves it
+    const own = window.fetch.bind(window);
+    const text = (b) => { let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
+    window.fetch = async (to, o) => {
+      if (!/^https?:/i.test(to instanceof Request ? to.url : String(to))) return own(to, o);
+      const q = new Request(to, o), sent = q.method === "GET" || q.method === "HEAD" ? "" : text(new Uint8Array(await q.arrayBuffer()));
+      const r = await ask({ lend: "web", method: q.method, url: q.url, headers: [...q.headers], body: sent }).catch((e) => { throw new TypeError(e.message); });
+      const bytes = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0));
+      return new Response([101, 204, 205, 304].includes(r.status) ? null : bytes, { status: Math.min(599, Math.max(200, r.status)), headers: r.type ? { "content-type": r.type } : {} });
+    };
+
+    // copying, on a press, as the frame can do for itself
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async (words) => {
+        const put = (e) => { e.clipboardData.setData("text/plain", String(words)); e.preventDefault(); };
+        document.addEventListener("copy", put, { once: true });
+        const ok = document.execCommand("copy");
+        document.removeEventListener("copy", put);
+        if (!ok) throw new DOMException("Copying needs a press", "NotAllowedError");
+      },
+    } });
+
+    const said = (lend) => (words) => ask({ lend, words: String(words) }).then((r) => r.value);
+    Object.assign(window.kin, { notify: said("notices"), think: said("model"), ask: said("kin") });
   }
 
   // the page's own scripts, each opened as a file of the frame's own: a sealed frame hears only "Script error." of what
@@ -412,6 +507,6 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
     return [...used.filter((n) => Libs[n]).map((n) => `(${Libs[n]})()`), ...(await theirs(named(html))).flat()].map((s) => `<script>${s}</` + "script>").join("");
   };
   const text = (f) => `(${f})();`;
-  return { probe: text(probe), open: text(open), kit: text(kit), opened, guarded, libs, named };
+  return { probe: text(probe), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };
 })();
 const Libs = {};

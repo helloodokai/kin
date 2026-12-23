@@ -586,6 +586,8 @@ pub fn doing(a: str) -> str
   example doing("{\"action\": \"look\"}") == "Looking at your screen"
   example doing("{\"action\": \"folder\", \"folder\": \"Desktop\"}") == "Looking in Desktop"
   example doing("{\"action\": \"go\", \"app\": \"Google Chrome\", \"url\": \"https://www.netflix.com/search?q=documentary\"}") == "Opening Netflix"
+  example doing("{\"action\": \"press\", \"app\": \"Spotify\", \"name\": \"Play\"}") == "Pressing Play in Spotify"
+  example doing("{\"action\": \"make\", \"title\": \"Tide clock\"}") == "Making Tide clock"
   example doing("{\"action\": \"fill\", \"app\": \"Spotify\", \"name\": \"Search\", \"text\": \"Bowie\"}") == "Searching in Spotify"
 {
     let k = json_str(a, "action", "");
@@ -604,7 +606,9 @@ pub fn doing(a: str) -> str
     if k == "launch" { return f"Opening {json_str(a, "app", "").trim()}"; }
     if k == "go" { return f"Opening {service_name(url_host(json_str(a, "url", "")))}"; }
     if k == "fill" { return f"Searching in {json_str(a, "app", "").trim()}"; }
-    if k == "press" or k == "scroll" or k == "keys" { return f"Working in {json_str(a, "app", "").trim()}"; }
+    if k == "press" { return f"Pressing {first_words(json_str(a, "name", ""), 5)} in {json_str(a, "app", "").trim()}"; }
+    if k == "make" { return f"Making {json_str(a, "title", "").trim()}"; }
+    if k == "scroll" or k == "keys" { return f"Working in {json_str(a, "app", "").trim()}"; }
     if k == "put" { return "Writing it down"; }
     if k == "save" { return "Saving it"; }
     if k == "grow" { return "Learning to do this"; }

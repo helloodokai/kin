@@ -5828,7 +5828,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     if k == "make" {
         t.jobs = list_of([start_making(d, t.outcome, t.now, a)]);
         t.held = a;
-        return waiting_on(f"Making {json_str(a, "title", "")}", k, t.jobs);
+        return waiting_on(doing(a), k, t.jobs);
     }
     if is_block(a) and k != "ask" {
         let shown = if k == "show" and json_str(a, "show_kind", "") == "table" { json_i64(a, "doc", 0) } else { 0 };

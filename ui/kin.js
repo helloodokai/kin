@@ -108,8 +108,8 @@ async function go(input, picture = "", before = []) {
   stage.classList.add("out");
   // kin takes it at once: it hears and starts thinking in the same frame, while the last answer fades
   if (input.text) kin.hear(input.text);
-  clearTimeout(held.next); held = { state: "thinking", at: performance.now(), next: 0 };
-  kin.set("thinking");
+  kin.beat();
+  Doing.begin();
   await wait(FADE);
   if (over()) return STOPPED;
   stage.replaceChildren();
@@ -118,8 +118,6 @@ async function go(input, picture = "", before = []) {
   const top = document.getElementById("thread").getBoundingClientRect();
   if (inFront()) aside(); else kin.to(innerWidth / 2, top.bottom + 110);
   let blocks;
-  // a model on this Mac that has only just woken reads kin's own words first: they are told why this one is slow
-  const slow = cold && setTimeout(() => note(WAKING), 2000);
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
     blocks = await asking;
@@ -141,15 +139,14 @@ async function go(input, picture = "", before = []) {
         const id = Number(await vow.send_away());
         if (id) { away(id, last); blocks = []; break; }
       }
-      note(last.type === "signin" ? `${last.text}, or click here to stop waiting` : cold ? WAKING : last.text);
+      Doing.step(last);
       if (withApp && last.level !== undefined) { kin.pointAcross(null); kin.ripple(innerHeight * last.level / 100); }
-      steady(last.type === "signin" ? "waiting" : moving(last.doing));
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
       if (last.type === "signin") { signing = true; document.body.classList.add("signing"); window.open(last.url); }
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
+        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
@@ -165,11 +162,10 @@ async function go(input, picture = "", before = []) {
   } catch (e) {
     blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
   }
-  clearTimeout(slow);
   if (over()) return STOPPED;
   cold = false;
   onIt = false;
-  note("");
+  Doing.over();
   // what they asked for since is next, and kin goes straight on to it; a question of kin's they went past goes
   const shown = [...before, ...blocks];
   if (upNext) {
@@ -196,7 +192,7 @@ function stopWork() {
     if (own) {
       for (const w of [...waiters]) w(null);
       clearLive();
-      note("");
+      Doing.over();
       present(STOPPED);
     }
   }
@@ -1369,15 +1365,25 @@ function clearLive() {
 }
 
 // the words under kin cross-fade from one step to the next
-let told = Promise.resolve();
+let told = Promise.resolve(), newest = "";
 // what kin is doing now, in the thread under the gist; one note at a time, each forming as the last dissolves
 function note(text) {
+  newest = text;
   told = told.then(async () => {
+    if (text !== newest) return;   // kin is past that already: only what it is doing now is said
     const was = noteEl.textContent.replaceAll("\u00a0", " ");   // the letters stand apart with hard spaces
     if (was === text) return;
     // a number counting up: only the figures that changed form again
     if (text && was.replace(/\d/g, "0") === text.replace(/\d/g, "0")) {
       letters(text).forEach((l, i) => { if (was[i] !== text[i]) { l.style.setProperty("--i", 0); noteEl.children[i].replaceWith(l); } });
+      return;
+    }
+    // the same words with more after them, or another end: only the end forms again
+    let same = 0;
+    while (same < text.length && was[same] === text[same]) same++;
+    if (same >= 12) {
+      while (noteEl.children.length > same) noteEl.lastElementChild.remove();
+      noteEl.append(...letters(text).slice(same).map((l, i) => { l.style.setProperty("--i", i); return l; }));
       return;
     }
     if (was) { noteEl.classList.add("go"); await wait(600); }
@@ -2365,22 +2371,107 @@ function lookedOver() {
 
 // the work's motion, held a moment: a step that comes quickly after another does not reshape the flock at once, so a
 // run of quick steps reads as one calm piece of work, never a flicker of shapes
-const HOLD = 2400;
-let held = { state: "", at: 0, next: 0 };
-function steady(state) {
+const HOLD = 1400;
+let held = { state: "", picture: "", at: 0, next: 0 };
+function steady(state, picture = "") {
   clearTimeout(held.next);
   const wait = held.at + HOLD - performance.now();
-  if (state === held.state) return;
-  if (wait <= 0) { held = { state, at: performance.now(), next: 0 }; kin.set(state); return; }
-  held.next = setTimeout(() => { if (document.body.classList.contains("busy")) steady(state); }, wait);
+  if (state === held.state && picture === held.picture) return;
+  if (wait <= 0) { held = { state, picture, at: performance.now(), next: 0 }; kin.set(state); signals(picture); return; }
+  held.next = setTimeout(() => { if (document.body.classList.contains("busy")) steady(state, picture); }, wait);
 }
+
+// the signal: the whole flock becomes a picture of what kin is doing now, with a knot of motes under it for each step
+// finished. In an app it is the app's own mark. Each picture's places are kept, by name
+const PICTURES = { search: "search", fetch: "globe", go: "globe", read: "page", find: "page", look: "screen", folder: "folder",
+  put: "pencil", save: "save", make: "hammer", grow: "sprout", use: "hammer", remember: "clock", wait: "glass" };
+const placesOf = new Map();
+async function placesFor(picture) {
+  if (!placesOf.has(picture)) {
+    const inApp = picture.startsWith("app:"), icon = inApp ? await iconOf(picture.slice(4)) : null, own = icon ? Formations.signalMark(icon) : [];
+    placesOf.set(picture, own.length ? own : Formations.signal(inApp ? "screen" : picture));
+  }
+  return placesOf.get(picture);
+}
+let pictured = "";
+async function signals(picture) {
+  pictured = picture;
+  if (!picture) return kin.signal(null);
+  const places = await placesFor(picture);
+  if (pictured !== picture) return;
+  const size = inFront() ? 0.45 : 1;   // over an app the flock has only the strip along its foot
+  kin.signal(places.map(([x, y]) => [x * size, y * size]), Doing.done, size);
+}
+
+// what kin is doing now, told three ways at once: the note's words, the flock's motion and its signal. A step is told
+// the moment kin has chosen it, not when it is over; while kin makes up its mind it says what about; and a wait that
+// grows says how long it has been. Quick questions are answered before any of it is needed
+const Doing = (() => {
+  const MULLS = 700, COUNTS = 10000, EVERY = 5000, IN_APP = 4000;
+  // what kin thinks about after a step, by what the step was
+  const AFTER = { search: "Going through what I found", fetch: "Going through what I read", read: "Going through what I read", folder: "Going through what is there",
+    look: "Taking in what is on screen", put: "Checking it over", save: "Checking it over", make: "Checking it over", retry: "Trying another way" };
+  const ACTS = ["go", "launch", "fill", "press", "scroll", "keys"];
+  let text = "", soFar = "", since = 0, last = "", inApp = "", first = 0, beat = 0;
+  const seconds = (ms) => { const n = Math.floor(ms / EVERY) * EVERY / 1000; return n < 60 ? `${n} s` : `${Math.floor(n / 60)} min${n % 60 ? ` ${n % 60} s` : ""}`; };
+  function tell() {
+    const been = performance.now() - since;
+    note([text, soFar, text && ACTS.includes(last) && been > IN_APP ? "I wait while you use the Mac" : "", text && been >= COUNTS ? seconds(been) : ""].filter(Boolean).join(" · "));
+  }
+  function say(words) {
+    if (words !== text) { text = words; soFar = ""; since = performance.now(); }
+    clearInterval(beat);
+    if (words) beat = setInterval(tell, 1000);
+    tell();
+  }
+  // a step told ahead named its app; the same step coming back is still in it
+  function show(doing, app = doing === last ? inApp : "") {
+    last = doing; inApp = app;
+    steady(moving(doing), app ? `app:${app}` : PICTURES[doing] || (api.done ? "thinking" : ""));
+  }
+  function stop() { clearTimeout(first); clearInterval(beat); }
+  const api = {
+    done: 0,
+    begin() {
+      stop();
+      api.done = 0; text = soFar = last = ""; since = performance.now();
+      clearTimeout(held.next); held = { state: "", picture: "", at: 0, next: 0 };
+      steady("thinking");
+      held.at = 0;   // the first thing it does is shown at once
+      first = setTimeout(() => { if (!text) say(cold ? WAKING : "Working out what you need"); }, MULLS);
+    },
+    // a step as it comes back from kin: waiting on something, or done
+    step(b) {
+      if (b.type === "signin") { say(`${b.text}, or click here to stop waiting`); return show("wait"); }
+      const waits = b.jobs && b.jobs.length, thinks = b.doing === "think" || b.doing === "retry";
+      if (!waits && !thinks && b.doing !== "wait") { api.done++; kin.beat(0.2); signals(held.picture); }
+      if (b.doing === "think") {
+        const was = last;
+        if (was) say(AFTER[was] || "Working out what is next");
+        show("think");
+        last = was;
+        return;
+      }
+      say(b.text || text);
+      show(b.doing, b.app);
+    },
+    // news while it waits: what the model has chosen to do, how much is written, or its answer forming, which needs no words
+    heard(m) {
+      if (m.doing) { say(m.text); show(m.doing, m.app); }
+      if (m.so_far) { soFar = m.so_far; tell(); }
+      if (m.saying) { stop(); say(""); steady("thinking"); }
+    },
+    over() { stop(); text = soFar = ""; note(""); signals(""); clearTimeout(held.next); },
+  };
+  return api;
+})();
 
 function moving(doing) {
   if (doing === "remember") return "remembering";
   if (doing === "wait") return "waiting";
-  if (doing === "search" || doing === "fetch") return "reaching";
-  if (doing === "read" || doing === "find" || doing === "look") return "reading";
-  if (["put", "make", "grow", "use", "save"].includes(doing)) return "making";
+  if (["search", "fetch", "go", "launch"].includes(doing)) return "reaching";
+  if (["read", "find", "look", "folder", "scroll"].includes(doing)) return "reading";
+  if (["put", "make", "grow", "use", "save", "fill", "press", "keys"].includes(doing)) return "making";
   return "thinking";
 }
 

@@ -1,5 +1,5 @@
 """Talk to kin's doors the way the app page does: `vowc run main.vow --mcp` on stdio, one call at a time."""
-import json, os, shutil, subprocess, tempfile, threading
+import json, os, queue, shutil, subprocess, tempfile, threading
 import spend
 from pathlib import Path
 
@@ -66,6 +66,8 @@ class Doors:
                                      text=True, bufsize=1, start_new_session=True)
         self.lock, self.next = threading.Lock(), 0
         self.on_news = None     # on_news(text): kin's news to the page (page_send), as it comes
+        self.replies = queue.Queue()
+        threading.Thread(target=self.read, daemon=True).start()
         self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                 "clientInfo": {"name": "kin-bench", "version": "0"}})
         self.tools = {t["name"]: list(t["inputSchema"].get("properties", {})) for t in self.rpc("tools/list", {})["result"]["tools"]}
@@ -76,18 +78,28 @@ class Doors:
             self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.next, "method": method, "params": params}) + "\n")
             self.proc.stdin.flush()
             while True:
-                line = self.proc.stdout.readline()
-                if not line:
+                m = self.replies.get()
+                if m is None:
+                    self.replies.put(None)     # it has stopped for every call after this one too
                     why = (self.dir / "stderr.txt").read_text().replace("\n", " ")[-1500:]
                     raise RuntimeError(f"kin's door server stopped: {why}")
-                try:
-                    m = json.loads(line)
-                except ValueError:
-                    continue
                 if m.get("id") == self.next:
                     return m
-                if self.on_news and m.get("method") == "notifications/message" and m.get("params", {}).get("logger") == "page_send":
+
+    def read(self):
+        """Every line kin writes, the moment it comes: its news goes to the page, as in the app, and a reply to the
+        call waiting for it (read only between calls, news sat in a buffer until kin next wrote, up to a minute)."""
+        for line in self.proc.stdout:
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if m.get("method") == "notifications/message":
+                if self.on_news and m.get("params", {}).get("logger") == "page_send":
                     self.on_news(m["params"]["data"])
+            elif "id" in m:
+                self.replies.put(m)
+        self.replies.put(None)
 
     def call(self, door, **args):
         r = self.rpc("tools/call", {"name": door, "arguments": args})
@@ -102,9 +114,6 @@ class Doors:
         import sqlite3, time
         began = time.time()
         while jobs and time.time() - began < limit:
-            # as the page does, hear kin's news while it works: unread, it fills the pipe (a long answer streams the
-            # whole answer so far with every piece) and kin stops, mid-write, until the wait runs out
-            self.hear()
             db = sqlite3.connect(self.dir / "kin.db")
             left = [j for j in jobs if db.execute("SELECT 1 FROM docs WHERE kind = 'job' AND json_extract(body, '$.job') = ? "
                                                   "AND NOT json_extract(body, '$.done')", (j,)).fetchone()]
@@ -120,7 +129,6 @@ class Doors:
         if self.answered:
             self.answered.set()
         while time.time() - began < limit:
-            self.hear()
             db = sqlite3.connect(self.dir / "kin.db")
             left = db.execute("SELECT 1 FROM docs WHERE kind = 'settling' AND json_extract(body, '$.state') = ''").fetchone()
             db.close()
@@ -129,21 +137,6 @@ class Doors:
             time.sleep(0.05)
         if self.answered:
             self.answered.clear()
-
-    def hear(self):
-        """Read kin's news waiting on its pipe, between calls (unread, it fills the pipe and kin stops mid-write)."""
-        import select
-        with self.lock:
-            while select.select([self.proc.stdout], [], [], 0)[0]:
-                line = self.proc.stdout.readline()
-                if not line:
-                    break
-                try:
-                    m = json.loads(line)
-                except ValueError:
-                    continue
-                if self.on_news and m.get("method") == "notifications/message" and m.get("params", {}).get("logger") == "page_send":
-                    self.on_news(m["params"]["data"])
 
     def keep_minute(self, now):
         """One minute of kin's keeper at `now` (YYYY-MM-DDTHH:MM): what it would tell, one line each."""

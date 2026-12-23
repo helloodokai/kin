@@ -528,3 +528,64 @@ pub fn day_said(at: str, now: str) -> str uses Alloc
     let words = when_words(at[0..10], now[0..4]);
     return if days < 7 { f"on {words.split(" ")[0]}" } else { f"on {words}" };
 }
+
+// a weekday put beside a date it is not ("4 March, which falls on a Monday"), said with the right one; "" when every
+// one is right. A date with no year is the last one or the next: either's weekday will do
+pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
+  example wrong_weekday("4 March, which falls on a Monday, in 71 days", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
+  example wrong_weekday("Monday the 4th of March", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
+  example wrong_weekday("Thursday 4 March, and Monday 28 December", "2026-12-23") == ""
+  example wrong_weekday("It was Thursday 17 December", "2026-12-23") == ""
+  example wrong_weekday("They married on Saturday 5 June 1967", "2026-12-23") == "5 June 1967 is a Monday, not a Saturday"
+  example wrong_weekday("On Monday I'll remind you about 4 March", "2026-12-23") == ""
+  example wrong_weekday("You may have 31 on Monday", "2026-12-23") == ""
+{
+    if day.len < 10 { return ""; }
+    let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let w = plain_words(text);
+    let this_year = parse_i64(day[0..4], 0);
+    for i in 1..w.len {
+        var m = 0;
+        for k in 0..12 { if w[i] == months[k] or w[i] == months[k][0..3] { m = k + 1; } }
+        if m == 0 { continue; }
+        // the day of the month before it: "4 march", "4th of march"
+        let at = if w[i - 1] == "of" and i > 1 { i - 2 } else { i - 1 };
+        let n = day_number(w[at]);
+        if n == 0 { continue; }
+        // the weekday straight before ("monday 4 march", "monday the 4th"), or after as "a monday"
+        var said = if at > 0 { weekday_of(w[at - 1]) } else { -1 };
+        if said < 0 and at > 1 and w[at - 1] == "the" { said = weekday_of(w[at - 2]); }
+        for j in i + 1..i + 6 {
+            if said < 0 and j + 2 < w.len and among(w[j], "is,on,s,be") and w[j + 1] == "a" { said = weekday_of(w[j + 2]); }
+        }
+        if said < 0 { continue; }
+        let given = if i + 1 < w.len and w[i + 1].len == 4 { parse_i64(w[i + 1], 0) } else { 0 };
+        let next = if on_date(this_year, m, n) < day { this_year + 1 } else { this_year };
+        let year = if given > 1800 { given } else { next };
+        let right = date_weekday(on_date(year, m, n));
+        if said == right or (given <= 1800 and said == date_weekday(on_date(year - 1, m, n))) { continue; }
+        let name = months[m - 1];
+        return f"{n} {name[0..1].to_upper()}{name[1..name.len]} {year} is a {days[right]}, not a {days[said]}";
+    }
+    return "";
+}
+
+fn on_date(y: i64, m: i64, d: i64) -> str uses Alloc
+  example on_date(2027, 3, 4) == "2027-03-04"
+{
+    return f"{y}-{if m < 10 { "0" } else { "" }}{m}-{if d < 10 { "0" } else { "" }}{d}";
+}
+
+// "4", "4th" or "21st" as a day of the month; 0 when it is not one
+fn day_number(word: str) -> i64 uses Alloc
+  example day_number("4th") == 4
+  example day_number("21st") == 21
+  example day_number("40") == 0
+  example day_number("have") == 0
+{
+    let bare = if word.len > 2 and among(word[word.len - 2..word.len], "st,nd,rd,th") { word[0..word.len - 2] } else { word };
+    if bare.len > 2 { return 0; }
+    let n = parse_i64(bare, 0);
+    return if n >= 1 and n <= 31 { n } else { 0 };
+}

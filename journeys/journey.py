@@ -28,7 +28,7 @@ and any step may check, once it is done:
     "not_screen": ["words"]       none of them shown
     "store": ["SQL", ...]         each gives a row whose first value is true
     "flock": "forming" | "attending" | "tending" | "free"
-    "answer": ["words", ...]      each in the answer in the middle (not the thread, edge or pins)
+    "answer": ["words", ...]      each in the answer in the middle (not the thread, edge or pins); "a|b": either is enough
     "not_answer": ["words", ...]  none in the answer
     "page": ["JS expression", ...]   each true in the page
     "probe": ["JS expression", ...]  printed, not checked: to look into a step
@@ -93,7 +93,6 @@ class Page:
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         kin.on_news = lambda t: self.send({"push": t})
         threading.Thread(target=self.read, daemon=True).start()
-        threading.Thread(target=self.hear, daemon=True).start()
 
     def send(self, o):
         with self.out_lock:
@@ -102,12 +101,6 @@ class Page:
                 self.proc.stdin.flush()
             except (BrokenPipeError, ValueError):   # the window has closed: nothing is listening any more
                 pass
-
-    def hear(self):
-        while self.proc.poll() is None:
-            if not self.kin.lock.locked():
-                self.kin.hear()
-            time.sleep(0.05)
 
     def read(self):
         for line in self.proc.stdout:
@@ -286,7 +279,7 @@ def step_check(page, kin, s):
             bad.append(f"this Mac does not show {words!r}: {got[:200]!r}")
     middle = page.js("const s = document.getElementById('stage'); return s ? s.innerText : ''")
     for w in s.get("answer", []):
-        if w.lower() not in middle.lower():
+        if not any(x.strip().lower() in middle.lower() for x in w.split("|")):
             bad.append(f"the answer does not say {w!r}")
     for w in s.get("not_answer", []):
         if w.lower() in middle.lower():
@@ -337,8 +330,9 @@ def main():
                      # every model answer kept beside the report, to look into a step (never replayed)
                      "VOW_MODEL_CASSETTE": str(run / "model.cassette"), "VOW_MODEL_MODE": "record"})
     page = Page(kin, logs)
+    kin.call("set_embed", choice="mac")   # matching by meaning is done on this Mac: a key in the keychain is never spent
     m = json.loads(kin.call("settings"))
-    print(f"kin runs on {m['model']} ({m['provider']}), deciding with {m['decide'] or 'its own model'}", flush=True)
+    print(f"kin runs on {m['model']} ({m['provider']}), deciding with {os.environ.get('JOURNEY_DECIDE') or 'its own model'}", flush=True)
     lines, failed = [f"# {name}", "", "kin's store and log: kin.db, stderr.txt and every model answer (model.cassette) here", "", f"model: {m['model']} ({m['provider']})", ""], 0
     try:
         time.sleep(4)   # the page opens and kin says what it says unasked

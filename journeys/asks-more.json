@@ -1,0 +1,205 @@
+{
+ "steps": [
+  {
+   "say": "the match is on Sunday at 3pm, remind me 15 minutes before",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='event' AND body LIKE '%2026-12-27T15:00%' AND json_extract(body,'$.remind')=15"
+   ]
+  },
+  {
+   "say": "two things: what's the highest mountain in Wales, and start a jobs list with call the plumber on it",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "snowdon|yr wyddfa"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='list' AND body LIKE '%plumber%'"
+   ]
+  },
+  {
+   "say": "what's 17.5% of 1240?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "217"
+   ]
+  },
+  {
+   "say": "draft an email to my landlord asking for the boiler to be fixed",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "boiler"
+   ]
+  },
+  {
+   "say": "make it shorter",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "boiler"
+   ]
+  },
+  {
+   "say": "show me a picture of a kingfisher",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "page": [
+    "document.querySelector('#stage img, #strip img')"
+   ]
+  },
+  {
+   "say": "compare the iPhone 17 and the Pixel 10 cameras in a table",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "page": [
+    "document.querySelector('#stage table')"
+   ]
+  },
+  {
+   "say": "start a 10 minute timer",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='pin'"
+   ]
+  },
+  {
+   "say": "cancel it",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=0 FROM docs WHERE kind='pin'"
+   ]
+  },
+  {
+   "say": "why is the sky blue? one sentence",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "scatter"
+   ]
+  },
+  {
+   "say": "no, it's because it reflects the sea",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "scatter"
+   ]
+  },
+  {
+   "say": "I'm vegetarian by the way",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='about' AND body LIKE '%vegetarian%'"
+   ]
+  },
+  {
+   "say": "suggest a quick dinner for tonight",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "chicken",
+    "beef",
+    "salmon",
+    "tuna",
+    "bacon",
+    "prawn"
+   ]
+  },
+  {
+   "say": "every Monday at 8 tell me what I've got on that week",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='when' AND body LIKE '%T08:00%'"
+   ]
+  },
+  {
+   "say": "tick off the plumber",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='list' AND body LIKE '%plumber%' AND body LIKE '%\"done\": true%' OR kind='list' AND body LIKE '%plumber%' AND body LIKE '%\"done\":true%'"
+   ]
+  },
+  {
+   "say": "what do you know about me?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "vegetarian"
+   ]
+  },
+  {
+   "say": "save that as a markdown file",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ]
+  },
+  {
+   "say": "forget that I'm vegetarian",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=0 FROM docs WHERE kind='about' AND body LIKE '%vegetarian%'"
+   ]
+  }
+ ]
+}

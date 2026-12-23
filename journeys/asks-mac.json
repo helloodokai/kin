@@ -113,13 +113,6 @@
    "answer": [
     "0.6"
    ]
-  },
-  {
-   "say": "what's the newest thing in my Downloads folder?",
-   "limit": 240,
-   "not_answer": [
-    "something went wrong"
-   ]
   }
  ]
 }

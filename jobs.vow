@@ -107,11 +107,31 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     // one written loosely, with bare keys and words ("(action: say, text: \"Canberra.\", feel: calm)")
     let loose = action_of(loose_object(text));
     if loose != "" { return loose; }
+    // a sentence on what it is about to do, then the action written under it: the action is what it meant
+    let led = action_of(action_after_words(text));
+    if led != "" { return led; }
     let said = plain_say(text);
     if said != "" { return said; }
     let p = json_str(j, "about", "");
     if p == "" { return ""; }
     return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
+}
+
+// the action written as words on a line of its own under some prose ("I'll look it up.\n\nfetch: url: https://..."), as
+// JSON; "" when no line begins one. Never a say: those words are the reply itself
+pub fn action_after_words(text: str) -> str uses Alloc
+  example json_str(action_after_words("I'll work it out now.\n\nfetch: url: https://r.example/v1?overview=false"), "action", "") == "fetch"
+  example json_str(action_after_words("I'll work it out now.\n\nfetch: url: https://r.example/v1?overview=false"), "url", "") == "https://r.example/v1?overview=false"
+  example action_after_words("Two things to do:\nput the kettle on\nread a book") == ""
+  example action_after_words("Canberra.") == ""
+{
+    var rest = text;
+    while rest.contains("\n") {
+        rest = rest[rest.find("\n") + 1..rest.len];
+        let a = glued_action(rest);
+        if a != "" and json_str(a, "action", "") != "" and json_str(a, "action", "") != "say" { return a; }
+    }
+    return "";
 }
 
 // an action written as a loose object, in brackets or braces, its keys and some words left bare and its text in
@@ -252,11 +272,13 @@ pub fn glued_action(text: str) -> str uses Alloc
     let keys = json_keys(schema, "properties");
     var t = text.trim();
     var out = "{}";
+    var marked = false;     // "fetch: url: ...": named with its colon, one field is enough to know it by
     // the action's name, when it comes first and runs straight into a field
     for i in 0..json_len(schema, "properties.action.enum") {
         let name = json_str(schema, f"properties.action.enum.{i}", "");
         if name != "" and t.starts_with(name) and glued_key(unled(t[name.len..t.len]), keys) != "" {
             out = set_field(out, "action", json_quote(name));
+            marked = t[name.len..t.len].starts_with(":");
             t = unled(t[name.len..t.len]);
             break;
         }
@@ -334,7 +356,7 @@ pub fn glued_action(text: str) -> str uses Alloc
         out = set_field(out, k, v);
         fields = fields + 1;
     }
-    if fields < 2 { return ""; }
+    if fields < 2 and not marked { return ""; }
     // a note's words given as they are, its title beside them, are its text
     if json_str(out, "kind", "") == "note" and json_str(out, "body", "").starts_with("# ") {
         out = set_field(out, "body", f"{{\"title\": {json_quote(json_str(out, "title", ""))}, \"text\": {json_quote(json_str(out, "body", ""))}}}");
@@ -509,6 +531,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "pin.0.what", "") == "Lisbon weather"
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
   example fitted_action("{\"text\": \"Done, parmesan's off.\", \"type\": \"list\", \"forget\": [14], \"title\": \"Risotto\", \"items\": []}") == ""
+  example json_str(fitted_action("{\"show_kind\": \"text\", \"doc\": 9, \"text\": \"Here it is again.\"}"), "action", "") == "show"
   example json_str(fitted_action("{\"kind\": \"list\", \"doc\": 26, \"body\": {\"title\": \"Risotto\", \"items\": []}, \"text\": \"Parmesan is off.\"}"), "action", "") == "put"
 {
     // pins given as pins, or as an action of their own (pin, unpin), are a say's pin and unpin
@@ -522,6 +545,8 @@ pub fn fitted_action(o: str) -> str uses Alloc
     if not x.trim().starts_with("{") { return ""; }
     // a thing's kind and body with no action is that thing put
     if json_has(x, "kind") and json_has(x, "body") { return action_fit(f"{{\"action\": \"put\", {x.trim()[1..x.trim().len]}"); }
+    // a document and how to show it is that document shown: its words alone would say here it is over nothing
+    if json_i64(x, "doc", 0) > 0 and json_str(x, "show_kind", "") != "" { return action_fit(f"{{\"action\": \"show\", {x.trim()[1..x.trim().len]}"); }
     // a thing's own fields loose in it (title, items, a kind with no body) with no action is a muddled put, not
     // words: ask again
     // a whole list on its own, its title and items and nothing else, is that list put

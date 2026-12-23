@@ -238,7 +238,23 @@ const Page = (() => {
 
   // what a page can draw with, so the maker makes the picture and not the plumbing
   function kit() {
-    const over = (c) => { c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:-1;touch-action:none"; document.body.prepend(c); document.body.style.background = "transparent"; };
+    // what the page itself listens on for the mouse is known, so nothing it uses is ever stepped over
+    const heeds = new WeakSet(), hear = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (kind, ...a) { if (/^(pointer|mouse|touch|click|dblclick|wheel)/.test(kind)) heeds.add(this); return hear.call(this, kind, ...a); };
+    // a picture under the page is there to be turned and pressed, but the page's body, and the empty boxes it lays its
+    // words out with, lie over it and would take the mouse: those as big as the window let it through, and what is in
+    // them is as it was
+    const through = () => {
+      const big = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * .4; };
+      const step = (e) => {
+        if (e !== document.body && (heeds.has(e) || e.onclick || e.onpointerdown || e.onmousedown || /^(CANVAS|SVG|IMG|VIDEO|BUTTON|INPUT|TEXTAREA|SELECT|A|LABEL)$/i.test(e.tagName) || !big(e) || e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) return;
+        const inside = [...e.children].map((c) => [c, getComputedStyle(c).pointerEvents]);
+        if (e.style.pointerEvents !== "none") e.style.pointerEvents = "none";
+        for (const [c, was] of inside) { if (was !== "none" && getComputedStyle(c).pointerEvents === "none") c.style.pointerEvents = was; step(c); }
+      };
+      step(document.body);
+    };
+    const over = (c) => { c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:-1;touch-action:none;pointer-events:auto"; document.body.prepend(c); document.body.style.background = "transparent"; through(); setInterval(through, 600); };
     // draws fewer points while the Mac cannot keep up: slower(ms between frames) says when to
     const pace = () => { let slow = 0; return (gap) => { slow = gap > 24 && gap < 400 ? slow + 1 : Math.max(0, slow - .25); if (slow < 24) return false; slow = 0; return true; }; };
 

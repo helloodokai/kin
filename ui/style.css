@@ -55,6 +55,8 @@ header { height: 28px; flex: none; }
 /* --foot: how far up the window the line they type reaches, as it is now (kin.js measures it), with the strip of
    pictures standing on it when there is one. What sits above starts from it */
 @property --foot { syntax: "<length>"; inherits: true; initial-value: 96px; }
+/* --said: how much of an app's foot what kin says over it takes (kin.js measures it); the app gives it up in a glide */
+@property --said { syntax: "<length>"; inherits: true; initial-value: 0px; }
 main { --foot: var(--line-top, 96px); }
 body.pictures main { --foot: calc(var(--line-top, 96px) + 90px); }
 /* --edge-l, --edge-r: where the cues and the pins end, as they are now (kin.js measures them), so an answer can use all
@@ -187,7 +189,7 @@ iframe.app.unseen { opacity: 0; pointer-events: none; }
    pins, the footprints and the guesses go until it is closed. A scene goes edge to edge; a sheet stands in the middle,
    as tall as it needs, scrolling under the line */
 #scene { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
-#scene > div { position: absolute; inset: 0; opacity: 1; transition: opacity .9s ease;
+#scene > div { position: absolute; inset: 0; opacity: 1; transition: opacity .9s ease, --said .45s ease;
   -webkit-mask-image: var(--under); mask-image: var(--under);
   --under: linear-gradient(to top, transparent calc(var(--clear, 0px) + var(--said, 0px)), #000 calc(var(--clear, 0px) + var(--said, 0px) + var(--soften, 0px))); }
 #scene > div.sheet { --clear: var(--foot); --soften: 54px; pointer-events: auto; overflow-y: auto; display: grid; padding: 88px 48px calc(var(--foot) + 60px); }

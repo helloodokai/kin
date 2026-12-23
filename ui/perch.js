@@ -8,9 +8,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // the line is as tall as its words, never shorter than its own least
 const fitLine = () => { $("ask").style.height = "0px"; $("ask").style.height = `${$("ask").scrollHeight}px`; };
 
+// what the first line says while they talk with kin
+const VOICE = { starting: "kin is getting ready to listen", listening: "kin is listening", hearing: "kin hears you", speaking: "kin is speaking" };
 function show(p) {
-  $("state").textContent = p.blind ? "kin can't see the screen"
-    : p.watching ? "kin is watching" : p.until ? `kin is paused until ${p.until}` : "kin is paused";
+  const voice = p.voice || "off";
+  $("voice").setAttribute("aria-pressed", String(voice !== "off"));
+  label($("voice"), voice === "off" ? "Talk with kin" : "Stop talking");
+  $("state").textContent = VOICE[voice] || p.voice_why || (p.blind ? "kin can't see the screen"
+    : p.watching ? "kin is watching" : p.until ? `kin is paused until ${p.until}` : "kin is paused");
   $("pause").hidden = !p.watching;
   $("stop").hidden = !p.watching;
   $("resume").hidden = p.watching;
@@ -131,6 +136,12 @@ $("clear").onclick = clear;
 
 // a press shows its outcome at once; kin's own answer follows and has the last word
 const shown = () => ({ watching: $("resume").hidden, offer: $("offered").textContent });
+// kin's window holds the call, so it goes on with the perch closed and kin's window hidden (ADR 0055)
+$("voice").onclick = () => {
+  const on = $("voice").getAttribute("aria-pressed") !== "true";
+  show({ ...shown(), voice: on ? "starting" : "off" });
+  vow.perch_voice(on);
+};
 $("pause").onclick = async () => { show({ ...shown(), watching: false }); show(JSON.parse(await vow.pause_watching(60))); };
 $("stop").onclick = async () => { show({ ...shown(), watching: false }); show(JSON.parse(await vow.pause_watching(0))); };
 $("resume").onclick = async () => { show({ ...shown(), watching: true }); show(JSON.parse(await vow.resume_watching())); };

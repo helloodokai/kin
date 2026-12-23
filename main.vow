@@ -121,6 +121,27 @@ pub fn perch() -> str uses Db, Clock {
     return perch_state(st, now_local());
 }
 
+// voice turned on or off from the perch: kin's window holds the call, open or hidden, and says back how it goes
+pub fn perch_voice(on: bool) -> bool uses Ui {
+    tell(f"{{\"voice\": {if on { "true" } else { "false" }}}}");
+    return on;
+}
+
+// how the voice call is now, for the perch: off, starting, listening, hearing or speaking, and why it would not start
+pub fn voice_is(state: str, why: str) -> bool uses Db {
+    let d = open();
+    save_watch(d, set_field(set_field(watch_state(d), "voice", json_quote(state)), "voice_why", json_quote(clip(why, 160))));
+    db_close(d);
+    return true;
+}
+
+// the window they are talking to kin from, when that is not kin's own: "Safari, How tides work"; "" with none
+pub fn talking_from() -> str uses Screen {
+    let ws = windows();
+    let i = their_window(ws);
+    return if i < 0 { "" } else { clip(f"{json_str(ws, f"{i}.app", "")}, {json_str(ws, f"{i}.title", "")}", 120) };
+}
+
 // watching paused for this many minutes (0: until they resume)
 pub fn pause_watching(minutes: i64) -> str uses Db, Clock {
     let d = open();
@@ -5100,6 +5121,9 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
         let window = clip(json_str(input, "window", ""), 120);
         noted(t, f"they asked from the menu bar about the window in front of them, {window}: you can see it now, the picture is gone after this turn. What they ask about is in it (this email, this page); anything to put into that app (a reply, a sentence) is said in full, never typed unless they ask");
     }
+    // said aloud from another app (ADR 0055): "this" is most likely there, and kin reads it only when it needs to
+    let from = clip(json_str(input, "talking_from", ""), 120);
+    if from != "" { noted(t, f"they said this aloud, with {from} in front of them. When it is about what is there (this page, this email, it, here), look first; most things they say are not about it. Your answer is heard, not read: keep it short"); }
     // side by side with an app (ADR 0054), what they ask is most likely about it, so its window is read with every ask
     let with = if typed != "" and read == "" and seen == 0 and not typed.starts_with("(") and t.pin == "" and not json_bool(input, "blank", false) { with_now(d) } else { "" };
     if with != "" and not read_window(t, with, f"you and they are working side by side with {with}: this, it and here mean what is in its window. What they ask that is about it, or that it does, you do there, with app {with}, going straight on step by step until it is done: they said yes to that, and only what sends, posts, buys or deletes is asked first (that happens by itself); anything plainly about something else you answer as you would") {

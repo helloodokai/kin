@@ -48,6 +48,10 @@
   button svg { width: var(--icon); height: var(--icon); }
   button:hover, button:focus-visible { color: var(--ink); background: color-mix(in srgb, var(--line) 55%, transparent); }
   button.lead { color: var(--ink); }
+  /* while kin listens the mic's capsule is full: ink, so it is told from the others at a glance */
+  #voice[aria-pressed="true"] { color: var(--ink); }
+  #voice rect { fill: transparent; transition: fill var(--fade) ease; }
+  #voice[aria-pressed="true"] rect { fill: currentColor; }
   button::after { content: attr(aria-label); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
     white-space: nowrap; font-size: 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
     padding: 3px 8px; opacity: 0; filter: blur(4px); pointer-events: none; transition: opacity .25s ease .35s, filter .25s ease .35s; }
@@ -85,6 +89,7 @@
   <button id="stop" aria-label="Pause until I say"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg></button>
   <button id="resume" class="start" aria-label="Watch again" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></button>
   <span class="gap"></span>
+  <button id="voice" aria-label="Talk with kin" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12.25" rx="3.5"/><path d="M4.75 11a7.25 7.25 0 0 0 14.5 0M12 18.25V22"/></svg></button>
   <button id="with" class="lead" aria-label="Work with it" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16"/><path d="M5.500 10.500v3"/></svg></button>
   <button id="open" class="end" aria-label="Open kin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg></button>
 </nav>

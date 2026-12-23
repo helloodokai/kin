@@ -4,7 +4,7 @@
 // composer and the edges, and the room takes on its shade; a sheet (something to work with) sits in the answer.
 const Made = (() => {
   const FIRST = 1100, SECOND = 2600;   // when the page is asked how it goes, and when it is looked at
-  const REPAIRS = 3, LOOKS = 3;        // times it is put right, and looked over, at most
+  const REPAIRS = 5, LOOKS = 3;        // times it is put right, and looked over, at most
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const layer = document.getElementById("scene");
   let say = () => {}, hear = async () => {}, formed = () => {}, mine = 0, making = 0;
@@ -51,7 +51,7 @@ const Made = (() => {
       f.classList.add("unseen");
       f.scene = isScene(html);
       host.append(f);
-      await new Promise((r) => { f.addEventListener("load", r, { once: true }); setTimeout(r, 4000); });
+      await Promise.race([f.ready, wait(4000)]);
       await wait(ms);
       return f;
     };
@@ -72,6 +72,19 @@ const Made = (() => {
       if (!job) return "";
       await hear([job], () => {}, () => !here());
       return vow.made_better(job).catch(() => "");
+    };
+    // whether a scene changed is better than it was, from a picture of each, the later one below
+    const gained = async (was, is) => {
+      if (!was || !is) return true;
+      try {
+        const [a, b] = await Promise.all([was, is].map(async (p) => { const i = new Image(); i.src = p.startsWith("data:") ? p : `data:image/jpeg;base64,${p}`; await i.decode(); return i; }));
+        const c = Object.assign(document.createElement("canvas"), { width: a.width, height: a.height + b.height + 12 }), x = c.getContext("2d");
+        x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(a, 0, 0); x.drawImage(b, 0, a.height + 12);
+        const job = await vow.choose_better(id, c.toDataURL("image/jpeg", .85).split(",")[1]);
+        if (!job) return true;
+        await hear([job], () => {}, () => !here());
+        return await vow.later_better(job);
+      } catch (_) { return true; }     // no judge to be had: it ran and it shows something
     };
     const form = (one) => { one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (host === layer && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
 
@@ -149,6 +162,8 @@ const Made = (() => {
       }
       // the better one takes its place only when it runs and shows something
       if (!here() || theirs || next.wrong.length || next.flat) { next.f.remove(); break; }
+      // and a scene, only when it is the better of the two to look at
+      if (next.f.scene && !seen.wrong.length && !(await gained(seen.picture, (await look(next.f, true)).picture)) || !here() || theirs) { next.f.remove(); break; }
       form(next);
       const was = now;
       was.f.classList.add("unseen");

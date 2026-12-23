@@ -12,10 +12,11 @@ were sometimes written from memory.
   is a second call to the same model with its own instructions, which gives back a whole page and nothing else.
 - **It is tried before it is seen.** A copy that keeps nothing runs out of sight, and everything in it is pressed, filled
   and dragged. What goes wrong, a refused save and a figure that is no number among it, goes back to the maker, up to
-  three times. What they get is a fresh one.
+  five times. What they get is a fresh one.
 - **Then it is looked at.** kin takes a picture of its own window (Vow's `page_picture`, no Screen Recording needed), the
   maker says what it truly shows and what is wrong, and writes it better, up to three times. The better one takes the
-  place of the last, in the open, while they already use it. A better one that does not run is never shown.
+  place of the last, in the open, while they already use it. A better one that does not run is never
+  shown, and a changed scene takes the place of the last only when kin, shown a picture of each, would rather have it.
 - **A sheet or a scene.** A **sheet** stands in the middle, as tall as it needs. A **scene** has the whole window, and the
   room and the page's own words take on its shade.
 - **An open app is in front.** It is no part of the answer. While it is open the cues, pins, footprints and guesses go
@@ -31,11 +32,12 @@ were sometimes written from memory.
 
 ## What a page can never do
 
-It is sealed: no network, no window of its own, no part of kin's page. It may now hold a library's code, so the ways out
+It is sealed: no network, no window of its own, no part of kin's page and none of its doors. It runs in the frame Vow keeps
+for this (`/_vow/sealed`, v0.63), whose own rules let any script run and nothing out. It may now hold a library's code, so the ways out
 are shut too: it can use only abilities that never go online, and a link in it does not open the browser (Vow v0.62). A
 loop that never ends is stopped after four seconds, since the page shares its thread with kin's window.
 
 ## Consequences
 
 The first version takes about half a minute and the last a few minutes, on a small model. Each look is a model call, so a
-page costs up to seven. The person can stop it at any point and keep what is there.
+page costs a dozen at the very most, and two or three as a rule. The person can stop it at any point and keep what is there.

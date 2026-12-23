@@ -604,7 +604,16 @@ const Blocks = (() => {
 
   // An app the model made runs in a frame with an opaque origin: it cannot reach the doors, this page, the
   // network or storage (ADR 0006). It gets the theme's colours and tells this page only its height.
-  const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src data: blob:";
+  // a page kin did not write runs in Vow's sealed frame: any script of its own, no network, none of kin's doors, no way
+  // out but a word to this page (Vow v0.63). It is given the page once it is there; f.ready is when that has loaded
+  function sealed(f, html) {
+    f.setAttribute("sandbox", "allow-scripts");
+    f.src = "/_vow/sealed";
+    f.ready = new Promise((done) => f.addEventListener("load", () => {
+      f.addEventListener("load", done, { once: true });
+      f.contentWindow.postMessage(html, "*");
+    }, { once: true }));
+  }
   // It may keep its own data: kin.data is what it kept last time and kin.save(object) keeps it again, through
   // this page, as JSON of at most 200 kB. It shares the person's things with the rest of kin (ADR 0022):
   // await kin.things("list") gives [{id, ...thing}], and await kin.keep("list", thing, id) keeps one (id to change
@@ -614,14 +623,13 @@ const Blocks = (() => {
   const safe = (json) => json.replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
   function app(data, id, kept, libs, trial = false) {
     const f = el("iframe", "app");
-    f.setAttribute("sandbox", "allow-scripts");
     f.title = String(data.title || "app");
     const given = (Array.isArray(data.data) ? data.data : []).map(Number);
     // a scene has the window, so no height of its own to tell
     const fills = Made.isScene(String(data.html));
     const css = getComputedStyle(document.documentElement);
     const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}!important`).join(";");
-    f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">`
+    sealed(f, `<!doctype html><html><head><meta charset="utf-8">`
       + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
       + `font:300 17px/1.55 system-ui,-apple-system,sans-serif}button{font:inherit;color:var(--accent);background:none;border:0;cursor:pointer}canvas{display:block;max-width:100%}html.sheet,html.sheet body{background:transparent!important}</style><script>${Page.probe}${Page.open}<\/script>${libs}`
       + `<script>new ResizeObserver(()=>parent.postMessage({height:document.documentElement.scrollHeight},"*")).observe(document.documentElement);`
@@ -635,7 +643,7 @@ const Blocks = (() => {
       + `if(!(what instanceof Blob))return send(String(what));const r=new FileReader();r.onload=()=>send(r.result);r.readAsDataURL(what)}}})();${Page.kit}`
       + `addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[download]");if(!a||!/^(blob|data):/.test(a.href))return;`
       + `e.preventDefault();fetch(a.href).then((r)=>r.blob()).then((b)=>kin.file(a.getAttribute("download")||"kin.txt",b))},true)<\/script>`
-      + `</head><body>${Page.opened(String(data.html))}</body></html>`;
+      + `</head><body>${Page.opened(String(data.html))}</body></html>`);
     window.addEventListener("message", (ev) => {
       if (ev.source !== f.contentWindow || !ev.data) return;
       if (typeof ev.data.height === "number" && !fills) f.style.height = Math.min(Math.max(ev.data.height, 120), 2400) + "px";
@@ -669,17 +677,16 @@ const Blocks = (() => {
   // frame an app runs in but with nothing of kin's to reach (its kin calls answer emptily), so it looks as it is
   function glimpse(html, width = 820) {
     const f = el("iframe", "glimpse");
-    f.setAttribute("sandbox", "allow-scripts");
     f.setAttribute("aria-hidden", "true");
     f.tabIndex = -1;
     const css = getComputedStyle(document.documentElement);
     const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}`).join(";");
-    f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">`
+    sealed(f, `<!doctype html><html><head><meta charset="utf-8">`
       + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
       + `font:300 17px/1.55 system-ui,-apple-system,sans-serif;width:${width}px;overflow:hidden}</style>`
       + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),fetched:async()=>"",library:async()=>null,use:async()=>"",file(){}};${Page.kit}`
       + `addEventListener("DOMContentLoaded",()=>new ResizeObserver(()=>parent.postMessage({glimpse:Math.ceil(document.body.getBoundingClientRect().height)},"*")).observe(document.body))<\/script>`
-      + `</head><body>${String(html)}</body></html>`;
+      + `</head><body>${String(html)}</body></html>`);
     // it says how tall it is, so it takes only the room it needs
     const sized = (ev) => {
       if (!f.isConnected && f.dataset.seen) return removeEventListener("message", sized);

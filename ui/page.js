@@ -8,6 +8,8 @@ const Page = (() => {
     const say = (m) => { m = String(m && m.stack && m.message ? m.message : m).slice(0, 600); if (wrong.length < 8 && !wrong.includes(m)) wrong.push(m); };
     addEventListener("error", (e) => say((e.message || "error") + (e.lineno ? ` (line ${e.lineno})` : "")));
     addEventListener("unhandledrejection", (e) => say(e.reason));
+    // what the frame's own rules refuse says nothing either, and a page whose scripts never ran looks still and well
+    addEventListener("securitypolicyviolation", (e) => say(`the page may not reach ${e.blockedURI || "that"} (${e.effectiveDirective}): it has no web of its own, only what it holds and what kin gives it`));
     const heard = console.error;
     console.error = (...a) => { say(a.map(String).join(" ")); heard.apply(console, a); };
     for (const G of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
@@ -176,7 +178,7 @@ const Page = (() => {
     window.__opened = (text, given) => {
       let code = decodeURIComponent(text);
       if (given) { try { new Function(decodeURIComponent(given)); code = decodeURIComponent(given); } catch (_) { /* as it was written */ } }
-      const at = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      const at = URL.createObjectURL(new Blob([code], { type: "text/javascript;charset=utf-8" }));
       document.write(`<script src="${at}" crossorigin></` + "script>");
     };
   }
@@ -345,9 +347,14 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
         last = now;
         mouse.lerp(to, .06); controls.update();
         if (each) each((now - began) / 1000, Math.min(gap / 1000, .05));
+        if (!next) whole();
         composer.render();
-        if (glow && now > next) { next = now + 400; temper(); }
+        if (now > next) { next = now + 400; whole(); if (glow) temper(); }
       };
+      // a surface built point by point is seen from both sides: one wound the other way round would be a hole in it
+      const whole = () => scene.traverse((o) => {
+        if (o.isMesh && o.geometry.type === "BufferGeometry") for (const m of [].concat(o.material)) if (m.side === T.FrontSide) { m.side = T.DoubleSide; m.needsUpdate = true; }
+      });
       // light that adds up until it drowns the picture is turned down, a little at a time: first the glow, then the light
       const eye = Object.assign(document.createElement("canvas"), { width: 48, height: 27 }), sees = eye.getContext("2d", { willReadFrequently: true });
       let next = 0;

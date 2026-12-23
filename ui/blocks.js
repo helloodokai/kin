@@ -19,7 +19,8 @@ const Blocks = (() => {
   // quiet bold line), [text](url), bare addresses, **bold** (which may hold a link), *a title*, `code` and ``` blocks
   // (set quietly in a monospace, never with their fences). Everything still goes in
   // as text nodes; links show their words (or just the site) and open outside.
-  function rich(cls, text) {
+  // with a layout (ADR 0053) its parts, each under its own heading, are laid out side by side, their pictures in them
+  function rich(cls, text, layout) {
     const box = el("div", cls);
     let s = String(text || "").trim();
     // steps written in one run ("...once: 1. Open ... 2. Open ...") become a list of their own
@@ -52,7 +53,8 @@ const Blocks = (() => {
       if (pics) {
         endPara(); list = null;
         // a film with no placement given leads: they asked to watch it
-        const placement = PLACEMENTS.includes(pics[0][2]) ? pics[0][2] : filmOf(pics[0][1]) ? "lead" : "strip";
+        const inPart = layout && box.querySelector(".head");
+        const placement = inPart ? "part" : PLACEMENTS.includes(pics[0][2]) ? pics[0][2] : filmOf(pics[0][1]) ? "lead" : "strip";
         if (!gallery) {
           gallery = el("div", `media ${placement}`); gallery.dataset.placement = placement;
           // a leading picture goes above everything; one beside the words takes its own column
@@ -81,8 +83,34 @@ const Blocks = (() => {
     if (rows.length) endTable();
     endPara();
     if (s.replace(PIC, "").trim().length > 160 || s.replace(PIC, "").trim().includes("\n")) box.classList.add("long");
+    if (layout) lay(box, layout);
     return box;
   }
+
+  // the parts of an answer, each a heading and what is under it, put in the layout kin chose (ADR 0053): two or three
+  // level side by side, a board, or a main part with the rest beside it. What comes before the first stays above them.
+  const LAYOUTS = { two: 860, three: 1080, board: 0, main: 1000 };
+  function lay(box, layout) {
+    if (!(layout in LAYOUTS)) return;
+    const heads = [...box.children].filter((c) => c.classList.contains("head"));
+    // a title over all of them is not a part: the parts are the headings of the level that comes more than once
+    const level = heads.length > 1 && heads[0].dataset.level < heads[1].dataset.level ? heads[1].dataset.level : heads[0]?.dataset.level;
+    const first = heads.find((h) => h.dataset.level === level);
+    if (!first) return;
+    const parts = el("div", "parts");
+    let part = null;
+    for (const c of [...box.children].slice([...box.children].indexOf(first))) {
+      if (c.classList.contains("head") && c.dataset.level === level) { part = el("section", "part"); parts.append(part); c.classList.add("name"); }
+      part.append(c);
+    }
+    box.classList.add("laid", layout);
+    roomy(box, LAYOUTS[layout] || parts.childElementCount * 330);
+    if (layout === "main") { const rest = el("div", "rest"); rest.append(...[...parts.children].slice(1)); if (rest.childElementCount) parts.append(rest); }
+    box.append(parts);
+  }
+  // something that is easier to take in wider than a column of words: how much room it can use, in pixels. kin.js gives
+  // it that, or all there is between the cues and the pins
+  function roomy(box, px) { box.classList.add("wide"); box.dataset.room = px; return box; }
 
   // An answer still forming is drawn as it will be when done. Only what is still being written waits: a table
   // until its second row says it is one, a link or picture until its address closes, and a ** or * that has not
@@ -110,7 +138,11 @@ const Blocks = (() => {
     if (i >= 0 && !t.slice(i + 1).includes("*")) t = t.slice(0, i) + t.slice(i + 1);
     return t;
   }
-  const forming = (text) => rich("say", text);
+  const forming = (text, layout) => {
+    const box = rich("say", text, layout);
+    if (box.classList.contains("board")) box.dataset.room = 1e5;   // how many are to come is not known yet: they start in their places
+    return box;
+  };
   // the pictures already showing (in the words or the strip) move into a new drawing of the same words, so they
   // never load or fade twice
   function keep(froms, into) {
@@ -331,13 +363,13 @@ const Blocks = (() => {
 
   // A long answer shows its start, cut at a paragraph, and ends in …; under it, and under a document (one that opens
   // with a # title), are the ways to keep the whole of it (ADR 0042).
-  const LONG = 2400;
+  const LONG = 2400, LAID = 6000;   // laid out, there is room for more before it is cut
   function say(b) {
     const text = String(b.text || "").trim();
     const title = (text.match(/^#\s+(.+)$/m) || [])[1];
-    const short = shortened(text, LONG);
-    if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return rich("say", text);
-    const box = rich("say", short || text);
+    const short = shortened(text, b.layout ? LAID : LONG);
+    if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return rich("say", text, b.layout);
+    const box = rich("say", short || text, b.layout);
     box.classList.add("long");
     if (short) box.append(el("span", "more", "…"));
     box.append(ways(title || "kin", text, b));
@@ -648,6 +680,7 @@ const Blocks = (() => {
       return box;
     }
     const things = el("div", "things");
+    roomy(box, items.length * 256);
     items.forEach((it, i) => {
       const one = el("div", `got ${it.kind}`);
       one.tabIndex = 0;
@@ -709,7 +742,7 @@ const Blocks = (() => {
       }
       t.append(tr);
     }
-    return t;
+    return head.childElementCount > 5 ? roomy(t, head.childElementCount * 130) : t;
   }
 
   // {labels, series: [{name, values}]} as quiet lines
@@ -774,6 +807,6 @@ const Blocks = (() => {
   const number = (v) => /^-?\d{5,}(\.\d+)?$/.test(String(v).trim()) ? Number(v).toLocaleString() : String(v);
 
   // a live answer stops growing where the finished one will be cut, with … after it
-  const cut = (text) => shortened(String(text || "").trim(), LONG);
+  const cut = (text, layout) => shortened(String(text || "").trim(), layout ? LAID : LONG);
   return { say, ask, show, table, chart, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
 })();

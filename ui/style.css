@@ -58,14 +58,21 @@ header { height: 28px; flex: none; }
 @property --foot { syntax: "<length>"; inherits: true; initial-value: 96px; }
 main { --foot: var(--line-top, 96px); }
 body.pictures main { --foot: calc(var(--line-top, 96px) + 90px); }
-main { flex: 1; min-height: 0; display: flex; padding: 24px 8vw calc(var(--foot) + 54px); overflow-y: auto; scrollbar-gutter: stable both-edges; }
+/* --edge-l, --edge-r: where the cues and the pins end, as they are now (kin.js measures them), so an answer can use all
+   the room there is between them and never runs under one */
+main { flex: 1; min-height: 0; display: flex; padding: 24px var(--edge-r, 56px) calc(var(--foot) + 54px) var(--edge-l, 56px); overflow-y: auto; }
 /* an opened cue or pin takes its own room: the answer moves over only as far as it must to stay clear of it */
-body.opened main { padding-left: max(8vw, var(--clear, 0px)); }
-body.opened-r main { padding-right: max(8vw, var(--clear-r, 0px)); }
+body.opened main { padding-left: max(var(--edge-l, 56px), var(--clear, 0px)); }
+body.opened-r main { padding-right: max(var(--edge-r, 56px), var(--clear-r, 0px)); }
 /* a long answer scrolls under the line you type into: it fades out above it, never runs beneath its words */
-main { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot)));
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot))); }
-#centre { width: min(640px, 100%); display: grid; margin: auto; }
+main { --veils: linear-gradient(to bottom, transparent calc(var(--head) - 46px), #000 var(--head), #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot))),
+    linear-gradient(to right, transparent calc(var(--veil-l) * .7), #000 var(--veil-l)), linear-gradient(to left, transparent calc(var(--veil-r) * .7), #000 var(--veil-r));
+  -webkit-mask-image: var(--veils); mask-image: var(--veils); -webkit-mask-composite: source-in; mask-composite: intersect; }
+/* --room: what the answer can use (kin.js), a column of words unless it is wider. It stands in the middle of the window,
+   moved off it only as far as the edges make it */
+#centre { --w: min(var(--room, 640px), 100%); width: var(--w); flex: none; display: grid;
+  margin: auto 0 auto clamp(0px, calc((100vw - var(--w)) / 2 - var(--edge-l, 56px)), calc(100% - var(--w))); }
+body.opened #centre { margin-left: clamp(0px, calc((100vw - var(--w)) / 2 - max(var(--edge-l, 56px), var(--clear, 0px))), calc(100% - var(--w))); }
 #stage, #thinking { grid-area: 1 / 1; }
 /* while kin works the middle stays empty and keeps its place, so nothing jumps */
 #thinking { display: none; min-height: 160px; pointer-events: none; }
@@ -481,7 +488,6 @@ body:has(#settings.on) #footprints { opacity: 0; pointer-events: none; }
   -webkit-mask-image: linear-gradient(transparent 30px, #000 100px, #000 calc(100% - 190px), transparent calc(100% - 100px));
   mask-image: linear-gradient(transparent 30px, #000 100px, #000 calc(100% - 190px), transparent calc(100% - 100px)); }
 body.observing #observations { opacity: 1; visibility: visible; transition: opacity .3s ease; }
-main { transition: opacity .3s ease, filter .3s ease, --foot .3s ease, padding-left .6s ease, padding-right .6s ease; }
 #strip { transition: opacity .3s ease, filter .3s ease, bottom .3s ease, transform .3s ease; }
 body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); pointer-events: none; }
 #observations > div { width: min(640px, calc(100vw - 250px)); margin: 0 auto; }
@@ -644,6 +650,46 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 #recall .words p, #recall .words ul { margin: 0 0 .5em; }
 #recall .words ul { list-style: disc; padding-left: 1.2em; opacity: 1; font-size: inherit; }
 
+/* an answer laid out (ADR 0053): its parts side by side, each with its name over it in the soft voice, and only space
+   between them. The names of two or three stand level, and so do their first lines; a board packs its parts up. Narrow,
+   they come back down to a column. Words keep to a width that reads well, however wide the room */
+#stage { container: stage / inline-size; min-width: 0; }
+.laid > :not(.parts) { max-width: 640px; }
+.laid .parts { display: grid; gap: 40px 52px; margin-top: 1.4em; align-items: start; white-space: normal; }
+.laid .parts:first-child { margin-top: 0; }
+.laid .part { min-width: 0; font-size: 16px; line-height: 1.55; overflow-wrap: break-word; }
+.laid .part > .name { margin: 0 0 .5em; font-size: 14px; font-weight: 400; letter-spacing: .01em; color: var(--soft); text-wrap: balance; }
+.laid .part > :last-child { margin-bottom: 0; }
+.laid .part table { font-size: 14px; }
+.laid .part ul, .laid .part ol { padding-left: 1.1em; }
+.laid.two .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.laid.three .parts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.laid.board .parts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 38px 44px; }
+@supports (display: grid-lanes) { .laid.board .parts { display: grid-lanes; } }
+/* the main part is read as an answer is; the others are smaller, one under another beside it */
+.laid.main .parts { grid-template-columns: minmax(0, 1fr) minmax(0, 280px); }
+.laid.main .rest { display: grid; gap: 30px; }
+.laid.main .rest .part { font-size: 14px; }
+.laid.main .parts > .part { font-size: 19px; line-height: 1.65; max-width: 660px; }
+@container stage (max-width: 760px) { .laid.three .parts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); } }
+@container stage (max-width: 620px) {
+  .laid.two .parts, .laid.three .parts, .laid.main .parts { grid-template-columns: minmax(0, 1fr); }
+}
+/* a picture in a part stands over or under its words, as wide as they are */
+.say .media.part { display: grid; gap: 10px; margin: 0 0 .8em; font-size: inherit; }
+.say .media.part figure.pic { margin: 0; cursor: zoom-in; }
+.say .media.part img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 4px; opacity: 0; filter: blur(14px); transition: opacity 1.1s ease, filter 1.1s ease; }
+.say .media.part figure.in img { opacity: 1; filter: none; }
+.say .media.part figcaption { font-size: 12px; color: var(--soft); margin-top: .4em; }
+/* wide, an answer reaches under the thread's line: it starts below it and thins away before it as it scrolls */
+main:has(.wide) { padding-top: 104px; --head: 96px; }
+/* and it steps back on the side where a cue or a pin says what it is, while the hand is there */
+@property --veil-l { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --veil-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
+main { --head: 0px; transition: opacity .3s ease, filter .3s ease, --foot .3s ease, --veil-l .4s ease, --veil-r .4s ease, padding-left .6s ease, padding-right .6s ease; }
+body:has(#cues .at.on:hover, #cues .at.on.pointed) main:has(.wide) { --veil-l: 350px; }
+body:has(#pins .pin.on:hover, #pins .pin.on.pointed) main:has(.wide) { --veil-r: 350px; }
+
 /* a gathering (ADR 0027): the past laid out to pick up. Never cards or a list in boxes: talks are lines in kin's
    voice, things are themselves with a soft name under them. Each forms in turn, out of a blur, and a touch picks
    it up: it brightens a little and stays so, being in mind. */
@@ -655,7 +701,7 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 .gathered.in .got:hover, .gathered.in .got:focus-visible { opacity: 1; }
 .gathered.in .got.picked { opacity: 1; }
 .gathered .got p { margin: 0; }
-.gathered .things { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 30px 26px; }
+.gathered .things { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 38px 32px; }
 .gathered .face { position: relative; height: 150px; overflow: hidden; margin-bottom: 10px; border-radius: 4px; }
 .gathered .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gathered .face iframe.glimpse { display: block; width: 820px; height: 600px; border: 0; zoom: .25; pointer-events: none; }

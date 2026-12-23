@@ -62,6 +62,7 @@ The model sees the doors as tools. Anything it builds is a combination of these.
 
 Any model Vow can call, chosen in settings and switchable per conversation:
 
+- this Mac: the best model it can run, found, got on a yes and kept by up (ADR 0057)
 - local: `ollama:gemma...` or any OpenAI-compatible server on this Mac (no key)
 - Ollama cloud: `ollama-cloud:glm-5.3-flash` and the rest of ollama.com's list, with the Ollama key; the OpenAI key is then never used
 - remote OpenAI-compatible: `NAME@https://host` (no key sent) or OpenAI with a key

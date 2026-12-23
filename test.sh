@@ -17,6 +17,8 @@ tail -1 .test.out; rm -f .test.out
 VOWC="$V" python3 tests/store.py || exit 1
 echo "first opening"
 VOWC="$V" python3 tests/first.py || exit 1
+echo "a model on this Mac"
+VOWC="$V" python3 tests/up.py || exit 1
 echo "cases"
 VOWC="$V" python3 tests/run.py || exit 1
 echo "all passed"

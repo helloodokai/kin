@@ -21,6 +21,10 @@ jobs:
         run: |
           git clone --quiet https://github.com/helloodokai/vow.git "$RUNNER_TEMP/vow"
           git -C "$RUNNER_TEMP/vow" checkout --quiet "$(cat kin/VOW_REF)"
+      - name: Get up (the version in UP_REF)
+        run: |
+          git clone --quiet https://github.com/helloodokai/up.git "$RUNNER_TEMP/up"
+          git -C "$RUNNER_TEMP/up" checkout --quiet "$(cat kin/UP_REF)"
       - name: Test
         working-directory: kin
         run: |
@@ -29,4 +33,4 @@ jobs:
           VOWC="$RUNNER_TEMP/vow/bin/vowc" ./test.sh
       - name: Build
         working-directory: kin
-        run: VOW="$RUNNER_TEMP/vow" ./release.sh
+        run: VOW="$RUNNER_TEMP/vow" UP="$RUNNER_TEMP/up" ./release.sh

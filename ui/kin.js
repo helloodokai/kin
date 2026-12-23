@@ -1369,8 +1369,14 @@ let told = Promise.resolve();
 // what kin is doing now, in the thread under the gist; one note at a time, each forming as the last dissolves
 function note(text) {
   told = told.then(async () => {
-    if (noteEl.textContent === text) return;
-    if (noteEl.textContent) { noteEl.classList.add("go"); await wait(600); }
+    const was = noteEl.textContent.replaceAll("\u00a0", " ");   // the letters stand apart with hard spaces
+    if (was === text) return;
+    // a number counting up: only the figures that changed form again
+    if (text && was.replace(/\d/g, "0") === text.replace(/\d/g, "0")) {
+      letters(text).forEach((l, i) => { if (was[i] !== text[i]) { l.style.setProperty("--i", 0); noteEl.children[i].replaceWith(l); } });
+      return;
+    }
+    if (was) { noteEl.classList.add("go"); await wait(600); }
     noteEl.classList.remove("go");
     noteEl.replaceChildren(...letters(text));
   });
@@ -1395,6 +1401,8 @@ document.addEventListener("kin:later", () => grave(false));
 async function draw(b) {
   grave(b.type === "ask" && !!b.grave);
   // keeping an ability kin grew is one yes: the turn hears only which one
+  if (b.type === "ask" && b.begin === "here") return Blocks.ask({ ...b, onLater: keyInstead }, beginHere);
+  if (b.getting) getting();
   if (b.type === "ask") return Blocks.ask(b, b.key ? begin : b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
   if (b.type === "show") {
     let doc = null;
@@ -1582,6 +1590,47 @@ async function begin(_title, _values, [key]) {
   if (blocks[0].type === "say") suggest();
 }
 
+// what kin says in place of what is on the screen, on its first opening
+async function instead(blocks) {
+  const drawn = await Promise.all(blocks.map(draw));
+  document.body.classList.remove("busy");
+  stage.replaceChildren(...drawn);
+  stage.classList.remove("out");
+  kin.set("resting");
+  aside();
+}
+// they would rather give a key than get a model for this Mac (ADR 0057)
+async function keyInstead() {
+  stage.classList.add("out");
+  await instead(JSON.parse(await vow.key_instead()));
+}
+// their yes to a model on this Mac: up gets it, and kin says how it goes in the thread until it is ready
+async function beginHere() {
+  stage.classList.add("out");
+  const got = await vow.get_here().catch(() => false);
+  await instead(got ? [{ type: "say", text: "Getting it now. It comes by itself, even if you close me, and I'll say when I'm ready.", getting: true }]
+    : [{ type: "say", text: "I couldn't start that. Open me again and I'll ask once more." }]);
+}
+let coming = false;
+async function getting() {
+  if (coming) return;
+  coming = true;
+  let h = {};
+  // up answers at once with the last it knew, so a failure from before is let pass while it begins
+  for (let n = 0; ; n++) {
+    try { h = JSON.parse(await vow.here()); } catch (_) { h = {}; }
+    if (h.state === "ready" || h.has && n > 4 || ["failed", "not_installed", "none"].includes(h.state) && n > 4) break;
+    if (free()) { note(h.going || "Getting my model"); kin.set("reaching"); }
+    await wait(1500);
+  }
+  while (!free()) await wait(1000);   // never over what they are typing
+  coming = false;
+  note("");
+  await instead(h.state === "ready" ? [{ type: "say", text: `Ready. I'm thinking with ${h.name} now, right here on this Mac. The cog changes it. What can I do for you?` }]
+    : [{ type: "say", text: h.trouble || "My model didn't come. Open me again and I'll carry on from where it got to." }]);
+  if (h.state === "ready") suggest();
+}
+
 // secrets go to the keychain first; the turn only hears that they were kept
 async function submit(title, values, secrets, photo) {
   stage.classList.add("out");
@@ -1761,6 +1810,7 @@ async function muse() {
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
 }
 composing.addEventListener("input", () => {
+  if (composing.value.length === 1 && typeof vow !== "undefined") vow.stir();   // a model on this Mac gets ready as they begin
   clearTimeout(musing);
   if (!Corrected.own()) beat();
   const typed = composing.value;

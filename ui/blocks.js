@@ -585,9 +585,9 @@ const Blocks = (() => {
     go.append(el("span", null, b.submit || "Done"));
     go.insertAdjacentHTML("beforeend", ARROW);       // a fixed icon, never model text
     // a way out: the question goes away and the line is back (Esc does the same)
-    const later = el("button", "later", "Not now");
+    const later = el("button", "later", b.later || "Not now");
     later.type = "button";
-    later.addEventListener("click", () => document.dispatchEvent(new Event("kin:later")));
+    later.addEventListener("click", () => b.onLater ? b.onLater() : document.dispatchEvent(new Event("kin:later")));
     const foot = el("div", "foot");
     foot.append(go, later);
     form.append(foot);

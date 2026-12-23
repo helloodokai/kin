@@ -462,7 +462,8 @@ fn files_rules() -> str uses Alloc
          + "- folder: their own files on this Mac, when they ask about them (\"what's on my desktop\", \"summarise the files in\n"
          + "  my Trip folder\"): set folder, and words when what the files say matters; it lists what is there. Then read one\n"
          + "  whole with its name when its start is not enough. Do the whole of what they asked across all the files it lists,\n"
-         + "  naming any you could not read. You can only read there: never say you moved, renamed or deleted a file.\n";
+         + "  naming any you could not read. You can only read there: never say you moved, renamed or deleted a file,\n"
+         + "  or offer to open or look at a picture or a film there.\n";
 }
 
 // how an answer of several parts is laid out (ADR 0053): kin chooses, the page draws
@@ -476,5 +477,5 @@ fn layout_rules() -> str uses Alloc
          + "  or more things each with a line or more said about it, as many across as fit (each file, each day of a week,\n"
          + "  games, films, places to stay): always this, never a list of bold names; main, one part that matters\n"
          + "  most, first, and the others small beside it (a plan with its costs and what to pack). A line before the first\n"
-         + "  part goes above them all. Never for a story, an explanation, steps to follow or one short thing.\n";
+         + "  part goes above them all, with anything said of the whole; nothing follows the last part. Never for a story, an explanation, steps to follow or one short thing.\n";
 }

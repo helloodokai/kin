@@ -175,6 +175,8 @@ pub fn action_problem(a: str) -> str
   example action_problem("{\"action\": \"quiet\"}") == ""
   example action_problem("{\"action\": \"gather\", \"what\": \"films\"}") == ""
   example action_problem("{\"action\": \"gather\", \"what\": \"songs\"}") == "gather needs what: files, apps, photos or films"
+  example action_problem("{\"action\": \"say\", \"layout\": \"two\", \"text\": \"Here is how they weigh up.\"}") == "that layout needs its parts: write each one under its own ## name, or leave layout out"
+  example action_problem("{\"action\": \"say\", \"layout\": \"two\", \"text\": \"## Rent\\nLess.\\n## Buy\\nMore.\"}") == ""
   example action_problem("{\"action\": \"look\"}") == ""
   example action_problem("{\"action\": \"folder\", \"folder\": \"Desktop\"}") == ""
   example action_problem("{\"action\": \"folder\"}") == "folder needs folder: which one, from their home (Desktop, Documents/Trip)"
@@ -193,6 +195,7 @@ pub fn action_problem(a: str) -> str
         let text = json_str(a, "text", "");
         if text.trim() == "" { return "say needs text"; }
         if text.contains("](data:") or text.contains("](blob:") or text.contains("](file:") { return file_link_problem(); }
+        if laid_out(json_str(a, "layout", "")) and f"\n{text}".split("\n#").len < 3 { return "that layout needs its parts: write each one under its own ## name, or leave layout out"; }
         return "";
     }
     if kind == "ask" { return form_problem(a); }

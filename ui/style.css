@@ -62,17 +62,16 @@ body.pictures main { --foot: calc(var(--line-top, 96px) + 90px); }
    the room there is between them and never runs under one */
 main { flex: 1; min-height: 0; display: flex; padding: 24px var(--edge-r, 56px) calc(var(--foot) + 54px) var(--edge-l, 56px); overflow-y: auto; }
 /* an opened cue or pin takes its own room: the answer moves over only as far as it must to stay clear of it */
-body.opened main { padding-left: max(var(--edge-l, 56px), var(--clear, 0px)); }
-body.opened-r main { padding-right: max(var(--edge-r, 56px), var(--clear-r, 0px)); }
+body.opened main:not(:has(.wide)) { padding-left: max(var(--edge-l, 56px), var(--clear, 0px)); }
+body.opened-r main:not(:has(.wide)) { padding-right: max(var(--edge-r, 56px), var(--clear-r, 0px)); }
 /* a long answer scrolls under the line you type into: it fades out above it, never runs beneath its words */
-main { --veils: linear-gradient(to bottom, transparent calc(var(--head) - 46px), #000 var(--head), #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot))),
-    linear-gradient(to right, transparent calc(var(--veil-l) * .7), #000 var(--veil-l)), linear-gradient(to left, transparent calc(var(--veil-r) * .7), #000 var(--veil-r));
-  -webkit-mask-image: var(--veils); mask-image: var(--veils); -webkit-mask-composite: source-in; mask-composite: intersect; }
+main { --fades: linear-gradient(to bottom, transparent calc(var(--head) - 46px), #000 var(--head), #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot)));
+  -webkit-mask-image: var(--fades); mask-image: var(--fades); }
 /* --room: what the answer can use (kin.js), a column of words unless it is wider. It stands in the middle of the window,
    moved off it only as far as the edges make it */
 #centre { --w: min(var(--room, 640px), 100%); width: var(--w); flex: none; display: grid;
   margin: auto 0 auto clamp(0px, calc((100vw - var(--w)) / 2 - var(--edge-l, 56px)), calc(100% - var(--w))); }
-body.opened #centre { margin-left: clamp(0px, calc((100vw - var(--w)) / 2 - max(var(--edge-l, 56px), var(--clear, 0px))), calc(100% - var(--w))); }
+body.opened main:not(:has(.wide)) #centre { margin-left: clamp(0px, calc((100vw - var(--w)) / 2 - max(var(--edge-l, 56px), var(--clear, 0px))), calc(100% - var(--w))); }
 #stage, #thinking { grid-area: 1 / 1; }
 /* while kin works the middle stays empty and keeps its place, so nothing jumps */
 #thinking { display: none; min-height: 160px; pointer-events: none; }
@@ -683,12 +682,10 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 .say .media.part figcaption { font-size: 12px; color: var(--soft); margin-top: .4em; }
 /* wide, an answer reaches under the thread's line: it starts below it and thins away before it as it scrolls */
 main:has(.wide) { padding-top: 104px; --head: 96px; }
-/* and it steps back on the side where a cue or a pin says what it is, while the hand is there */
-@property --veil-l { syntax: "<length>"; inherits: true; initial-value: 0px; }
-@property --veil-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
-main { --head: 0px; transition: opacity .3s ease, filter .3s ease, --foot .3s ease, --veil-l .4s ease, --veil-r .4s ease, padding-left .6s ease, padding-right .6s ease; }
-body:has(#cues .at.on:hover, #cues .at.on.pointed) main:has(.wide) { --veil-l: 350px; }
-body:has(#pins .pin.on:hover, #pins .pin.on.pointed) main:has(.wide) { --veil-r: 350px; }
+/* while the hand is on a cue or a pin, or one is open, the whole answer dims evenly and drops behind it. Nothing in it
+   moves: it is there again as it was when they leave */
+main { --head: 0px; transition: opacity .3s ease, filter .3s ease, scale .5s cubic-bezier(.2, .7, .2, 1), --foot .3s ease, padding-left .6s ease, padding-right .6s ease; }
+body:is(.opened, .opened-r, :has(#cues .at.on:is(:hover, :focus-within, .pointed), #pins .pin.on:is(:hover, :focus-within, .pointed))) main:has(.wide) { opacity: .1; filter: blur(3px); scale: .985; }
 
 /* a gathering (ADR 0027): the past laid out to pick up. Never cards or a list in boxes: talks are lines in kin's
    voice, things are themselves with a soft name under them. Each forms in turn, out of a blur, and a touch picks

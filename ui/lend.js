@@ -6,7 +6,7 @@ const Lend = (() => {
     microphone: "use the microphone", camera: "use the camera", notices: "send you notifications", model: "ask the model I think with",
   };
   const PIECE_MOST = 30000000, WORDS_MOST = 600;
-  let allow = async () => false, hear = async () => {}, act = async () => "", line = Promise.resolve(), open = 0;
+  let allow = async () => false, hear = async () => {}, act = async () => "", line = Promise.resolve(), open = 0, using = 0;
   const asked = new Map();     // app and thing: the answer, or the question still on screen. A no holds while the app is open
 
   // one question at a time, and one for each thing however often it is asked for
@@ -58,7 +58,7 @@ const Lend = (() => {
     return over;
   }
 
-  async function web(app, m) {
+  async function web(app, m, asks = true) {
     const url = new URL(m.url).href, headers = (Array.isArray(m.headers) ? m.headers : []).map(([k, v]) => `${k}: ${v}`);
     for (let again = false; ; again = true) {
       const r = JSON.parse(await vow.app_web(app.id, String(m.method), url, headers, String(m.body || "")));
@@ -68,7 +68,7 @@ const Lend = (() => {
         const came = JSON.parse(await vow.app_web_came(r.job));
         return came.status ? came : { no: `No answer from ${new URL(url).host}` };
       }
-      if (again || !await may(app, r.host)) return refused(r.host);
+      if (again || !asks || !await may(app, r.host)) return refused(r.host);
     }
   }
 
@@ -86,7 +86,7 @@ const Lend = (() => {
     };
     async function give(m) {
       const what = m.lend;
-      if (what === "web") return trial && m.method !== "GET" ? { status: 200, body: btoa("{}") } : web(app, m);
+      if (what === "web") return trial && m.method !== "GET" ? { status: 200, body: btoa("{}") } : web(app, m, trial !== "still");   // one only sitting for its picture never asks
       if (trial) return what in pretend ? { value: pretend[what] } : { value: true, pretend: true };
       if (what === "microphone" || what === "camera") {
         if (!await may(app, what)) return refused(what);
@@ -94,7 +94,8 @@ const Lend = (() => {
         const over = await (what === "camera" ? sight : sound)(m.how, (piece, moved) => held.has(m.n) && send(m.n, piece, moved));
         // let go of while it was being got
         if (!held.has(m.n)) { over(); return { no: "It was let go" }; }
-        held.set(m.n, over);
+        using++;
+        held.set(m.n, () => { using--; over(); });
         return { value: true };
       }
       const words = String(m.words || "").trim();
@@ -123,6 +124,8 @@ const Lend = (() => {
 
   return {
     serve,
+    // whether an app is seeing or hearing them now
+    using: () => using > 0,
     // an app closed: what it was refused may be asked for again when it is next open
     closed: (id) => { for (const k of asked.keys()) if (k.startsWith(`${id} `)) asked.delete(k); },
     // once no question of an app's is on screen: whether there was one

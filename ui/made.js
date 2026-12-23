@@ -149,7 +149,7 @@ const Made = (() => {
       if (!here()) break;
       say("Looking it over");
       // the window as they see it, words and all, where it can be had; else the page's own drawings
-      const whole = seen.wrong.length ? "" : await vow.seen_now().catch(() => "");
+      const whole = seen.wrong.length ? "" : await vow.seen_now(1280).catch(() => "");
       if (!here()) break;
       const html = await better(now.html, seen.wrong.join("\n"), seen.wrong.length ? "" : whole || seen.picture);
       if (!html || !here()) break;     // nothing left to put right

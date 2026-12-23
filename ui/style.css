@@ -519,49 +519,58 @@ body.observing #noticed { opacity: 0 !important; }
 /* settings open: they step out of their corner for "Built by Odokai" */
 body:has(#settings.on) #footprints { opacity: 0; pointer-events: none; }
 
-/* the shelf: the shapes in the middle of the top edge, and the apps kin has made coming down from them (ADR 0060). There
-   once there is an app; no box and no veil, the answer steps back while it is open */
-#shapes { position: fixed; z-index: 7; top: 9px; left: 50%; width: 26px; height: 26px; margin-left: -13px; padding: 2px;
+/* the shelf: nine motes in the middle of the top edge, and the apps kin has made, each a picture of itself (ADR 0060).
+   There once there is an app; no box and no veil, the answer steps back while it is open. The motes stand below the
+   window's own top strip, where macOS keeps every press for moving the window */
+#nine { position: fixed; z-index: 7; top: 36px; left: 50%; width: 32px; height: 32px; margin-left: -16px; padding: 4px;
   border: 0; background: none; color: var(--soft); opacity: 0; pointer-events: none; cursor: pointer;
   transition: opacity var(--fade) ease, color var(--fade) ease, filter .3s ease; }
-#shapes.some { opacity: .45; pointer-events: auto; }
-#shapes svg { width: 100%; height: 100%; display: block; overflow: visible; }
-#shapes svg > * { transform-box: fill-box; transform-origin: center; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
-#shapes.some:hover, #shapes.some:focus-visible, #shapes.some.stir, #shapes.some[aria-expanded="true"] { opacity: 1; outline: none; }
-#shapes[aria-expanded="true"] { color: var(--ink); }
-#shapes[aria-expanded="true"] .a { transform: translateY(-1.5px); }
-#shapes[aria-expanded="true"] .b { transform: translate(-1.5px, 1px); }
-#shapes[aria-expanded="true"] .c { transform: translate(1.5px, 1px); }
-#shapes.stir svg > * { animation: settle .55s ease-in-out; }
-#shapes.stir .b { animation-delay: .07s; }
-#shapes.stir .c { animation-delay: .14s; }
-@keyframes settle { 40% { transform: translateY(-2.5px); } }
-body.app #shapes, body:has(#settings.on) #shapes { opacity: 0; filter: blur(6px); pointer-events: none; }
-#shelf { position: fixed; inset: 40px 0 0; z-index: 2; overflow-y: auto; scrollbar-width: none; padding: 26px 24px 170px; visibility: hidden; transition: visibility 0s .45s;
-  -webkit-mask-image: linear-gradient(transparent, #000 26px, #000 calc(100% - 190px), transparent calc(100% - 110px));
-  mask-image: linear-gradient(transparent, #000 26px, #000 calc(100% - 190px), transparent calc(100% - 110px)); }
+#nine.some { opacity: .5; pointer-events: auto; }
+#nine svg { width: 100%; height: 100%; display: block; overflow: visible; }
+#nine circle { transition: transform .6s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--n) * 14ms); }
+#nine.some:hover, #nine.some:focus-visible, #nine.some.stir, #nine.some[aria-expanded="true"] { opacity: 1; outline: none; }
+#nine[aria-expanded="true"] { color: var(--ink); }
+#nine:hover circle { transform: translate(calc(var(--x) * .8px), calc(var(--y) * .8px)); }
+#nine[aria-expanded="true"] circle { transform: translate(calc(var(--x) * 3.4px), calc(var(--y) * 2px)); }
+#nine.stir circle { animation: settle .6s calc(var(--n) * 32ms) ease-in-out; }
+@keyframes settle { 40% { translate: 0 -2.4px; } }
+body.app #nine, body:has(#settings.on) #nine { opacity: 0; filter: blur(6px); pointer-events: none; }
+/* the thread stops short of them */
+body:has(#nine.some) #thread { right: calc(50vw + 34px); }
+#shelf { position: fixed; inset: 74px 0 0; z-index: 2; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 30px 24px 190px; visibility: hidden; transition: visibility 0s .45s;
+  -webkit-mask-image: linear-gradient(transparent, #000 30px, #000 calc(100% - 180px), transparent calc(100% - 104px));
+  mask-image: linear-gradient(transparent, #000 30px, #000 calc(100% - 180px), transparent calc(100% - 104px)); }
 body.shelved #shelf { visibility: visible; transition: none; }
 body.shelved main, body.shelved #strip { opacity: 0; filter: blur(6px); pointer-events: none; }
-#shelf > div { width: min(420px, calc(100vw - 120px)); margin: 0 auto; }
-#shelf .row { position: relative; opacity: 0; filter: blur(7px); transform: translateY(calc(-18px - var(--i, 0) * 5px));
-  transition: opacity .28s ease, filter .28s ease, transform .4s cubic-bezier(.4, 0, .6, 1); }
-body.shelved #shelf .row { opacity: 1; filter: none; transform: none;
-  transition: opacity .5s ease, filter .5s ease, transform .6s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--i, 0) * 28ms); }
-body.shelved #shelf .row.going { opacity: 0; filter: blur(7px); transition: opacity .35s ease, filter .35s ease; }
+#shelf > div { width: min(1240px, 100vw - 720px); margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, min(228px, 40vw)); justify-content: center; gap: 34px 26px; }
+@media (max-width: 1500px) {
+  #shelf > div { width: min(1240px, 100vw - 96px); }
+  body.shelved #cues, body.shelved #pins { opacity: 0; filter: blur(6px); pointer-events: none; }
+}
+#shelf .one { position: relative; min-width: 0; opacity: 0; filter: blur(8px); transform: translateY(-22px);
+  transition: opacity .26s ease, filter .26s ease, transform .4s cubic-bezier(.4, 0, .6, 1); }
+body.shelved #shelf .one { opacity: 1; filter: none; transform: none;
+  transition: opacity .5s ease, filter .5s ease, transform .6s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--i, 0) * 26ms); }
+body.shelved #shelf .one.going { opacity: 0; filter: blur(8px); transition: opacity .35s ease, filter .35s ease; }
 #shelf button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-#shelf .name { display: block; width: 100%; padding: 9px 40px; text-align: center; font-size: 19px; line-height: 1.35; }
-#shelf .name span { opacity: .78; transition: opacity .2s ease; }
-#shelf .name small { display: block; font-size: 13px; letter-spacing: .02em; color: var(--soft); }
-#shelf .name:hover span, #shelf .name:focus-visible span { opacity: 1; }
+#shelf .name { display: block; width: 100%; text-align: center; }
+#shelf .pic { display: block; position: relative; overflow: hidden; aspect-ratio: 8 / 5; border-radius: 11px; background: color-mix(in srgb, var(--ink) 5%, transparent); transition: transform .45s cubic-bezier(.2, .7, .2, 1); }
+#shelf .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: seen .7s ease both; }
+@keyframes seen { from { opacity: 0; } }
+/* one having its picture taken runs here a moment, drawn at the width it is used at and shown small */
+#shelf .pic iframe.app { position: absolute; left: 0; top: 0; width: var(--wide) !important; height: calc(var(--wide) * .625) !important; max-width: none; border: 0; transform-origin: 0 0; transform: scale(var(--small, .2)); pointer-events: none; }
+#shelf .name:hover .pic, #shelf .name:focus-visible .pic { transform: scale(1.035); }
 #shelf .name:focus-visible { outline: none; }
-#shelf .name:focus-visible span { text-decoration: underline; text-underline-offset: .3em; }
-#shelf .back { font-size: 15px; color: var(--soft); min-height: 62px; }
-#shelf .back:hover, #shelf .back:focus-visible { color: var(--ink); }
-#shelf .x { position: absolute; right: 0; top: 50%; width: 28px; height: 28px; margin-top: -14px; display: grid; place-items: center; color: var(--soft); opacity: 0; transition: opacity .25s ease, color .25s ease; }
-#shelf .x svg { width: 14px; height: 14px; }
-#shelf .row:hover .x, #shelf .x:focus-visible { opacity: .8; outline: none; }
+#shelf .name:focus-visible .said { text-decoration: underline; text-underline-offset: .3em; }
+#shelf .said { display: block; margin-top: 10px; padding: 0 24px; font-size: 14px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; transition: opacity .2s ease; }
+#shelf .name:hover .said { opacity: 1; }
+#shelf .back { display: grid; place-items: center; width: 100%; aspect-ratio: 8 / 5; font-size: 14px; color: var(--soft); }
+#shelf .back:hover, #shelf .back:focus-visible { color: var(--ink); outline: none; }
+#shelf .x { position: absolute; right: 0; bottom: -4px; width: 26px; height: 28px; display: grid; place-items: center; color: var(--soft); opacity: 0; transition: opacity .25s ease, color .25s ease; }
+#shelf .x svg { width: 13px; height: 13px; }
+#shelf .one:hover .x, #shelf .x:focus-visible { opacity: .8; outline: none; }
 #shelf .x:hover { opacity: 1; color: var(--ink); }
-@media (prefers-reduced-motion: reduce) { #shelf *, #shapes * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { #shelf *, #nine * { animation: none !important; transition: none !important; } }
 
 /* what kin has noticed, by time, down the one column, over the room itself: no box and no veil. The answer steps back
    while it is open and is there again after */

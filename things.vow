@@ -522,3 +522,33 @@ pub fn cue_mark(kind: str, body: str, today: str) -> str uses Alloc
     }
     return "";
 }
+
+// what a change to a list did, in a few words: what came off, went on, was ticked or unticked. The list as it is
+// now never says what is gone from it
+pub fn list_change(was: str, now: str) -> str uses Alloc
+  example list_change("{\"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\", \"done\": false}]}", "{\"items\": [{\"text\": \"milk\", \"done\": true}, {\"text\": \"tea\"}]}") == "took off eggs; ticked milk; put on tea"
+  example list_change("{\"items\": [\"eggs\", \"milk\"]}", "{\"items\": [\"eggs\"]}") == "took off milk"
+  example list_change("{\"items\": [\"eggs\"]}", "{\"items\": [\"eggs\"]}") == ""
+{
+    var out = list(str);
+    for i in 0..json_len(was, "items") {
+        let word = item_words(was, i);
+        let at = item_at(now, word);
+        if at < 0 { out.push(f"took off {word}"); continue; }
+        let had = json_bool(was, f"items.{i}.done", false);
+        let has = json_bool(now, f"items.{at}.done", false);
+        if has and not had { out.push(f"ticked {word}"); }
+        if had and not has { out.push(f"unticked {word}"); }
+    }
+    for i in 0..json_len(now, "items") {
+        if item_at(was, item_words(now, i)) < 0 { out.push(f"put on {item_words(now, i)}"); }
+    }
+    return join(out, "; ");
+}
+
+fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }
+
+fn item_at(items: str, word: str) -> i64 uses Alloc {
+    for i in 0..json_len(items, "items") { if item_words(items, i) == word { return i; } }
+    return -1;
+}

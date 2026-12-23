@@ -557,7 +557,7 @@ pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
         var said = if at > 0 { weekday_of(w[at - 1]) } else { -1 };
         if said < 0 and at > 1 and w[at - 1] == "the" { said = weekday_of(w[at - 2]); }
         for j in i + 1..i + 6 {
-            if said < 0 and j + 2 < w.len and among(w[j], "is,on,s,be") and w[j + 1] == "a" { said = weekday_of(w[j + 2]); }
+            if said < 0 and j + 2 < w.len and " is on s be ".contains(f" {w[j]} ") and w[j + 1] == "a" { said = weekday_of(w[j + 2]); }
         }
         if said < 0 { continue; }
         let given = if i + 1 < w.len and w[i + 1].len == 4 { parse_i64(w[i + 1], 0) } else { 0 };
@@ -584,8 +584,34 @@ fn day_number(word: str) -> i64 uses Alloc
   example day_number("40") == 0
   example day_number("have") == 0
 {
-    let bare = if word.len > 2 and among(word[word.len - 2..word.len], "st,nd,rd,th") { word[0..word.len - 2] } else { word };
+    let bare = if word.len > 2 and " st nd rd th ".contains(f" {word[word.len - 2..word.len]} ") { word[0..word.len - 2] } else { word };
     if bare.len > 2 { return 0; }
     let n = parse_i64(bare, 0);
     return if n >= 1 and n <= 31 { n } else { 0 };
+}
+
+// the dates someone names, each with the weekday it is, by the calendar: "8 January 2027 is a Friday"; "" for none
+pub fn dates_named(text: str, day: str) -> str uses Alloc
+  example dates_named("Tamsin is coming on Friday the 8th of January", "2026-12-23") == "8 January 2027 is a Friday"
+  example dates_named("from 28 Dec to 4 Jan", "2026-12-23") == "28 December 2026 is a Monday, 4 January 2027 is a Monday"
+  example dates_named("You may have 31 of them", "2026-12-23") == ""
+  example dates_named("ring the bank tomorrow", "2026-12-23") == ""
+{
+    if day.len < 10 { return ""; }
+    let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let w = plain_words(text);
+    var out = list(str);
+    for i in 1..w.len {
+        for k in 0..12 {
+            if w[i] != months[k] and w[i] != months[k][0..3] { continue; }
+            let n = day_number(w[if w[i - 1] == "of" and i > 1 { i - 2 } else { i - 1 }]);
+            if n == 0 { continue; }
+            let given = if i + 1 < w.len and w[i + 1].len == 4 { parse_i64(w[i + 1], 0) } else { 0 };
+            let this_year = parse_i64(day[0..4], 0);
+            let year = if given > 1800 { given } else if on_date(this_year, k + 1, n) < day { this_year + 1 } else { this_year };
+            out.push(f"{n} {months[k][0..1].to_upper()}{months[k][1..months[k].len]} {year} is a {days[date_weekday(on_date(year, k + 1, n))]}");
+        }
+    }
+    return join(out, ", ");
 }

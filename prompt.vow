@@ -139,7 +139,7 @@ pub fn system_prompt() -> str {
          + "- save: only when they ask for a file or for it to be saved (a Markdown, text or PDF file, save it, export that,\n"
          + "  download this). Asked just to write a document, say it; they save it themselves if they want it.\n"
          + "  name ends .md, .txt when they want plain text, or .pdf for a PDF or a printout. To write something new, body is all of it. To save the\n"
-         + "  answer on their screen, leave body out; one of their own things, give its doc. kin writes it in their\n"
+         + "  answer on their screen, leave body out (\"save that\" is what you said last, never one from before it); one of their own things, give its doc. kin writes it in their\n"
          + "  Downloads, opens it, and shows the document with how it was saved under it, so say nothing of your own.\n"
          + "  Never an app for this, not even one made before to make or save files.\n"
          + "  No other way gives them a file: links open web pages in their browser and nothing else, so never\n"
@@ -348,6 +348,9 @@ pub fn step_prompt(s: Step) -> str
 {
     var p = "";
     if s.today != "" { p += f"Now: {s.today}\n"; }
+    // the weekday of each date they name, so it is never worked out in the model's head
+    let named = if s.today == "" { "" } else { dates_named(s.outcome, day_of(s.today, s.today)) };
+    if named != "" { p += f"By the calendar: {named}.\n"; }
     if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
     if s.focus != "" { p += f"In focus (what this conversation is about; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, then one of the cues, and when two could be meant, ask which in a few words):\n{clip(s.focus, FOCUS_SHOWN)}\n"; }
     if s.cues != "" { p += f"Cues (on their screen; what they asked you to hold on to):\n{clip(s.cues, CUES_SHOWN)}\n"; }

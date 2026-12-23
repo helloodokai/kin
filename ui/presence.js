@@ -142,7 +142,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // middle, in pixels), one full soft body with a loose edge. A slow light passes through it as it works, and under it
   // gathers a small knot of motes for each step finished. sg is how far it has formed
   const KNOTS_MOST = 12, PER_KNOT = 7, LOOSE = 0.1;
-  let signal = null, picture = [], finished = 0, hub = 1, sg = 0, foot = 0;
+  let signal = null, picture = [], finished = 0, sg = 0, foot = 0;
   // the beat: the whole flock draws in and opens again, once, at the moment something is taken up or finished
   const BEAT_MS = 700;
   let beaten = -1e9, beatBy = 0;
@@ -356,13 +356,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
         let ex, ey;
         if (knot) {
           const n = Math.floor(i / PER_KNOT), r = 2.6 * Math.sqrt((i % PER_KNOT + 0.5) / PER_KNOT), th = i * 2.39996 + t * 0.4;
-          ex = (n - (knots - 1) / 2) * 13 * hub + Math.cos(th) * r; ey = foot + 20 * hub + Math.sin(th) * r;
+          ex = ((n - (knots - 1) / 2) * 13 + Math.cos(th) * r) * big; ey = (foot + 20 + Math.sin(th) * r) * big;
         } else {
           const [qx, qy] = picture[i % picture.length], stray = p.s < LOOSE ? 6 + 90 * (LOOSE - p.s) : 0, th = p.a + t * 0.25;
-          const x = qx * swellBy, y = qy * swellBy;
-          ex = x - y * tilt + Math.cos(th) * stray * hub + 0.7 * Math.sin(t * 0.9 + p.s * 40);
-          ey = y + x * tilt + Math.sin(th) * stray * hub + 0.7 * Math.cos(t * 0.8 + p.s * 31);
-          lit = Math.max(lit, sg * Math.exp(-Math.pow(((qx + qy * 0.4) / (75 * hub) - sweepAt) / 0.32, 2)));
+          const x = qx * swellBy * big, y = qy * swellBy * big;
+          ex = x - y * tilt + Math.cos(th) * stray + 0.7 * Math.sin(t * 0.9 + p.s * 40);
+          ey = y + x * tilt + Math.sin(th) * stray + 0.7 * Math.cos(t * 0.8 + p.s * 31);
+          lit = Math.max(lit, sg * Math.exp(-Math.pow(((qx + qy * 0.4) / 75 - sweepAt) / 0.32, 2)));
         }
         gx += (cx + ex * dpr - gx) * sg; gy += (cy + ey * dpr - gy) * sg;
       }
@@ -626,11 +626,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     },
     forming() { return !!figure; },
     // become a picture of what kin is doing now ([[x, y]] from the flock's middle, in pixels) with a knot under it for each
-    // step finished, or none (null). size is how big it is drawn, 1 being whole
-    signal(places, done = 0, size = 1) {
+    // step finished, or none (null)
+    signal(places, done = 0) {
       signal = places && places.length ? places : null;
       if (!signal) return;
-      picture = signal; finished = done; hub = size; foot = Math.max(...picture.map((q) => q[1])); rush();
+      picture = signal; finished = done; foot = Math.max(...picture.map((q) => q[1])); rush();
     },
     // draw in and open again, once: something was taken up (by about 0.4) or finished (less)
     beat(by = 0.4) { beaten = performance.now(); beatBy = by; hurry = 1; quick = Math.max(quick, 0.5); },

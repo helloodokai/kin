@@ -10,6 +10,8 @@
 // An offshoot is a smaller one (fewer motes, smaller) that splits from kin to work on something on its own.
 // Everything moves slowly and together, like seeds or dust in light, never darting; it is slow by nature and is
 // quick only for a moment when it must be: going somewhere, forming something, starting on work.
+// Working side by side with an app (ADR 0054) it leans on the edge kin shares with it, the seam (its right or its left): a tall soft body with
+// bands rolling along it; a slow light runs along it as it reads there, and it gathers and points at what it means to change.
 // It can also make a formation anywhere on the screen, as dots: a picture in a dot matrix (a pin's icon), a face that
 // shows how it feels, an arrow toward something that needs them. The formation forms, holds a moment and lets go. A state is a wish:
 // the motes drift towards it, each with its own lag; a new home is a place they flow to, the far ones last.
@@ -125,6 +127,12 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // only kin's own flock opens as the mark; the small ones (offshoots, the perch's) are just flock
   let fe = mark ? 1 : 0;
   const born = performance.now(), MARK_MS = 4600;
+  // the hint: the bank's leading edge is lime as kin opens, as its icon is, thinning back into the ink; it is still
+  // there as the bank loosens, so the lime motes scatter through the flock, then fade to ink. lime is how much shows.
+  // On a light room it is a deeper lime, so it is seen there too
+  const LIME = [158, 219, 46], LIME_DEEP = [112, 178, 8];
+  let lime = fe;
+  const leads = (i) => hash(i + 3301) < Math.pow(Math.max(0, Math.min(1, (hash(i + 0.5) - 0.55) / 0.25)), 1.3);
   // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the flock has parted
   let fields = null, filling = -1, f = 0;
   // a formation: the dots it forms on the screen ([[x, y]] in window pixels, from formations.js), and how far it has formed
@@ -138,6 +146,10 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // how far the resting body reaches: it extends and thins far out, its far motes faint
   const SPREAD = 1.75;
   let hurry = 0, grid = null;
+  // the seam: whether the flock leans on the edge kin shares with an app, which edge, how much of it is there (ed), how far down and how
+  // tall, how far it is reading and pointing, and the ripples running along it
+  const STAYS = 0.34;   // how many stay at the seam while the rest think or speak, so it never looks as if kin left
+  let seam = null, onLeft = false, ed = 0, lev = innerHeight / 2, tall = innerHeight * 0.6, reads = 0, points = 0, ripples = [];
   const rush = () => { hurry = 1; };
   // a dash: going somewhere it is wanted at once (into the cog, into the mic), the whole flock moves and takes its
   // shape quickly, in well under a second, and eases back to its calm pace after
@@ -197,7 +209,17 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     d = glide("d", d, want[2], want[2] > d ? 6 : 0.8, dt);   // loosening is slow, gathering is quick
     const young = mark && now - born < MARK_MS && want === WANT.resting && !ring && !fields && !figure;
     fe = glide("fe", fe, young ? 1 : 0, 1.4, dt);
+    lime = glide("lime", lime, young ? 1 : 0, 3.2, dt);
     const grow = 0.35 + 0.65 * (1 - Math.pow(1 - Math.min(1, (now - born) / 1600), 3));
+    const atSeam = !seam || ring || fields || figure || wing || want[7] ? 0
+      : seam.point !== null || want === WANT.reading || want === WANT.resting || want === WANT.idle || want === WANT.watching || want === WANT.stirring ? 1 : STAYS;
+    ed = glide("ed", ed, atSeam ? 1 : 0, 0.8, dt);
+    const pointAt = seam ? seam.point : null, reading = seam && pointAt === null && want === WANT.reading;
+    lev = glide("lev", lev, pointAt === null ? innerHeight * 0.48 : pointAt, 0.9, dt);
+    tall = glide("tall", tall, pointAt !== null ? 180 : innerHeight * (reading ? 0.76 : atSeam < 1 ? 0.36 : 0.6), 1.1, dt);
+    reads = glide("reads", reads, reading ? 1 : 0, 1, dt); points = glide("points", points, pointAt !== null ? 1 : 0, 0.9, dt);
+    ripples = ripples.filter((q) => now - q.t < 2200);
+    const lightAt = lev - tall * 0.5 * Math.cos(now / 5200 * 2 * Math.PI);
     a = glide("a", a, ring ? 1 : 0, 0.8, dt);
     f = glide("f", f, fields ? 1 : 0, 0.8, dt);
     g = glide("g", g, figure ? 1 : 0, figure ? 1.1 : 0.9, dt);
@@ -346,6 +368,19 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
         gx += (cx + (fx2 - hx) * dpr - gx) * f; gy += (cy + (fy2 - hy) * dpr - gy) * f;
         mine = g === filling ? 1 + 0.5 * f : 1 - 0.35 * f;
       }
+      // at the seam: a body one side of which is the edge itself, deepest in its middle, its bands rolling along it.
+      // Reading, the motes gather to a light passing down it; pointing, they are a crescent whose front touches the edge
+      p.eb = (p.eb || 0) + ((p.s < atSeam ? 1 : 0) - (p.eb || 0)) * ease(0.07);
+      if (p.eb > 0.001) {
+        const u = p.mu, y0 = lev + u * tall / 2 + 9 * Math.sin(t * 0.9 + p.s * 40), off = lightAt - y0;
+        const y = y0 + off * 0.62 * Math.exp(-Math.pow(off / 150, 2)) * reads, light = Math.exp(-Math.pow((y - lightAt) / 58, 2)) * reads;
+        const roll = 0.5 + 0.5 * Math.sin(4.4 * u - t * 1.1) * Math.sin(1.7 * u + t * 0.43 + 1);
+        let deep = Math.abs(p.mv) * Math.sqrt(Math.max(0, 1 - u * u)) * (30 + 78 * roll) * (1 - 0.5 * reads) * (1 + 2.4 * light);
+        deep += (64 * u * u + Math.abs(p.mv) * 30 + 5 * Math.sin(t * 1.6 + u * 3) - deep) * points;
+        for (const q of ripples) { const age = (now - q.t) / 1000; deep += 52 * (0.35 + 0.65 * p.s) * Math.exp(-Math.pow((Math.abs(y - q.y) - age * q.v) / 44, 2)) * Math.max(0, 1 - age / 2); }
+        gx += ((onLeft ? 9 + deep * big : innerWidth - 9 - deep * big) * dpr - ox - gx) * p.eb; gy += (y * dpr - oy - gy) * p.eb;
+        lit = Math.max(lit, light); mine *= 1 - 0.6 * reads * p.eb * (1 - light);
+      }
       // the motes live on the screen, so a new home is somewhere they flow to
       gx += ox; gy += oy;
       if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gy < y0) y0 = gy; if (gy > y1) y1 = gy;
@@ -368,11 +403,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       p.lend = (p.lend ?? 1) + ((p.s < lent ? 0 : 1) - (p.lend ?? 1)) * ease(0.06);
       p.al = p.lend * Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
     }
-    const blurPx = (1 - 0.85 * g) * (1 - 0.85 * fe) * (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * Math.max(work[4], work[6])) * (1 - 0.6 * f) * D / 3;
+    const blurPx = (1 - 0.85 * g) * (1 - 0.85 * fe) * (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * Math.max(work[4], work[6])) * (1 - 0.6 * f) * (1 + 0.25 * ed) * D / 3;
     // where the flock's shape would reach past the window, it is drawn in: scaled about its middle and moved, both eased
     // not during a dash: its shape is still changing on the way, and fitting to that would swing it about as it lands
     if (Number.isFinite(x0) && quick < 0.05) {
-      const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
+      const m = (blurPx * 2 + R * D * 2.2 + 6 * dpr) * (1 - 0.8 * ed), W = innerWidth * dpr, H = innerHeight * dpr;
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
       const sc = Math.min(1, (W - 2 * m) / Math.max(1, x1 - x0), (H - 2 * m) / Math.max(1, y1 - y0));
       const nx0 = mx + (x0 - mx) * sc, nx1 = mx + (x1 - mx) * sc, ny0 = my + (y0 - my) * sc, ny1 = my + (y1 - my) * sc;
@@ -409,8 +444,12 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       const want = Math.min(1, 0.08 + Math.pow(Math.max(0, near - 1) / 10, 1.4));
       p.dn = p.dn === undefined ? want : p.dn + (want - p.dn) * ease(0.06);
     }
-    for (const p of motes) {
-      lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * Math.max(g, 0.7 * w));
+    const inkRgb = rgb(ink), green = inkRgb[1] < 128 ? LIME_DEEP : LIME;
+    const tint = lime > 0.01 ? `rgb(${inkRgb.map((v, n) => Math.round(v + (green[n] - v) * lime)).join(",")})` : "";
+    for (let i = 0; i < motes.length; i++) {
+      const p = motes[i];
+      if (tint) lctx.fillStyle = leads(i) ? tint : ink;
+      lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * Math.max(g, 0.7 * w, 0.7 * lime));
       lctx.beginPath();
       lctx.arc(p.x - dox, p.y - doy, (p.size + (1.15 - p.size) * g) * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], work[6], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
@@ -422,7 +461,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     last = [dox, doy, L];
     soften(layer, blurPx, dox, doy);
     // in the lattice each mote shows clearly: a full sheet of soft points
-    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * Math.max(work[4], work[6]) + 0.3 * g) * (1 - 0.35 * d);
+    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * Math.max(work[4], work[6]) + 0.3 * g + 0.4 * lime) * (1 - 0.35 * d);
     ctx.drawImage(layer, dox, doy);
     if (alive) requestAnimationFrame(draw);
   }
@@ -434,7 +473,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // flock keeping to the window, never as a jolt.
   function keepInside(blurPx, g) {
     if (quick > 0.05) return;   // a dash ends where it was sent; any swing past it settles back by itself
-    const m = blurPx * 2 + R * D * 2.2 + 6 * dpr, W = innerWidth * dpr, H = innerHeight * dpr;
+    const m = (blurPx * 2 + R * D * 2.2 + 6 * dpr) * (1 - 0.8 * ed), W = innerWidth * dpr, H = innerHeight * dpr;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const p of motes) {
       if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
@@ -528,6 +567,19 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       homeX = (l + r) / 2; homeY = (tp + bt) / 2;
     },
     tending() { return !!fields; },
+    // lean on the edge beside the app kin is working with ("left" or "right"), or let go of it ("")
+    lean(edge) {
+      if (!edge) { seam = null; rush(); return; }
+      const over = seam && onLeft !== (edge === "left");
+      onLeft = edge === "left";
+      if (over) { quick = Math.max(quick, 0.5); rush(); }
+      if (!seam) { seam = { point: null }; quick = Math.max(quick, 0.5); rush(); this.ripple(innerHeight * 0.48, 650); }
+    },
+    leaning() { return !!seam; },
+    // gather level with something in that app (y, in window pixels) and point at it, or spread along the seam again (null)
+    pointAcross(y) { if (seam && seam.point !== y) { seam.point = y; rush(); } },
+    // a ripple running both ways along the seam from y, v pixels a second
+    ripple(y, v = 420) { if (seam) { ripples.push({ y, v, t: performance.now() }); hurry = 1; quick = Math.max(quick, 0.25); } },
     // make a formation ([[x, y]] in window pixels), or let it go (null); kin flows to its middle while it holds
     form(points) {
       // more dots than motes: every few dots, evenly, so the whole shape is there, only sparser

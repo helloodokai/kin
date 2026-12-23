@@ -76,6 +76,7 @@ pub fn system_prompt() -> str {
          + "  saying what it is.\n"
          + "  \"Pin X\" always makes or refreshes a pin for X, whatever is on screen or due: never a tick, a done or a reply\n"
          + "  to something else.\n"
+         + with_rules()
          + files_rules()
          + layout_rules()
          + "- say: a short paragraph. ask: a form, only for what only the person knows and has not told you\n"
@@ -450,6 +451,19 @@ fn civil_days(y: i64, m: i64, d: i64) -> i64
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return era * 146097 + doe - 719468;
+}
+
+// the part about working side by side with an app (ADR 0054)
+fn with_rules() -> str uses Alloc
+  example with_rules().contains("side by side")
+{
+    return "- with: work side by side with a Mac app of theirs (app, and url for a page they named): your window a third of\n"
+         + "  their screen, that app the rest, for as long as they like. Only when what they say means doing a stretch of\n"
+         + "  work together in an app (let's sort my week out in Calendar, help me go through this in Notes); they are asked\n"
+         + "  first. Never for one thing to find, open or answer, never when they mean a person (work with Sam), and never when\n"
+         + "  you are side by side with it already. They end it by saying they are done with it.\n"
+         + "- words you write to anyone for them, a person or another assistant, say only what they told you to say. Never\n"
+         + "  answer a question, agree to anything or give a yes for them that they did not give: ask them first.\n";
 }
 
 // the part about files: what kin keeps is laid out, what is in their folders is read (ADR 0027, 0052)

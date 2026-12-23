@@ -55,6 +55,9 @@ async function glance() {
     if (app) { const b = document.createElement("b"); b.textContent = app; $("where").append(b, `${g.title ? ` · ${g.title}` : ""}${doing}`); }
     else $("where").textContent = "No other window in front";
     form($("where"), true);
+    // one click puts kin and this app side by side, or ends it when they are (ADR 0054)
+    $("with").hidden = !app;
+    label($("with"), g.with && g.with.toLowerCase() === app.toLowerCase() ? `Done with ${app}` : `Work with ${app}`);
     hint = g.hint && g.hint !== "Ask kin about this" ? g.hint : "";
     $("ask").placeholder = hint ? `${hint}  ⇥` : "Ask kin about this…";
     const picture = app ? await vow.perch_picture() : "";
@@ -134,6 +137,7 @@ $("resume").onclick = async () => { show({ ...shown(), watching: true }); show(J
 $("yes").onclick = async () => { show({ ...shown(), offer: "" }); vowWindow.show(); show(JSON.parse(await vow.take_offer())); };
 $("no").onclick = async () => { show({ ...shown(), offer: "" }); show(JSON.parse(await vow.decline_offer())); };
 $("open").onclick = () => vowWindow.show();
+$("with").onclick = async () => { vowWindow.show(); await vow.perch_with(app); };
 
 async function refresh() {
   try { show(JSON.parse(await vow.perch())); } catch (e) { $("state").textContent = "kin is starting"; }

@@ -1,9 +1,10 @@
 # kin's menu bar icon: the bank as a few heavy dots, black on clear (macOS tints it).
 #   python3 art/bank-icon.py ui/perch.png 44 36
-# The same dots as a drawing for the site, in the text's colour (an .svg out):
+# The same dots as a drawing for the site, in the text's colour with the last two in Odokai's lime (an .svg out):
 #   python3 art/bank-icon.py site/brand/kin-mark.svg 44 36
 import math, struct, sys, zlib
 out, W, H = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+LIME = ' fill="#9EDB2E"'
 N, RMAX, RMIN, SS = 6, H * 0.108, H * 0.062, 4
 def bend(t):  # the same curve as the opening's, rising left to right
     m = 1 - t
@@ -16,7 +17,7 @@ sx = (W - 2 * max(rs[0], rs[-1])) / (max(xs) - min(xs)); sy = (H - 2 * RMAX) / (
 ox = (W - (max(xs) - min(xs)) * k) / 2 - min(xs) * k; oy = (H - (max(ys) - min(ys)) * k) / 2 - min(ys) * k
 dots = [(ox + x * k, oy + y * k, r) for (x, y), r in zip(pts, rs)]
 if out.endswith(".svg"):
-    circles = "".join(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}"/>' for cx, cy, r in dots)
+    circles = "".join(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}"{LIME if i >= N - 2 else ""}/>' for i, (cx, cy, r) in enumerate(dots))
     open(out, "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" fill="currentColor"><title>kin</title>{circles}</svg>\n')
     sys.exit()
 rows = []

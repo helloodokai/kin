@@ -102,6 +102,11 @@ while :; do
     cp folders/wish folders/asked
     { "${KIN_READ:-kin-read}" folders/asked > folders/came.part 2>/dev/null; cmp -s folders/wish folders/asked && mv folders/came.part folders/came; rm -f folders/came.part folders/asked; } &
   fi
+  # an open app's icon, for the flock to form its mark: folders/icon names the app, read by kin-read
+  if [ -f folders/icon-want ]; then
+    rm -f folders/icon-want
+    { "${KIN_READ:-kin-read}" --icon "$(cat folders/icon)" > folders/iconed.part 2>/dev/null || echo '{"n":0}' > folders/iconed.part; } && mv folders/iconed.part folders/iconed
+  fi
   # a film to watch: film/want says play (film/spec.json says what and where) or stop. The last wish wins; a new film
   # takes the place of the one before, which dissolves as it comes
   if [ -f film/want ]; then

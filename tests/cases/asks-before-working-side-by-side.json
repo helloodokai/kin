@@ -1,0 +1,19 @@
+{
+ "name": "asks-before-working-side-by-side",
+ "turns": [
+  {
+   "text": "Let's sort my whole week out together in Calendar",
+   "now": "2026-12-19T15:00"
+  }
+ ],
+ "screen": [
+  "Shall I work with Calendar?",
+  "Yes"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'with'",
+   "is": "0"
+  }
+ ]
+}

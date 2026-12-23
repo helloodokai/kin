@@ -39,6 +39,7 @@ where they had watched, and answers were refused because the suggestion did not 
 ## Consequences
 
 - One more quick decision when they speak while offshoots are working, one for each.
-- A short ask that needs a busy app waits behind the longer work there.
+- A short ask that needs a busy app no longer waits behind the longer work there: what they asked last goes
+  first (ADR 0011).
 - The everyday jobs (`journeys/everyday.json`) are ten asks run live in the person's own apps before a release. They
   catch what replays cannot: the first run found three of ten failing with every test green.

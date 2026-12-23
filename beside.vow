@@ -1,0 +1,185 @@
+// work with (ADR 0054): kin and one app side by side, kin a third of the screen and the app the rest. Here is what
+// is plain sums and words; main.vow moves the windows
+import "keys";
+
+// words that ask for it outright, taken with no model: {app, page, then}, or "" when they are not that. A page alone
+// has no app. What follows "and" is what they want done there
+pub fn work_with_said(said: str) -> str uses Alloc
+  example work_with_said("work with Calendar") == "{\"app\": \"Calendar\", \"page\": \"\", \"then\": \"\"}"
+  example work_with_said("/work with Spotify.") == "{\"app\": \"Spotify\", \"page\": \"\", \"then\": \"\"}"
+  example work_with_said("Work with Chrome: www.notion.so") == "{\"app\": \"Chrome\", \"page\": \"www.notion.so\", \"then\": \"\"}"
+  example work_with_said("work with notion.so") == "{\"app\": \"\", \"page\": \"notion.so\", \"then\": \"\"}"
+  example work_with_said("work with Calendar and find me a free hour") == "{\"app\": \"Calendar\", \"page\": \"\", \"then\": \"find me a free hour\"}"
+  example work_with_said("let's work with Calendar") == ""
+  example work_with_said("work with") == ""
+{
+    var s = said.trim();
+    if s.starts_with("/") { s = s[1..s.len].trim(); }
+    if not s.to_lower().starts_with("work with ") { return ""; }
+    s = s[10..s.len].trim();
+    var then = "";
+    let more = s.find(" and ");
+    if more > 0 { then = s[more + 5..s.len].trim(); s = s[0..more].trim(); }
+    var page = "";
+    let colon = s.find(": ");
+    if colon > 0 { page = s[colon + 2..s.len].trim(); s = s[0..colon].trim(); }
+    else if is_address(s) { page = s; s = ""; }
+    if s.ends_with(".") or s.ends_with("!") { s = s[0..s.len - 1].trim(); }
+    if s == "" and page == "" { return ""; }
+    if page != "" and not is_address(page) { return ""; }
+    return f"{{\"app\": {json_quote(s)}, \"page\": {json_quote(page)}, \"then\": {json_quote(then)}}}";
+}
+
+// whether this is one web address and nothing else
+pub fn is_address(s: str) -> bool uses Alloc
+  example is_address("www.notion.so")
+  example is_address("https://www.notion.so/a")
+  example not is_address("Calendar")
+  example not is_address("Dr. Who")
+  example not is_address("Spotify.")
+{
+    if s.contains(" ") { return false; }
+    let host = if s.contains("://") { url_host(s) } else { s.split("/")[0] };
+    let dot = host.find(".");
+    return dot > 0 and dot < host.len - 1;
+}
+
+// words that end it: done with that app, or stop working with it
+pub fn done_with_said(said: str, app: str) -> bool uses Alloc
+  example done_with_said("done with Spotify", "Spotify")
+  example done_with_said("Stop working with chrome", "Google Chrome")
+  example done_with_said("/done with it.", "Notes")
+  example done_with_said("okay stop working with spotify", "Spotify")
+  example done_with_said("All done!", "Spotify")
+  example done_with_said("come back", "Spotify")
+  example not done_with_said("come back to the second one", "Spotify")
+  example not done_with_said("done with the washing up", "Notes")
+  example not done_with_said("done with Spotify", "")
+{
+    if app == "" { return false; }
+    var s = said.trim().to_lower().replace(".", "").replace("!", "");
+    if s.starts_with("/") { s = s[1..s.len].trim(); }
+    for lead in ["okay ", "ok ", "okay, ", "ok, ", "right, ", "thanks, "] { if s.starts_with(lead) { s = s[lead.len..s.len].trim(); break; } }
+    for plain in ["all done", "we're done", "i'm done", "that's all", "that's it", "come back", "you can come back", "go back to normal"] { if s == plain { return true; } }
+    for start in ["done with ", "i'm done with ", "finished with ", "stop working with ", "stop work with "] {
+        if s.starts_with(start) {
+            let what = s[start.len..s.len].trim();
+            return what == "it" or what == "this" or what == app.to_lower() or (what.len > 2 and app.to_lower().contains(what));
+        }
+    }
+    return false;
+}
+
+// of the apps on screen ("Notes, Google Chrome"), the one they named: exactly, or the only one its name is part of; "" when
+// none is, or it could be more than one
+pub fn app_meant(named: str, apps: str) -> str uses Alloc
+  example app_meant("chrome", "Notes, Google Chrome") == "Google Chrome"
+  example app_meant("Notes", "Notes, Trip Notes") == "Notes"
+  example app_meant("note", "Notes, Trip Notes") == ""
+  example app_meant("Sam", "Notes") == ""
+{
+    let n = named.trim().to_lower();
+    if n.len < 2 { return ""; }
+    var hit = "";
+    var hits = 0;
+    for a in apps.split(", ") {
+        if a.to_lower() == n { return a; }
+        if a.to_lower().contains(n) { hit = a; hits += 1; }
+    }
+    return if hits == 1 { hit } else { "" };
+}
+
+// kin's window never goes narrower than this (index.html's vow-window)
+const KIN_LEAST: i64 = 420;
+
+struct Halves { kin: str, app: str, }
+
+// where the two go in the room there is, each as [x, y, width, height]: kin a third, on the side they chose, and the app the
+// rest. got is how wide the app's window came out (0 before it is known): one that will not go as narrow as that keeps
+// its width and kin takes what is left; one that will not go as wide still stands against kin's edge
+pub fn side_by_side(room: str, got: i64, right: bool) -> Halves uses Alloc
+  example side_by_side("{\"x\": 0, \"y\": 30, \"width\": 1440, \"height\": 830}", 0, false).kin == "[0, 30, 480, 830]"
+  example side_by_side("{\"x\": 0, \"y\": 30, \"width\": 1440, \"height\": 830}", 0, false).app == "[480, 30, 960, 830]"
+  example side_by_side("{\"x\": 0, \"y\": 30, \"width\": 1440, \"height\": 830}", 0, true).kin == "[960, 30, 480, 830]"
+  example side_by_side("{\"x\": 0, \"y\": 30, \"width\": 1440, \"height\": 830}", 0, true).app == "[0, 30, 960, 830]"
+  example side_by_side("{\"x\": 5120, \"y\": 30, \"width\": 900, \"height\": 800}", 0, false).kin == "[5120, 30, 420, 800]"
+  example side_by_side("{\"x\": 0, \"y\": 0, \"width\": 1440, \"height\": 800}", 1000, false).kin == "[0, 0, 440, 800]"
+  example side_by_side("{\"x\": 0, \"y\": 0, \"width\": 1440, \"height\": 800}", 1000, false).app == "[440, 0, 1000, 800]"
+  example side_by_side("{\"x\": 0, \"y\": 0, \"width\": 1440, \"height\": 800}", 1000, true).kin == "[1000, 0, 440, 800]"
+  example side_by_side("{\"x\": 0, \"y\": 0, \"width\": 1440, \"height\": 800}", 230, true).app == "[730, 0, 230, 800]"
+{
+    let x = json_i64(room, "x", 0);
+    let y = json_i64(room, "y", 0);
+    let w = json_i64(room, "width", 0);
+    let h = json_i64(room, "height", 0);
+    let rest = w - max(KIN_LEAST, w / 3);
+    let theirs = if got > rest + 12 { got } else { rest };
+    let ours = max(KIN_LEAST, w - theirs);
+    let short = right and got > 0 and got < rest - 12;
+    let wide = if short { got } else { theirs };
+    let at = if not right { x + w - theirs } else if short { x + rest - got } else { x };
+    return Halves { kin: f"[{if right { x + w - ours } else { x }}, {y}, {ours}, {h}]", app: f"[{at}, {y}, {wide}, {h}]", };
+}
+
+// where a window is, from the list of them, as [x, y, width, height]
+pub fn frame_of(w: str) -> str uses Alloc
+  example frame_of("{\"app\": \"Notes\", \"x\": -10, \"y\": 40, \"width\": 800, \"height\": 600}") == "[-10, 40, 800, 600]"
+{
+    return f"[{json_i64(w, "x", 0)}, {json_i64(w, "y", 0)}, {json_i64(w, "width", 0)}, {json_i64(w, "height", 0)}]";
+}
+
+// the windows of one app big enough to work in, front first
+pub fn frames_of(ws: str, app: str) -> List[str] uses Alloc
+  example frames_of("[{\"app\": \"Notes\", \"x\": 0, \"y\": 0, \"width\": 50, \"height\": 50}, {\"app\": \"Notes\", \"x\": 1, \"y\": 2, \"width\": 800, \"height\": 600}]", "notes") == list_of(["[1, 2, 800, 600]"])
+{
+    var out = list(str);
+    for i in 0..json_len(ws, "") {
+        let w = json_raw(ws, f"{i}");
+        if json_str(w, "app", "").to_lower() != app.to_lower() or json_i64(w, "width", 0) < 240 or json_i64(w, "height", 0) < 160 { continue; }
+        out.push(frame_of(w));
+    }
+    return out;
+}
+
+// the one window that was moved: in the list before and not after; the front one when none was
+pub fn one_moved(before: List[str], after: List[str]) -> str uses Alloc
+  example one_moved(list_of(["[1]", "[2]"]), list_of(["[1]", "[9]"])) == "[2]"
+  example one_moved(list_of(["[1]"]), list_of(["[1]"])) == "[1]"
+  example one_moved(list(str), list_of(["[1]"])) == ""
+{
+    for b in before {
+        var still = false;
+        for a in after { if a == b { still = true; } }
+        if not still { return b; }
+    }
+    return if before.len > 0 { before[0] } else { "" };
+}
+
+// whether two frames are the same place, give or take a few points: one they have moved since is left where they put it
+pub fn same_place(a: str, b: str) -> bool
+  example same_place("[0, 30, 480, 830]", "[0, 32, 480, 828]")
+  example not same_place("[0, 30, 480, 830]", "[60, 30, 480, 830]")
+  example not same_place("", "[0, 30, 480, 830]")
+{
+    if json_len(a, "") != 4 or json_len(b, "") != 4 { return false; }
+    for i in 0..4 {
+        let d = json_i64(a, f"{i}", 0) - json_i64(b, f"{i}", 0);
+        if d > 12 or d < -12 { return false; }
+    }
+    return true;
+}
+
+// how far down its window a part is, in hundredths, from ui_find and the window's frame; -1 when it is not there
+pub fn part_level(found: str, name: str, frame: str) -> i64 uses Alloc
+  example part_level("[{\"role\": \"button\", \"name\": \"Send\", \"x\": 0, \"y\": 420, \"width\": 60, \"height\": 20}]", "Send", "[0, 30, 960, 800]") == 50
+  example part_level("[]", "Send", "[0, 30, 960, 800]") == -1
+{
+    let h = json_i64(frame, "3", 0);
+    if h < 1 or name == "" { return -1; }
+    for i in 0..json_len(found, "") {
+        if json_str(found, f"{i}.name", "").trim() != name { continue; }
+        let mid = json_i64(found, f"{i}.y", 0) + json_i64(found, f"{i}.height", 0) / 2 - json_i64(frame, "1", 0);
+        if mid >= 0 and mid <= h { return mid * 100 / h; }
+    }
+    return -1;
+}

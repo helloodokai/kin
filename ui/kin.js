@@ -9,6 +9,7 @@ const stage = document.getElementById("stage");
 const thinking = document.getElementById("thinking");
 const composing = document.getElementById("compose");
 const noteEl = document.getElementById("note");
+const threadEl = document.getElementById("thread");
 const FADE = 420;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // kin's presence: one cloud on the whole screen that comes to where it is working and steps aside after
@@ -52,6 +53,8 @@ function rejoin(s) {
 let micPart = null;
 const micAt = () => [innerWidth - 64, 74];
 function micShows(state) {
+  document.body.classList.toggle("talking", state !== "off");
+  alongTop();
   if (state === "off") { if (micPart) rejoin(micPart); micPart = null; return; }
   if (!micPart) micPart = split("mic", ...micAt(), { scale: 0.8 });
   micPart.p.set(state === "hearing" ? "micHearing" : "mic");
@@ -86,6 +89,8 @@ function settle() {
 
 // before: what kin had just answered when they asked this, shown with it, so no answer is lost to the next
 async function go(input, picture = "", before = []) {
+  const from = stops, over = () => stops !== from;   // they stopped it: what comes back after that is let go
+  onIt = true;
   Observed.close();
   Blocks.stopEyes();
   pin();
@@ -105,6 +110,7 @@ async function go(input, picture = "", before = []) {
   clearTimeout(held.next); held = { state: "thinking", at: performance.now(), next: 0 };
   kin.set("thinking");
   await wait(FADE);
+  if (over()) return STOPPED;
   stage.replaceChildren();
   thinking.classList.add("on");
   // kin rises to the top of the middle and works there, under the height of the thread
@@ -114,8 +120,16 @@ async function go(input, picture = "", before = []) {
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
     blocks = await asking;
+    // side by side with an app (ADR 0054): the windows move, then the work goes on; what they want done there is next
+    const w = blocks.find((b) => b.type === "with");
+    if (w) {
+      blocks = blocks.filter((b) => b !== w);
+      const wrong = w.app ? await workWith(w.app, w.page) : await workAlone();
+      if (wrong) blocks = [{ type: "say", text: wrong }];
+      else if (w.then && !upNext) upNext = { input: { text: w.then } };
+    }
     const began = performance.now();
-    for (let n = 0; blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
+    for (let n = 0; !over() && blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
       const last = blocks[blocks.length - 1];
       // work that takes time (learning something new, or anything past half a minute) goes off as an offshoot,
       // and the composer is theirs again; it comes home with its answer
@@ -125,19 +139,20 @@ async function go(input, picture = "", before = []) {
         if (id) { away(id, last); blocks = []; break; }
       }
       note(last.type === "signin" ? `${last.text}, or click here to stop waiting` : last.text);
+      if (withApp && last.level !== undefined) { kin.pointAcross(null); kin.ripple(innerHeight * last.level / 100); }
       steady(last.type === "signin" ? "waiting" : moving(last.doing));
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
       if (last.type === "signin") { signing = true; document.body.classList.add("signing"); window.open(last.url); }
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying, m.layout); }, () => !liveEl && (giveWay() || performance.now() - began > AWAY_AFTER));
+        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)));
+        if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
           if (id) { away(id, last); blocks = []; break; }
         }
       }
-      if (last.doing === "wait") await wait(TURN_AT_APP);
       blocks = JSON.parse(await vow.turn(JSON.stringify(last.type === "signin" ? { signin: true } : { next: true })));
       signing = false; document.body.classList.remove("signing");
       keepGist();
@@ -147,6 +162,8 @@ async function go(input, picture = "", before = []) {
   } catch (e) {
     blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
   }
+  if (over()) return STOPPED;
+  onIt = false;
   note("");
   // what they asked for since is next, and kin goes straight on to it; a question of kin's they went past goes
   const shown = [...before, ...blocks];
@@ -155,7 +172,31 @@ async function go(input, picture = "", before = []) {
     upNext = null;
     go(next.input, next.picture, shown.filter((b) => b.type !== "ask"));
   } else await present(shown, input.text || input.title, picture);
+  showLevel(blocks);
   return blocks;
+}
+// Escape stops whatever kin is doing, never kin: its own work and every offshoot still working, at once. Pressed in
+// another app it is heard too, while kin is acting in one. What was stopped is told to kin, so it is never taken for
+// done. False when there was nothing to stop
+const STOPPED = [{ type: "say", text: "Stopped." }];
+let stops = 0, onIt = false;
+const underWay = () => onIt || [...offshoots.values()].some((s) => !s.blocks);
+function stopWork() {
+  const own = onIt, any = underWay();
+  if (any) {
+    stops++;
+    onIt = false;
+    upNext = null;
+    for (const [id, s] of [...offshoots]) if (!s.blocks) stopAway(id);
+    if (own) {
+      for (const w of [...waiters]) w(null);
+      clearLive();
+      note("");
+      present(STOPPED);
+    }
+  }
+  vow.stop_work(own).catch(() => {});
+  return any;
 }
 // asked while kin was still working: the work goes off as an offshoot, and this is taken up at once
 let upNext = null;
@@ -224,6 +265,7 @@ async function present(blocks, asked = "", picture = "") {
   // while kin asks something, the composer steps back: the form is the question
   const asking = !!stage.querySelector("form");
   document.body.classList.toggle("asking", asking);
+  if (asking) outOfMind();   // nothing lies over a question
   document.querySelector("main").scrollTop = 0;
   if (!asking) composing.focus({ preventScroll: true });
   aside();
@@ -845,6 +887,7 @@ async function freshen(p, asked, empty) {
       while (blocks.length && blocks[blocks.length - 1].type === "working") {
         const l = blocks[blocks.length - 1];
         if (l.jobs && l.jobs.length) await hear(l.jobs);
+        if (l.doing === "wait") await wait(TURN_AT_APP);
         blocks = JSON.parse(await vow.turn(JSON.stringify({ next: true, away: lane })));
       }
     }
@@ -874,6 +917,108 @@ async function offered() {
 document.addEventListener("visibilitychange", offered);
 addEventListener("focus", offered);
 
+// work with (ADR 0054): kin and one app side by side, kin a third of the screen. The flock goes to the seam, the edge they
+// share, in the frame it is asked; the windows follow (they wait until the hands are still), and if they can't, it
+// comes back and kin says why. The thread says who kin is with; near it, a cross ends it. "" when all went well
+// kin's side of the screen is theirs to choose in settings; the flock leans on the other
+let withApp = "", lastApp = "", kinSide = "left";
+const partEl = document.getElementById("part");
+function besideShows(app) {
+  withApp = app;
+  document.body.classList.toggle("with", !!app);
+  document.body.classList.toggle("seam-left", !!app && kinSide === "right");
+  if (!app) emblemGoes();
+  partEl.setAttribute("aria-label", app ? `Done with ${app}` : "Done");
+  partEl.title = partEl.getAttribute("aria-label");
+  if (app) outOfMind();
+  kin.lean(app ? (kinSide === "right" ? "left" : "right") : "");
+  edges();
+  keepGist();
+  if (!app) aside();
+}
+async function workWith(app, page = "") {
+  const was = withApp;
+  if (app === was && !page) return "";
+  besideShows(app);
+  emblemGoes();
+  let wrong = "";
+  const at = performance.now(), icon = await iconOf(app);
+  if (icon) formMark(icon);
+  try { wrong = JSON.parse(await vow.work_with(app, page)).problem || ""; } catch (_) { wrong = `I couldn't work beside ${app}.`; }
+  if (wrong && withApp === app) { letMarkGo(); besideShows(""); return wrong; }
+  vowWindow.show();
+  // an app that had to be opened has its icon only now
+  const late = icon ? null : await iconOf(app);
+  if (late) formMark(late);
+  setTimeout(() => { letMarkGo(); emblem(app, icon || late); }, icon ? Math.max(900, 2600 - (performance.now() - at)) : 2400);
+  return "";
+}
+// the app's own mark, found in its icon: as the two come together the whole flock forms it in the middle, then flows to the
+// seam, and a few motes stay as a small one by the thread, so it is always plain which app this is
+let marked = null, small = null;
+async function iconOf(app) {
+  try { const i = JSON.parse((await vow.app_icon(app)) || "null"); return i && i.n ? i : null; } catch (_) { return null; }
+}
+function formMark(icon) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  marked = icon;
+  stage.classList.add("behind");
+  kin.form(Formations.mark(icon, innerWidth / 2, innerHeight * 0.42, Math.min(270, innerWidth * 0.5), 30));
+}
+addEventListener("resize", () => { if (marked) formMark(marked); });
+function letMarkGo() {
+  if (!marked) return;
+  marked = null;
+  stage.classList.remove("behind");
+  kin.form(null);
+}
+function emblem(app, icon) {
+  if (!icon || withApp !== app || small) return;
+  const dots = Formations.mark(icon, 46, 57, 34, 17);
+  if (!dots.length) return;
+  small = split("resting", 46, 57, { count: Math.min(420, dots.length * 2), scale: 0.36 });
+  small.c.classList.add("emblem");
+  small.p.form(dots);
+  document.body.classList.add("marked");
+}
+function emblemGoes() {
+  document.body.classList.remove("marked");
+  if (small) { small.p.form(null); rejoin(small); }
+  small = null;
+}
+// the other side, chosen in settings: at once, the windows changing places too if they are side by side now
+function sideIs(side, chosen) {
+  if (side === kinSide) return;
+  kinSide = side;
+  if (!withApp) return;
+  besideShows(withApp);
+  if (chosen) vow.work_with(withApp, "").catch(() => {});
+}
+async function workAlone() {
+  besideShows("");
+  try { await vow.work_alone(); } catch (_) { /* the windows stay as they are */ }
+  return "";
+}
+partEl.addEventListener("click", workAlone);
+// opened again while side by side, kin takes its place at the seam once more; if the app has gone, it is done with
+if (typeof vow !== "undefined") vow.working_with().then(async (app) => { if (!app) return vow.work_alone(); besideShows(app); emblem(app, await iconOf(app)); }).catch(() => {});
+// an app they closed is done with; one out of sight for a moment (another desktop, the Dock) is not
+let missing = 0;
+setInterval(async () => {
+  if (!withApp || document.hidden || working()) return;
+  let there = withApp;
+  try { there = await vow.working_with(); } catch (_) { return; }
+  missing = there ? 0 : missing + 1;
+  if (missing > 2 && withApp) { missing = 0; workAlone(); }
+}, 5000);
+// where in the app kin means to change something: the flock points across at it while kin asks, and a ripple runs from
+// there once it is done
+function showLevel(blocks) {
+  if (!withApp) return;
+  const asks = blocks.find((b) => b.type === "ask" && b.level !== undefined);
+  kin.pointAcross(asks ? innerHeight * asks.level / 100 : null);
+}
+
 // asked from the perch (ADR 0033): the ask is worked here, as kin's own, with the window they were in seen; what
 // kin says goes back to the perch, and the whole of it is here when they take it to kin
 let perchBusy = false;
@@ -885,6 +1030,12 @@ async function perchAsked() {
   perchBusy = true;
   try {
     const a = JSON.parse(asked);
+    if (a.with !== undefined) {
+      const wrong = a.with ? await workWith(a.with) : await workAlone();
+      if (wrong) await present([{ type: "say", text: wrong }]);
+      perchBusy = false;
+      return;
+    }
     const window = [a.app, a.title].filter(Boolean).join(", ");
     const blocks = await go({ text: a.text, seen: a.seen, read: a.read || "", window });
     const said = blocks.filter((b) => b.type === "say" && b.text).map((b) => b.text).join("\n\n");
@@ -903,6 +1054,7 @@ let elsewhere = false;
 function goneAway() {
   if (elsewhere || document.body.classList.contains("busy")) return;
   elsewhere = true;
+  if (withApp) return;   // side by side, they are here still
   document.body.classList.add("away");
   kin.set("watching");
 }
@@ -911,13 +1063,14 @@ function cameBack() {
   elsewhere = false;
   document.body.classList.remove("away");
   note("");
-  if (!document.body.classList.contains("busy")) { kin.set("speaking"); setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("resting"); }, 1400); }
+  if (!withApp && !document.body.classList.contains("busy")) { kin.set("speaking"); setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("resting"); }, 1400); }
 }
 addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) goneAway(); }, 400));
 addEventListener("focus", cameBack);
 function looked(m) {
   if (m.fresh) Observed.saw(kin.at());
-  if (!elsewhere) return;
+  if (m.app) lastApp = m.app;
+  if (!elsewhere || withApp) return;
   if (m.watched) note(`watching · ${m.watched}${m.app ? `, in ${m.app}` : ""}`);
   if (m.pin) keepPins();
 }
@@ -1054,6 +1207,7 @@ vow.on((text) => {
   let m;
   try { m = JSON.parse(text); } catch (_) { return; }
   if (m.watched !== undefined) return looked(m);
+  if (m.stopped) return void stopWork();
   if (m.job === undefined) return;
   news.set(m.job, { ...news.get(m.job), ...m });
   for (const w of [...waiters]) w(m);
@@ -1087,15 +1241,23 @@ function roomFor(nodes) {
   centreEl.style.setProperty("--room", `${Math.max(640, ...wide)}px`);
 }
 // where the edges end: the cues' faces on the left, the pins on the right with the words of any held open, at their
-// widest, so a new reading never moves the answer
+// widest, so a new reading never moves the answer. When those words would leave an answer too little room, the pins held
+// open fold to their icons while one is there (body.tight), and the answer has the room they gave up
+const ANSWER_LEAST = 480;
 function edges() {
   const seen = (els) => [...els].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   const left = seen(document.querySelectorAll("#cues .at.on .face")).map((r) => r.right);
-  const words = [...document.querySelectorAll("#pins .pin.on.held .words, #pins .pin.on.done .words")];
-  const right = [...seen(document.querySelectorAll("#pins .pin.on:not(.going) .face")).map((r) => innerWidth - r.left),
-    ...words.map((e) => innerWidth - e.getBoundingClientRect().right + parseFloat(getComputedStyle(e).maxWidth))];
-  document.body.style.setProperty("--edge-l", `${Math.round(Math.max(24, ...left) + 32)}px`);
-  document.body.style.setProperty("--edge-r", `${Math.round(Math.max(24, ...right) + 32)}px`);
+  const reach = (pins) => [...document.querySelectorAll(pins)].map((e) => innerWidth - e.getBoundingClientRect().right + parseFloat(getComputedStyle(e).maxWidth));
+  const margin = (ends) => Math.round(Math.max(24, ...ends) + 32);
+  const seamLeft = withApp && kinSide === "right";
+  if (seamLeft) left.push(104);
+  const pinned = !withApp || seamLeft;
+  const folded = pinned ? [...seen(document.querySelectorAll("#pins .pin.on:not(.going) .face")).map((r) => innerWidth - r.left), ...reach("#pins .pin.on.done .words")] : [104];
+  const open = pinned ? [...folded, ...reach("#pins .pin.on.held .words")] : folded;
+  const tight = innerWidth - margin(left) - margin(open) < ANSWER_LEAST;
+  if (document.body.classList.contains("tight") !== tight) document.body.classList.toggle("tight", tight);
+  document.body.style.setProperty("--edge-l", `${margin(left)}px`);
+  document.body.style.setProperty("--edge-r", `${margin(tight ? folded : open)}px`);
 }
 addEventListener("resize", edges);
 for (const e of ["cues", "pins"]) new MutationObserver(edges).observe(document.getElementById(e), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
@@ -1533,6 +1695,7 @@ async function keepGist() {
   await showGist(g);
 }
 async function showGist(g) {
+  if (withApp) g = `With ${withApp}`;   // side by side, the thread says who with
   if (g === gistNow) return;
   const had = gistNow;
   gistNow = g;
@@ -1577,7 +1740,7 @@ composing.addEventListener("input", () => {
   if (!Corrected.own()) beat();
   const typed = composing.value;
   // one thing at the end of the line: while an undo stands there, no guess does
-  const fit = typed && !Corrected.standing() && guesses.find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
+  const fit = typed && !Corrected.standing() && [...guesses, ...(lastApp && typed.length > 5 ? [`work with ${lastApp}`] : [])].find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
   if (fit && fit === guessing && typed.length >= spelledFrom) centre();
   else if (fit) spell(fit);
   else { guessEl.replaceChildren(); guessEl.classList.remove("echo"); guessing = ""; centre(); if (!typed) musing = setTimeout(muse, 900); }
@@ -1597,7 +1760,7 @@ for (const e of ["keydown", "keyup", "click", "focus", "blur"]) composing.addEve
 document.addEventListener("selectionchange", centre);
 // each key is felt: the caret swells a little and settles
 function beat() { caretEl.animate([{ scale: 1.7, opacity: 1 }, { scale: 1, opacity: .85 }], { duration: 240, easing: "cubic-bezier(.2, .7, .2, 1)" }); }
-addEventListener("resize", () => { centre(); aside(); if (micPart) micPart.p.to(...micAt()); });
+addEventListener("resize", () => { centre(); aside(); alongTop(); if (micPart) micPart.p.to(...micAt()); });
 // while the settings are open kin dashes into a small turning cog in the top left, out of their way, and back out to
 // open space when they close
 function settingsOpen() { return document.getElementById("settings").classList.contains("on"); }
@@ -1615,12 +1778,13 @@ addEventListener("observing", () => { outOfMind(); aside(); if (Observed.open) k
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
 let pointer = { x: -999, y: -999, at: 0 };
 function aside(drift = false) {
+  if (kin.leaning()) return;     // it is at the seam, beside the app kin is working with
   if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
   if (kin.sweeping()) return;    // it is carrying an answer away, and knows where it goes after
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
@@ -1746,6 +1910,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && Observed.open) return Observed.close();
   if (ev.key === "Escape" && recalling) return outOfMind();
   if (ev.key === "Escape" && holding) return release();
+  if (ev.key === "Escape" && document.getElementById("settings").hidden && underWay()) return stopWork();
   if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) clearAnswer();
 });
 
@@ -1913,8 +2078,8 @@ function arrived(view, moment) {
   else view.addEventListener("load", () => setTimeout(go, 300), { capture: true, once: true });
 }
 
-// work that takes time goes off on its own: a small flock splits from kin, drifts to the side and works there
-// in the same motions, one soft line under it, while the person carries on. When its work is done it waits,
+// work that takes time goes off on its own: a small flock splits from kin, flies up to the top edge and works there
+// in the same motions, its words beside it and a cross that stops it, while the person carries on. When its work is done it waits,
 // breathing; it comes home (flies back into kin and its answer forms) when they are free and nothing else is on
 // screen, or when they click it (the look: offshoots)
 // an ordinary answer takes kin 5 to 15 seconds (two quick choices and a step or two on the model), so only work
@@ -1922,21 +2087,72 @@ function arrived(view, moment) {
 const AWAY_AFTER = 30000;
 const offshoots = new Map();
 function sprout(id, word, state) {
-  const label = document.createElement("button");
-  label.className = "offshoot-word"; label.type = "button";
+  const label = Blocks.el("div", "offshoot-word"), back = Blocks.el("button", "back"), stop = Blocks.el("button", "stop");
+  back.type = stop.type = "button";
+  back.append(Blocks.el("span", "about", ""), Blocks.el("span", "doing", ""));
+  stop.append(partEl.firstElementChild.cloneNode(true));
+  stop.title = "Stop this"; stop.setAttribute("aria-label", "Stop this");
+  label.append(back, stop);
   document.body.append(label);
-  // clear of the pins down the right edge, with room for its words
-  const edge = pinsEl.children.length ? pinsEl.getBoundingClientRect().left - 200 : innerWidth - 120;
-  const x = Math.min(edge, innerWidth / 2 + 440), y = innerHeight * 0.3 + offshoots.size * 130;
-  const part = split(state, x, y, { count: 240 });
-  label.style.left = `${x}px`; label.style.top = `${y + 34}px`;
-  label.append(Blocks.el("span", "about", ""), Blocks.el("span", "doing", ""));
   offshootSays(label, "", word);
-  label.addEventListener("click", () => home(id));
-  setTimeout(() => label.classList.add("on"), 700);
-  const s = Object.assign(part, { label, blocks: null });
+  back.addEventListener("click", () => home(id));
+  stop.addEventListener("click", () => stopAway(id));
+  // its place in the row first, then the flock that flies there
+  const place = { label };
+  offshoots.set(id, place);
+  alongTop();
+  const s = Object.assign(split(state, ...place.at, { count: 150, scale: 0.25 }), { label, blocks: null, at: place.at });
   offshoots.set(id, s);
+  s.c.classList.add("along");
+  setTimeout(() => label.classList.add("on"), 700);
   return s;
+}
+// the offshoots stand in a row along the top edge, the newest nearest the corner, from the end of the thread's words to
+// the corner's cross or mic. Where the thread leaves them no room they stand in a row under it, and where that is too
+// tight for words as well each is only its flock, its words showing while the pointer is on it
+const ALONG = { most: 250, words: 180, face: 60 };
+function alongTop() {
+  const all = [...offshoots.values()];
+  document.body.classList.toggle("along", all.length > 0);
+  if (!all.length) return;
+  const thread = threadEl.getBoundingClientRect();
+  const words = Math.max(thread.left, ...[gistEl, noteEl].filter((e) => e.textContent).map((e) => e.getBoundingClientRect().right));
+  const end = innerWidth - (document.body.classList.contains("talking") ? 144 : withApp ? 62 : 28);
+  // beside the thread with their words, else under it with them, else only their flocks, beside it if they fit
+  const fit = (room, each) => room >= all.length * each;
+  const beside = fit(end - words - 36, ALONG.words) || (!fit(innerWidth - 56, ALONG.words) && fit(end - words - 36, ALONG.face));
+  const from = beside ? words + 36 : 28, to = beside ? end : innerWidth - 28;
+  const each = (to - from) / all.length, wide = each < ALONG.words ? ALONG.face : Math.min(ALONG.most, each);
+  const y = beside ? 66 : thread.bottom + 44;
+  document.body.style.setProperty("--along", `${Math.round(y + 40)}px`);
+  all.forEach((s, i) => {
+    const left = to - (all.length - i) * wide;
+    s.at = [left + 26, y];
+    s.label.classList.toggle("face", wide < ALONG.words);
+    s.label.classList.toggle("end", left > innerWidth / 2);
+    Object.assign(s.label.style, { left: `${left}px`, top: `${y}px`, width: `${wide}px` });
+    if (s.p) s.p.to(...s.at);
+  });
+}
+const alongAgain = new ResizeObserver(() => alongTop());   // the thread's words changed, and the room beside them
+for (const e of [gistEl, noteEl]) alongAgain.observe(e);
+// one leaves the row: it flies back into kin and the rest close up
+function leaves(id) {
+  const s = offshoots.get(id);
+  offshoots.delete(id);
+  // job numbers are used again, so its old wait stops now, before it can take the news of another step's job
+  for (const w of [...waiters]) w(null);
+  s.label.classList.remove("on");
+  rejoin(s);
+  setTimeout(() => s.label.remove(), 1400);
+  alongTop();
+}
+// the cross: it stops at once, and kin's own thread is told the work was not done. The page takes its steps, so it has
+// stopped even if the telling fails
+function stopAway(id) {
+  if (!offshoots.has(id)) return;
+  leaves(id);
+  vow.stop_away(id).catch(() => {});
 }
 const said = (l) => (l.type === "signin" ? "waiting for you to sign in" : l.text || "thinking it through").toLowerCase();
 // an offshoot's line, set as the thread is: what it is off doing, firm in ink, and under it what it is doing now;
@@ -1982,14 +2198,7 @@ async function away(id, last) {
 // what they said changed what an offshoot is doing: it flies back into kin, and the work goes on in the middle
 function joined(blocks) {
   for (const b of blocks.filter((x) => x.type === "joined")) {
-    const s = offshoots.get(b.id);
-    if (!s) continue;
-    offshoots.delete(b.id);
-    // job numbers are used again, so its old wait stops now, before it can take the news of the new step's job
-    for (const w of [...waiters]) w(null);
-    s.label.classList.remove("on");
-    rejoin(s);
-    setTimeout(() => s.label.remove(), 1400);
+    if (offshoots.has(b.id)) leaves(b.id);
   }
   return blocks.filter((x) => x.type !== "joined");
 }
@@ -2005,13 +2214,10 @@ setInterval(homeWhenFree, 2000);
 async function home(id) {
   const s = offshoots.get(id);
   if (!s || !s.blocks || document.body.classList.contains("busy")) return;
-  offshoots.delete(id);
   document.body.classList.add("busy");
   if (composing.value) composerEl.classList.add("drafting");
   forget();
-  s.label.classList.remove("on");
-  rejoin(s);
-  setTimeout(() => s.label.remove(), 1400);
+  leaves(id);
   await Promise.all([vow.come_home(id), wait(700)]);
   await present(s.blocks);
 }

@@ -37,6 +37,7 @@ import "settle";
 import "browser";
 import "spelling";
 import "folders";
+import "beside";
 
 const MAX_STEPS: i64 = 7;
 // a task that works their apps or hunts across sites (find it in stock under a price) runs through many steps
@@ -74,7 +75,7 @@ struct Request { problem: str, url: str, headers: List[str], }
 
 // kin's one loop (ADR 0013). The page's door calls are answered as they come; work running in the background
 // (a step's model call, a fetch, a search) is heard here as it arrives, kept in its job, and the page is told.
-fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io, Calendar(read), Contacts(read), Reminders(read), Fs(read, "abilities"), Fs(write, "abilities"), Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser"), Fs(read, "print"), Fs(write, "print"), Open {
+fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Camera, Io, Calendar(read), Contacts(read), Reminders(read), Fs(read, "abilities"), Fs(write, "abilities"), Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser"), Fs(read, "print"), Fs(write, "print"), Open {
     let d = open();
     use_settings(d);
     recard(d);
@@ -84,6 +85,8 @@ fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Cam
         watch_begin(d);
         timer_every(5000);
     }
+    // Escape stops what kin is doing, never kin (Vow would end the program otherwise)
+    stop_events();
     // kin looks at nothing, and macOS asks for nothing, until it has a model to think about it with
     var minded = has_mind();
     while true {
@@ -101,6 +104,8 @@ fn main() uses Ui, Screen, Notify, Model, Net, Secret, Db, Clock, Env, Rand, Cam
                 tell(job_end(d, j, e.ok, e.code, e.text));
                 if json_str(job_body(d, j), "for", "") == "settle" { take_settling(d, j); }
             }
+            // pressed anywhere on the Mac: it stops kin's work if kin has an app in hand, else it was not meant for kin
+            else if e.kind == "stop" { if acting(d) { tell("{\"stopped\": true}"); } else { control_resume(); } }
             else if e.kind == "shutdown" { return; }
         }
     }
@@ -196,8 +201,9 @@ pub fn perch_glance() -> str uses Screen, Db {
     let app = if i < 0 { "" } else { json_str(ws, f"{i}.app", "") };
     let title = if i < 0 { "" } else { clip(json_str(ws, f"{i}.title", ""), 90) };
     let doing = if app != "" and json_str(st, "app", "") == app { json_str(st, "doing", "") } else { "" };
+    let with = with_now(d);
     db_close(d);
-    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"doing\": {json_quote(doing)}, \"hint\": {json_quote(perch_hint(app, title))}}}";
+    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"doing\": {json_quote(doing)}, \"with\": {json_quote(with)}, \"hint\": {json_quote(perch_hint(app, title))}}}";
 }
 
 // how much of an app's own words kin takes from it for one ask
@@ -509,6 +515,18 @@ fn wants_it_there(outcome: str, place: str) -> bool uses Model, Alloc
   example not wants_it_there("take the calendar pin down", "calendar")
 {
     return place != "" and decide("Does this person ask for it to be done in, or found on, the app or site named? No when they only mention it, such as where they saw or did something before, or when the word only says which thing of theirs in kin they mean (my photos cue, the mail pin).", f"They asked: {outcome}\nThe app or site: {place}") >= 0.5;
+}
+
+// side by side with an app (ADR 0054), whether what they ask is for something to be done in it, not only said about it
+fn wants_it_beside(outcome: str, app: str) -> bool uses Model, Alloc
+  example wants_it_beside("look up murmuration here and tell me where the word comes from", "Dictionary")
+  example wants_it_beside("find something calm to work to", "Spotify")
+  example wants_it_beside("go to next Thursday", "Calendar")
+  example not wants_it_beside("what does this page say about refunds?", "Google Chrome")
+  example not wants_it_beside("how long should I boil an egg?", "Calendar")
+  example not wants_it_beside("remember that Sam is vegetarian", "Notes")
+{
+    return app != "" and decide("This person has the app named open beside their assistant and they work in it together. Does what they ask need the assistant to do something in that app (search, look up, open, play, go to, change)? No when it is answered by reading what the app already shows, is about something else altogether, or is for the assistant itself to do, such as remember something about them or remind them.", f"The app: {app}\nThey asked: {outcome}") >= 0.5;
 }
 
 // whether this same part would not press, with nothing done in the app since that could have brought it back
@@ -859,6 +877,202 @@ pub fn went_to(read: str, url: str) -> bool uses Alloc
     let host = url_host(url).to_lower();
     let bare = if host.starts_with("www.") { host[4..host.len] } else { host };
     return bare != "" and read.to_lower().contains(bare);
+}
+
+// ---- work with (ADR 0054): kin and one app side by side ----
+
+// the app kin is side by side with now, or ""
+fn with_now(d: i64) -> str uses Db(read), Alloc {
+    return json_str(json_str(latest_doc(d, "with"), "body", "{}"), "app", "");
+}
+
+fn with_drop(d: i64) uses Db {
+    let id = json_i64(latest_doc(d, "with"), "id", 0);
+    if id > 0 { drop_doc(d, id); }
+}
+
+// asked for outright, it is done with no model and no question; the page starts at once and asks work_with to move the
+// windows. A name that could be a person, or more than one app, goes on to kin's model, which asks first
+fn with_said(d: i64, input: str) -> str uses Db(read), Screen, Open, Model, Alloc {
+    let said = json_str(input, "text", "").trim();
+    if said == "" or said.len > 200 or json_i64(input, "given", 0) > 0 { return ""; }
+    let on = with_now(d);
+    if done_with_said(said, on) or finished_with(said, on) { return with_block("", "", ""); }
+    let w = work_with_said(said);
+    if w == "" { return ""; }
+    let ws = windows();
+    let named = json_str(w, "app", "");
+    let page = json_str(w, "page", "");
+    var app = if named == "" { their_browser(ws) } else { app_meant(named, apps_named(ws)) };
+    if app == "" and named[0] >= 65u8 and named[0] <= 90u8 and open_app(named) { app = named; }
+    if app == "" or (page != "" and not is_browser(app)) { return ""; }
+    return with_block(app, page, json_str(w, "then", ""));
+}
+
+// words of their own for being done with it: judged only while side by side, and only when they are few
+fn finished_with(said: str, app: str) -> bool uses Model, Alloc
+  example finished_with("I think we're finished here, put the windows back", "Spotify")
+  example finished_with("right, close this side by side now", "Spotify")
+  example finished_with("I don't need Spotify next to you any more", "Spotify")
+  example not finished_with("stop the music", "Spotify")
+  example not finished_with("go back a page", "Google Chrome")
+  example not finished_with("play that again", "Spotify")
+{
+    return app != "" and plain_words(said).len <= 10 and decide("This person has their assistant's window side by side with the app named, and they work in it together. Are they telling the assistant that they have finished working side by side, so its window should go back to how it was? No when they ask for something to be done, stopped or gone back to inside the app.", f"The app: {app}\nThey said: {said}") >= 0.5;
+}
+
+fn with_block(app: str, page: str, then: str) -> str uses Alloc {
+    return f"[{{\"type\": \"with\", \"app\": {json_quote(app)}, \"page\": {json_quote(page)}, \"then\": {json_quote(then)}}}]";
+}
+
+// the browser they have open, front first; Chrome when none is
+fn their_browser(ws: str) -> str uses Alloc {
+    for i in 0..json_len(ws, "") { if is_browser(json_str(ws, f"{i}.app", "")) { return json_str(ws, f"{i}.app", ""); } }
+    return "Google Chrome";
+}
+
+// what windows() calls kin's own app
+fn own_name(ws: str) -> str uses Alloc {
+    for i in 0..json_len(ws, "") { if json_str(ws, f"{i}.app", "").to_lower() == "kin" { return json_str(ws, f"{i}.app", ""); } }
+    return "Kin";
+}
+
+// a window as wide as the screen will not go sideways until it has been made narrower, which the first try does: so twice
+fn put_window(app: str, frame: str) -> bool uses Control {
+    return placed(app, frame) or placed(app, frame);
+}
+
+fn placed(app: str, frame: str) -> bool uses Control {
+    return window_place(app, json_i64(frame, "0", 0), json_i64(frame, "1", 0), max(1, json_i64(frame, "2", 0)), max(1, json_i64(frame, "3", 0)));
+}
+
+fn front_frame(app: str) -> str uses Screen, Alloc {
+    let all = frames_of(windows(), app);
+    return if all.len > 0 { all[0] } else { "" };
+}
+
+// put the two side by side, opening the app or the page first when it must: {app}, or {problem} with nothing moved.
+// Where both were is kept, to put them back
+pub fn work_with(app: str, page: str) -> str uses Control, Screen, Clock, Db, Open, Fs(read, "browser"), Fs(write, "browser") {
+    let d = open();
+    let out = beside(d, app, page);
+    db_close(d);
+    return if out == "" { f"{{\"app\": {json_quote(app)}}}" } else { f"{{\"problem\": {json_quote(out)}}}" };
+}
+
+fn beside(d: i64, app: str, page: str) -> str uses Control, Screen, Clock, Db, Open, Fs(read, "browser"), Fs(write, "browser") {
+    if page != "" {
+        let went = go_there(d, app, f"{{\"url\": {json_quote(with_scheme(page))}}}");
+        if went != "" and front_frame(app) == "" { return f"I couldn't open {page} in {app}."; }
+    } else if front_frame(app) == "" and not open_app(app) { return f"I couldn't open {app}."; }
+    for n in 0..20 { if front_frame(app) != "" { break; } sleep_ms(400); }
+    let was = json_str(latest_doc(d, "with"), "body", "{}");
+    // the same app again (they asked again, or chose the other side): set out afresh, still to go back to where it first was
+    let again = json_str(was, "app", "").to_lower() == app.to_lower();
+    let right = with_side(d) == "right";
+    // moving on from another app: that one goes back, and kin still goes back to where it first was
+    if json_has(was, "app") and not again { back_in_place(json_str(was, "app", ""), json_raw(was, "was"), json_raw(was, "at")); }
+    let kin = own_name(windows());
+    let before = frames_of(windows(), app);
+    let kin_was = if json_has(was, "kin") { json_raw(was, "kin") } else { front_frame(kin) };
+    let room = screen_room(app);
+    if before.len == 0 or room == "" { with_drop(d); return f"{app} has no window I can work beside."; }
+    if not put_window(app, side_by_side(room, 0, right).app) {
+        with_drop(d);
+        return f"I couldn't move {app}'s window. If your Mac just asked to let Kin control it, allow that, then quit and reopen me.";
+    }
+    var after = frames_of(windows(), app);
+    let theirs = if again and json_has(was, "was") { json_raw(was, "was") } else { one_moved(before, after) };
+    let halves = side_by_side(room, json_i64(one_moved(after, before), "2", 0), right);
+    if halves.app != side_by_side(room, 0, right).app { put_window(app, halves.app); }
+    window_focus(app);
+    if not put_window(kin, halves.kin) {
+        put_window(app, theirs);
+        with_drop(d);
+        return "I couldn't move my own window.";
+    }
+    with_drop(d);
+    put_doc(d, "with", f"{{\"app\": {json_quote(app)}, \"was\": {or_null(theirs)}, \"at\": {or_null(front_frame(app))}, \"kin\": {or_null(kin_was)}, \"kin_at\": {or_null(front_frame(kin))}}}");
+    if not again { record(d, f"Worked side by side with {app}", 0); }
+    return "";
+}
+
+fn or_null(frame: str) -> str { return if frame == "" { "null" } else { frame }; }
+
+// a window goes back only if it is still where kin put it: one they have moved since is theirs to leave
+fn back_in_place(app: str, was: str, at: str) uses Control, Screen, Alloc {
+    if json_len(was, "") == 4 and same_place(front_frame(app), at) { put_window(app, was); }
+}
+
+// which side of the screen kin takes: left unless they chose the right in settings
+fn with_side(d: i64) -> str uses Db(read), Alloc {
+    return if json_str(latest_doc(d, "side"), "body", "") == "right" { "right" } else { "left" };
+}
+
+pub fn set_side(side: str) -> bool uses Db {
+    if side != "left" and side != "right" { return false; }
+    let d = open();
+    put_doc(d, "side", side);
+    db_close(d);
+    return true;
+}
+
+// an app's own icon as a small grid of colours, for the flock to form its mark: {n, px}, px n by n pixels of rrggbbaa. Read by
+// kin-read beside kin (kin cannot read outside its folders); "" when there is none
+pub fn app_icon(app: str) -> str uses Clock, Fs(read, "folders"), Fs(write, "folders"), Alloc {
+    if app.trim() == "" { return ""; }
+    write_file("folders/iconed", "");
+    write_file("folders/icon", app.replace("\n", " "));
+    write_file("folders/icon-want", "");   // last: grow.sh starts on this
+    var came = "";
+    for n in 0..40 {
+        sleep_ms(50);
+        came = read_file("folders/iconed");
+        if came != "" { break; }
+    }
+    write_file("folders/iconed", "");
+    return if json_i64(came, "n", 0) > 0 { came } else { "" };
+}
+
+// done with it: both windows back where they were
+pub fn work_alone() -> bool uses Control, Screen, Db {
+    let d = open();
+    let w = json_str(latest_doc(d, "with"), "body", "{}");
+    with_drop(d);
+    db_close(d);
+    if not json_has(w, "app") { return false; }
+    back_in_place(json_str(w, "app", ""), json_raw(w, "was"), json_raw(w, "at"));
+    back_in_place(own_name(windows()), json_raw(w, "kin"), json_raw(w, "kin_at"));
+    return true;
+}
+
+// the app kin is working with, as long as it still has a window on screen; the page looks now and then
+pub fn working_with() -> str uses Screen, Db {
+    let d = open();
+    let app = with_now(d);
+    db_close(d);
+    return if app == "" or front_frame(app) == "" { "" } else { app };
+}
+
+// from the perch, one click: kin's own window takes it up (perch_asked), as it is kin's window that moves
+pub fn perch_with(app: str) -> bool uses Db {
+    if app == "" { return false; }
+    let d = open();
+    let with = if with_now(d).to_lower() == app.to_lower() { "" } else { app };
+    save_watch(d, set_field(set_field(set_field(watch_state(d), "perch_ask", json_quote(f"{{\"with\": {json_quote(with)}}}")), "perch_taken", "false"), "perch_answer", "\"\""));
+    db_close(d);
+    return true;
+}
+
+// where in the app the thing kin means to press or fill is, so the flock can show it, put on the last block
+fn with_level(d: i64, a: str, blocks: str) -> str uses Db(read), Screen, Alloc {
+    let app = with_now(d);
+    if app == "" or json_len(blocks, "") == 0 or not same_app(app, json_str(a, "app", "")) { return blocks; }
+    let name = without_role(json_str(a, "name", "").trim());
+    let level = part_level(ui_find(app, first_part(name)), name, front_frame(app));
+    if level < 0 { return blocks; }
+    let last = blocks.len - 2;
+    return f"{blocks[0..last]}, \"level\": {level}}}]";
 }
 
 fn type_into(app: str, text: str) -> bool uses Control {
@@ -1294,7 +1508,7 @@ fn settings_in(d: i64) -> str uses Model, Secret, Db {
     var theme = json_str(latest_doc(d, "theme"), "body", "system");
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
-    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 fn mac_json(d: i64) -> str uses Db(read), Alloc {
@@ -2246,6 +2460,7 @@ struct Thread {
     place: str,      // the app or site they asked to have it done in, by their word, "" when none
     settling: i64,   // the settling of what they just said (ADR 0044), 0 when none was begun
     app: str,        // the app kin worked in this ask, "" when none: it is looked at again before kin says it is done
+    waited: i64,     // how many times running it has found that app in other hands
 }
 
 // the trail: how much of an answer each line keeps, how far back it looks, how many lines a request gets
@@ -3334,7 +3549,7 @@ fn pin_kept_pace(d: i64, word: str) -> i64 uses Db(read), Alloc { return json_i6
 // where a pin looks first: where its reading came from, unless looking there again would need their yes
 fn pin_looks_at(d: i64, word: str) -> str uses Db(read), Alloc {
     let from = json_raw(pin_named_body(d, word), "source");
-    if json_str(from, "action", "") == "" or is_browser(json_str(from, "app", "")) or asks_first(d, "", from) { return ""; }
+    if json_str(from, "action", "") == "" or is_browser(json_str(from, "app", "")) or waits_for_yes(d, "", from) { return ""; }
     return if json_str(from, "action", "") == "use" and kept_card(d, json_str(from, "name", "")) == "" { "" } else { from };
 }
 
@@ -3752,8 +3967,10 @@ fn asking_words(a: str) -> str uses Model, Alloc
   example asking_words("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://httpbin.org/post\", \"text\": \"Posted your note to httpbin.org\"}") == "Send this to httpbin.org"
   example asking_words("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://httpbin.org/post\", \"text\": \"Post a note saying lunch at 1 to httpbin.org\"}") == "Post a note saying lunch at 1 to httpbin.org"
   example asking_words("{\"action\": \"type\", \"app\": \"Mail\", \"text\": \"Hi\"}") == "Type it into Mail"
+  example asking_words("{\"action\": \"with\", \"app\": \"Calendar\"}") == "Shall I work with Calendar"
 {
     let said = send_words(a);
+    if json_str(a, "action", "") == "with" { return f"Shall I work with {json_str(a, "app", "").trim()}"; }
     if json_str(a, "action", "") == "type" { return said; }
     if untrue(told(told_evidence("", "", "", "(nothing: it waits for their yes)", said)), "", MAX_MISSES) == "" { return said; }
     if json_str(a, "action", "") == "fetch" { return f"Send this to {url_host(json_str(a, "url", ""))}"; }
@@ -4284,6 +4501,62 @@ fn come_home_in(d: i64, id: i64) -> bool uses Db {
     return true;
 }
 
+// how work they stopped is told of in the conversation, so kin never takes it for done
+fn stopped_by_them() -> str { return "stopped by them before it was finished: it is not done"; }
+
+// they stopped everything (Escape): the page has let its offshoots go, and `own` says kin was on something in their
+// own thread, which ends here. kin may act in apps again when they next ask
+pub fn stop_work(own: bool) -> bool uses Db, Model, Control {
+    let d = open();
+    if own {
+        for j in load_thread(json_str(latest_doc(d, "state"), "body", "{}")).jobs { take_job(d, j); }
+        let was = stop_own_in(d);
+    }
+    db_close(d);
+    control_resume();
+    return own;
+}
+
+// the work in their own thread ends, with the store already open
+fn stop_own_in(d: i64) -> bool uses Db {
+    var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    if not t.active { return false; }
+    t.active = false;
+    t.jobs = list(i64);
+    t.held = "";
+    t.turns = turns_heard(t.turns, turn_entry(t.at, t.outcome, f"({stopped_by_them()})"));
+    t.screen = "said: Stopped.";
+    let_hand_go(d, t.outcome);
+    let held = latest_doc(d, "growing");
+    if held != "" { drop_doc(d, json_i64(held, "id", 0)); }
+    put_state(d, thread_json(t));
+    return true;
+}
+
+// the person stops an offshoot: it is dropped with what it was waiting on, the app it had is free, and their own
+// thread knows, so kin never takes it for done
+pub fn stop_away(id: i64) -> bool uses Db, Model {
+    let d = open();
+    for j in away_thread(d, id).jobs { take_job(d, j); }
+    let r = stop_away_in(d, id);
+    db_close(d);
+    return r;
+}
+
+// stop_away, with the store already open
+fn stop_away_in(d: i64, id: i64) -> bool uses Db {
+    if json_str(get_doc(d, id), "kind", "") != "away" { return false; }
+    let a = away_thread(d, id);
+    let_hand_go(d, a.outcome);
+    drop_doc(d, id);
+    var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    let how = if a.active { stopped_by_them() } else { "finished, but they closed it without reading the answer" };
+    t.turns = turns_heard(t.turns, turn_entry(t.at, a.outcome, f"({how})"));
+    if t.active { noted(t, f"other work you were doing for them, \"{clip(a.outcome, 200)}\", was {how}; leave it be"); }
+    put_state(d, thread_json(t));
+    return true;
+}
+
 // input is {"text": "..."} when the person types, {"title": "...", "form": {...}} when they submit a form,
 // or {"next": true} to take the next step of the work in cues; with "away": an offshoot's id, the step is
 // that offshoot's. The answer is a list of blocks; a last block {"type": "working", "text": ...} means the
@@ -4300,6 +4573,8 @@ fn turn_in(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folde
     come_back(d);
     let id = json_i64(input, "away", 0);
     if id == 0 {
+        let with = with_said(d, input);
+        if with != "" { return with; }
         // said while an offshoot is off working: a change to what it is doing goes to it, never to a rival of it
         let changed = changed_offshoot(d, input);
         if changed == 0 { return if changes_own(d, input) { carry_changed(d, input) } else { own_turn(d, input) }; }
@@ -4470,6 +4745,8 @@ fn talk_returned_to(d: i64, said: str, leaving: str, now: str) -> i64 uses Db, M
 // one hand on their Mac: two pieces of work in one app would each move it from under the other, so the one that
 // has it keeps it until it is done, or has not touched it for this many seconds
 const HAND_SECONDS: i64 = 60;
+// how many times running an offshoot asks for an app before it stops and says so: about three minutes
+const WAITS: i64 = 90;
 
 // whether other work has this app in hand now
 fn in_other_hands(d: i64, work: str, app: str) -> bool uses Db(read), Alloc
@@ -4493,8 +4770,24 @@ fn same_app(a: str, b: str) -> bool uses Alloc
     return x != "" and y != "" and (x.contains(y) or y.contains(x));
 }
 
+// whether this work must wait for the app. Only an offshoot ever waits (the person's own thread is put by in a
+// "home" document while one takes its step): what they asked last goes first
+fn must_wait(d: i64, work: str, app: str) -> bool uses Db(read), Alloc {
+    return latest_doc(d, "home") != "" and in_other_hands(d, work, app);
+}
+
+// whether any work of kin's is acting in an app now
+fn acting(d: i64) -> bool uses Db(read), Alloc {
+    return json_len(db_query(d, "SELECT id FROM docs WHERE kind = 'hand' AND (julianday('now') - julianday(at)) * 86400 < CAST(? AS INTEGER)", list_of([f"{HAND_SECONDS}"])), "") > 0;
+}
+
+// this work has the app now, and whatever had it before does not
 fn take_in_hand(d: i64, work: str, app: str) uses Db {
     let_hand_go(d, work);
+    let rows = db_query(d, "SELECT id, json_extract(body, '$.app') AS app FROM docs WHERE kind = 'hand'", list(str));
+    for i in 0..json_len(rows, "") {
+        if same_app(json_str(rows, f"{i}.app", ""), app) { drop_doc(d, json_i64(rows, f"{i}.id", 0)); }
+    }
     put_doc(d, "hand", f"{{\"work\": {json_quote(work)}, \"app\": {json_quote(app)}}}");
 }
 
@@ -4514,6 +4807,55 @@ example "an app is in one piece of work's hands at a time" {
     take_in_hand(d, "find a film", "Google Chrome");
     db_exec(d, "UPDATE docs SET at = datetime('now', '-61 seconds') WHERE kind = 'hand'", list(str));
     check not in_other_hands(d, "find a train", "Chrome");
+}
+
+example "what they asked last goes first: an offshoot waits for the app, their own thread takes it" {
+    let d = store_open(":memory:");
+    take_in_hand(d, "open the first chat", "Telegram");
+    check not must_wait(d, "open the second chat", "Telegram");
+    take_in_hand(d, "open the second chat", "Telegram");
+    put_doc(d, "home", "{}");
+    check must_wait(d, "open the first chat", "Telegram");
+    // two pieces of work never each wait for the other
+    check not must_wait(d, "open the second chat", "Telegram");
+}
+
+example "an offshoot does not wait for an app for ever" {
+    var t = load_thread("{\"outcome\": \"open the first chat\", \"active\": true}");
+    check waits_for(t, "Telegram").contains("Waiting for Telegram");
+    check t.active;
+    t.waited = WAITS;
+    check waits_for(t, "Telegram").contains("so I stopped");
+    check not t.active;
+}
+
+example "an offshoot they stop is gone, its app is free, and kin knows it was not done" {
+    let d = store_open(":memory:");
+    put_state(d, "{\"outcome\": \"the weather\", \"active\": true}");
+    let id = put_doc(d, "away", f"{{\"state\": {json_quote("{\"outcome\": \"open the first chat\", \"active\": true}")}, \"growing\": \"\"}}");
+    take_in_hand(d, "open the first chat", "Telegram");
+    check stop_away_in(d, id);
+    check not stop_away_in(d, id);
+    check not in_other_hands(d, "the weather", "Telegram");
+    let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    check t.outcome == "the weather" and t.active;
+    check json_str(t.turns[0], "asked", "") == "open the first chat";
+    check json_str(t.turns[0], "said", "").contains("not done");
+    check t.recent.contains("open the first chat");
+}
+
+example "Escape ends the work in their own thread, and kin knows it was not done" {
+    let d = store_open(":memory:");
+    put_state(d, "{\"outcome\": \"open the first chat\", \"active\": true, \"jobs\": [7]}");
+    check not acting(d);
+    take_in_hand(d, "open the first chat", "Telegram");
+    check acting(d);
+    check stop_own_in(d);
+    check not acting(d);
+    let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    check not t.active and t.jobs.len == 0;
+    check json_str(t.turns[0], "said", "").contains("not done");
+    check not stop_own_in(d);
 }
 
 example "only an offshoot that is out and still working can be changed" {
@@ -4751,11 +5093,17 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
         let window = clip(json_str(input, "window", ""), 120);
         noted(t, f"they asked from the menu bar about the window in front of them, {window}: you can see it now, the picture is gone after this turn. What they ask about is in it (this email, this page); anything to put into that app (a reply, a sentence) is said in full, never typed unless they ask");
     }
+    // side by side with an app (ADR 0054), what they ask is most likely about it, so its window is read with every ask
+    let with = if typed != "" and read == "" and seen == 0 and not typed.starts_with("(") and t.pin == "" and not json_bool(input, "blank", false) { with_now(d) } else { "" };
+    if with != "" and not read_window(t, with, f"you and they are working side by side with {with}: this, it and here mean what is in its window. What they ask that is about it, or that it does, you do there, with app {with}, going straight on step by step until it is done: they said yes to that, and only what sends, posts, buys or deletes is asked first (that happens by itself); anything plainly about something else you answer as you would") {
+        noted(t, f"you and they are working side by side with {with}, which gives no text to read: look with app {with} to see it when what they ask is about it");
+    }
+    if t.place == "" and wants_it_beside(t.outcome, with) { t.place = with; }
     if t.fresh and t.active and given == 0 and t.pin == "" {
         let recipe = proven_recipe(d, t.outcome);
         for i in 0..json_len(recipe, "steps") {
             let a = json_raw(recipe, f"steps.{i}");
-            if json_str(a, "action", "") == "put" or asks_first(d, t.recent, a) { continue; }
+            if json_str(a, "action", "") == "put" or waits_for_yes(d, t.recent, a) { continue; }
             // a search only found the address a later fetch uses: the fetch alone is enough now
             if json_str(a, "action", "") == "search" and json_raw(recipe, "steps").contains("\"fetch\"") { continue; }
             let w = work(d, a, known_keys(d));
@@ -4807,7 +5155,8 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "folders"), Fs(write, "folde
     let steps = if t.did or is_task(t.outcome) or t.place != "" { TASK_STEPS } else { MAX_STEPS };
     if t.count >= steps or t.misses >= MAX_MISSES { return finish(d, t); }
     // it waits for an app other work has in hand, before thinking about a window that is not its own yet
-    if t.app != "" and in_other_hands(d, t.outcome, t.app) { return waits_for(t.app); }
+    if t.app != "" and must_wait(d, t.outcome, t.app) { let app = f"{t.app}"; return waits_for(t, app); }
+    t.waited = 0;
     let held = latest_doc(d, "growing");
     if held != "" {
         drop_doc(d, json_i64(held, "id", 0));
@@ -4902,7 +5251,7 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Fs(read, "folders"), Fs(write,
     // looks again and chooses afresh when its turn comes
     let app = app_worked(a);
     if app != "" {
-        if in_other_hands(d, t.outcome, app) { t.app = app; return waits_for(app); }
+        if must_wait(d, t.outcome, app) { t.app = app; return waits_for(t, app); }
         take_in_hand(d, t.outcome, app);
     }
     let b = blank_is_forgotten(fact_not_put(a));
@@ -4917,7 +5266,15 @@ fn app_worked(a: str) -> str uses Alloc
     return if among(json_str(a, "action", ""), "look,scroll,press,go,fill,keys,launch") { json_str(a, "app", "").trim() } else { "" };
 }
 
-fn waits_for(app: str) -> str uses Alloc {
+// it waits a turn more for the app, or, having waited long enough, stops and says so
+fn waits_for(mut t: Thread, app: str) -> str uses Alloc {
+    t.waited += 1;
+    if t.waited > WAITS {
+        t.active = false;
+        let text = f"I was waiting for {app}, but something else I'm doing still needs it, so I stopped. Ask me again when you want it.";
+        t.screen = f"said: {text}";
+        return f"[{say_block(text)}]";
+    }
     return working(f"Waiting for {app}", "wait");
 }
 
@@ -4966,7 +5323,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
     let said = f"{t.outcome}\n{join(turn_asks(t.turns), "\n")}\n{t.recent}";
     // unasked, kin only looks and tells: it never changes anything, makes or asks
     let act = json_str(a, "action", "");
-    if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look" or act == "folder" or act == "save") { t.active = false; return "[]"; }
+    if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look" or act == "folder" or act == "with" or act == "save") { t.active = false; return "[]"; }
     // keeping a pin fresh, kin only looks: its answer is the pin, and a plain line without one is the pin's figure
     if t.pin != "" and act != "search" and act != "read" and act != "fetch" and act != "find" and act != "use" and not (act == "look" and json_str(a, "app", "").trim() != "") {
         if act == "say" and json_has(a, "pin") and json_len(a, "pin") == 0 { pins_from(d, f"{{\"pin\": [{{\"what\": {json_quote(t.pin)}, \"value\": {json_quote(clip(json_str(a, "text", ""), 60))}}}]}}", t.at); }
@@ -5098,8 +5455,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
         t.screen = f"asking whether to: {q}";
         noted(t, f"asked them first: {q}");
         // what goes, word for word, is shown under the question: the draft typed, the note sent
-        let draft = if k == "type" { json_str(a, "text", "") } else if k == "fetch" { json_str(a, "body", "") } else { "" };
-        return f"[{{\"type\": \"ask\", \"title\": {json_quote(f"{q}?")}, \"text\": {json_quote(clip(draft, 1200))}, \"fields\": [], \"submit\": \"Yes, do it\", \"send\": {id}}}]";
+        let draft = if k == "type" or k == "fill" { json_str(a, "text", "") } else if k == "fetch" { json_str(a, "body", "") } else { "" };
+        return with_level(d, a, f"[{{\"type\": \"ask\", \"title\": {json_quote(f"{q}?")}, \"text\": {json_quote(clip(draft, 1200))}, \"fields\": [], \"submit\": \"{if k == "with" { "Yes" } else { "Yes, do it" }}\", \"send\": {id}}}]");
     }
     if asks_first(d, t.recent, a) and yes { record(d, f"With your yes: {send_words(a)}", 0); }
     // a fetch or a search runs in the background: the step waits on it, and worked() goes on when it is back
@@ -5139,7 +5496,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
     if k == "type" {
         let app = json_str(a, "app", "").trim();
         let typed = type_into(app, json_str(a, "text", ""));
-        if typed { record(d, f"Typed into {app} with your yes", 0); }
+        if typed { record(d, f"Typed into {app}{if yes { " with your yes" } else { "" }}", 0); }
         return worked(d, t, a, Done { line: if typed { f"typed it into {app}, where their cursor was; they send it themselves" } else { f"could not bring {app} forward to type into it: give them the words to copy, and say that if their Mac just asked to let kin control the computer, once they allow it they quit and reopen kin, as macOS wants" }, doc: "", ok: typed, full: "", });
     }
     // launch: an app they have but is not open is opened, then read once it has a window (ADR 0037)
@@ -5212,11 +5569,19 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
             return worked(d, t, a, Done { line: if k == "scroll" { f"could not scroll {app}" } else { f"could not press {name} in {app}: it is not there or would not press. Parts there with like names: {names_like(ui_find(app, first_part(name)))}" }, doc: "", ok: false, full: "", });
         }
         let what = if k == "scroll" { f"scrolled {app}" } else { f"pressed {name} in {app}" };
-        if read_window(t, app, what) { return worked(d, t, a, Done { line: f"{what}; its window now is above", doc: "", ok: true, full: "", }); }
+        if read_window(t, app, what) { return with_level(d, a, worked(d, t, a, Done { line: f"{what}; its window now is above", doc: "", ok: true, full: "", })); }
         return worked(d, t, a, Done { line: f"{what}, but it gives no text to read now; look to see it", doc: "", ok: true, full: "", });
     }
     // folder: what is in a folder of theirs, or one file there, read there and then for this request and never kept (ADR 0052)
     if k == "folder" { return worked(d, t, a, looked_in_folder(t, a)); }
+    // with: they said yes to working side by side with an app; the page has the windows moved, then the work goes on in it
+    if k == "with" {
+        let app = json_str(a, "app", "").trim();
+        let named = app_meant(app, apps_named(windows()));
+        noted(t, f"{if named == "" { app } else { named }} is beside you now, as they agreed. Go on with what they asked in it (look with that app first); if there is nothing more to do there, say in a few words that you are ready");
+        let block = with_block(if named == "" { app } else { named }, json_str(a, "url", ""), "");
+        return f"{block[0..block.len - 1]}, {working(doing(a), k)[1..working(doing(a), k).len]}";
+    }
     // look: the window they were in, its own text read from the app when it gives it (the whole page or thread)
     // with the parts that can be pressed, else a picture of it, seen for the rest of this turn only (ADR 0015, 0034)
     if k == "look" and t.pin != "" { return worked(d, t, a, look_quietly(json_str(a, "app", "").trim())); }
@@ -5585,7 +5950,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -5615,7 +5980,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), };
 }
 
 // the state is one document, replaced each step
@@ -5766,10 +6131,92 @@ fn fetched(d: i64, a: str, url: str, first: Sent, keys: Map[str, str]) -> Done u
 // read, or using an ability whose card says it may send (one proven to only read runs freely)
 // (the yes that kept an ability covers using it, and setting it to run, for the task in hand: `recent` says they kept
 // it); a standing run of one that may send asks once when it is set, and after that its uses go unasked too
-fn asks_first(d: i64, recent: str, a: str) -> bool uses Db(read), Alloc {
+fn asks_first(d: i64, recent: str, a: str) -> bool uses Db(read), Model, Alloc {
+    // side by side (ADR 0054), their yes to working with the app covers working in it: only what reaches other people,
+    // spends or cannot be taken back is still asked
+    return waits_for_yes(d, recent, a) and not covered(d, recent, a);
+}
+
+fn covered(d: i64, recent: str, a: str) -> bool uses Db(read), Model, Alloc {
+    let app = with_now(d);
+    if app == "" or not has_any(json_str(a, "action", ""), "type,fill,press,keys") or not same_app(app, json_str(a, "app", "")) { return false; }
+    return works_there(app, recent, a);
+}
+
+// whether a step in the app they are working in together goes ahead on their yes to working in it. Putting words in without
+// sending them always does. Return in any field but a search can send what is in it, and a button can say it sends, so those never do; the rest is judged,
+// and with no judgement it is asked
+fn works_there(app: str, recent: str, a: str) -> bool uses Model, Alloc
+  example works_there("Spotify", "", "{\"action\": \"type\", \"app\": \"Spotify\", \"text\": \"calm piano\"}")
+  example works_there("Spotify", "typed calm piano into Spotify", "{\"action\": \"keys\", \"app\": \"Spotify\", \"keys\": \"enter\", \"changes\": true}")
+  example works_there("Dictionary", "typed murmuration into Dictionary", "{\"action\": \"keys\", \"app\": \"Dictionary\", \"keys\": \"down down enter\"}")
+  example works_there("Spotify", "", "{\"action\": \"press\", \"app\": \"Spotify\", \"name\": \"Save to Your Library\"}")
+  example not works_there("Messages", "typed See you at 7 into Messages", "{\"action\": \"keys\", \"app\": \"Messages\", \"keys\": \"enter\"}")
+  example not works_there("Mail", "typed Dear Ruth into Mail", "{\"action\": \"press\", \"app\": \"Mail\", \"name\": \"Send\"}")
+  example not works_there("Mail", "typed Dear Ruth into Mail", "{\"action\": \"keys\", \"app\": \"Mail\", \"keys\": \"mod+enter\"}")
+  example not works_there("Google Chrome", "", "{\"action\": \"press\", \"app\": \"Google Chrome\", \"name\": \"Buy now\"}")
+  example not works_there("Notes", "", "{\"action\": \"press\", \"app\": \"Notes\", \"name\": \"Delete Note\"}")
+  example not works_there("Slack", "", "{\"action\": \"fill\", \"app\": \"Slack\", \"name\": \"Message to general\", \"text\": \"morning\", \"enter\": true}")
+  example not works_there("Claude", "", "{\"action\": \"fill\", \"app\": \"Claude\", \"name\": \"Prompt\", \"text\": \"we are listening\", \"enter\": true}")
+  example not works_there("Claude", "filled Prompt in Claude; its window now is above", "{\"action\": \"keys\", \"app\": \"Claude\", \"keys\": \"enter\"}")
+  example not works_there("Claude", "typed we are listening into Claude", "{\"action\": \"keys\", \"app\": \"Claude\", \"keys\": \"enter\"}")
+  example not works_there("Spotify", "", "{\"action\": \"type\", \"app\": \"Spotify\", \"text\": \"calm piano\\n\"}")
+{
+    let k = json_str(a, "action", "");
+    if k == "type" { return not json_str(a, "text", "").contains("\n"); }
+    if k == "fill" { return not json_bool(a, "enter", false) or searches(json_str(a, "name", "")); }
+    if k == "keys" and returns(json_str(a, "keys", "")) and filled_words(recent) { return false; }
+    if k == "press" and press_changes(json_str(a, "name", "")) and not json_str(a, "name", "").to_lower().contains("save") { return false; }
+    let step = if k == "keys" { f"press the keys {json_str(a, "keys", "")}" } else { f"press {json_str(a, "name", "")}" };
+    return decide("An assistant is working in this app with its person, who said yes to that. May it take this one step without asking them again? Yes for steps that only find, open, play, choose, search, move about, or change something of their own that is easily changed back. No when the step would send or post something to other people, share or publish it, spend or commit money, book, submit, sign, or delete or lose something. Pressing Return after typing in an app for messages, mail or chat, with people or with an AI assistant, sends it.", f"The app: {app}\nWhat it did just before: {steps_taken(recent)}\nThe step: {step}") >= 0.6;
+}
+
+fn returns(keys: str) -> bool uses Alloc
+  example returns("mod+enter")
+  example returns("Return")
+  example not returns("down down")
+{
+    let k = f" {keys.to_lower().replace("+", " ")} ";
+    return k.contains(" enter ") or k.contains(" return ");
+}
+
+// whether kin has put words into any field that is not a search. A window's own text is in here too, so no line can undo it
+fn filled_words(recent: str) -> bool uses Alloc
+  example filled_words("filled Prompt in Claude; its window now is above\npressed tab in Claude")
+  example filled_words("filled Prompt in Claude\nfilled Search in Claude")
+  example not filled_words("filled Search in Spotify; its window now is above")
+  example not filled_words("")
+{
+    for line in recent.split("\n") {
+        if line.starts_with("filled ") and not searches(line.split(" in ")[0]) { return true; }
+    }
+    return false;
+}
+
+// kin's own last few steps in an app, without anything a window showed
+fn steps_taken(recent: str) -> str uses Alloc
+  example steps_taken("typed it into Spotify, where their cursor was\nBuy now\npressed Play in Spotify; its window now is above") == "typed it into Spotify, where their cursor was; pressed Play in Spotify; its window now is above"
+  example steps_taken("Buy now") == "nothing"
+{
+    var out = list(str);
+    for line in recent.split("\n") {
+        for start in ["typed ", "filled ", "pressed ", "went to ", "scrolled "] { if line.starts_with(start) { out.push(clip(line, 160)); break; } }
+    }
+    return if out.len == 0 { "nothing" } else { join(last_of(out, 3), "; ") };
+}
+
+fn last_of(xs: List[str], n: i64) -> List[str] uses Alloc {
+    var out = list(str);
+    for i in max(0, xs.len - n)..xs.len { out.push(xs[i]); }
+    return out;
+}
+
+fn waits_for_yes(d: i64, recent: str, a: str) -> bool uses Db(read), Alloc {
     let k = json_str(a, "action", "");
     // typing in another app is asked every time (ADR 0032), and pressing what sends or changes something (ADR 0034)
     if k == "type" { return true; }
+    // working side by side moves their windows: asked first unless they said it outright (ADR 0054)
+    if k == "with" { return with_now(d).to_lower() != json_str(a, "app", "").trim().to_lower(); }
     if k == "press" { return json_bool(a, "changes", false) or press_changes(json_str(a, "name", "")); }
     // filling a search field and looking it up is done freely; any other field is typing, asked first (ADR 0037)
     if k == "fill" { return not searches(json_str(a, "name", "")); }

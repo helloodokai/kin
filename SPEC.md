@@ -139,7 +139,8 @@ goes with it. Later, sight and video join the same places (what kin sees is cont
 thread, what it shows is the answer). kin is always watching while it runs, sitting in the menu bar so the person
 knows, and offers help when it can (ADR 0032). Asked to do something, it uses the person's apps as they would: it
 searches, opens and finds freely, and sends, posts, deletes, pays or changes anything only on a yes to that one
-thing (ADR 0037). In their browser it works in tabs of its own, never over one of theirs (ADR 0048).
+thing (ADR 0037); side by side with an app, one yes covers working in it, and only what sends, spends or deletes is
+asked again (ADR 0054). In their browser it works in tabs of its own, never over one of theirs (ADR 0048).
 
 kin is company, in the room with you, not a conversation to manage (ADR 0047). You talk of what you like and it keeps
 up; it holds everything said, never shows it back, and there is nothing to start, end or look through. Asked to

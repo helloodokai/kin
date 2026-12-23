@@ -96,6 +96,54 @@ const Formations = (() => {
     return out;
   }
 
+  // an app's mark, found in its own icon ({n, px}: n by n pixels of rrggbbaa), as dots across cells wide, size pixels
+  // across, centred on (cx, cy). An icon is mostly a tile with a mark on it: the tile's colour is read near its edge, as a
+  // plane so a shaded tile is still one tile, and the mark is what stands out from it. One with no tile (a round logo, a
+  // drawing) is drawn by its lines instead: its outline and where its colours meet. [] when there is nothing to draw
+  function mark({ n, px }, cx, cy, size = 240, across = 30) {
+    const v = new Float32Array(n * n * 4);
+    for (let i = 0; i < v.length; i++) v[i] = parseInt(px.substr(i * 2, 2), 16);
+    const solid = (x, y) => x >= 0 && y >= 0 && x < n && y < n && v[(y * n + x) * 4 + 3] > 200;
+    const deep = (x, y, r) => solid(x - r, y) && solid(x + r, y) && solid(x, y - r) && solid(x, y + r);
+    const all = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (solid(x, y)) all.push([x, y]);
+    if (!all.length) return [];
+    // the tile: a plane of colour through the pixels just inside the edge
+    const thin = Math.round(n * 0.03), ring = all.filter(([x, y]) => deep(x, y, thin) && !deep(x, y, thin + Math.round(n * 0.05)));
+    const plane = [0, 1, 2].map((c) => {
+      let m = ring.length, sx = 0, sy = 0, sc = 0;
+      for (const [x, y] of ring) { sx += x; sy += y; sc += v[(y * n + x) * 4 + c]; }
+      sx /= m; sy /= m; sc /= m;
+      let xx = 0, yy = 0, xy = 0, xc = 0, yc = 0;
+      for (const [x, y] of ring) { const a = x - sx, b = y - sy, k = v[(y * n + x) * 4 + c] - sc; xx += a * a; yy += b * b; xy += a * b; xc += a * k; yc += b * k; }
+      const det = xx * yy - xy * xy || 1, gx = (xc * yy - yc * xy) / det, gy = (yc * xx - xc * xy) / det;
+      return (x, y) => sc + gx * (x - sx) + gy * (y - sy);
+    });
+    const off = (x, y) => Math.hypot(...plane.map((p, c) => v[(y * n + x) * 4 + c] - p(x, y)));
+    const even = Math.sqrt(ring.reduce((s, [x, y]) => s + off(x, y) ** 2, 0) / (ring.length || 1));
+    const on = new Uint8Array(n * n);
+    let many = 0;
+    if (even < 42) for (const [x, y] of all) if (deep(x, y, thin) && off(x, y) > 64) { on[y * n + x] = 1; many++; }
+    if (many < all.length * 0.025 || many > all.length * 0.72) {
+      on.fill(0);
+      const gap = (x, y, X, Y) => !solid(X, Y) ? 999 : Math.hypot(...[0, 1, 2].map((c) => v[(y * n + x) * 4 + c] - v[(Y * n + X) * 4 + c]));
+      for (const [x, y] of all) if (Math.max(gap(x, y, x + 2, y), gap(x, y, x - 2, y), gap(x, y, x, y + 2), gap(x, y, x, y - 2)) > 88) on[y * n + x] = 1;
+    }
+    let l = n, r = 0, t = n, b = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (on[y * n + x]) { l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); b = Math.max(b, y + 1); }
+    if (r <= l) return [];
+    const side = Math.max(r - l, b - t), x0 = (l + r - side) / 2, y0 = (t + b - side) / 2, cell = side / across, out = [];
+    for (let j = 0; j < across; j++) for (let i = 0; i < across; i++) {
+      let hit = 0;
+      for (let q = 0; q < 16; q++) {
+        const x = Math.floor(x0 + (i + (q % 4 + 0.5) / 4) * cell), y = Math.floor(y0 + (j + ((q >> 2) + 0.5) / 4) * cell);
+        if (x >= 0 && y >= 0 && x < n && y < n && on[y * n + x]) hit++;
+      }
+      if (hit >= 7) out.push([cx + (i + 0.5 - across / 2) * size / across, cy + (j + 0.5 - across / 2) * size / across]);
+    }
+    return out;
+  }
+
   // dots along a curve given as a function of 0..1, about GAP apart
   function along(curve, length) {
     const n = Math.max(2, Math.round(length / GAP)), out = [];
@@ -155,5 +203,5 @@ const Formations = (() => {
     return out;
   }
 
-  return { fit, matrix, face, arrow, FACES };
+  return { fit, matrix, mark, face, arrow, FACES };
 })();

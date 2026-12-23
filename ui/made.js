@@ -189,6 +189,7 @@ const Made = (() => {
     document.body.classList.toggle("scene", !!front && front.scene);
     if (!front || !front.scene) Paint.under("");
     formed();
+    dispatchEvent(new Event("front"));
   };
   function leave(one) {
     if (!one) return;

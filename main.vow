@@ -175,6 +175,14 @@ pub fn observations() -> str uses Db {
     return got;
 }
 
+// the shelf (ADR 0060): the apps kin has made for them, newest first: [{id, title, at}]
+pub fn apps() -> str uses Db {
+    let d = open();
+    let got = db_query(d, "SELECT id, coalesce(nullif(json_extract(body, '$.title'), ''), 'An app') AS title, at FROM docs WHERE kind = 'app' AND json_valid(body) ORDER BY id DESC", list(str));
+    db_close(d);
+    return got;
+}
+
 // forget these observations (a JSON list of ids): what they were, so a moment's second thought can put them back
 pub fn forget_observations(ids: str) -> str uses Db {
     let d = open();
@@ -2791,6 +2799,8 @@ fn told(evidence: str) -> Told uses Model, Alloc
   example told(told_evidence("Remind me to call Dad tomorrow at 10am", "", "", "", "You'll hear from me at ten tomorrow about Dad.")) == Told.Claimed
   example told(told_evidence("Remind me to call Dad tomorrow at 10am", "", "", "keeps: {\"kind\": \"event\", \"body\": {\"title\": \"Call Dad\", \"at\": \"2026-12-22T10:00\", \"remind\": 0}}", "You'll hear from me at ten tomorrow about Dad.")) == Told.Fine
   example told(told_evidence("Dentist Tuesday at 3, and Mum's birthday is 4 June", "", "stored #51 event", "", "Dentist's in. Mum's birthday is still to do, that comes next.")) == Told.Promised
+  example told(told_evidence("Pin the drum machine.", "", "", not_held(), "I'll hold on to your drum machine, it's on the left edge whenever you want it.")) == Told.Claimed
+  example told(told_evidence("Pin the drum machine.", "", "", "holds on to it for them, now on the left edge of their screen (a cue): [{\"what\": \"#12\", \"why\": \"You asked me to keep it handy.\"}]", "I'll hold on to your drum machine, it's on the left edge whenever you want it.")) == Told.Fine
   example told(told_evidence("What's the weather in Bath?", "", "", "", "Give me a second to pull up the forecast.")) == Told.Promised
   example told(told_evidence("Post hello to my server", "", "fetched http://127.0.0.1:9/notes: failed to connect", "", "It didn't go through, nothing is answering there. Tell me when it's up and I'll try again.")) == Told.Fine
   example told(told_evidence("show me a picture of a kingfisher", "", "searched 'kingfisher photo', stored as #73", "", "Here's one, that electric blue! A common kingfisher, perched and watching the water.")) == Told.Claimed
@@ -2822,6 +2832,7 @@ fn start_of(body: str) -> str uses Alloc
 fn does_with(a: str) -> str uses Alloc
   example does_with("{\"action\": \"say\", \"text\": \"Hi\", \"gist\": \"hello\"}") == ""
   example does_with("{\"action\": \"say\", \"text\": \"Pinned.\", \"pin\": [{\"what\": \"tea\"}], \"unpin\": []}") == "pin: [{\"what\": \"tea\"}]"
+  example does_with("{\"action\": \"say\", \"cue\": [{\"what\": \"#12\"}]}") == "holds on to it for them, now on the left edge of their screen (a cue): [{\"what\": \"#12\"}]"
   example does_with("{\"action\": \"put\", \"kind\": \"note\", \"body\": \"{}\", \"text\": \"Kept.\"}") == "keeps: note {}"
   example does_with("{\"action\": \"save\", \"name\": \"plan.md\", \"body\": \"# Plan\"}") == "saves a file: plan.md"
   example does_with("{\"action\": \"show\", \"doc\": 5, \"text\": \"Here.\"}") == "shows them: #5"
@@ -2834,7 +2845,8 @@ fn does_with(a: str) -> str uses Alloc
     if act == "save" { out.push(f"saves a file: {json_str(a, "name", "")}"); }
     if act == "show" { out.push(f"shows them: #{json_i64(a, "doc", 0)}"); }
     if act == "ask" { out.push(f"asks them, with a form: {json_str(a, "title", "")}"); }
-    for k in ["about", "pin", "unpin", "refresh", "cue", "uncue", "forget", "undo"] {
+    if json_len(a, "cue") > 0 { out.push(f"holds on to it for them, now on the left edge of their screen (a cue): {clip(json_raw(a, "cue"), 400)}"); }
+    for k in ["about", "pin", "unpin", "refresh", "uncue", "forget", "undo"] {
         if json_len(a, k) > 0 { out.push(f"{k}: {clip(json_raw(a, k), 400)}"); }
     }
     for k in ["colour", "point"] {
@@ -3187,24 +3199,33 @@ fn cue_body(key: str, why: str, icon: str) -> str uses Alloc
 }
 
 // the probability that what they said asks kin to hold on to something for them, rather than only being about it
-fn asked_to_hold(before: str, said: str) -> f64 uses Model, Alloc
-  example asked_to_hold("", "Keep Anna in mind for now.") > 0.5
-  example asked_to_hold("", "Hang on to this receipt for me") > 0.5
-  example asked_to_hold("", "I'm waiting to hear back from the plumber, keep an eye on that") > 0.5
-  example asked_to_hold("Shall I hold on to the Lisbon trip for you?", "yes please") > 0.5
-  example asked_to_hold("", "Can you check my 10am meeting tomorrow?") < 0.5
-  example asked_to_hold("", "What would make a good present for Anna?") < 0.5
-  example asked_to_hold("", "My sister Jo's birthday is 3 May.") < 0.5
-  example asked_to_hold("", "Keep a list of books I want to read: Dune, Emma") < 0.5
-  example asked_to_hold("", "Pin the weather in London") < 0.5
-  example asked_to_hold("", "Pin my packing list") > 0.5
-  example asked_to_hold("", "Make me a shopping list with eggs, milk and bread, and keep it pinned on my screen.") > 0.5
-  example asked_to_hold("", "Remind me to put the bins out every Monday at 7pm.") > 0.5
-  example asked_to_hold("", "I've got a design review on Friday at 10am.") < 0.5
+fn asked_to_hold(before: str, said: str, what: str) -> f64 uses Model, Alloc
+  example asked_to_hold("", "Keep Anna in mind for now.", "") > 0.5
+  example asked_to_hold("", "Hang on to this receipt for me", "") > 0.5
+  example asked_to_hold("", "I'm waiting to hear back from the plumber, keep an eye on that", "") > 0.5
+  example asked_to_hold("Shall I hold on to the Lisbon trip for you?", "yes please", "") > 0.5
+  example asked_to_hold("", "Can you check my 10am meeting tomorrow?", "") < 0.5
+  example asked_to_hold("", "What would make a good present for Anna?", "") < 0.5
+  example asked_to_hold("", "My sister Jo's birthday is 3 May.", "") < 0.5
+  example asked_to_hold("", "Keep a list of books I want to read: Dune, Emma", "") < 0.5
+  example asked_to_hold("", "Pin the weather in London", "") < 0.5
+  example asked_to_hold("", "Pin my packing list", "") > 0.5
+  example asked_to_hold("", "Make me a shopping list with eggs, milk and bread, and keep it pinned on my screen.", "") > 0.5
+  example asked_to_hold("", "Remind me to put the bins out every Monday at 7pm.", "") > 0.5
+  example asked_to_hold("", "I've got a design review on Friday at 10am.", "") < 0.5
+  example asked_to_hold("", "Pin the drum machine.", "the app Drum machine") > 0.5
+  example asked_to_hold("", "Open the drum machine", "the app Drum machine") < 0.5
+  example asked_to_hold("", "When is Anna's birthday?", "the person Anna") < 0.5
+  example asked_to_hold("", "My sister Jo's birthday is 3 May.", "the person Jo") < 0.5
+  example asked_to_hold("", "OK pin that\n(then, while kin was working on it, they said: pin the drum machine too)", "") > 0.5
+  example asked_to_hold("The rain in Lisbon is on the right now. (They had asked: pin the weather in Lisbon, and pin that drawing app too)", "did you add it as a cue?", "") > 0.5
+  example asked_to_hold("Your packing list has socks and a charger. (They had asked: what's on my packing list?)", "did you add the passport?", "") < 0.5
 {
-    let last = if before == "" { "" } else { f"kin had just said: {clip(before, 300)}\n" };
-    return decide("Do they want kin to keep holding this for them, so that it stays in sight on their screen after this answer? Keep in mind, hang on to, hold, cue up, keep handy, keep an eye on, remind me, don't let me forget: yes. Asking, telling, changing or checking something, writing a list or note, pinning up the weather, a clock or a timer: no.",
-        f"{last}They say to kin, a helper on their Mac: {said}");
+    let last = if before == "" { "" } else { f"kin had just said: {clip(before, 500)}\n" };
+    // "pin the drum machine" is a thing of theirs only when that is what kin has
+    let thing = if what == "" { "" } else { f"\nWhat kin would hold: {clip(what, 200)}" };
+    return decide("Did they ask kin to hold on to a thing for them, so that it stays in sight on their screen after this answer? Yes when they say to keep it in mind, hang on to it, hold it, cue it, keep it handy, keep an eye on it, not let them forget, remind them (every Monday, at 7pm), or to pin a thing of their own (that, an app, a list), or ask if kin has done so yet. No when they only ask, tell a fact, a plan or a date, change or check something, have kin write or keep a list or note, or pin up the weather, a clock or a timer.",
+        f"{last}They say to kin, a helper on their Mac: {said}{thing}");
 }
 
 // why something they asked kin to do later is a cue, from the thing kin kept for it: a reminder, a thing in flight, a
@@ -3408,13 +3429,13 @@ fn cue_names(words: str) -> List[str] uses Alloc
 fn cue_named(d: i64, key: str) -> str uses Db(read), Alloc {
     if key == "" or key.starts_with("#") { return key; }
     for n in cue_names(key) {
-        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) AND (lower(json_extract(body, '$.title')) = ? OR lower(json_extract(body, '$.name')) = ?) ORDER BY id DESC LIMIT 1", list_of([n, n]));
+        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file', 'app') AND json_valid(body) AND (lower(json_extract(body, '$.title')) = ? OR lower(json_extract(body, '$.name')) = ?) ORDER BY id DESC LIMIT 1", list_of([n, n]));
         if json_len(rows, "") > 0 { return f"#{json_i64(rows, "0.id", 0)}"; }
     }
     // or the one thing whose name begins with those words (a design review: "Design review with Sam")
     for n in cue_names(key) {
         if n.len < 4 { continue; }
-        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file') AND json_valid(body) AND (lower(json_extract(body, '$.title')) LIKE ? || '%' OR lower(json_extract(body, '$.name')) LIKE ? || '%') ORDER BY id DESC LIMIT 2", list_of([n, n]));
+        let rows = db_query(d, "SELECT id FROM docs WHERE kind IN ('list', 'note', 'person', 'place', 'event', 'saved', 'file', 'app') AND json_valid(body) AND (lower(json_extract(body, '$.title')) LIKE ? || '%' OR lower(json_extract(body, '$.name')) LIKE ? || '%') ORDER BY id DESC LIMIT 2", list_of([n, n]));
         if json_len(rows, "") == 1 { return f"#{json_i64(rows, "0.id", 0)}"; }
     }
     return key;
@@ -3448,12 +3469,17 @@ fn focus_from(d: i64, a: str, focus: List[str]) -> List[str] uses Db(read), Allo
 }
 
 // the cues the model holds (cue) and lets go (uncue) for them. A model cues what is only talked about, so what it
-// holds is checked against what they said. What is held in the same answer is not let go (a model can name it in both)
-fn cues_from(d: i64, a: str, before: str, said: str) uses Db, Model {
+// holds is checked against what they said. What is held in the same answer is not let go
+// (a model can name it in both). True unless what the model would hold was not asked for, so was not held
+fn cues_from(d: i64, a: str, before: str, said: str) -> bool uses Db, Model {
     var held = "\n";
-    var named = false;
-    for i in 0..json_len(a, "cue") { if named_in(d, a, f"cue.{i}") != "" { named = true; } }
-    if named and asked_to_hold(before, said) >= HOLD_BAR {
+    var names = list(str);
+    for i in 0..json_len(a, "cue") {
+        let key = named_in(d, a, f"cue.{i}");
+        if key != "" { names.push(if key.starts_with("#") { thing_label(get_doc(d, parse_i64(key[1..key.len], 0))) } else { key }); }
+    }
+    let named = names.len > 0;
+    if named and asked_to_hold(before, said, join(names, "; ")) >= HOLD_BAR {
         for i in 0..json_len(a, "cue") {
             let key = named_in(d, a, f"cue.{i}");
             if hold_cue(d, key, json_str(a, f"cue.{i}.why", ""), json_str(a, f"cue.{i}.icon", "")) { held = f"{held}{key}\n"; }
@@ -3463,11 +3489,21 @@ fn cues_from(d: i64, a: str, before: str, said: str) uses Db, Model {
         let key = named_in(d, a, f"uncue.{i}");
         if not held.contains(f"\n{key}\n") { let_go_cue(d, key); }
     }
+    return not named or held != "\n";
 }
 
 // what kin last said in this conversation, before this ask; "" at its start
 fn said_last(t: Thread) -> str {
     return if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "said", "") } else { "" };
+}
+
+// what is said of a cue nobody asked for, to the check on kin's words and to its next step
+fn not_held() -> str { return "holds on to nothing for them: it is not on the left edge of their screen, as they did not ask for that"; }
+
+// what kin last said, with the ask it answered: "did you add it?" says nothing on its own
+fn said_before(t: Thread) -> str uses Alloc {
+    let said = said_last(t);
+    return if said == "" { "" } else { f"{clip(said, 250)} (They had asked: {clip(json_str(t.turns[t.turns.len - 1], "asked", ""), 200)})" };
 }
 
 // whether an action's cue is the thing it is making, which has no #id to name it by yet
@@ -5724,13 +5760,16 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let gist = json_str(a, "gist", "");
     if not t.unasked and t.pin == "" and gist != "" and gist != "null" { t.gist = gist; }
     forget_ids(d, t, a);
+    var cued = true;
     if t.pin == "" {
         t.focus = focus_from(d, a, t.focus);
-        if not t.unasked { cues_from(d, a, said_last(t), t.outcome); }
+        if not t.unasked { cued = cues_from(d, a, said_before(t), t.outcome); }
     }
     // looked at before the pins change: after, the one it took down would seem never to have been there
     let missing = if t.pin == "" { unpin_problem(d, a, came_of(t.talk)) } else { "" };
-    let taken = if t.pin == "" { pins_taken(d, a) } else { list(str) };
+    var taken = if t.pin == "" { pins_taken(d, a) } else { list(str) };
+    // a cue nobody asked for is not held, and kin's words are looked at knowing it
+    if not cued { taken.push(not_held()); }
     if t.pin == "" { pins_recorded(d, a); }
     // a pin's picture is had before it is kept: some sites do not give theirs to anyone who asks
     let had = pins_pictured(d, a);
@@ -5797,7 +5836,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let did = with_proof(t.app, checked, came_of(before_this(t.talk)));
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
         else if t.did and t.misses < 2 and left_undone(asked_after(t.outcome, said_last(t)), did, words) >= LEFT_BAR { f"a part of what they asked is not done yet. What was done: {clip(did, 600)}. Do the rest now, and speak once all of it is done; if a part cannot be done, say so plainly" }
-        else { untrue(told(told_evidence(asked_after(t.outcome, said_last(t)), kept_now(d, t), did, does_with(a), words)), did, t.did or new_look(a), t.misses) };
+        else { untrue(told(told_evidence(asked_after(t.outcome, said_last(t)), kept_now(d, t), did, if cued { does_with(a) } else { join(list_of([does_with(set_field(a, "cue", "[]")), not_held()]), "\n").trim() }, words)), did, t.did or new_look(a), t.misses) };
     if problem != "" {
         noted(t, f"refused ({problem})");
         // what it did beside its words is done all the same, and the next step knows it
@@ -6191,7 +6230,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         let id = if changed > 0 { changed } else { json_i64(latest_doc(d, json_str(a, "kind", "")), "id", 0) };
         let why = newly_asked(d, id, changed > 0);
         let sure = json_str(a, "kind", "") == "when" or json_str(json_str(get_doc(d, id), "body", "{}"), "follow", "") != "";
-        if (why != "" and sure) or ((why != "" or cues_made(a)) and asked_to_hold(said_last(t), t.outcome) >= HOLD_BAR) {
+        if (why != "" and sure) or ((why != "" or cues_made(a)) and asked_to_hold(said_before(t), t.outcome, "") >= HOLD_BAR) {
             hold_cue(d, f"#{id}", if cues_made(a) { json_str(a, "cue.0.why", why) } else { why }, if cues_made(a) { json_str(a, "cue.0.icon", "") } else { "" });
         }
     }

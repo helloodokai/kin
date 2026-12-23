@@ -92,6 +92,7 @@ async function go(input, picture = "", before = []) {
   const from = stops, over = () => stops !== from;   // they stopped it: what comes back after that is let go
   onIt = true;
   Observed.close();
+  Shelf.close();
   Blocks.stopEyes();
   pin();
   forget();
@@ -1167,7 +1168,7 @@ function showRecall(at, parts) {
   const it = at.it;
   nav.append(
     choice("close", "Close", outOfMind),
-    choice("open", "Bring it in", () => { outOfMind(); if (!working()) go({ text: `Show me ${it.label}` }); }),
+    choice("open", "Bring it in", () => { outOfMind(); if (it.kind === "app") openApp(Number(it.key.slice(1))); else if (!working()) go({ text: `Show me ${it.label}` }); }),
     Blocks.el("span", "gap"),
     choice("drop", `Let go of ${it.label}`, () => letGoOf(at)));
   parts.push(nav);
@@ -1488,11 +1489,13 @@ const PLACES = {
   pins: () => pinsEl, cues: () => cuesEl, settings: () => document.getElementById("cog"),
   voice: () => document.getElementById("voice"), box: () => document.getElementById("composer"),
   thread: () => document.getElementById("thread"), observations: () => document.getElementById("footprints"),
+  shelf: () => document.getElementById("shapes"),
 };
 const PLACE_WORDS = { pin: "pins", pinned: "pins", cue: "cues", mind: "cues", setting: "settings", cog: "settings",
   gear: "settings", preferences: "settings", mic: "voice", microphone: "voice", audio: "voice", talk: "voice", speak: "voice",
   type: "box", write: "box", ask: "box", composer: "box", conversation: "thread", gist: "thread",
-  observation: "observations", observed: "observations", noticed: "observations", footprints: "observations", footprint: "observations" };
+  observation: "observations", observed: "observations", noticed: "observations", footprints: "observations", footprint: "observations",
+  apps: "shelf", shapes: "shelf" };
 const QUIET_WORDS = new Set(["my", "the", "a", "an", "is", "where", "show", "me", "pin", "pins", "cue", "cues", "of", "for", "in", "on", "that", "this", "one"]);
 const wordsOf = (s) => String(s || "").toLowerCase().split(/[^a-z0-9°]+/).filter(Boolean);
 function placeOf(said) {
@@ -1871,7 +1874,17 @@ addEventListener("settings", () => {
 });
 
 // what kin has noticed opens over the answer, or goes: the flock is quickly out of the way of the words there now
-addEventListener("observing", () => { outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
+// an app opened straight from where it is kept: they pressed it, so nothing is asked of the model
+async function openApp(id) {
+  aside();
+  const gone = () => present([{ type: "say", text: "I can't open that one." }]);
+  try { const none = await draw({ type: "show", kind: "html", doc: id }); if (none || Made.front() !== id) gone(); } catch (_) { gone(); }
+}
+Shelf.on(openApp);
+addEventListener("shelved", () => { if (Shelf.open) { Observed.close(); outOfMind(); aside(); } });
+// an app opened may be a new one; closed, it goes back among the others
+addEventListener("front", () => { Shelf.close(); Shelf.load(); if (!Made.front()) Shelf.stir(); });
+addEventListener("observing", () => { if (Observed.open) Shelf.close(); outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
 
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
@@ -1885,7 +1898,7 @@ function aside(drift = false) {
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
   if (inFront()) return kin.to(innerWidth * 0.74, innerHeight - 52);   // in the strip an app leaves free, off what it shows
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #shapes, body.shelved #shelf .name, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
@@ -2019,6 +2032,7 @@ document.getElementById("note").addEventListener("click", giveUp);
 // an opened cue closes on Esc, or on a click anywhere but it and the cues
 document.addEventListener("pointerdown", (ev) => { if (recalling && !recallEl.contains(ev.target) && !cuesEl.contains(ev.target) && !pinsEl.contains(ev.target)) outOfMind(); });
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && Shelf.open) return Shelf.close();
   if (ev.key === "Escape" && Observed.open) return Observed.close();
   if (ev.key === "Escape" && recalling) return outOfMind();
   if (ev.key === "Escape" && holding) return release();

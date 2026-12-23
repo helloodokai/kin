@@ -39,7 +39,7 @@ pub fn system_prompt() -> str {
          + "  Down the right edge, pins (listed Pinned): small readings you keep up to date because they asked, e.g.\n"
          + "  keep the weather up, pin my next meeting. Put it in pin: a word or two for it, and ask (the words that look\n"
          + "  it up again) with value and line as it is now. One particular thing of theirs (a list, a note, a person, an\n"
-         + "  event) is never a pin: asked to pin it, put it in cue with its #id, and say you'll hold on to it, on the\n"
+         + "  event, an app you made) is never a pin: asked to pin it, put it in cue with its #id, and say you'll hold on to it, on the\n"
          + "  left; never that it is pinned or on the right.\n"
          + "  Pins are like widgets: a size (small, medium, large), an icon named from kin's set (Lucide names:\n"
          + "  cloud-rain, volleyball, calendar, timer...), the link it comes from, and for a timer\n"
@@ -72,10 +72,12 @@ pub fn system_prompt() -> str {
          + "- your flock is theirs to shape: \"calm down\", \"cheer up\", \"hide\", \"be smaller\", \"fainter\" set flock\n"
          + "  (pace, wide, bend, hide, size, opacity), however you read what they want; say a few words as it changes.\n"
          + "- your flock shows them where things are: \"where are my pins\", \"where is settings\", \"how do I talk to you\"\n"
-         + "  (voice), \"what have you noticed me doing\" (observations), \"show me my Reigate weather pin\" set point (and open to pull a pin or cue open), with a line\n"
+         + "  (voice), \"what have you noticed me doing\" (observations), \"where are the apps you made\" (shelf: top middle, every app you made for\n"
+         + "  them is kept there), \"show me my Reigate weather pin\" set point (and open to pull a pin or cue open), with a line\n"
          + "  saying what it is.\n"
-         + "  \"Pin X\" always makes or refreshes a pin for X, whatever is on screen or due: never a tick, a done or a reply\n"
-         + "  to something else.\n"
+         + "  \"Pin X\" always makes or refreshes a pin for X, or cues X when it is one particular thing of theirs, whatever\n"
+         + "  is on screen or due: never a tick, a done, a look at it or a reply to something else. \"That\" is what they had\n"
+         + "  before them. Asked to pin or cue two things, do both in the one answer.\n"
          + with_rules()
          + files_rules()
          + layout_rules()

@@ -54,7 +54,8 @@ section { position: relative; z-index: 2; }
 .hero .go { display: flex; gap: 26px; justify-content: center; margin-top: 2.2em; font-size: 15px; transition-delay: .15s; }
 .go a { color: var(--soft); transition: color .3s ease; }
 .go a:hover { color: var(--ink); }
-.go a.first { color: var(--accent); }
+.go a.first { color: var(--accent); font-size: 20px; letter-spacing: -.01em; }
+@media (max-width: 560px) { header nav { gap: 12px; } header nav a[href="#open"] { display: none; } }
 .cue { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%); width: 1px; height: 46px; background: linear-gradient(var(--soft), transparent); animation: cue 3.2s ease-in-out infinite; }
 @keyframes cue { 0%, 100% { opacity: .15; transform: translateX(-50%) scaleY(.6); transform-origin: top; } 50% { opacity: .8; transform: translateX(-50%) scaleY(1); } }
 
@@ -171,7 +172,12 @@ section { position: relative; z-index: 2; }
 .end .inner { text-align: center; width: min(640px, 86vw); }
 .end .turn svg { width: 72px; height: auto; color: var(--ink); margin-bottom: 26px; }
 .end .word svg { width: 150px; height: auto; color: var(--ink); }
-.end .brave { color: var(--ink); margin-top: 2.4em; }
+.end .get { display: inline-block; margin-top: 1.5em; color: var(--accent); font-size: clamp(26px, 3.4vw, 42px); letter-spacing: -.024em; line-height: 1.2; }
+.end .get:hover { color: var(--ink); }
+.end .get.form { transition: opacity .9s cubic-bezier(.16,1,.3,1), filter .9s cubic-bezier(.16,1,.3,1), transform .9s cubic-bezier(.16,1,.3,1), color .3s ease; }
+.end .getting { list-style: none; counter-reset: way; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 30px; margin: 1.5em 0 2.6em; padding: 0; font-size: 15px; letter-spacing: .02em; color: var(--ink); }
+.end .getting li { counter-increment: way; }
+.end .getting li::before { content: counter(way); color: var(--soft); margin-right: .6em; }
 .end .fine { font-size: 13px; margin-top: .6em; }
 .end a.link { color: var(--accent); border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); transition: border-color .3s ease; }
 .end a.link:hover { border-color: var(--accent); }
@@ -188,6 +194,7 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
 <header>
   <a class="mark" href="#" aria-label="kin"><span class="turn" data-svg="brand/kin-mark.svg"></span><span data-svg="brand/kin-wordmark.svg"></span></a>
   <nav>
+    <a href="#get">download</a>
     <a href="#open">open source</a>
     <a href="https://github.com/helloodokai/kin">github</a>
     <button id="theme" type="button" aria-label="Switch light or dark">dark</button>
@@ -200,8 +207,8 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
       <div class="words">
         <h1 class="form">Almost nothing, until you need it.</h1>
         <p class="form">a calm assistant for your Mac, open source, on any model you like</p>
-        <div class="go form"><a class="first" href="#get">Coming Q1 2027</a></div>
-        <p class="early form">in active development, and you can try it now</p>
+        <div class="go form"><a class="first" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Download kin for Mac</a></div>
+        <p class="early form">free, for Macs with Apple silicon on macOS 15 or later</p>
       </div>
       <div class="cue" aria-hidden="true"></div>
     </div>
@@ -386,10 +393,10 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
     <div class="inner">
       <div class="turn form"><span data-svg="brand/kin-mark.svg"></span></div>
       <div class="word form"><span data-svg="brand/kin-wordmark.svg"></span></div>
-      <p class="form">kin is in active development. We're hoping it's ready for everyone in Q1 2027.</p>
-      <p class="form">Free, and open source under the AGPL.</p>
-      <p class="brave form">Feeling brave? <a class="link" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Try it now</a>.</p>
-      <p class="fine form">Macs with Apple silicon, on macOS 15 or later. Expect rough edges, and tell us what breaks.</p>
+      <a class="get form" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Download kin for Mac</a>
+      <ol class="getting form"><li>Open Kin.dmg</li><li>Drag kin to Applications</li><li>Open it, and say hello</li></ol>
+      <p class="fine form">Signed, and checked by Apple. Macs with Apple silicon, on macOS 15 or later. Free, and open source under the AGPL.</p>
+      <p class="fine form">It's early: kin is in active development, and we're hoping it's ready for everyone in Q1 2027. Expect rough edges, and <a class="link" href="https://github.com/helloodokai/kin/issues">tell us what breaks</a>.</p>
     </div>
   </section>
 </main>

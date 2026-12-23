@@ -826,6 +826,45 @@ pub fn picture_address(url: str) -> bool
     return photo and not small;
 }
 
+// the first picture in these words whose address is nowhere in what was read or said: one made up, which shows nothing
+pub fn unfound_picture(text: str, seen: str) -> str uses Alloc
+  example unfound_picture("Here:\n![a bird](https://p.example/a.jpg)", "[picture: a bird <https://p.example/a.jpg>]") == ""
+  example unfound_picture("![a](https://p.example/a.jpg \"moment\")\n![b](https://p.example/b.jpg)", "<https://p.example/a.jpg>") == "https://p.example/b.jpg"
+  example unfound_picture("![a](https://p.example/a.jpg?w=600)", "https://p.example/a.jpg?w=200") == ""
+  example unfound_picture("![a](photo:7)", "") == ""
+  example unfound_picture("No picture at all.", "") == ""
+{
+    var rest = text;
+    while rest.find("![") >= 0 {
+        rest = rest[rest.find("![") + 2..rest.len];
+        let open = rest.find("](");
+        if open < 0 { return ""; }
+        rest = rest[open + 2..rest.len];
+        let close = rest.find(")");
+        if close < 0 { return ""; }
+        let url = rest[0..close].split(" ")[0];
+        let q = url.find("?");
+        if url.starts_with("http") and not seen.contains(if q >= 0 { url[0..q] } else { url }) { return url; }
+    }
+    return "";
+}
+
+// the pictures in what was read, a line each, the newest reading first
+pub fn pictures_read(read: str, max: i64) -> str uses Alloc
+  requires max > 0
+  example pictures_read("x [picture: a bird <https://p.example/a.jpg>] y\n[picture: two <https://p.example/b.jpg>]", 5) == "[picture: two <https://p.example/b.jpg>]\n[picture: a bird <https://p.example/a.jpg>]"
+  example pictures_read("nothing", 5) == ""
+{
+    let parts = read.split("[picture: ");
+    var out = list(str);
+    for k in 1..parts.len {
+        let part = parts[parts.len - k];
+        let end = part.find(">]");
+        if end > 0 and out.len < max { out.push(f"[picture: {part[0..end]}>]"); }
+    }
+    return join(out, "\n");
+}
+
 // the window kin looks at: the frontmost one of another app, big enough to hold something (not a menu-bar item
 // or a palette), never kin's own; -1 when there is none
 pub fn seen_window(ws: str) -> i64

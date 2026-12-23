@@ -281,7 +281,8 @@ def step_check(page, kin, s):
     for w in s.get("answer", []):
         if not any(x.strip().lower() in middle.lower() for x in w.split("|")):
             bad.append(f"the answer does not say {w!r}")
-    for w in s.get("not_answer", []):
+    # never right, whatever was asked: an action shown as words, or kin giving up
+    for w in ['"action":', "I couldn't finish that this time"] + s.get("not_answer", []):
         if w.lower() in middle.lower():
             bad.append(f"the answer says {w!r}")
     for e in s.get("probe", []):   # not a check: what the page says, printed, to look into a step

@@ -422,6 +422,8 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("I'll put it on {a list} for you") != ""
   example plain_say("kindfetch, urlhttps://feeds.bbci.co.uk/news/rss.xml") == ""
   example plain_say("actionsearch, queryUK supermarkets") == ""
+  example plain_say("Action say text Which one shall I shop for? gist Dinner") == ""
+  example plain_say("Action is what counts here.") != ""
   example plain_say("put kind: note, title: Hobs, and then some words") == ""
   example plain_say("The kind thing is to fetch it for her.") != ""
 {
@@ -440,6 +442,14 @@ pub fn plain_say(text: str) -> str uses Alloc
         if name != "" and (t.starts_with(f"kind{name}") or t.starts_with(f"action{name}")) { return ""; }
     }
     if t.contains("urlhttp") { return ""; }
+    // the word action and then one ("Action say text Which one? gist ..."): a muddled action, whatever follows
+    let led = t.to_lower().split(" ");
+    if led.len > 2 and led[0] == "action" {
+        let schema = json_schema(action_shape());
+        for i in 0..json_len(schema, "properties.action.enum") {
+            if json_str(schema, f"properties.action.enum.{i}", "") == led[1] { return ""; }
+        }
+    }
     // an action's name run into its fields written another way ("search{'query': ...}")
     let brace = t.find("{");
     if brace > 1 and brace < 12 {

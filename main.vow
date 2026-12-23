@@ -2648,6 +2648,16 @@ fn before_this(talk: List[str]) -> List[str] uses Alloc
     return out;
 }
 
+// a short ask with what kin had just said to them: "undo that" says nothing on its own
+fn asked_after(asked: str, before: str) -> str uses Alloc
+  example asked_after("undo that", "Tokyo's taken down.") == "undo that (kin had just said to them: “Tokyo's taken down.”)"
+  example asked_after("undo that", "") == "undo that"
+  example asked_after("Remind me to ring the bank at ten tomorrow and keep a note", "Morning.") == "Remind me to ring the bank at ten tomorrow and keep a note"
+{
+    if before.trim() == "" or asked.trim().split(" ").len > 7 { return asked; }
+    return f"{asked} (kin had just said to them: “{clip(before.trim(), 200)}”)";
+}
+
 // how sure the model must be that a part of what they asked is left before kin goes on instead of answering
 const LEFT_BAR: f64 = 0.8;
 
@@ -3537,12 +3547,10 @@ example "their own thing asked for as a pin is held as a cue" {
 
 // a step that takes down a pin that is not there: said, with the pins that are, so nothing is told as gone that is still
 // up, nor as never there
-fn unpin_problem(d: i64, a: str) -> str uses Db(read), Alloc {
-    // one pin put up in another's place: that it is up is what matters, and the other is down already
-    if json_len(a, "pin") > 0 { return ""; }
+fn unpin_problem(d: i64, a: str, did: str) -> str uses Db(read), Alloc {
     for i in 0..json_len(a, "unpin") {
         let word = pin_word(json_str(a, f"unpin.{i}", ""));
-        if pin_id(d, word) > 0 or cue_id(d, cue_named(d, cue_key(word))) > 0 { continue; }
+        if did.contains(took_down(word)) or pin_id(d, word) > 0 or cue_id(d, cue_named(d, cue_key(word))) > 0 { continue; }
         let all = docs_of_kind(d, "pin", 50);
         var up = list(str);
         for j in 0..json_len(all, "") { up.push(json_str(json_str(get_doc(d, json_i64(all, f"{j}.id", 0)), "body", "{}"), "what", "")); }
@@ -3552,13 +3560,52 @@ fn unpin_problem(d: i64, a: str) -> str uses Db(read), Alloc {
     return "";
 }
 
+// pins put up and taken down are part of what kin did, so they are in its record (before they change: a pin that is
+// already up is only freshened)
+fn pins_recorded(d: i64, a: str) uses Db {
+    for i in 0..json_len(a, "pin") {
+        let word = pin_word(json_str(pin_named(json_raw(a, f"pin.{i}")), "what", ""));
+        if word != "" and pin_id(d, word) == 0 { record(d, f"Pinned “{word}”", 0); }
+    }
+    for i in 0..json_len(a, "unpin") {
+        let word = pin_word(json_str(a, f"unpin.{i}", ""));
+        if pin_id(d, word) > 0 { record(d, f"Took down the pin “{word}”", 0); }
+    }
+}
+
+// the pins a step takes down, one step line each, so kin knows it did it: what it says next stands on this
+fn pins_taken(d: i64, a: str) -> List[str] uses Db(read), Alloc {
+    var out = list(str);
+    for i in 0..json_len(a, "unpin") {
+        let word = pin_word(json_str(a, f"unpin.{i}", ""));
+        // a timer's reminder goes with it: said, so "nothing will ring" is known to be so
+        let rings = json_i64(pin_named_body(d, word), "tell", 0) > 0;
+        if pin_id(d, word) > 0 { out.push(if rings { f"{took_down(word)}, and the reminder at its end with it: nothing will ring" } else { took_down(word) }); }
+    }
+    return out;
+}
+
+fn took_down(word: str) -> str uses Alloc
+  example took_down("timer") == "took down the pin “timer”"
+{
+    return f"took down the pin “{word}”";
+}
+
 example "a pin taken down by another name is answered with the pins there are" {
     let d = store_open(":memory:");
-    check unpin_problem(d, "{\"unpin\": [\"timer\"]}").contains("nothing is pinned");
+    check unpin_problem(d, "{\"unpin\": [\"timer\"]}", "").contains("nothing is pinned");
+    // one this turn took down already is not asked after again
+    check unpin_problem(d, "{\"unpin\": [\"timer\"]}", took_down("timer")) == "";
     put_doc(d, "pin", "{\"what\": \"focus\", \"until\": \"2026-12-23T03:44:00\"}");
-    check unpin_problem(d, "{\"unpin\": [\"timer\"]}").contains("Pinned now: focus");
-    check unpin_problem(d, "{\"unpin\": [\"focus\"]}") == "";
-    check unpin_problem(d, "{\"text\": \"hello\"}") == "";
+    check unpin_problem(d, "{\"unpin\": [\"timer\"]}", "").contains("Pinned now: focus");
+    check join(pins_taken(d, "{\"unpin\": [\"timer\", \"focus\"]}"), "") == took_down("focus");
+    pins_from(d, "{\"pin\": [{\"what\": \"egg timer\", \"until\": \"2026-12-23T03:44:00\"}]}", "2026-12-23T03:40");
+    check join(pins_taken(d, "{\"unpin\": [\"egg timer\"]}"), "").contains("nothing will ring");
+    check unpin_problem(d, "{\"unpin\": [\"focus\"]}", "") == "";
+    check unpin_problem(d, "{\"text\": \"hello\"}", "") == "";
+    pins_recorded(d, "{\"pin\": [{\"what\": \"Tokyo\"}, {\"what\": \"focus\"}], \"unpin\": [\"focus\", \"rice\"]}");
+    check record_lines(d, "").contains("Pinned “tokyo”") and record_lines(d, "").contains("Took down the pin “focus”");
+    check not record_lines(d, "").contains("Pinned “focus”") and not record_lines(d, "").contains("rice");
     db_close(d);
 }
 
@@ -5366,6 +5413,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
         if not has_mind() { return f"[{key_ask("")}]"; }
         return f"[{say_block(unanswered_now())}]";
     }
+    // a look for a pin that was taken down, or swapped for another, while it ran: it brings nothing back
+    if t.pin != "" and pin_id(d, t.pin) == 0 { t.active = false; return "[]"; }
     if not yes { t.talk = said_by(t.talk, "assistant", a); }
     // forgetting a lot, or everything, is asked first, gravely: the screen clears to the question, and only their
     // yes forgets (it comes back as a send, as any yes does)
@@ -5387,6 +5436,10 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
         t.focus = focus_from(d, a, t.focus);
         if not t.unasked { cues_from(d, a, said_last(t), t.outcome); }
     }
+    // looked at before the pins change: after, the one it took down would seem never to have been there
+    let missing = if t.pin == "" { unpin_problem(d, a, came_of(t.talk)) } else { "" };
+    let taken = if t.pin == "" { pins_taken(d, a) } else { list(str) };
+    if t.pin == "" { pins_recorded(d, a); }
     // a pin's picture is had before it is kept: some sites do not give theirs to anyone who asks
     let had = pins_pictured(d, a);
     let shows = json_str(a, "pin.0.picture", "");
@@ -5426,6 +5479,10 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
     // before kin says an app task is done, the app is looked at afresh and kin's model says what is still not done
     let checked = if act == "say" and not t.unasked and t.misses < MAX_MISSES and t.app != "" { app_check(t.outcome, t.app, json_str(a, "text", "")) } else { Checked { left: "", now: "" } };
     let left = checked.left;
+    // a picture it shows is one it found, or was given: its address is somewhere in what was read, said or kept
+    let unfound = if act == "say" { unfound_picture(json_str(a, "text", ""), f"{t.read}\n{known}\n{t.recent}\n{t.outcome}\n{join(before_this(t.talk), "\n")}\n{join(t.turns, "\n")}") } else { "" };
+    let made_up = if unfound != "" and json_len(find_content(d, list_of([unfound]), 1), "") == 0 { unfound } else { "" };
+    let off_day = wrong_weekday(f"{json_str(a, "text", "")}\n{json_str(json_str(a, "body", "{}"), "about", "")}", day_of(t.now, now_local()));
     let wrong = if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
@@ -5434,23 +5491,28 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
         else if left != "" and t.misses < 2 { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
         else if act == "press" and t.misses < 2 and missed_here(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "that is not there to press, and nothing has changed since you tried: choose a name from the parts listed, scroll, or go there another way" }
-        else if (act == "say" or act == "show" or act == "ask") and t.misses < 2 and wrong_weekday(json_str(a, "text", ""), day_of(t.now, now_local())) != "" { f"{wrong_weekday(json_str(a, "text", ""), day_of(t.now, now_local()))}: say it with the right day" }
+        else if (act == "say" or act == "show" or act == "ask" or act == "put") and t.misses < 2 and off_day != "" { f"{off_day}: say it with the right day" }
+        else if act == "say" and t.misses < 2 and made_up != "" { picture_problem(made_up, t.read) }
         else if (act == "say" or act == "show") and says_action(json_str(a, "text", "")) { "you wrote an action out as words for them to read: take it as the action itself (its JSON, the action you meant), and say in plain words only what they should read" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
+        else if missing != "" { missing }
         else { refusal(d, a, known, t.read, said) };
     // last, and only when nothing else is wrong: its words are held against what was done (ADR 0040)
     // (a put is kept first, and its words are looked at after)
     let words = if act == "say" or act == "show" { json_str(a, "text", "") } else { "" };
     let did = with_proof(t.app, checked, came_of(before_this(t.talk)));
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
-        else if t.did and t.misses < 2 and left_undone(t.outcome, did, words) >= LEFT_BAR { f"a part of what they asked is not done yet. What was done: {clip(did, 600)}. Do the rest now, and speak once all of it is done; if a part cannot be done, say so plainly" }
-        else { untrue(told(told_evidence(t.outcome, kept_now(d, t), did, does_with(a), words)), did, t.misses) };
+        else if t.did and t.misses < 2 and left_undone(asked_after(t.outcome, said_last(t)), did, words) >= LEFT_BAR { f"a part of what they asked is not done yet. What was done: {clip(did, 600)}. Do the rest now, and speak once all of it is done; if a part cannot be done, say so plainly" }
+        else { untrue(told(told_evidence(asked_after(t.outcome, said_last(t)), kept_now(d, t), did, does_with(a), words)), did, t.misses) };
     if problem != "" {
         noted(t, f"refused ({problem})");
+        // what it did beside its words is done all the same, and the next step knows it
+        for line in taken { noted(t, line); }
         t.misses += 1;
         return working("Trying another way", "retry");
     }
     t.misses = 0;
+    for line in taken { noted(t, line); }
     let k = json_str(a, "action", "");
     // how this moment feels to kin, kept for the flock and the light (never said)
     let feel = json_str(a, "feel", "");
@@ -5561,7 +5623,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
         record(d, f"Saved “{called}” in your Downloads", 0);
         noted(t, f"saved the file {called} in their Downloads and opened it");
         t.did = true;
-        if left_undone(t.outcome, came_of(t.talk), f"Saved as {called}.") >= LEFT_BAR {
+        if left_undone(asked_after(t.outcome, said_last(t)), came_of(t.talk), f"Saved as {called}.") >= LEFT_BAR {
             noted(t, "the file is done, but a part of what they asked is not: do the next part now, never the file again, and speak once all of it is done; if a part cannot be done, say so plainly");
             return working(doing(a), k);
         }
@@ -5854,17 +5916,18 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     let words_with = json_str(a, "text", "").trim();
     if k == "put" and w.ok and words_with != "" and t.unshown == "" and not t.unasked {
         let kept_so_far = came_of(t.talk);
-        if left_undone(t.outcome, kept_so_far, words_with) >= LEFT_BAR {
+        if left_undone(asked_after(t.outcome, said_last(t)), kept_so_far, words_with) >= LEFT_BAR {
             noted(t, "that is done, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");
             return working(doing(a), k);
         }
-        let not_so = untrue(told(told_evidence(t.outcome, kept_now(d, t), kept_so_far, "", words_with)), kept_so_far, t.misses);
+        let not_so = untrue(told(told_evidence(asked_after(t.outcome, said_last(t)), kept_now(d, t), kept_so_far, "", words_with)), kept_so_far, t.misses);
         if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
         t.restyle = false;
         let app = pointed_app(d, t, words_with);
         if app > 0 { return show_app(d, t, app, words_with); }
         // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
-        let made = if put_kind == "list" and changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else { 0 };
+        // (one changed too, when the words lead into it: "ready for snow:")
+        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if words_with.ends_with(":") { changed } else { 0 };
         answered(d, t, 0, words_with);
         let b = say_block(if made > 0 { f"{words_with}\n\n{thing_words(d, made, t.at)}" } else { words_with });
         t.screen = block_line(b);
@@ -5910,12 +5973,19 @@ fn put_kind(d: i64, a: str) -> str uses Db(read), Alloc {
     return json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "");
 }
 
+fn picture_problem(url: str, read: str) -> str uses Alloc
+  example picture_problem("https://p.example/x.jpg", "").contains("search for one")
+  example picture_problem("https://p.example/x.jpg", "[picture: a bird <https://p.example/a.jpg>]").contains("a.jpg")
+{
+    let found = pictures_read(read, 8);
+    let ways = if found == "" { "search for one and show an address it gives" } else { f"show one of these instead, its address exactly as here:\n{found}" };
+    return f"nothing you read has the picture {url}, so it would not show: {ways}";
+}
+
 // why this action may not run now, or ""
 fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read) {
     let problem = action_problem(a);
     if problem != "" { return problem; }
-    let missing = unpin_problem(d, a);
-    if missing != "" { return missing; }
     let k = json_str(a, "action", "");
     if k == "show" {
         let shown = get_doc(d, json_i64(a, "doc", 0));
@@ -6003,15 +6073,26 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model, Clock, Screen {
     t.active = false;
     // the person hears plainly what was found and what stood in the way, never only that it failed
     let asked = f"{chat_text(chat_messages(t.began, t.summary, list(str), f"They say: {t.outcome}", t.talk))}\n\nYour steps ran out. Answer them now.";
-    let first = try_ask_system(out_of_steps(), asked, "").trim();
+    let first = words_alone(try_ask_system(out_of_steps(), asked, "").trim());
     // an answer that shows kin's workings (ids, documents, refusals) is asked for once more, told never to
-    let answer = if speaks_workings(first) { try_ask_system(out_of_steps(), f"{asked}\nNever name ids, documents, refusals or your own steps.", "").trim() } else { first };
+    let answer = if speaks_workings(first) { words_alone(try_ask_system(out_of_steps(), f"{asked}\nNever name ids, documents, refusals or your own steps.", "").trim()) } else { first };
     let did = if t.app == "" { came_of(t.talk) } else { with_proof(t.app, app_check(t.outcome, t.app, answer), came_of(t.talk)) };
     // it never tells them something is kept or set when it was not
-    let text = if answer == "" or speaks_workings(answer) or untrue(told(told_evidence(t.outcome, kept_now(d, t), did, "", answer)), "", MAX_MISSES) != "" { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { answer };
+    let text = if answer == "" or speaks_workings(answer) or untrue(told(told_evidence(asked_after(t.outcome, said_last(t)), kept_now(d, t), did, "", answer)), "", MAX_MISSES) != "" { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { answer };
     heard(t, text);
     t.screen = f"said: {clip(text, 300)}";
     return f"[{say_block(text)}]";
+}
+
+// an answer asked for in plain words, when the model gives it as an action all the same: only its words
+fn words_alone(text: str) -> str uses Alloc
+  example words_alone("Done, it's off.") == "Done, it's off."
+  example words_alone("{\"action\": \"say\", \"feel\": \"calm\", \"text\": \"The timer is off.\"}") == "The timer is off."
+  example words_alone("```json\n{\"action\": \"say\", \"text\": \"Off.\"}\n```") == "Off."
+  example words_alone("{\"action\": \"search\", \"query\": \"timers\"}") == ""
+{
+    let act = action_of(text);
+    return if act == "" { text } else { json_str(act, "text", "").trim() };
 }
 
 fn out_of_steps() -> str {
@@ -6394,10 +6475,11 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(r
         if target > 0 {
             // edits to a thing's text (a note's) change that text and keep the rest of it
             let body = if body == "" and json_len(a, "edits") > 0 { edited_text(json_str(get_doc(d, target), "body", ""), json_raw(a, "edits")) } else { body };
+            let change = if was == "list" { list_change(json_str(get_doc(d, target), "body", ""), body) } else { "" };
             replace_doc(d, target, body);
             record(d, record_words("Changed", was, body), target);
             if json_has(a, "links") { set_links(d, target, kept_links(d, json_raw(a, "links"))); }
-            return Done { line: f"changed #{target}", doc: with_links(d, target, doc_line(target, json_str(get_doc(d, target), "kind", ""), body, 300)), ok: true, full: "", };
+            return Done { line: if change == "" { f"changed #{target}" } else { f"changed #{target}: {change}" }, doc: with_links(d, target, doc_line(target, json_str(get_doc(d, target), "kind", ""), body, 300)), ok: true, full: "", };
         }
         // an ability set to run on its own: it starts at once, then every so often, kin open or closed
         if kind == "run" {

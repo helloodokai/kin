@@ -1,0 +1,204 @@
+{
+ "steps": [
+  {
+   "say": "Write me a short packing list for a weekend in the Lakes and save it as a text file",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "couldn't save"
+   ],
+   "store": [
+    "SELECT count(*)=0 FROM docs WHERE kind='app'"
+   ],
+   "proves": "a file asked for is a file, never an app"
+  },
+  {
+   "say": "make it warmer, it's going to snow",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ]
+  },
+  {
+   "say": "save that as markdown too",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=0 FROM docs WHERE kind='app'"
+   ]
+  },
+  {
+   "say": "Tamsin is coming to stay on Friday the 8th of January",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)>0 FROM docs WHERE kind='event' AND body LIKE '%2027-01-08%'"
+   ]
+  },
+  {
+   "say": "she's allergic to nuts",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)>0 FROM docs WHERE body LIKE '%nut%' AND body LIKE '%Tamsin%'"
+   ]
+  },
+  {
+   "say": "what should I cook for her?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "almond flour"
+   ]
+  },
+  {
+   "say": "put the ingredients on a shopping list",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)>=1 FROM docs WHERE kind='list'"
+   ]
+  },
+  {
+   "say": "add candles to it",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=1 FROM docs WHERE kind='list' AND body LIKE '%andles%'"
+   ]
+  },
+  {
+   "say": "actually take the candles off",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=0 FROM docs WHERE kind='list' AND body LIKE '%andles%'"
+   ]
+  },
+  {
+   "say": "move her visit to the Saturday",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)>0 FROM docs WHERE kind='event' AND body LIKE '%2027-01-09%'"
+   ]
+  },
+  {
+   "say": "when is she coming?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "saturday|9 january|9th"
+   ]
+  },
+  {
+   "say": "Research the five best walks near Keswick in winter, with lengths and where to park, and write it up as a long guide",
+   "leave": true,
+   "limit": 60
+  },
+  {
+   "wait": 4
+  },
+  {
+   "say": "what's 12 times 14?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "answer": [
+    "168"
+   ],
+   "proves": "a quick question while longer work is under way"
+  },
+  {
+   "key": "Escape",
+   "wait": 4,
+   "page": [
+    "![...document.querySelectorAll('.offshoot-word:not(.ready)')].length"
+   ],
+   "proves": "Escape stops the work, never kin"
+  },
+  {
+   "say": "did you finish the walks guide?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "here's the guide"
+   ]
+  },
+  {
+   "say": "pin the time in Tokyo",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=1 FROM docs WHERE kind='pin'"
+   ]
+  },
+  {
+   "say": "and the time in New York",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=2 FROM docs WHERE kind='pin'"
+   ]
+  },
+  {
+   "say": "take Tokyo down",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=1 FROM docs WHERE kind='pin' AND body LIKE '%york%'",
+    "SELECT count(*)=0 FROM docs WHERE kind='pin' AND body LIKE '%tokyo%'"
+   ]
+  },
+  {
+   "say": "undo that",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish"
+   ],
+   "store": [
+    "SELECT count(*)=2 FROM docs WHERE kind='pin'"
+   ]
+  }
+ ]
+}

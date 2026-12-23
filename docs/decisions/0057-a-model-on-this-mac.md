@@ -30,8 +30,11 @@ model a Mac can run, gets it on a yes, runs it and keeps one copy for every app.
 ## Consequences
 
 - up must give a conversation 32,768 tokens and 3 GB to keep what it has read. With 16,384 kin's own words nearly fill it.
-  Read, they take 1.7 GB and each short question between 0.4 GB, so with 1 or 2 GB they are pushed out and read again.
+  Read, they take 1.7 GB and each short question between 0.4 GB, and a turn can ask eight, so they were pushed out and
+  read again. Kept at 8 bits instead of 16 each takes half, and they stay.
   `UP_REF` names the commit of up that does.
-- The first answer after a rest is slow. Later ones are not.
+- The first answer after a rest takes about 50 seconds here (M3 Max, 36 GB, busy); later ones 7 to 23.
+- Gemma means the right thing but writes it loosely, so kin takes a time with seconds as the time, and tells a model that
+  names an action there is not what the actions are.
 - up may fall back to a smaller model if the best one is slow here; kin runs on what up chose and says its name.
 - up.vow (what up says, pure), `here()`, `get_here()`, `stir()`, `up_look()`, `waits_for_mind()`; `tests/up.py`.

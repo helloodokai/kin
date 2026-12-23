@@ -16,6 +16,36 @@ func say(_ o: [String: Any]) {
     FileHandle.standardOutput.write(d + Data([10]))
 }
 
+// The page is served as Vow serves an app's (runtime/vow_app_mac.m, vow_app_sealed.h), policy and all, so what would be
+// refused in Kin.app is refused here
+let policy = "default-src vow:; script-src vow: 'unsafe-inline'; style-src vow: 'unsafe-inline'; img-src vow: data: blob:; "
+    + "media-src vow: blob: mediastream:; font-src vow: data:; connect-src vow: https://api.openai.com/v1/realtime wss://api.openai.com/v1/realtime; "
+    + "worker-src vow: blob:; frame-src vow://app/_vow/sealed; object-src 'none'"
+let sealedPolicy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; "
+    + "img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src data: blob:; worker-src blob:; "
+    + "frame-src 'none'; child-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+let sealedPage = "<!doctype html><script>addEventListener('message', function once(e) {"
+    + "if (e.source !== parent || typeof e.data !== 'string') return; removeEventListener('message', once);"
+    + "document.open(); document.write(e.data); document.close(); });</script>"
+
+final class Files: NSObject, WKURLSchemeHandler {
+    let ui: URL
+    init(_ ui: URL) { self.ui = ui }
+    func webView(_ w: WKWebView, start task: WKURLSchemeTask) {
+        let path = task.request.url!.path, sealed = path == "/_vow/sealed"
+        let file = ui.appendingPathComponent(path == "/" || path.isEmpty ? "index.html" : path).standardizedFileURL
+        let types = ["html": "text/html", "css": "text/css", "js": "text/javascript", "json": "application/json", "svg": "image/svg+xml",
+                     "png": "image/png", "jpg": "image/jpeg", "woff2": "font/woff2"]
+        let body = sealed ? Data(sealedPage.utf8) : file.path.hasPrefix(ui.standardizedFileURL.path + "/") ? try? Data(contentsOf: file) : nil
+        task.didReceive(HTTPURLResponse(url: task.request.url!, statusCode: body == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: [
+            "Content-Type": sealed ? "text/html" : types[file.pathExtension] ?? "application/octet-stream",
+            "Content-Security-Policy": sealed ? sealedPolicy : policy, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"])!)
+        if let body { task.didReceive(body) }
+        task.didFinish()
+    }
+    func webView(_ w: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
 final class Host: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHandler, WKNavigationDelegate {
     let view: WKWebView
     let window: NSWindow
@@ -24,6 +54,7 @@ final class Host: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHand
 
     init(ui: URL, bridge: String, size: NSSize) {
         let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(Files(ui), forURLScheme: "vow")
         let content = config.userContentController
         let console = "for (const k of ['log','warn','error']) { const f = console[k]; console[k] = (...a) => { "
             + "try { window.webkit.messageHandlers.log.postMessage(k + ': ' + a.map(String).join(' ')); } catch (_) {} f.apply(console, a); }; }"
@@ -51,12 +82,13 @@ final class Host: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHand
             unsafeBitCast(view.method(for: awake), to: Set.self)(view, awake, false)
         }
         view.navigationDelegate = self
-        view.loadFileURL(ui.appendingPathComponent("index.html"), allowingReadAccessTo: ui)
+        view.load(URLRequest(url: URL(string: "vow://app/index.html")!))
     }
 
     // a door the page called: the runner answers it
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
+        guard m.frameInfo.isMainFrame else { replyHandler(nil, "only the app's own page may call its functions"); return }
         guard let b = m.body as? [String: Any], let name = b["name"] as? String else { replyHandler(nil, "no door named"); return }
         next += 1
         waiting[next] = replyHandler

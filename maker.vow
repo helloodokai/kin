@@ -24,7 +24,7 @@ pub fn maker_prompt() -> str uses Alloc
         + "Means, each only when it helps. Plain HTML, CSS and script are best for most things.\n"
         + "- A canvas is sharp on a dense screen: size it by devicePixelRatio, at most 2.\n"
         + "- For a picture that fills the window, use the page's own kin.shader(text, uniforms): it makes the canvas, keeps it sharp and smooth, and follows the window and the mouse. Write only the fragment shader's own functions and void main(), which sets color (a vec4). It is GLSL ES 3.00 and these are there already, never written again: gl_FragCoord; size (vec2, pixels); time (seconds); mouse (vec2, 0 to 1, y up, eased); press (0 to 1); drag (vec2, how far they have dragged, in windows, eased); zoom (1, changed by scrolling); kHash(vec2 or vec3), kNoise(vec2 or vec3) and kFbm(vec2 or vec3), each giving 0 to 1; kStars(vec2 p, float many), twinkling stars at p scaled so one cell is one place for a star, many the share of cells with one; kFilm(vec3), light to screen colour with a tone curve and grain, once, at the very end. Uniforms of your own: uniforms is an object, or a function of time giving one, with numbers or lists of 2 to 4, each declared in the shader.\n"
-        + "- For anything in three dimensions (a place, a globe, a machine, a molecule, a crowd of points, data in space), use kin.world(options, build): three.js (THREE, a recent version) with the camera, light, soft shadows, glow, film colour, turning and coming closer already done. options, all optional: camera [x,y,z], look [x,y,z], fov, background, light (0 for a world lit only by its own lights), glow (0 to 1.5), turn (how fast it drifts round, 0 for still), exposure. build(w) puts things in w.scene and returns each(time, dt), run every frame; w also has camera, controls, renderer, bloom, sun, mouse (x and y from -1 to 1, eased) and pick(objects), the hit under the mouse or null. A sprite or a disc at a surface is cut in half by it: stand it off by its own radius. Only what is brighter than white glows: emissiveIntensity above 1, or a basic material's colour times 2 or more. Added to THREE: RoundedBoxGeometry, ParametricGeometry, mergeGeometries, Sky, Water, Reflector, SimplexNoise. Use MeshStandardMaterial or MeshPhysicalMaterial, InstancedMesh for many of one thing, and Points with small soft sizes and low opacity for stars and dust, as thousands of bright ones added together burn to white.\n"
+        + "- For anything in three dimensions (a place, a globe, a machine, a molecule, a crowd of points, data in space), use kin.world(options, build): three.js (THREE, a recent version) with the camera, light, soft shadows, glow, film colour, turning and coming closer already done. options, all optional: camera [x,y,z], look [x,y,z], fov, background, light (0 for a world lit only by its own lights), glow (0 to 1.5), turn (how fast it drifts round, 0 for still), exposure. build(w) puts things in w.scene and returns each(time, dt), run every frame; w also has camera, controls, renderer, bloom, sun, mouse (x and y from -1 to 1, eased) and pick(objects), the hit under the mouse or null. Make a solid from three's own shapes (cylinders and cones with few sides, lathes, extrusions) before building one triangle by triangle, where a face is easily missed. A sprite or a disc at a surface is cut in half by it: stand it off by its own radius. Only what is brighter than white glows: emissiveIntensity above 1, or a basic material's colour times 2 or more. Added to THREE: RoundedBoxGeometry, ParametricGeometry, mergeGeometries, Sky, Water, Reflector, SimplexNoise. Use MeshStandardMaterial or MeshPhysicalMaterial, InstancedMesh for many of one thing, and Points with small soft sizes and low opacity for stars and dust, as thousands of bright ones added together burn to white.\n"
         + "- For data, use D3 (d3, version 7): scales, shapes, layouts, transitions, maps (d3.geoNaturalEarth1, d3.geoOrthographic and the rest), d3.csvParse. Draw to SVG, or to a canvas for thousands of marks.\n"
         + "- Any other library on npm can be had: name each in <meta name=\"uses\" content=\"tone, matter-js\"> and it is there, before your script runs, by the global name its browser build gives it (Tone, Matter), which is also what await kin.library(\"tone\") gives; there is no import or require. A file of data in a package too, by its path (package/file.json): it is then await kin.library(\"package/file.json\"), parsed. Only a library that has a browser build, only when it truly helps (sound, physics, machine learning, maps, a file format), and never three or d3 there, which are always here.\n"
         + "- When it should learn, sort, group, search or foresee, write the real thing in the page (the learning, the search, the sums) and let them watch it work; never a pretence of it.\n"
@@ -40,13 +40,15 @@ pub fn maker_prompt() -> str uses Alloc
 
 // what the maker is asked for one page: their words, kin's brief, the data it may read, and the page as it is when
 // this one takes its place
-pub fn maker_ask(said: str, title: str, brief: str, data: str, page: str) -> str uses Alloc
-  example maker_ask("make me a globe", "Quakes", "A globe that turns.", "", "").contains("A globe that turns.")
-  example maker_ask("bluer", "Sea", "The same sea, bluer.", "", "<!doctype html><p>sea</p>").contains("<p>sea</p>")
+pub fn maker_ask(said: str, now: str, title: str, brief: str, data: str, page: str) -> str uses Alloc
+  example maker_ask("make me a globe", "", "Quakes", "A globe that turns.", "", "").contains("A globe that turns.")
+  example maker_ask("bluer", "", "Sea", "The same sea, bluer.", "", "<!doctype html><p>sea</p>").contains("<p>sea</p>")
+  example maker_ask("split a bill", "Monday 2026-12-21T07:45 (their time), in Europe/London, en-GB", "Bill", "", "", "").contains("in Europe/London, en-GB")
 {
     let given = if data == "" { "" } else { f"\n\nThe data the page reads:\n{data}" };
     let was = if page == "" { "" } else { f"\n\nThis is the page as it is. Keep what they did not ask to change, and answer with the whole page, changed:\n{page}" };
-    return f"They said: {said.trim()}\n\nMake: {title}\n{brief.trim()}{given}{was}";
+    let when = if now == "" { "" } else { f"\nNow: {now}. Money, units, dates and spelling as they are where they live, unless they say otherwise." };
+    return f"They said: {said.trim()}{when}\n\nMake: {title}\n{brief.trim()}{given}{was}";
 }
 
 // one piece of data as the maker sees it: its number, how long it is, and how it begins
@@ -80,6 +82,33 @@ pub fn wrong_words(errors: str) -> str uses Alloc
 }
 
 // what the maker hears with the picture of its page
+// two pictures of one scene, before a change and after it, one above the other: which they get
+pub fn choice_words(want: str) -> str uses Alloc
+  example choice_words("a crystal").contains("They asked for: a crystal")
+{
+    return f"They asked for: {want.trim()}\nThis picture is two versions of it, one above the other. A thing broken, with parts missing, empty, washed out, too dark to see or cut off is worse than a plainer one that is whole. Say in a few words what each truly shows, then end with one word on a line of its own: TOP or BOTTOM, the one they would rather have.";
+}
+
+// whether the later one, below, is the one to have: it is, unless the one above it was plainly chosen
+pub fn later_chosen(said: str) -> bool uses Alloc
+  example later_chosen("The top is whole, the bottom has holes.\nTOP") == false
+  example later_chosen("Both are fine.\n**BOTTOM**")
+  example later_chosen("")
+{
+    let words = said.to_upper();
+    return words.trim().len == 0 or words.find("TOP") < 0 or last_at(words, "BOTTOM") > last_at(words, "TOP");
+}
+
+// where this is said last, -1 when it is not
+fn last_at(text: str, part: str) -> i64
+  example last_at("a b a", "a") == 4
+  example last_at("a", "b") == -1
+{
+    var at = -1;
+    for i in 0..text.len { if text[i..text.len].starts_with(part) { at = i; } }
+    return at;
+}
+
 pub fn look_words() -> str {
     return "This is your page, running in the person's window. The cloud of small dots, the faint line of words low in the middle and the small icons in the corners are kin's own, laid over it: leave them be, but nothing of yours should sit under them. (When the picture has two halves, they are two moments, the drawings only, without their words.) A page taller than the window scrolls: what goes on under the bottom edge is not lost, but the heart of it should be in sight. Judge the picture and not what you meant.\n"
         + "First write what it truly shows, plainly, as someone who has never seen the code: the left, the middle, the right, the top, the bottom. Then, if it gives figures, work two of them out yourself from what is on the screen and see that they agree. Then what is wrong with it, worst first: a figure that is wrong; an entry in a list that is not the kind of thing the list is of (a group among countries, a total among its parts); anything they asked for that cannot be seen; entries made up in something meant to hold their own; boxes, cards or panels where space alone would do; a hard straight edge or cut where there should be none; a part that is empty, black or blown out to white; patterns that repeat or line up in a grid; words cut off, overlapping, too faint or too small to read; too dark, too small, off the middle, flat, muddy, plain. Then the one thing that would make it better to use or to look at.\n"

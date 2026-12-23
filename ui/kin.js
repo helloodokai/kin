@@ -1592,11 +1592,13 @@ async function submit(title, values, secrets, photo) {
   go(given ? { title, form: values, given } : { title, form: values }, photo ? "data:image/jpeg;base64," + photo : "");
 }
 
-// the person's own time, which kin plans by: {now: "2026-12-16T14:05", day: "Wednesday"}
+// the person's own time and part of the world, which kin plans by: {now: "2026-12-16T14:05", day: "Wednesday",
+// where: "Europe/London, en-GB"}, so what it says and makes has their money, units and dates
 function clock() {
   const d = new Date(), two = (n) => String(n).padStart(2, "0");
   return { now: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`,
-           day: d.toLocaleDateString("en-GB", { weekday: "long" }) };
+           day: d.toLocaleDateString("en-GB", { weekday: "long" }),
+           where: `${Intl.DateTimeFormat().resolvedOptions().timeZone}, ${navigator.language}` };
 }
 
 // kin speaks unasked on two events: the page opening (one thing worth saying, or nothing) and the time coming

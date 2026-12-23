@@ -5194,7 +5194,8 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     t.pin = pin_word(json_str(input, "pin", ""));
     // the person's own time, from the page; without it, the date in UTC
     if json_str(input, "now", "") != "" {
-        t.now = f"{json_str(input, "day", "")} {json_str(input, "now", "")} (their time)".trim();
+        let place = json_str(input, "where", "");
+        t.now = f"{json_str(input, "day", "")} {json_str(input, "now", "")} (their time){if place == "" { "" } else { f", in {place}" }}".trim();
         t.at = json_str(input, "now", "");
         if json_str(input, "now", "").len >= 16 { set_clock(d, json_str(input, "now", "")); }
     }
@@ -5327,7 +5328,7 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "folders"), Fs(write, "folde
     }
     // unasked, kin may look once more but never works at length: past that it stays quiet
     if t.unasked and t.count >= UNASKED_STEPS { t.active = false; return "[]"; }
-    let steps = if t.did or is_task(t.outcome) or t.place != "" { TASK_STEPS } else { MAX_STEPS };
+    let steps = if t.did or is_task(t.outcome) or t.place != "" or t.recent.contains("the compiler refused it") { TASK_STEPS } else { MAX_STEPS };
     if t.count >= steps or t.misses >= MAX_MISSES { return finish(d, t); }
     // it waits for an app other work has in hand, before thinking about a window that is not its own yet
     if t.app != "" and must_wait(d, t.outcome, t.app) { let app = f"{t.app}"; return waits_for(t, app); }
@@ -5595,7 +5596,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
     // the steps that fetched it are what replays
     // the page is written by the maker, in the background; made() has it when it is back (ADR 0056)
     if k == "make" {
-        t.jobs = list_of([start_making(d, t.outcome, a)]);
+        t.jobs = list_of([start_making(d, t.outcome, t.now, a)]);
         t.held = a;
         return waiting_on(f"Making {json_str(a, "title", "")}", k, t.jobs);
     }
@@ -6185,7 +6186,7 @@ fn ask_maker(d: i64, chat: str) -> i64 uses Db, Model, Alloc {
 }
 
 // the maker given what to make: their words, kin's brief, the data it may read, and the app it makes over, if any
-fn start_making(d: i64, said: str, a: str) -> i64 uses Db, Model, Alloc {
+fn start_making(d: i64, said: str, now: str, a: str) -> i64 uses Db, Model, Alloc {
     var data = list(str);
     for id in ids_at(a, "data") {
         let doc = get_doc(d, id);
@@ -6193,7 +6194,7 @@ fn start_making(d: i64, said: str, a: str) -> i64 uses Db, Model, Alloc {
     }
     let was = get_doc(d, json_i64(a, "doc", 0));
     let page = if json_str(was, "kind", "") == "app" { json_str(json_str(was, "body", ""), "html", "") } else { "" };
-    let ask = maker_ask(said, json_str(a, "title", ""), json_str(a, "brief", ""), join(data, "\n\n"), page);
+    let ask = maker_ask(said, now, json_str(a, "title", ""), json_str(a, "brief", ""), join(data, "\n\n"), page);
     return ask_maker(d, chat_add(chat_new(maker_prompt()), "user", ask));
 }
 
@@ -6368,7 +6369,7 @@ pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses D
     let want = json_str(body, "want", "");
     var job = 0;
     if want != "" and (errors != "" or picture != "") {
-        let c = chat_add(chat_add(chat_new(maker_prompt()), "user", maker_ask(want, json_str(body, "title", ""), "", data_lines(d, body), "")), "assistant", page);
+        let c = chat_add(chat_add(chat_new(maker_prompt()), "user", maker_ask(want, "", json_str(body, "title", ""), "", data_lines(d, body), "")), "assistant", page);
         if errors != "" { job = ask_maker(d, chat_add(c, "user", wrong_words(clip(errors, 3000)))); }
         else {
             let at = f"making/{app}.jpg";
@@ -6379,6 +6380,29 @@ pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses D
     }
     db_close(d);
     return job;
+}
+
+// a scene as it was and as it was changed, one above the other, for the maker to say which they get
+pub fn choose_better(app: i64, picture: str) -> i64 uses Db, Model, Fs(read, "making"), Fs(write, "making") {
+    let d = open();
+    let want = json_str(json_str(get_doc(d, app), "body", "{}"), "want", "");
+    var job = 0;
+    if want != "" and picture != "" {
+        let at = f"making/{app}-two.jpg";
+        write_file(at, base64_decode(picture));
+        job = ask_maker(d, chat_add_image(chat_new("You judge pictures plainly, as someone who has never seen how they were made."), at, choice_words(want)));
+        write_file(at, "");
+    }
+    db_close(d);
+    return job;
+}
+
+// whether the later of the two is the one they get
+pub fn later_better(job: i64) -> bool uses Db, Model {
+    let d = open();
+    let yes = later_chosen(json_str(take_job(d, job), "text", ""));
+    db_close(d);
+    return yes;
 }
 
 // what a page may read as data: something kin fetched, looked up or had an ability find
@@ -7107,7 +7131,9 @@ fn grow_held(d: i64, mut t: Thread, a: str) -> str uses Db, Clock, Fs(read, "abi
     let name = json_str(a, "name", "");
     let g = grow(name, json_str(a, "code", ""));
     if not g.ok {
-        noted(t, f"grow {name}: the compiler refused it: {clip(g.problem, 900)}");
+        // a program that will not come right is left for another way, before the work runs out of steps
+        let again = if t.recent.contains("the compiler refused it") { " That is twice: do it without a program of your own now. A page you make can read what you fetched and do its own sums, and you can read it yourself." } else { "" };
+        noted(t, f"grow {name}: the compiler refused it: {clip(g.problem, 900)}{again}");
         return working("Learning to do this", "retry");
     }
     put_ability(d, name, g);

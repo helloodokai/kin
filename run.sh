@@ -52,6 +52,11 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
   clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$next/Contents/MacOS/kin-film" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa speller.m -o "$next/Contents/MacOS/kin-spell" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa -framework Quartz -framework UniformTypeIdentifiers reader.m -o "$next/Contents/MacOS/kin-read" || exit 1
+  # up, which keeps a model on this Mac (ADR 0057): built from UP, a checkout of helloodokai/up at the commit in UP_REF,
+  # or the one the installed kin has
+  if [ -n "$UP" ]; then "$V" build "$UP/main.vow" --release -o "$next/Contents/MacOS/kin-up" || exit 1
+  elif [ -f "$app/Contents/MacOS/kin-up" ]; then cp -p "$app/Contents/MacOS/kin-up" "$next/Contents/MacOS/"
+  else echo "without UP=path/to/up, this kin cannot offer a model on this Mac"; fi
   rm -rf "$next/Contents/Resources/ui"     # the page is read from kin's home, so a page change needs no rebuild
   xattr -cr "$next"
   # signed with the "kin dev" certificate in the login keychain when there is one: macOS then knows a rebuilt kin

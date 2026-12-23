@@ -31,7 +31,7 @@ changes anything in another app only on a yes to that one thing.
 
 kin is an installed app, `~/Applications/Kin.app`, living in `~/Library/Application Support/kin` (its store, abilities
 and page); it opens from Finder or the Dock. `VOWC=path/to/vowc.sh ./run.sh` installs what changed and reopens it:
-the page, `kin.sh` and `grow.sh` every time, the Vow program only when its code changed (a rebuild is a new app to
+the page, `kin.sh` and `grow.sh` every time (with `UP=path/to/up`, a checkout of helloodokai/up at `UP_REF`, up too), the Vow program only when its code changed (a rebuild is a new app to
 macOS, so Screen Recording must be allowed again). Its output is in `~/Library/Logs/kin.log`.
 
     VOWC=path/to/vowc.sh      # Vow v0.63 or later (the sealed frame, for pages kin made; page_picture; an app's front window is never its floating badge; stop_events and control_resume; window_place and screen_room; front_app and ui_text; page keeps keys in the keychain; json_len 0 when missing, json_has tells missing from empty; model_set, now_local, --mcp...)

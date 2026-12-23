@@ -12,6 +12,7 @@ anything with it. Nothing on the screen said what to do first.
 
 - **kin finds a model before it asks for one.** With none chosen, it uses a provider whose key this Mac already
   keeps, else the biggest chat model in Ollama here (4 GB or more; smaller ones cannot run kin well), and says which.
+- **Else it offers to get one for this Mac,** where a good one runs (ADR 0057).
 - **Else it asks for one thing: a key.** One private field, with links to where Ollama, OpenAI and Anthropic give
   one. kin tells whose it is by its shape and tries it with the smallest real question, so a wrong key or an account
   with no credit is said there and then. A key that does not work is not kept.

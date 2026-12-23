@@ -55,9 +55,19 @@ example "a reply waiting to be taken is never the next one's, nor a page's" {
     db_close(d);
 }
 
+// kin's own words at the start of every step, the same each time, so a model can keep them read
+fn step_system() -> str uses Alloc {
+    return f"{system_prompt()}\n\nReply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}";
+}
+
+// the model reads kin's own words before anything is asked (stir)
+pub fn start_stir(d: i64) -> i64 uses Model, Db, Alloc {
+    return put_stream(d, chat_stream(chat_add(chat_new(step_system()), "user", "Nothing yet. Be quiet.")), "stir", "");
+}
+
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
 pub fn start_step(d: i64, messages: List[str]) -> i64 uses Model, Db, Alloc {
-    var c = chat_new(f"{system_prompt()}\n\nReply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}");
+    var c = chat_new(step_system());
     for x in messages { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
     // the chat as text goes with the job, so a reply that is not one action can be asked for again whole
     return put_stream(d, chat_stream(c), "step", chat_text(messages));

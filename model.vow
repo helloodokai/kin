@@ -15,11 +15,12 @@ pub fn model_info(name: str, url: str, extra: str, claude_key: bool) -> ModelInf
   example model_info("ollama-cloud:glm-5.3-flash", "", "", false).provider == "Ollama (cloud)"
   example model_info("qwen@http://127.0.0.1:1234", "", "", false).endpoint == "http://127.0.0.1:1234"
   example model_info("qwen@http://127.0.0.1:1234", "", "", false).provider == "this Mac"
+  example model_info("up/gemma4-26b-q4@http://127.0.0.1:81/v1", "", "", false).model == "gemma4-26b-q4"
 {
     let at = name.find("@http");
     if at > 0 {
         let u = name[at + 1..name.len];
-        return ModelInfo { model: name[0..at], provider: host_label(u), endpoint: u, thinking: thinking(extra), };
+        return ModelInfo { model: if name.starts_with("up/") { name[3..at] } else { name[0..at] }, provider: host_label(u), endpoint: u, thinking: thinking(extra), };
     }
     if name.starts_with("ollama:") {
         return ModelInfo { model: name[7..name.len], provider: "Ollama (this Mac)", endpoint: "http://127.0.0.1:11434", thinking: thinking(extra), };
@@ -103,18 +104,22 @@ pub fn search_label(choice: str, provider: str, ollama_key: bool, firecrawl_key:
     return "none: add an Ollama key to search the web";
 }
 
-// a model the settings may switch to: one of the four providers, with a name after the prefix
+// a model the settings may switch to: up's, whichever it picked for this Mac, or one of four providers' with a name
+// after the prefix
 pub fn choosable(name: str) -> bool
   example choosable("openai:gpt-6.2-sol")
   example choosable("anthropic:claude-sonnet-5-5")
   example choosable("ollama:gemma4:12b-mlx")
   example choosable("ollama-cloud:glm-5.3-flash")
+  example choosable("up:best")
+  example not choosable("up:gemma")
   example not choosable("ollama-cloud:")
   example not choosable("ollama:")
   example not choosable("gpt-6.2-sol")
   example not choosable("openai:a b")
 {
     if name.contains(" ") or name.contains("\"") or name.contains("'") { return false; }
+    if name == "up:best" { return true; }
     for p in ["openai:", "anthropic:", "ollama:", "ollama-cloud:"] {
         if name.starts_with(p) and name.len > p.len { return true; }
     }
@@ -148,13 +153,14 @@ fn ollama_can(tags: str, i: i64, can: str) -> bool uses Alloc
 }
 
 // what the extra setting becomes for a model and how much it thinks (off, low, medium, high). Anthropic's
-// models are left to their default; a local Ollama model is capped, as a thinking one can run the GPU for minutes.
+// models are left to their default; a model on this Mac is capped, as a thinking one can run the GPU for minutes.
 // OpenAI's newer models refuse "none" (their least is low, which thinks little or not at all), so off is low there
 pub fn thinking_extra(name: str, level: str) -> str uses Alloc
   example thinking_extra("openai:gpt-6.2-sol", "low") == "{\"reasoning_effort\": \"low\"}"
   example thinking_extra("openai:gpt-6.2-sol", "off") == "{\"reasoning_effort\": \"low\"}"
   example thinking_extra("ollama:gemma4:latest", "off") == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
   example thinking_extra("ollama:gemma4:latest", "high") == "{\"reasoning_effort\": \"high\", \"max_tokens\": 6000}"
+  example thinking_extra("up:best", "off") == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
   example thinking_extra("anthropic:claude-sonnet-5-5", "high") == ""
   example thinking_extra("ollama-cloud:glm-5.3-flash", "off") == "{\"reasoning_effort\": \"none\"}"
   example thinking_extra("openai:gpt-6.2-sol", "lots") == "{\"reasoning_effort\": \"low\"}"
@@ -163,7 +169,7 @@ pub fn thinking_extra(name: str, level: str) -> str uses Alloc
     var effort = "low";
     if level == "off" and not name.starts_with("openai:") { effort = "none"; }
     else if level == "medium" or level == "high" { effort = level; }
-    if name.starts_with("ollama:") {
+    if name.starts_with("ollama:") or name.starts_with("up:") {
         let cap = if effort == "none" { 1500 } else { 6000 };
         return f"{{\"reasoning_effort\": \"{effort}\", \"max_tokens\": {cap}}}";
     }
@@ -197,6 +203,8 @@ pub fn model_settings(chosen: str, extra: str, at: str) -> ModelSettings uses Al
   example model_settings("openai:gpt-6.2-sol", "", "").embed == ""
   example model_settings("anthropic:claude-sonnet-5-5", "", "https://proxy.example.org/v1").url == "https://proxy.example.org/v1/messages"
   example model_settings("anthropic:claude-sonnet-5-5", "", "").extra == ""
+  example model_settings("up:best", "", "").extra == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
+  example model_settings("up:best", "", "").embed == ""
   example model_settings("ollama:gemma4", "", "http://10.0.0.2:11434").ollama_host == "http://10.0.0.2:11434"
   example model_settings("ollama:gemma4", "", "").extra == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
   example model_settings("ollama-cloud:glm-5.3-flash", "", "").model == "ollama-cloud:glm-5.3-flash"
@@ -207,7 +215,7 @@ pub fn model_settings(chosen: str, extra: str, at: str) -> ModelSettings uses Al
     let p = model_provider(model);
     var x = extra;
     if x == "" {
-        x = if p == "anthropic" { "" } else if p == "ollama" { "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}" } else { "{\"reasoning_effort\": \"low\"}" };
+        x = if p == "anthropic" { "" } else if p == "ollama" or p == "up" { "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}" } else { "{\"reasoning_effort\": \"low\"}" };
     }
     // OpenAI's newer models refuse none: a choice of off saved before kin knew that thinks at low instead
     if p == "openai" and x.find("\"none\"") >= 0 { x = "{\"reasoning_effort\": \"low\"}"; }
@@ -501,8 +509,11 @@ pub fn model_provider(name: str) -> str
   example model_provider("ollama:gemma4") == "ollama"
   example model_provider("ollama-cloud:glm-5.3-flash") == "ollama-cloud"
   example model_provider("openai:gpt-6.2-sol") == "openai"
+  example model_provider("up:best") == "up"
+  example model_provider("up/gemma4-26b-q4@http://127.0.0.1:81/v1") == "up"
   example model_provider("") == "openai"
 {
+    if name.starts_with("up:") or name.starts_with("up/") { return "up"; }
     if name.starts_with("anthropic:") or name.starts_with("claude") { return "anthropic"; }
     if name.starts_with("ollama-cloud:") { return "ollama-cloud"; }
     if name.starts_with("ollama:") { return "ollama"; }
@@ -514,8 +525,10 @@ pub fn provider_name(provider: str) -> str
   example provider_name("ollama-cloud") == "Ollama cloud"
   example provider_name("ollama") == "Ollama"
   example provider_name("anthropic") == "Anthropic"
+  example provider_name("up") == "The model on this Mac"
   example provider_name("openai") == "OpenAI"
 {
+    if provider == "up" { return "The model on this Mac"; }
     if provider == "ollama-cloud" { return "Ollama cloud"; }
     if provider == "ollama" { return "Ollama"; }
     if provider == "anthropic" { return "Anthropic"; }
@@ -564,11 +577,12 @@ pub fn address_ok(url: str) -> str
 pub fn model_key(provider: str) -> str
   example model_key("ollama-cloud") == "ollama"
   example model_key("ollama") == ""
+  example model_key("up") == ""
   example model_key("anthropic") == "anthropic"
   example model_key("openai") == "openai"
 {
     if provider == "ollama-cloud" { return "ollama"; }
-    if provider == "ollama" { return ""; }
+    if provider == "ollama" or provider == "up" { return ""; }
     return provider;
 }
 

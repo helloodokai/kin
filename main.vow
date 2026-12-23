@@ -39,6 +39,7 @@ import "spelling";
 import "folders";
 import "beside";
 import "maker";
+import "up";
 
 const MAX_STEPS: i64 = 7;
 // a task that works their apps or hunts across sites (find it in stock under a price) runs through many steps
@@ -98,14 +99,18 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
             if e.kind == "call" { run_call(e.id); }
             else if e.kind == "timer" {
                 if not minded { minded = has_mind(); }
-                let w = if minded { watch_due(d) } else { "" };
+                let due = if minded { watch_due(d) } else { "" };
+                // a model on this Mac that has given its memory back is never woken only to look round
+                let w = if due != "" and up_on(d) and json_bool(up_look(d), "asleep", false) { "" } else { due };
                 if w != "" { came_of_look(d, watch_look(d, w, watch_known(d))); }
             }
             else if e.kind == "model" { tell(job_piece(d, stream_job(d, e.id), e.text)); }
             else if e.kind == "model_end" or e.kind == "http" {
                 let j = if e.kind == "http" { request_job(d, e.id) } else { stream_job(d, e.id) };
                 tell(job_end(d, j, e.ok, e.code, e.text));
-                if json_str(job_body(d, j), "for", "") == "settle" { take_settling(d, j); }
+                let what = json_str(job_body(d, j), "for", "");
+                if what == "settle" { take_settling(d, j); }
+                if what == "stir" { let let_go = take_job(d, j); }
             }
             // pressed anywhere on the Mac: it stops kin's work if kin has an app in hand, else it was not meant for kin
             else if e.kind == "stop" { if acting(d) { tell("{\"stopped\": true}"); } else { control_resume(); } }
@@ -1671,8 +1676,9 @@ pub fn set_voice(name: str) -> bool uses Db {
 fn use_settings(d: i64) uses Db(read), Env, Model, Secret, Alloc {
     let model = latest_doc(d, "model");
     let name = json_str(model, "body", "");
+    let up = if model_provider(name) == "up" { up_kept(d) } else { "" };
     let s = model_settings(name, json_str(latest_doc(d, "extra"), "body", ""), address_of(d, model_provider(if name == "" { "openai:" } else { name })));
-    give("model", "VOW_MODEL", s.model);
+    give("model", "VOW_MODEL", if up_on(d) { up_model(up) } else { s.model });
     give("url", "VOW_MODEL_URL", s.url);
     give("extra", "VOW_MODEL_EXTRA", s.extra);
     let decide = decide_choice(d);
@@ -1681,10 +1687,117 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Secret, Alloc {
     let gone = if by == "ollama" and host_label(address_at(d, by)) != "this Mac" { keychain_delete("VOW_DECIDE_KEY") } else { false };
     give("decide_model", "VOW_DECIDE_MODEL", if decide_ready(by) { decide_setting(decide, address_at(d, by)) } else { "" });
     let embed = embed_choice(d);
-    give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, s.embed));
+    give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, if up_on(d) { up_embed(up) } else { s.embed }));
     give("ollama_host", "OLLAMA_HOST", s.ollama_host);
     give("ollama_cloud_url", "OLLAMA_CLOUD_URL", address_of(d, "ollama-cloud"));
-    give("timeout", "VOW_MODEL_TIMEOUT", "60");
+    // the first call to the model on this Mac reads all of kin's own words, half a minute's work on a busy one
+    give("timeout", "VOW_MODEL_TIMEOUT", if up_on(d) { "180" } else { "60" });
+}
+
+// ---- the model on this Mac (ADR 0057): up finds, gets and runs it; grow.sh, beside kin, runs up ----
+
+const UP_WAITS: i64 = 200;   // of 25 ms: up reads its list from the network for a plan
+
+// whether kin runs on the model up keeps on this Mac
+fn up_on(d: i64) -> bool uses Db(read), Alloc { return model_provider(json_str(latest_doc(d, "model"), "body", "")) == "up"; }
+
+// what up last said of it
+fn up_kept(d: i64) -> str uses Db(read), Alloc { return json_str(latest_doc(d, "up"), "body", ""); }
+
+// one question to up (status or plan), and its answer; "" when up is not here
+fn up_said(question: str) -> str uses Clock, Fs(read, "up"), Fs(write, "up"), Alloc {
+    if not file_exists("up/here") { return ""; }
+    write_file("up/came", "");
+    write_file("up/want", question);   // last: grow.sh starts on this
+    for n in 0..UP_WAITS {
+        sleep_ms(25);
+        let came = read_file("up/came").trim();
+        if came != "" { return came; }
+    }
+    return "";
+}
+
+// something for up to get on with, apart from kin (start, install --yes): its status says how it goes
+fn up_does(work: str) uses Fs(read, "up"), Fs(write, "up") {
+    if file_exists("up/here") { write_file("up/go", work); }
+}
+
+// how the model on this Mac is now, kept, and the settings brought up to it: its address changes each time it starts
+fn up_look(d: i64) -> str uses Clock, Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret, Alloc {
+    let now = up_said("status");
+    let kept = latest_doc(d, "up");
+    if up_model(now) != up_model(json_str(kept, "body", "")) or json_str(now, "state", "") != json_str(json_str(kept, "body", ""), "state", "") {
+        if kept != "" { drop_doc(d, json_i64(kept, "id", 0)); }
+        put_doc(d, "up", now);
+        if up_on(d) { use_settings(d); }
+    }
+    return now;
+}
+
+// the step waits for its model to be running, then goes on; or says why it will not
+fn waits_for_mind(mut t: Thread, now: str) -> str uses Fs(read, "up"), Fs(write, "up"), Alloc {
+    t.waited += 1;
+    if t.waited == 1 { up_does("start"); }
+    // it says again why it stopped before until up has had time to try
+    let over = json_str(now, "why", "") != "" and t.waited > 3;
+    if t.waited > WAITS or over or json_str(now, "state", "") == "not_installed" {
+        t.active = false;
+        let text = up_trouble(now);
+        t.screen = f"said: {text}";
+        return f"[{say_block(text)}]";
+    }
+    let going = up_going(now);
+    return working(if going == "" { "Waking my model" } else { going }, "wait");
+}
+
+// they have begun to type: a model on this Mac that has slept, or only just started, reads kin's own words now, so the
+// answer does not wait for it. Nothing waits on this, and what it says is let go
+pub fn stir() -> bool uses Clock, Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
+    let d = open();
+    var stirring = false;
+    if up_on(d) {
+        let now = up_look(d);
+        let stirred = latest_doc(d, "stirred");
+        if up_ready(now) and (json_bool(now, "asleep", false) or json_str(stirred, "body", "") != up_model(now)) {
+            if stirred != "" { drop_doc(d, json_i64(stirred, "id", 0)); }
+            put_doc(d, "stirred", up_model(now));
+            stirring = start_stir(d) > 0;
+        }
+    }
+    db_close(d);
+    return stirring;
+}
+
+// for the settings and the first opening: how the model on this Mac is, and what getting it would mean
+pub fn here() -> str uses Clock, Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
+    let d = open();
+    let now = up_look(d);
+    db_close(d);
+    let has = up_has(now);
+    let plan = if has or up_getting(now) { "" } else { up_said("plan") };
+    let name = json_str(now, "name", json_str(plan, "choice.name", ""));
+    let no = if has or up_getting(now) { "" } else { up_no(plan) };
+    return f"{{\"state\": {json_quote(if now == "" { "none" } else { json_str(now, "state", "") })}, \"has\": {if has { "true" } else { "false" }}, \"name\": {json_quote(up_name(name))}, \"size\": {json_quote(gigabytes(json_i64(plan, "choice.download_bytes", 0)))}, \"no\": {json_quote(no)}, \"going\": {json_quote(up_going(now))}, \"trouble\": {json_quote(if json_str(now, "state", "") == "failed" { up_trouble(now) } else { "" })}}}";
+}
+
+// their yes to the model on this Mac: up gets it, or only starts it, and kin runs on it from now
+pub fn get_here() -> bool uses Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
+    if not file_exists("up/here") { return false; }
+    up_does("install --yes");
+    let d = open();
+    let ok = set_model_in(d, "up:best", "off", decide_choice(d));
+    use_settings(d);
+    db_close(d);
+    return ok;
+}
+
+// the question a key would answer, for someone who would rather give one
+pub fn key_instead() -> str { return f"[{key_ask("")}]"; }
+
+// what kin asks for when it has no model: one on this Mac when a good one runs here, else a key
+fn mind_ask(said: str) -> str uses Clock, Fs(read, "up"), Fs(write, "up"), Alloc {
+    let plan = up_said("plan");
+    return if up_no(plan) == "" { up_ask(said, plan) } else { key_ask(said) };
 }
 
 // whether a decision model has the key it needs; without it every quick choice would fail first, so kin's own model
@@ -1736,13 +1849,14 @@ fn openai_own(d: i64) -> bool uses Secret, Db(read), Alloc {
 
 // whether kin has a model it can ask: one on this Mac, one at an address of the person's own, or one whose key is kept
 fn has_mind() -> bool uses Model, Secret, Alloc {
+    if model_setting("model") == up_model("") { return false; }   // the model on this Mac, not running yet
     let k = model_key(model_provider(model_setting("model")));
     return k == "" or model_setting("url") != "" or has_secret(key_name(k));
 }
 
 // a kin with no model finds one: a provider whose key this Mac already keeps, else a good one in Ollama here. Only
 // ever when the person has chosen none. Gives what kin says about it, or "" when there was none to find
-fn find_mind(d: i64) -> str uses Net, Model, Secret, Db, Env {
+fn find_mind(d: i64) -> str uses Net, Model, Secret, Db, Env, Clock, Fs(read, "up"), Fs(write, "up") {
     if latest_doc(d, "model") != "" { return ""; }
     for p in ["anthropic", "ollama-cloud"] {
         if not has_secret(key_name(model_key(p))) { continue; }
@@ -1750,12 +1864,26 @@ fn find_mind(d: i64) -> str uses Net, Model, Secret, Db, Env {
         use_settings(d);
         return f"Hello, I'm kin. I found your {provider_name(p)} key on this Mac, so I'm thinking with that. The cog changes it. What can I do for you?";
     }
+    // one up already keeps for another app, running and big enough for kin
+    let kept = up_look(d);
+    if up_ready(kept) and up_size(kept) >= UP_LEAST {
+        put_doc(d, "model", "up:best");
+        use_settings(d);
+        return f"Hello, I'm kin. I found {up_name(json_str(kept, "name", ""))} running on this Mac, so I'm thinking with that, right here. The cog changes it. What can I do for you?";
+    }
     let at = model_setting("ollama_host");
     let local = biggest_local(http_get(f"{if at == "" { "http://127.0.0.1:11434" } else { at }}/api/tags"));
     if local == "" { return ""; }
     put_doc(d, "model", f"ollama:{local}");
     use_settings(d);
     return f"Hello, I'm kin. I found {local} in Ollama on this Mac, so I'm thinking with that, right here. The cog changes it. What can I do for you?";
+}
+
+const UP_LEAST: i64 = 8000000000;   // bytes, as its own list of what it runs says
+
+// how big the model up runs is
+fn up_size(status: str) -> i64 uses Net, Alloc {
+    return json_i64(http_get(f"{json_str(status, "base_url", "")}/models"), "data.0.meta.size", 0);
 }
 
 // the smallest question there is, to see a key just given works and its account can pay
@@ -4812,7 +4940,7 @@ fn stop_away_in(d: i64, id: i64) -> bool uses Db {
 // or {"next": true} to take the next step of the work in cues; with "away": an offshoot's id, the step is
 // that offshoot's. The answer is a list of blocks; a last block {"type": "working", "text": ...} means the
 // work goes on and the page should call again.
-pub fn turn(input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+pub fn turn(input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let d = open();
     let r = turn_in(d, input);
     db_close(d);
@@ -4820,8 +4948,10 @@ pub fn turn(input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), E
 }
 
 // turn, with the store already open
-fn turn_in(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn turn_in(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     come_back(d);
+    // before anything is asked of the model on this Mac: it may have moved since
+    if json_has(input, "text") and up_on(d) { let now = up_look(d); }
     let id = json_i64(input, "away", 0);
     if id == 0 {
         let with = with_said(d, input);
@@ -4897,7 +5027,7 @@ fn asked_now(before: str, said: str) -> str uses Alloc
 }
 
 // an offshoot comes home still working, with what they just changed: it keeps what it has found and goes on
-fn join_offshoot(d: i64, id: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn join_offshoot(d: i64, id: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     return if come_home_in(d, id) { carry_changed(d, input) } else { own_turn(d, input) };
 }
 
@@ -4910,7 +5040,7 @@ fn changes_own(d: i64, input: str) -> bool uses Db(read), Model, Alloc {
 }
 
 // the work in the person's own thread goes on with what they just changed about it
-fn carry_changed(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn carry_changed(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     let said = json_str(input, "text", "").trim();
     // the step it was on was for the old ask
@@ -5138,7 +5268,7 @@ example "a lane's step cut short gives the person their thread back" {
     check json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "") == "theirs";
 }
 
-fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     // they kept an ability kin grew for this work: it can use it now, and carry on
     if json_has(input, "keep") {
@@ -5164,9 +5294,17 @@ fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "fold
         move_on(d, due, json_str(input, "now", ""));
         begin(d, t, f"{{\"text\": {json_quote(f"(asked earlier, due now) {ask}")}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}");
     } else if json_str(input, "event", "") == "opened" {
+        if up_on(d) {
+            let now = up_look(d);
+            // on its way since before kin closed; one that stopped, or that an older up started, is started
+            if up_getting(now) { return "[{\"type\": \"say\", \"text\": \"I'm still getting my model. I'll say when I'm ready.\", \"getting\": true}]"; }
+            if not up_has(now) { return f"[{mind_ask("My model isn't on this Mac any more.")}]"; }
+            up_does("start");
+            if not up_ready(now) { return "[]"; }
+        }
         if not has_mind() {
             let found = find_mind(d);
-            return if found == "" { f"[{key_ask("Hello, I'm kin.")}]" } else { f"[{say_block(found)}]" };
+            return if found == "" { f"[{mind_ask("Hello, I'm kin.")}]" } else { f"[{say_block(found)}]" };
         }
         warm_embeddings();
         // a reminder that came while kin was closed is said first, so nothing passed unseen
@@ -5377,7 +5515,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
 }
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
-fn step(d: i64, mut t: Thread) -> str uses Fs(read, "folders"), Fs(write, "folders"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     // what the step waited on is back: its own model call's reply is the action, and the step goes on from there;
     // the web work of an action that was held is finished, and the action goes on
     if t.jobs.len > 0 {
@@ -5413,6 +5551,10 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "folders"), Fs(write, "folde
     if t.count >= steps or t.misses >= MAX_MISSES { return finish(d, t); }
     // it waits for an app other work has in hand, before thinking about a window that is not its own yet
     if t.app != "" and must_wait(d, t.outcome, t.app) { let app = f"{t.app}"; return waits_for(t, app); }
+    if up_on(d) and not up_ready(up_kept(d)) {
+        let now = up_look(d);
+        if not up_ready(now) { return waits_for_mind(t, now); }
+    }
     t.waited = 0;
     let held = latest_doc(d, "growing");
     if held != "" {
@@ -5503,7 +5645,7 @@ fn shown_not_put(a: str) -> str uses Alloc
 }
 
 // the model's chosen action for this step, checked and carried out
-fn act(d: i64, mut t: Thread, a: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     // work in an app waits its turn there; what it meant to do was for a window the other work has moved, so it
     // looks again and chooses afresh when its turn comes
     let app = app_worked(a);
@@ -5536,12 +5678,17 @@ fn waits_for(mut t: Thread, app: str) -> str uses Alloc {
 }
 
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)
-fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "folders"), Fs(write, "folders"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     if a == "" {
+        // up let its model go, or moved it, since this ask began: the step waits for it and is taken again
+        if up_on(d) {
+            let was = model_setting("model");
+            if not up_ready(up_look(d)) or model_setting("model") != was { return working("Waking my model", "wait"); }
+        }
         t.active = false;
-        if not has_mind() { return f"[{key_ask("")}]"; }
+        if not has_mind() { return f"[{mind_ask("")}]"; }
         return f"[{say_block(unanswered_now())}]";
     }
     // a look for a pin that was taken down, or swapped for another, while it ran: it brings nothing back

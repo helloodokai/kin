@@ -18,6 +18,7 @@ export KIN_PDF="${kin%/*}/kin-pdf"   # the printer, beside the Vow program in Ki
 export KIN_SPELL="${kin%/*}/kin-spell" # the speller, there too
 export KIN_READ="${kin%/*}/kin-read"   # the reader of their folders, there too
 export KIN_FILM="${kin%/*}/kin-film" # the player, there too
+export KIN_UP="${kin%/*}/kin-up"       # up, there too: it keeps a model on this Mac (ADR 0057)
 ./grow.sh & grower=$!
 trap 'kill $grower $running 2>/dev/null; exit 130' INT TERM
 trap 'kill $grower 2>/dev/null' EXIT

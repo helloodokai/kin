@@ -14,11 +14,11 @@ const Settings = (() => {
   }
 
   // what kin runs on, and what the settings would change it to
-  const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash" };
+  const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash", up: "best" };
   const KEYS = [["openai", "OpenAI", "for its models, and for matching by meaning"], ["anthropic", "Anthropic", "for Claude"],
     ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for quick choices"], ["typesafe", "TypeSafe", "for quick choices"],
     ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
-  let now = {}, want = {}, lists = null, have = {}, addresses = {}, moved = false;
+  let now = {}, want = {}, lists = null, have = {}, addresses = {}, moved = false, here = null;
   // the key each model provider's calls carry, by the keys' names above; Ollama on this Mac needs none
   const MODEL_KEY = { openai: "openai", anthropic: "anthropic", "ollama-cloud": "ollama" };
   // quick choices: the makers with one model for them, the key each needs, and whose model a choice is ("" is kin's own)
@@ -27,7 +27,7 @@ const Settings = (() => {
   const decider = (d) => !d ? "" : d.startsWith("subq-") ? "subq" : d.startsWith("jev-") ? "typesafe" : provider(d);
   const $ = (id) => document.getElementById(id);
   const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v || b.dataset.p === v)); };
-  const provider = (name) => name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama"
+  const provider = (name) => name.startsWith("up/") ? "up" : name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama"
     : name.startsWith("ollama-cloud:") ? "ollama-cloud" : "openai";
 
   // stay: keep the provider and model they are looking at (after a key is saved or removed), rather than going back
@@ -35,7 +35,7 @@ const Settings = (() => {
   async function load(stay = false) {
     if (typeof vow === "undefined") return;
     const s = JSON.parse(await vow.settings());
-    now = { provider: provider(s.name || "openai:"), model: s.model, thinking: s.thinking, decide: s.decide, quick: decider(s.decide) };
+    now = { provider: provider(s.name || "openai:"), model: provider(s.name || "openai:") === "up" ? "best" : s.model, thinking: s.thinking, decide: s.decide, quick: decider(s.decide) };
     if (!stay) want = { ...now };
     press("s-side", s.side); sideIs(s.side);
     press("s-search", s.search); set("s-search-label", s.search_label);
@@ -48,8 +48,41 @@ const Settings = (() => {
     set("s-version", s.version || "");
     voices(s.voices || ["kin"], s.voice || "kin");
     show();
+    if (want.provider === "up") lookHere();
     lists = JSON.parse(await vow.models());
     show();
+  }
+
+  // the model on this Mac (ADR 0057): there, on its way, or what getting it would mean; looked at while it is chosen here
+  let looking = 0;
+  async function lookHere() {
+    clearTimeout(looking);
+    try { here = JSON.parse(await vow.here()); } catch (_) { here = { state: "none" }; }
+    if (want.provider !== "up" || !panel.classList.contains("on")) return;
+    show();
+    if (here.going) looking = setTimeout(lookHere, 1500);
+  }
+  function hereRow() {
+    const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
+    row.className = "row";
+    if (!here) { note.textContent = "Looking…"; row.append(note); return row; }
+    b.textContent = here.name;
+    if (here.going) note.textContent = here.going;
+    else if (here.has) note.textContent = "chosen for this Mac; no key, and what you say stays here";
+    else if (here.no) { b.textContent = ""; note.textContent = { none: "This kin came without up, which gets the model.", small: "The best model this Mac can run is too small for kin." }[here.no] || here.no; }
+    else note.textContent = here.trouble || "the best this Mac can run; free, and what you say stays here";
+    row.append(b, note);
+    if (!here.going && !here.has && !here.no) {
+      const get = document.createElement("button"); get.className = "quiet"; get.textContent = `Get it, ${here.size}`;
+      get.addEventListener("click", async () => {
+        here = { ...here, going: "Getting my model", trouble: "" }; show();
+        if (!(await vow.get_here())) { here = { ...here, going: "", trouble: "couldn't start that; try again" }; show(); return; }
+        now = { ...now, provider: "up", model: "best" }; want = { ...want, provider: "up", model: "best" };
+        looking = setTimeout(lookHere, 1500);
+      });
+      row.append(get);
+    }
+    return row;
   }
 
   // updates: a press checks GitHub for a newer kin; when there is one the button offers it, and a second press
@@ -83,7 +116,8 @@ const Settings = (() => {
     // OpenAI's models think little at low and refuse none, so there is no off to offer
     document.querySelector('#s-thinking [data-v="off"]').hidden = want.provider === "openai";
     // dated snapshots (gpt-4o-2024-08-06) left out; newest names first
-    const names = lists ? lists[want.provider].filter((n) => !/-\d{4}-\d{2}-\d{2}$|-\d{8}$/.test(n) || n === want.model) : [want.model].filter(Boolean);
+    const names = want.provider === "up" ? (here && here.has ? ["best"] : []) : lists ? lists[want.provider].filter((n) => !/-\d{4}-\d{2}-\d{2}$|-\d{8}$/.test(n) || n === want.model) : [want.model].filter(Boolean);
+    $("s-models").parentElement.hidden = $("s-models").parentElement.previousElementSibling.hidden = want.provider === "up";
     want.model = offer($("s-models"), names, want.model, want.provider === "ollama" ? "Ollama isn't running, or has no models" : "Add its key below to see its models");
     quick();
     provider_();
@@ -139,6 +173,7 @@ const Settings = (() => {
 
   // under the provider: where it answers (its own address unless another is typed) and the key its calls carry
   function provider_() {
+    if (want.provider === "up") { $("s-provider").replaceChildren(hereRow()); return; }
     const p = want.provider, e = addresses[p] || { url: "", own: "" };
     const row = document.createElement("div"), b = document.createElement("b"), input = document.createElement("input");
     row.className = "row"; b.textContent = "Address";
@@ -201,6 +236,7 @@ const Settings = (() => {
     want.provider = b.dataset.p;
     want.model = want.provider === now.provider ? now.model : DEFAULTS[want.provider] || "";
     show();
+    if (want.provider === "up") lookHere();
   });
   $("s-models").addEventListener("change", (ev) => { want.model = ev.target.value; show(); });
   for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => { want.thinking = b.dataset.v; show(); });

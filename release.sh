@@ -2,12 +2,13 @@
 # Builds a release of kin: dist/Kin-macos-arm64.zip, holding Kin.app whole in itself, for any Mac with Apple silicon. Unlike run.sh's build,
 # it carries its page (Resources/ui), kin.sh and grow.sh (Resources/home, copied into kin's home at each start)
 # and the Vow compiler it grows abilities with (Resources/vow). The release workflow runs it; so can you:
-#   VOW=/path/to/vow ./release.sh     (a checkout of helloodokai/vow at the commit in VOW_REF)
+#   VOW=/path/to/vow UP=/path/to/up ./release.sh     (checkouts of helloodokai/vow at the commit in VOW_REF, and of
+#   helloodokai/up at the one in UP_REF)
 # It builds what is committed, from a clean copy in a folder named kin (Vow names the app after its folder).
 #
 # For a kin anyone can download and open, sign it as a known developer and have Apple check it. Both names are in this
 # Mac's login keychain, never here:
-#   SIGN="Developer ID Application: NAME (TEAM)" NOTARY=kin VOW=... ./release.sh
+#   SIGN="Developer ID Application: NAME (TEAM)" NOTARY=kin VOW=... UP=... ./release.sh
 # NOTARY is what the person called it in: xcrun notarytool store-credentials kin
 # That also makes dist/Kin.dmg. Without them kin is signed for no one: install.sh still works, but a browser's download
 # is refused by macOS.
@@ -18,6 +19,7 @@ NOTARY="${NOTARY:-}"
 export MACOSX_DEPLOYMENT_TARGET=15.0   # the oldest macOS kin opens on, whichever one builds it (install.sh says so too)
 cd "$(dirname "$0")"
 VOW="${VOW:?set VOW to a checkout of helloodokai/vow}"
+UP="${UP:?set UP to a checkout of helloodokai/up}"
 V="$VOW/bin/vowc"
 out="$PWD/dist"
 work="$(mktemp -d "${TMPDIR:-/tmp}/kin-release.XXXXXX")"
@@ -34,6 +36,7 @@ clang -O2 -fobjc-arc -framework Cocoa -framework WebKit printer.m -o "$app/Conte
 clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$app/Contents/MacOS/kin-film"
 clang -O2 -fobjc-arc -framework Cocoa speller.m -o "$app/Contents/MacOS/kin-spell"
 clang -O2 -fobjc-arc -framework Cocoa -framework Quartz -framework UniformTypeIdentifiers reader.m -o "$app/Contents/MacOS/kin-read"
+"$V" build "$UP/main.vow" --release -o "$app/Contents/MacOS/kin-up"
 mkdir -p "$app/Contents/Resources/home" "$app/Contents/Resources/vow"
 cp kin.sh grow.sh "$app/Contents/Resources/home/"
 cp move-in.sh "$app/Contents/Resources/"
@@ -57,7 +60,7 @@ else
   sign() { codesign --force --sign "$SIGN" --options runtime --timestamp "$@"; }
   set -- --entitlements kin.entitlements
 fi
-for f in kin-keeper kin-pdf kin-film kin-spell kin-read; do sign "$app/Contents/MacOS/$f"; done
+for f in kin-keeper kin-pdf kin-film kin-spell kin-read kin-up; do sign "$app/Contents/MacOS/$f"; done
 sign --identifier dev.vow.app.kin "$@" "$app/Contents/MacOS/Kin-vow"
 sign "$@" "$app"
 codesign -v -R="identifier \"dev.vow.app.kin\"" "$app/Contents/MacOS/Kin-vow"

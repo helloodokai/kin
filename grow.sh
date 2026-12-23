@@ -6,12 +6,14 @@
 # abilities/NAME/grown. To use one, kin writes abilities/NAME/args (a JSON object) and abilities/NAME/call; this
 # starts its program, which runs in its own sandbox made from its policy, calls it over MCP and writes what it
 # said to abilities/NAME/answer. It also prints the documents kin leaves in print/ as PDFs, and starts and ends the
-# player (kin-film) for the film kin wants watched in film/, and opens the pages kin leaves in browser/ in a tab of
-# their own. kin itself never runs a program or reads a file outside
-# the abilities, print, film, browser, spelling, folders and Downloads folders.
+# player (kin-film) for the film kin wants watched in film/, opens the pages kin leaves in browser/ in a tab of their
+# own, and runs up (kin-up), which keeps a model on this Mac, for what kin leaves in up/. kin itself never runs a
+# program or reads a file outside the abilities, print, film, browser, spelling, folders, up and Downloads folders.
 cd "$(dirname "$0")"
 V="${VOWC:-vowc}"
-mkdir -p abilities print film update browser spelling folders making
+mkdir -p abilities print film update browser spelling folders making up
+# whether up is here to ask (ADR 0057)
+rm -f up/here; [ -x "${KIN_UP:-}" ] && : > up/here
 # their Chrome profiles, for the page to be opened in the right one (ADR 0048): only each one's folder, name and account.
 # macOS asks the person before kin may read them; refused, there is no list, and pages open in the profile in use
 chrome_profiles() {
@@ -106,6 +108,21 @@ while :; do
   if [ -f folders/icon-want ]; then
     rm -f folders/icon-want
     { "${KIN_READ:-kin-read}" --icon "$(cat folders/icon)" > folders/iconed.part 2>/dev/null || echo '{"n":0}' > folders/iconed.part; } && mv folders/iconed.part folders/iconed
+  fi
+  # a question for up, answered on its own as a plan asks the network: up/want says which. And work for it to get on with
+  # apart from kin (up/go), which goes on if kin closes
+  if [ -f up/want ]; then
+    ask=$(cat up/want); rm -f up/want
+    case "$ask" in
+      status|plan) { "$KIN_UP" "$ask" 2>/dev/null | tail -1 > "up/$ask.part"; [ -s "up/$ask.part" ] || echo '{"state":"failed"}' > "up/$ask.part"; mv "up/$ask.part" up/came; } & ;;
+    esac
+  fi
+  if [ -f up/go ]; then
+    work=$(cat up/go); rm -f up/go
+    case "$work" in
+      start) nohup "$KIN_UP" start >/dev/null 2>&1 & ;;
+      "install --yes") nohup "$KIN_UP" install --yes >/dev/null 2>&1 & ;;
+    esac
   fi
   # a film to watch: film/want says play (film/spec.json says what and where) or stop. The last wish wins; a new film
   # takes the place of the one before, which dissolves as it comes

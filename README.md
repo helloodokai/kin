@@ -21,8 +21,9 @@ and open it. Or in Terminal:
 curl -fsSL https://raw.githubusercontent.com/helloodokai/kin/main/install.sh | sh
 ```
 
-The first time it opens, kin uses a model already on your Mac if it finds one, or asks for a key from Ollama, OpenAI or
-Anthropic.
+The first time it opens, kin uses a model already on your Mac if it finds one. If not, on a Mac with 32 GB or more it
+offers to get the best one your Mac can run ([up](https://github.com/helloodokai/up) picks it): free, about 15 GB, and
+what you say stays on your Mac. Or give it a key from Ollama, OpenAI or Anthropic.
 
 Run it again to update, or use Check for updates in kin's settings. Everything kin knows stays in
 `~/Library/Application Support/kin`. Growing new abilities needs Apple's command line tools; macOS offers
@@ -34,7 +35,7 @@ Raise the version in `update.vow`, merge, tag it (`git tag v0.2.0 && git push or
 holds the Developer ID certificate and publish what lands in `dist`:
 
 ```sh
-SIGN="Developer ID Application: NAME (TEAM)" NOTARY=kin VOW=path/to/vow ./release.sh
+SIGN="Developer ID Application: NAME (TEAM)" NOTARY=kin VOW=path/to/vow UP=path/to/up ./release.sh
 gh release create v0.2.0 dist/Kin.dmg dist/Kin-macos-arm64.zip --title "kin v0.2.0"
 ```
 

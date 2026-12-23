@@ -1,0 +1,124 @@
+// up (ADR 0057): the program that finds, gets and runs the best model for this Mac, one copy for every app. grow.sh runs
+// it, beside kin; this reads what it says. Every answer is one JSON object with a state: not_installed, downloading,
+// starting, ready, stopped or failed.
+
+// the smallest model kin runs well on, in bytes to get: under it, kin asks for a key instead
+const GOOD_BYTES: i64 = 8000000000;
+
+pub fn up_ready(status: str) -> bool
+  example up_ready("{\"state\": \"ready\", \"base_url\": \"http://127.0.0.1:81/v1\"}")
+  example not up_ready("{\"state\": \"stopped\"}")
+  example not up_ready("")
+{
+    return json_str(status, "state", "") == "ready" and json_str(status, "base_url", "") != "";
+}
+
+// the model as the runtime takes it: up's address changes each time it starts, so it goes with the name. With no address
+// it is one where nothing answers, never a bare name, which the runtime would send to a provider
+pub fn up_model(status: str) -> str uses Alloc
+  example up_model("{\"state\": \"ready\", \"base_url\": \"http://127.0.0.1:81/v1\", \"model\": \"gemma4-26b-q4\"}") == "up/gemma4-26b-q4@http://127.0.0.1:81/v1"
+  example up_model("") == "up/none@http://127.0.0.1:1/v1"
+{
+    if not up_ready(status) { return "up/none@http://127.0.0.1:1/v1"; }
+    return f"up/{json_str(status, "model", "model")}@{json_str(status, "base_url", "")}";
+}
+
+// its embedding model, for matching by meaning, or "" while it is not running (shared words do then)
+pub fn up_embed(status: str) -> str uses Alloc
+  example up_embed("{\"state\": \"ready\", \"base_url\": \"http://127.0.0.1:81/v1\", \"embeddings_url\": \"http://127.0.0.1:82/v1\"}") == "up/embeddings@http://127.0.0.1:82/v1"
+  example up_embed("{\"state\": \"stopped\"}") == ""
+{
+    let at = json_str(status, "embeddings_url", "");
+    return if up_ready(status) and at != "" { f"up/embeddings@{at}" } else { "" };
+}
+
+// whether a model is on this Mac already, running or not (another app may have got it)
+pub fn up_has(status: str) -> bool
+  example up_has("{\"state\": \"stopped\", \"name\": \"Gemma 4 26B\"}")
+  example not up_has("{\"state\": \"not_installed\"}")
+  example not up_has("{\"state\": \"downloading\"}")
+  example not up_has("")
+{
+    return up_ready(status) or json_str(status, "state", "") == "stopped";
+}
+
+pub fn up_getting(status: str) -> bool
+  example up_getting("{\"state\": \"downloading\"}")
+  example not up_getting("{\"state\": \"ready\"}")
+{
+    let s = json_str(status, "state", "");
+    return s == "downloading" or s == "starting";
+}
+
+// a model's name as a person says it, without how it was packed
+pub fn up_name(name: str) -> str
+  example up_name("Gemma 4 26B (4-bit)") == "Gemma 4 26B"
+  example up_name("") == "a model"
+{
+    let at = name.find(" (");
+    if name == "" { return "a model"; }
+    return if at > 0 { name[0..at] } else { name };
+}
+
+pub fn gigabytes(bytes: i64) -> str uses Alloc
+  example gigabytes(16081000000) == "16.1 GB"
+  example gigabytes(400000000) == "0.4 GB"
+{
+    let tenths = (bytes + 50000000) / 100000000;
+    return f"{tenths / 10}.{tenths % 10} GB";
+}
+
+// why kin does not offer the model up would get here, or "" when it does. The files up already has count as got
+pub fn up_no(plan: str) -> str uses Alloc
+  example up_no("") == "none"
+  example up_no("{\"state\": \"failed\", \"error\": \"Close some apps.\"}") == "Close some apps."
+  example up_no("{\"choice\": {\"name\": \"Gemma 4 26B\", \"download_bytes\": 16081000000}, \"enough_disk\": true}") == ""
+  example up_no("{\"choice\": {\"name\": \"Gemma 4 26B\", \"download_bytes\": 16081000000}, \"enough_disk\": false}") == "It takes 16.1 GB, more than this Mac has free."
+  example up_no("{\"choice\": {\"name\": \"Gemma 4 26B\", \"download_bytes\": 2000000000}, \"fallbacks\": [{\"model\": \"e2b\"}], \"enough_disk\": true}") == ""
+  example up_no("{\"choice\": {\"name\": \"Gemma 4 E2B\", \"download_bytes\": 3500000000}, \"enough_disk\": true}") == "small"
+{
+    if json_str(plan, "error", "") != "" { return json_str(plan, "error", ""); }
+    let size = json_i64(plan, "choice.download_bytes", 0);
+    if json_str(plan, "choice.name", "") == "" { return "none"; }
+    // the smallest on up's list has nothing under it to fall back on; a good one part got already also has little left
+    if size < GOOD_BYTES and json_len(plan, "fallbacks") == 0 { return "small"; }
+    return if json_bool(plan, "enough_disk", false) { "" } else { f"It takes {gigabytes(size)}, more than this Mac has free." };
+}
+
+// kin offering to think on this Mac: what it would get and how big it is, before anything comes; or a key instead
+pub fn up_ask(said: str, plan: str) -> str uses Alloc
+  example json_str(up_ask("Hello.", "{\"choice\": {\"name\": \"Gemma 4 26B (4-bit)\", \"download_bytes\": 16081000000}}"), "submit", "") == "Get it, 16.1 GB"
+  example json_str(up_ask("Hello.", "{\"choice\": {\"name\": \"Gemma 4 26B (4-bit)\", \"download_bytes\": 16081000000}}"), "title", "").contains("Gemma 4 26B,")
+  example json_str(up_ask("Hello.", "{}"), "begin", "") == "here"
+{
+    let name = up_name(json_str(plan, "choice.name", ""));
+    let size = gigabytes(json_i64(plan, "choice.download_bytes", 0));
+    let title = f"{said} To think, I need a model. The best one this Mac can run is {name}, and it's free: what you tell me stays here. Or I can use a key from Ollama, OpenAI or Anthropic.".trim();
+    return f"{{\"type\": \"ask\", \"begin\": \"here\", \"title\": {json_quote(title)}, \"submit\": {json_quote(f"Get it, {size}")}, \"later\": \"Use a key\"}}";
+}
+
+// how far it has got, in a few words for the thread
+pub fn up_going(status: str) -> str uses Alloc
+  example up_going("{\"state\": \"downloading\", \"step\": \"\", \"done_bytes\": 3200000000, \"total_bytes\": 16081000000}") == "Getting my model, 3.2 of 16.1 GB"
+  example up_going("{\"state\": \"downloading\", \"done_bytes\": 0, \"total_bytes\": 0}") == "Getting my model"
+  example up_going("{\"state\": \"starting\"}") == "Waking my model"
+  example up_going("{\"state\": \"ready\"}") == ""
+{
+    let s = json_str(status, "state", "");
+    if s == "starting" { return "Waking my model"; }
+    if s != "downloading" { return ""; }
+    let total = json_i64(status, "total_bytes", 0);
+    if total == 0 { return "Getting my model"; }
+    let done = gigabytes(json_i64(status, "done_bytes", 0));
+    return f"Getting my model, {done[0..done.len - 3]} of {gigabytes(total)}";
+}
+
+// why its model is not running, in words to act on
+pub fn up_trouble(status: str) -> str uses Alloc
+  example up_trouble("{\"state\": \"stopped\", \"why\": \"Your other apps need the memory right now. Close some to free 7 GB and try again.\"}") == "Your other apps need the memory right now. Close some to free 7 GB and try again."
+  example up_trouble("{\"state\": \"failed\", \"error\": \"No network.\"}") == "No network."
+  example up_trouble("") == "The model on this Mac did not start. Try again in a moment, or choose another in the settings."
+{
+    let why = json_str(status, "why", json_str(status, "error", ""));
+    return if why == "" { "The model on this Mac did not start. Try again in a moment, or choose another in the settings." } else { why };
+}

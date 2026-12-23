@@ -128,8 +128,12 @@ How each works, where it lives in the code and the words we no longer use for it
 | **ways** | PDF, Markdown and Text, under a long answer |
 | **save** | kin writing a file to your Downloads when you ask |
 | **files** | what kin has put in your Downloads |
-| **make** | kin building something you can use |
+| **make** | kin building something you can use, from its own brief |
+| **maker** | the part of kin that writes the page, runs it, looks at it and betters it |
+| **sheet, scene** | an app standing in the middle of the screen; an app with the whole window |
+| **library** | code from npm a page needs, got once on your yes and kept |
 | **app** | what it made; it can keep its own data |
+| **in front** | an open app: everything but your line goes behind it until you close it |
 | **shared things** | an app reading and keeping your things through kin |
 | **parts** | what kin can draw: words, list, table, chart, form, map... |
 | **show line** | the one line said above something shown |

@@ -39,6 +39,10 @@ allow Fs(write, "spelling");
 // reader (kin-read), which only lists and reads, only inside their home, once macOS has asked them; cleared at once
 allow Fs(read, "folders");
 allow Fs(write, "folders");
+// things kin makes (ADR 0056): a picture of a page as it runs goes in making/ for the maker to look at, and is
+// emptied at once
+allow Fs(read, "making");
+allow Fs(write, "making");
 // films the person chooses to watch: kin leaves the wish in film/, and grow.sh starts the player (kin-film), which
 // plays it over kin's window. kin itself never loads the film
 allow Fs(read, "film");

@@ -97,6 +97,7 @@ async function go(input, picture = "", before = []) {
   forget();
   // kin hears when nothing is on screen (a fresh window, or the answer faded away), so it never assumes it is
   if (!stage.childElementCount) input = { ...input, blank: true };
+  if (Made.front()) input = { ...input, front: Made.front() };
   input = { ...input, ...clock() };
   document.body.classList.add("busy");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
@@ -115,7 +116,7 @@ async function go(input, picture = "", before = []) {
   thinking.classList.add("on");
   // kin rises to the top of the middle and works there, under the height of the thread
   const top = document.getElementById("thread").getBoundingClientRect();
-  kin.to(innerWidth / 2, top.bottom + 110);
+  if (inFront()) aside(); else kin.to(innerWidth / 2, top.bottom + 110);
   let blocks;
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
@@ -146,7 +147,7 @@ async function go(input, picture = "", before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)));
+        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
@@ -249,7 +250,8 @@ async function present(blocks, asked = "", picture = "") {
     img.className = "given"; img.src = picture; img.alt = "";
     nodes.unshift(img);
   }
-  for (const b of blocks) nodes.push(await draw(b));
+  if (blocks.some((b) => b.type === "close")) Made.close();
+  for (const b of blocks.filter((b) => b.type !== "close")) { const n = await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const drawn = blocks.find((b) => b.formation);
   drewSubject = !!drawn;
@@ -851,7 +853,7 @@ setInterval(() => {
     const over = Date.now() - new Date(el.dataset.until);
     el.querySelector(".v").textContent = over >= 0 ? "done" : left(el.dataset.until);
     // the moment a timer ends the flock goes to it, so a glance at the screen shows it is up
-    if (over >= 0 && !el.classList.contains("done")) notice(el.getBoundingClientRect(), 4200);
+    if (over >= 0 && !el.classList.contains("done")) notice(el, 4200);
     el.classList.toggle("done", over >= 0);
     if (over > TIMER_RESTS && !el.dataset.going) {
       el.dataset.going = "1";
@@ -898,7 +900,7 @@ async function freshen(p, asked, empty) {
       // kin ends the lane itself (its own step limit), so the page follows it to the end
       while (blocks.length && blocks[blocks.length - 1].type === "working") {
         const l = blocks[blocks.length - 1];
-        if (l.jobs && l.jobs.length) await hear(l.jobs);
+        if (l.jobs && l.jobs.length) await hear(l.jobs, undefined, undefined, limitOf(l));
         if (l.doing === "wait") await wait(TURN_AT_APP);
         blocks = JSON.parse(await vow.turn(JSON.stringify({ next: true, away: lane })));
       }
@@ -1227,8 +1229,9 @@ vow.on((text) => {
 });
 // wait until every job is done (true), or stop() says to stop waiting here (false); onPiece sees each piece of
 // news. A job that never ends (kin was closed meanwhile) is let go after a few minutes, and the step goes on.
-const JOB_LIMIT = 180000;
-function hear(jobs, onPiece = () => {}, stop = () => false) {
+const JOB_LIMIT = 180000, MAKING_LIMIT = 600000;   // a page kin makes takes longer to write
+const limitOf = (b) => b.doing === "make" ? MAKING_LIMIT : JOB_LIMIT;
+function hear(jobs, onPiece = () => {}, stop = () => false, limit = JOB_LIMIT) {
   return new Promise((resolve) => {
     const began = performance.now();
     const end = (back) => {
@@ -1238,7 +1241,7 @@ function hear(jobs, onPiece = () => {}, stop = () => false) {
     };
     const check = (m) => {
       if (m && jobs.includes(m.job)) onPiece(m);
-      if (jobs.every((j) => (news.get(j) || {}).done) || performance.now() - began > JOB_LIMIT) end(true);
+      if (jobs.every((j) => (news.get(j) || {}).done) || performance.now() - began > limit) end(true);
       else if (stop()) end(false);
     };
     const timer = setInterval(() => check(null), 1000);
@@ -1397,7 +1400,7 @@ async function draw(b) {
     // an app gets back what it kept last time
     if (doc && b.kind === "html") doc.kept = await vow.app_data(b.doc);
     const shown = Blocks.show(b, doc);
-    if (!b.text) return shown;
+    if (!b.text || !shown) return b.text ? Blocks.say({ type: "say", text: b.text }) : null;
     // a line said above what is shown, in kin's own voice
     const both = document.createElement("div");
     both.append(Blocks.say({ type: "say", text: b.text }), shown);
@@ -1431,6 +1434,10 @@ function swatchesOf(colours) {
 // the flock's own settings and temper (ADR 0036). How visible and how big it is are the person's (by asking, or in
 // the settings); its temper (pace, spread, curl, hidden away) the model sets when they ask, over the feeling, which
 // still moves it. The page holds them and keeps them in Vow.
+// how big they asked the flock to be; small while an app is in front (ADR 0056)
+let flockSize = 1;
+const inFront = () => document.body.classList.contains("app");
+const sized = () => kin.size(inFront() ? flockSize * 0.4 : flockSize);
 const SIZES = { small: 0.55, medium: 0.78, standard: 1, large: 1.35 };
 const kinCanvas = document.getElementById("kin");
 let flockNow = {}, flockKnown = false, feltNow = null;
@@ -1443,7 +1450,8 @@ function flockTo(change) {
 function flockShown() {
   const f = flockNow, hid = f.hide === true;
   kinCanvas.style.opacity = String((f.opacity ?? 100) / 100 * (hid ? 0.3 : 1));
-  kin.size((SIZES[f.size] || 1) * (hid ? 0.6 : 1));
+  flockSize = (SIZES[f.size] || 1) * (hid ? 0.6 : 1);
+  sized();
   if (feltNow) kin.feel(tempered(feltNow));
   document.dispatchEvent(new CustomEvent("flock"));
 }
@@ -1601,7 +1609,7 @@ async function unasked(event) {
     while (blocks.length && blocks[blocks.length - 1].type === "working") {
       if (!free()) return;
       const l = blocks[blocks.length - 1];
-      if (l.jobs && l.jobs.length && !(await hear(l.jobs, () => {}, () => !free()))) return;
+      if (l.jobs && l.jobs.length && !(await hear(l.jobs, () => {}, () => !free(), limitOf(l)))) return;
       blocks = JSON.parse(await vow.turn(JSON.stringify({ next: true })));
     }
   } catch (_) { blocks = []; }
@@ -1791,12 +1799,14 @@ addEventListener("observing", () => { outOfMind(); aside(); if (Observed.open) k
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
 let pointer = { x: -999, y: -999, at: 0 };
 function aside(drift = false) {
+  sized();
   if (kin.leaning()) return;     // it is at the seam, beside the app kin is working with
   if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
   if (kin.sweeping()) return;    // it is carrying an answer away, and knows where it goes after
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
+  if (inFront()) return kin.to(innerWidth * 0.74, innerHeight - 52);   // in the strip an app leaves free, off what it shows
   const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
@@ -1853,6 +1863,8 @@ if (typeof vow === "undefined") {
 // lost; what was made stays in the store and can be asked for again.
 const RECEDE = 4 * 60 * 1000;
 let idle = 0;
+// a thing kin is still making stays, and has its few minutes from when it is done
+function left() { if (Made.busy()) idle = setTimeout(left, RECEDE); else recede(); }
 async function recede() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
   stage.classList.add("out");
@@ -1895,11 +1907,20 @@ async function clearAnswer() {
   clearing = false;
 }
 document.getElementById("clear").addEventListener("click", clearAnswer);
+document.getElementById("shut").addEventListener("click", () => Made.close());
+// what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
+new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
+// a letter typed at an app that has no use for keys is the start of something said to kin
+document.addEventListener("kin:typed", (e) => {
+  composing.focus({ preventScroll: true });
+  composing.value += e.detail;
+  composing.dispatchEvent(new Event("input", { bubbles: true }));
+});
 // left alone, kin loosens and fades; any sign of someone gathers it again
 const LOOSEN = 8000;
 let loosen = 0;
 const wake = () => {
-  clearTimeout(idle); idle = setTimeout(recede, RECEDE);
+  clearTimeout(idle); idle = setTimeout(left, RECEDE);
   if (!document.body.classList.contains("busy")) kin.set("resting");
   clearTimeout(loosen); loosen = setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("idle"); }, LOOSEN);
 };
@@ -1924,7 +1945,11 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && recalling) return outOfMind();
   if (ev.key === "Escape" && holding) return release();
   if (ev.key === "Escape" && document.getElementById("settings").hidden && underWay()) return stopWork();
-  if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) clearAnswer();
+  if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) {
+    // what kin said goes first, then the app in front; an Esc pressed in the app itself may be the app's own, so it never
+    // closes it
+    if (stage.childElementCount) clearAnswer(); else if (ev.isTrusted) Made.close();
+  }
 });
 
 // typing anywhere goes to the composer, unless something else is being typed into
@@ -2191,7 +2216,7 @@ async function away(id, last) {
       if (l.text || l.type === "signin") offshootSays(s.label, await awayAbout(id), said(l));
       s.p.set(l.type === "signin" ? "waiting" : moving(l.doing));
       if (l.type === "signin") window.open(l.url);
-      if (l.jobs && l.jobs.length) await hear(l.jobs, () => {}, () => offshoots.get(id) !== s);
+      if (l.jobs && l.jobs.length) await hear(l.jobs, () => {}, () => offshoots.get(id) !== s, limitOf(l));
       if (l.doing === "wait") await wait(TURN_AT_APP);
       if (offshoots.get(id) !== s) return;   // it joined what they just said, and works on in the middle
       blocks = JSON.parse(await vow.turn(JSON.stringify(l.type === "signin" ? { signin: true, away: id } : { next: true, away: id })));
@@ -2386,3 +2411,6 @@ function notice(target, ms = 4200) {
   kin.attend(r);
   noticing = setTimeout(() => { kin.attend(null); aside(); }, ms);
 }
+
+// what kin makes says how it is going in the thread, and waits on the maker as any work waits (made.js)
+Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); });

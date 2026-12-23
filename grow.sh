@@ -11,7 +11,7 @@
 # the abilities, print, film, browser, spelling, folders and Downloads folders.
 cd "$(dirname "$0")"
 V="${VOWC:-vowc}"
-mkdir -p abilities print film update browser spelling folders
+mkdir -p abilities print film update browser spelling folders making
 # their Chrome profiles, for the page to be opened in the right one (ADR 0048): only each one's folder, name and account.
 # macOS asks the person before kin may read them; refused, there is no list, and pages open in the profile in use
 chrome_profiles() {

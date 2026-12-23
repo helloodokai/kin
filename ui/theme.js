@@ -60,9 +60,16 @@ const Paint = (() => {
     if (key === last && (p ? root.style.getPropertyValue("--bg") : !root.dataset.paint)) return false;
     last = key;
     localStorage.setItem("kin-paint", p ? JSON.stringify(p) : "");
-    apply(p);
+    if (!over) apply(p);
     return true;
   }
   try { const kept = localStorage.getItem("kin-paint"); if (kept) apply(JSON.parse(kept)); } catch (_) { /* the theme's own */ }
-  return { to, palette: (c) => palette(rgbOf(c)) };
+  // a scene has the window: the room takes on its shade while it is there, and has its own back after ("")
+  let over = "";       // the scene's shade while one is there: a change of kin's own colour waits for it to go
+  function under(shade) {
+    over = shade;
+    const kept = localStorage.getItem("kin-paint");
+    apply(shade ? palette(rgbOf(shade)) : kept ? JSON.parse(kept) : null);
+  }
+  return { to, under, palette: (c) => palette(rgbOf(c)) };
 })();

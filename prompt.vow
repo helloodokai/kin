@@ -11,7 +11,7 @@ const CUES_SHOWN: i64 = 8000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, profiles: str, }
+pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, profiles: str, front: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -111,25 +111,23 @@ pub fn system_prompt() -> str {
          + "  badly: never go back to one unless they do. What they say now is the last line (They say:).\n"
          + "- One of their own things (a shopping list, a note, a reminder) is always put, never made: kin draws it.\n"
          + "  Asked for a list (make me a list, what do I need), put the list itself; never only describe it in words.\n"
-         + "- make: build something they can use, see, hear or play with: a tool, a game, an animated diagram that\n"
-         + "  explains, a 3D view, sound. Write the page body yourself in html (inline <style> and <script>). It runs\n"
-         + "  sandboxed with no network, so put any data in the page. Canvas, WebGL and Web Audio work. Look: transparent\n"
-         + "  background, colours var(--ink) var(--soft) var(--accent) var(--bg), the system font, generous space. It sits\n"
-         + "  straight on kin's page: no cards, panels, boxes, borders, shadows, gradients or emojis; icons and quiet\n"
-         + "  motion instead. Sound starts on a tap. An app under Apps made before is\n"
-         + "  opened again with show, show_kind html and its id, never made anew.\n"
+         + "- make: build something they can use, see, hear, play in or learn from: a tool, an editor, a tracker, a game, an\n"
+         + "  animated diagram, a globe or map of real data, sound. You say what it should be; a maker writes the page.\n"
+         + "  title, and brief: a few plain sentences with everything they asked for, what they will do with it and what\n"
+         + "  makes it good. Never code or how to build it. It has no network: whatever is real in it (numbers,\n"
+         + "  places, events) you fetch first, from a public API or dataset, whole,\n"
+         + "  and give its doc ids in data;\n"
+         + "  the page reads all of it. Never put figures from memory in the brief. An app under\n"
+         + "  Apps made before is opened again with show, show_kind html and its id, never made anew.\n"
          + "  To change a page you made, put with its doc and edits (exact old text, new text): small and quick. To\n"
          + "  change a table or list, put it again whole with its doc, the change in place and the rest kept. Never\n"
          + "  describe a change in a say instead of making it, and never show code in a say: a change to an app is the\n"
          + "  app put again, whole, with the change made.\n"
          + "  A table or chart stored before is a snapshot: when you have fetched fresh data, put a new one from it.\n"
-         + "  An app can keep its own data between uses: read window.kin.data (an object, {} at first) and call\n"
-         + "  kin.save(object) whenever it changes. Use it for anything worth keeping (habits, budgets, scores, notes).\n"
-         + "  An app that works with their things (their shopping list, their people) reads and keeps them, never a copy:\n"
-         + "  const lists = await kin.things(\"list\") gives [{id, ...thing}]; await kin.keep(\"list\", thing, id) keeps one in\n"
-         + "  its kind's shape (no id: a new one) and gives {id} or {problem}.\n"
-         + "  An app that makes a file (a csv, a json) gives it with a button that calls kin.file(name, text): kin saves\n"
-         + "  it in their Downloads and opens it. Never a download link or a blob: apps can't download.\n"
+         + "  To make one over (another look, a different way of working), make with its id in doc and a brief of what changes.\n"
+         + "  An app can keep its own data between uses, read and keep their things (lists, people, events), and give them files.\n"
+         + "  When a page needs heavy work done fast on their Mac (a great deal of data, a search through millions of\n"
+         + "  possibilities), grow an ability for it first; the page can use it: name it and its input in the brief.\n"
          + "  When they tell you something for an app (I had 2 glasses), put kind data with the app's id as doc: its\n"
          + "  whole data object with the change, in the shape the app reads.\n"
          + "- A document they ask for (a guide, a letter, a one page plan) is said: your answer itself, never a save, in\n"
@@ -340,11 +338,11 @@ pub fn system_prompt() -> str {
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).contains("Keys:")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", profiles: "", }).contains("Watched lately")
+  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).contains("Keys:")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", profiles: "", front: "", }).contains("Watched lately")
 {
     var p = "";
     if s.today != "" { p += f"Now: {s.today}\n"; }
@@ -357,6 +355,7 @@ pub fn step_prompt(s: Step) -> str
     if s.diary != "" { p += f"In their diary, today and the next week (what is on, when they are free; mostly what they told you to keep, so asked how you know one, say they told you, unless it came from their calendar):\n{clip(s.diary, 1200)}\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 2400)}\n"; }
     if s.watched != "" { p += f"Watched lately (what they had in front of them in other apps, newest first; \"this\" may mean the first, and look sees it now):\n{clip(s.watched, 600)}\n"; }
+    if s.front != "" { p += f"Open in front of them, an app you made: {s.front}\nIt stays until they close it, and what you say stands at its foot, one or two short sentences: never show it again, and never repeat what it shows. \"This\", \"it\" and most of what they say next are about it. Asked for something it does not do yet (add a column, sort by date, make it bigger), change the app: make with its doc, title and a brief of the change alone; what they keep in it stays. Never ask them for what they would put in it: that is what the app is for. When they are done with it, close.\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
     if s.about != "" { p += f"About the person:\n{clip(s.about, 900)}\n"; }
     if s.apps != "" { p += f"Apps made before:\n{clip(s.apps, 1500)}\n"; }

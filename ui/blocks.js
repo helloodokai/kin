@@ -589,7 +589,11 @@ const Blocks = (() => {
     let body = doc && doc.body !== undefined ? doc.body : "";
     let data = null;
     try { data = JSON.parse(body); } catch (_) { data = null; }
-    if (b.kind === "html" && data && data.html) wrap.append(app(data, doc.id, doc.kept || "{}"));
+    if (b.kind === "html" && data && data.html) {
+      // each page it goes through starts from what the app keeps now
+      Made.open(data, doc.id, async (html, trial) => app({ ...data, html }, doc.id, await vow.app_data(doc.id), await Page.libs(html), trial));
+      return null;     // it stands in front, and is no part of the answer
+    }
     else if (b.kind === "table" && data) wrap.append(table(data));
     else if (b.kind === "chart" && data) wrap.append(chart(data));
     else if (b.kind === "link" && /^https?:\/\//.test(String(body).trim())) {
@@ -600,46 +604,63 @@ const Blocks = (() => {
 
   // An app the model made runs in a frame with an opaque origin: it cannot reach the doors, this page, the
   // network or storage (ADR 0006). It gets the theme's colours and tells this page only its height.
-  const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src data: blob:";
+  const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src data: blob:";
   // It may keep its own data: kin.data is what it kept last time and kin.save(object) keeps it again, through
   // this page, as JSON of at most 200 kB. It shares the person's things with the rest of kin (ADR 0022):
   // await kin.things("list") gives [{id, ...thing}], and await kin.keep("list", thing, id) keeps one (id to change
-  // one), checked and recorded by kin, giving {id} or {problem}. kin.file(name, text) gives the person a file: kin
+  // one), checked and recorded by kin, giving {id} or {problem}. await kin.fetched(id) is what kin fetched for it, whole; await kin.library(name) is a file of data from npm it named; await kin.use(name, input) runs an ability of kin's that never goes online. kin.file(name, text) gives the person a file: kin
   // saves it in their Downloads and opens it. A download link the app makes (a[download] to a blob or data address)
   // goes the same way, since the frame itself can't download. Nothing else crosses.
   const safe = (json) => json.replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-  function app(data, id, kept) {
+  function app(data, id, kept, libs, trial = false) {
     const f = el("iframe", "app");
     f.setAttribute("sandbox", "allow-scripts");
     f.title = String(data.title || "app");
+    const given = (Array.isArray(data.data) ? data.data : []).map(Number);
+    // a scene has the window, so no height of its own to tell
+    const fills = Made.isScene(String(data.html));
     const css = getComputedStyle(document.documentElement);
-    const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}`).join(";");
+    const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}!important`).join(";");
     f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">`
       + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
-      + `font:300 17px/1.55 system-ui,-apple-system,sans-serif}button{font:inherit;color:var(--accent);background:none;border:0;cursor:pointer}</style>`
+      + `font:300 17px/1.55 system-ui,-apple-system,sans-serif}button{font:inherit;color:var(--accent);background:none;border:0;cursor:pointer}canvas{display:block;max-width:100%}html.sheet,html.sheet body{background:transparent!important}</style><script>${Page.probe}${Page.open}<\/script>${libs}`
       + `<script>new ResizeObserver(()=>parent.postMessage({height:document.documentElement.scrollHeight},"*")).observe(document.documentElement);`
       + `(()=>{let n=0;const waits={};addEventListener("message",(e)=>{if(e.source!==parent||!e.data||!waits[e.data.answer])return;`
       + `const w=waits[e.data.answer];delete waits[e.data.answer];w(e.data.value)});`
-      + `const ask=(m)=>new Promise((r)=>{waits[++n]=r;parent.postMessage({...m,ask:n},"*")});`
+      + `const ask=(m)=>new Promise((r)=>{waits[++n]=r;parent.postMessage({...m,ask:n},"*")}),missing=(m)=>{console.error(m);return Promise.reject(new Error(m))},told=(f,r)=>{if(!r||!r.problem)return r;console.error("kin."+f+": "+r.problem)};`
       + `window.kin={data:${safe(kept)},save(o){this.data=o;parent.postMessage({save:JSON.stringify(o)},"*")},`
-      + `things:(kind)=>ask({things:String(kind)}),keep:(kind,thing,id)=>ask({keep:{kind:String(kind),thing:JSON.stringify(thing),id:Number(id)||0}}),`
-      + `file(name,text){parent.postMessage({file:{name:String(name),text:String(text)}},"*")}}})();`
+      + `things:(kind)=>ask({things:String(kind)}).then((r)=>told("things",r)||[]),fetched:(id)=>${JSON.stringify(given)}.includes(Number(id))?ask({fetched:Number(id)}):missing("no data #"+id+" was given to this page; it has: ${given.map((n) => "#" + n).join(", ") || "none"}. Files on npm it can name in its uses"),library:async(name)=>{const l={d3:window.d3,three:window.THREE,...window.__libs},k=String(name).replace(/(.)@.*$/,"$1");if(l[name]||l[k])return l[name]||l[k];const t=(window.__files||{})[name];if(t===undefined)return missing(name+" is not here: name it in the page's uses");const s=decodeURIComponent(t);return /json$/i.test(name)?JSON.parse(s):s},use:(name,input)=>ask({use:String(name),input:JSON.stringify(input||{})}),keep:(kind,thing,id)=>ask({keep:{kind:String(kind),thing:JSON.stringify(thing),id:Number(id)||0}}).then((r)=>{told("keep",r);return r}),`
+      + `file(name,what){const send=(text)=>parent.postMessage({file:{name:String(name),text}},"*");`
+      + `if(what instanceof HTMLCanvasElement)return send(what.toDataURL());if(what instanceof ArrayBuffer||ArrayBuffer.isView(what))what=new Blob([what]);`
+      + `if(!(what instanceof Blob))return send(String(what));const r=new FileReader();r.onload=()=>send(r.result);r.readAsDataURL(what)}}})();${Page.kit}`
       + `addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[download]");if(!a||!/^(blob|data):/.test(a.href))return;`
-      + `e.preventDefault();fetch(a.href).then((r)=>r.text()).then((t)=>kin.file(a.getAttribute("download")||"kin.txt",t))},true)<\/script>`
-      + `</head><body>${String(data.html)}</body></html>`;
+      + `e.preventDefault();fetch(a.href).then((r)=>r.blob()).then((b)=>kin.file(a.getAttribute("download")||"kin.txt",b))},true)<\/script>`
+      + `</head><body>${Page.opened(String(data.html))}</body></html>`;
     window.addEventListener("message", (ev) => {
       if (ev.source !== f.contentWindow || !ev.data) return;
-      if (typeof ev.data.height === "number") f.style.height = Math.min(Math.max(ev.data.height, 120), 2400) + "px";
+      if (typeof ev.data.height === "number" && !fills) f.style.height = Math.min(Math.max(ev.data.height, 120), 2400) + "px";
+      // a copy only being tried keeps nothing and writes no file
+      if (trial && (ev.data.save || ev.data.file || ev.data.here || ev.data.escape)) return;
+      if (trial && ev.data.keep) {
+        const { kind, thing, id: which } = ev.data.keep;
+        return vow.app_could_keep(id, kind, thing, which).then((r) => f.contentWindow.postMessage({ answer: ev.data.ask, value: JSON.parse(r) }, "*"));
+      }
       if (typeof ev.data.save === "string" && ev.data.save.length <= 200000 && id) vow.app_save(id, ev.data.save);
       // the person's things, asked for by the app: read, or kept through kin's checks; answered by number
       const reply = (value) => f.contentWindow.postMessage({ answer: ev.data.ask, value }, "*");
       if (typeof ev.data.ask === "number" && id && typeof ev.data.things === "string") vow.app_things(id, ev.data.things).then((t) => reply(JSON.parse(t)));
+      if (typeof ev.data.ask === "number" && id && typeof ev.data.fetched === "number") vow.app_fetched(id, ev.data.fetched).then(reply);
+      if (typeof ev.data.ask === "number" && id && typeof ev.data.use === "string" && typeof ev.data.input === "string") vow.app_use(id, ev.data.use, ev.data.input).then(reply);
+      // busy in the app is busy with kin
+      if (ev.data.here) { const r = f.getBoundingClientRect(); document.dispatchEvent(new PointerEvent("pointermove", { clientX: r.left + ev.data.here[0], clientY: r.top + ev.data.here[1], bubbles: true })); }
+      if (typeof ev.data.typed === "string" && ev.data.typed.length === 1) document.dispatchEvent(new CustomEvent("kin:typed", { detail: ev.data.typed }));
+      if (ev.data.escape) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       const k = ev.data.keep;
       if (typeof ev.data.ask === "number" && id && k && typeof k.kind === "string" && typeof k.thing === "string" && k.thing.length <= 200000) {
         vow.app_keep(id, k.kind, k.thing, k.id || 0).then((r) => reply(JSON.parse(r)));
       }
       const file = ev.data.file;
-      if (file && typeof file.name === "string" && typeof file.text === "string" && file.text.length <= 2000000) vow.save_file(file.name, file.text);
+      if (file && typeof file.name === "string" && typeof file.text === "string" && file.text.length <= 30000000) vow.save_file(file.name, file.text);
     });
     return f;
   }
@@ -656,7 +677,7 @@ const Blocks = (() => {
     f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">`
       + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
       + `font:300 17px/1.55 system-ui,-apple-system,sans-serif;width:${width}px;overflow:hidden}</style>`
-      + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),file(){}};`
+      + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),fetched:async()=>"",library:async()=>null,use:async()=>"",file(){}};${Page.kit}`
       + `addEventListener("DOMContentLoaded",()=>new ResizeObserver(()=>parent.postMessage({glimpse:Math.ceil(document.body.getBoundingClientRect().height)},"*")).observe(document.body))<\/script>`
       + `</head><body>${String(html)}</body></html>`;
     // it says how tall it is, so it takes only the room it needs

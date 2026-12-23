@@ -51,6 +51,7 @@ class Doors:
             shutil.copy(f, self.dir)
         shutil.copy(KIN / "vow.policy", self.dir)
         shutil.copytree(KIN / "keeper", self.dir / "keeper")
+        (self.dir / "making").mkdir()       # where the maker's pictures go (grow.sh makes it in the app)
         if grow:
             (self.dir / "Downloads").mkdir()    # files kin gives them, never this Mac's own
             # the compiler for abilities, beside kin as in Kin.app, so kin can grow and use them

@@ -98,6 +98,18 @@ pub fn sends_out(card: str) -> bool
     return false;
 }
 
+// whether an ability can reach the network at all, even only to read: a page kin made may hold other people's code, and an
+// address that is only read can still carry things out
+pub fn goes_online(card: str) -> bool
+  example not goes_online("sum(a) -> i64 | pure")
+  example not goes_online("primes(n) -> str | allocates memory")
+  example goes_online("mail(q) -> str | network only to api.fastmail.com (reading only)")
+  example goes_online("f() -> str | network access (any host)")
+{
+    let parts = card.split(" | ");
+    return parts.len > 1 and parts[1].contains("network");
+}
+
 // a kept ability's card, or "" when there is none by that name
 pub fn card_kept(d: i64, name: str) -> str uses Db(read), Alloc {
     let rows = db_query(d, "SELECT json_extract(body, '$.card') AS card FROM docs WHERE kind = 'ability' AND json_extract(body, '$.name') = ? AND json_extract(body, '$.kept')", list_of([name]));

@@ -34,7 +34,7 @@ were sometimes written from memory.
 
 ## What a page can never do
 
-It is sealed: no network, no window of its own, no part of kin's page and none of its doors. It runs in the frame Vow keeps
+It is sealed: no network of its own (what kin lends it on the person's yes is ADR 0059), no window of its own, no part of kin's page and none of its doors. It runs in the frame Vow keeps
 for this (`/_vow/sealed`, v0.63), whose own rules let any script run and nothing out. It may now hold a library's code, so the ways out
 are shut too: it can use only abilities that never go online, and a link in it does not open the browser (Vow v0.62). A
 loop that never ends is stopped after four seconds, since the page shares its thread with kin's window.

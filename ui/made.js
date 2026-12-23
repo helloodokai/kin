@@ -9,13 +9,12 @@ const Made = (() => {
   const layer = document.getElementById("scene");
   let say = () => {}, hear = async () => {}, formed = () => {}, mine = 0, making = 0;
 
-  // the one question making can ask: whether kin may get what it needs. true on a yes
-  function allow(names) {
+  // a question an app brings: whether kin may get what it needs, or let it use something. true on a yes
+  function allow({ title, submit }) {
     return new Promise((resolve) => {
-      const list = names.join(names.length > 2 ? ", " : " and ");
-      const form = Blocks.ask({ title: `To make this I need ${list}, from npm, where people share code. It runs sealed off, with no way out to the network. Shall I get it?`, submit: "Yes, get it", fields: [] }, () => done(true));
+      const form = Blocks.ask({ title, submit, fields: [] }, () => done(true));
       const gone = setInterval(() => { if (!form.isConnected) done(false); }, 400);
-      const done = (yes) => { clearInterval(gone); document.removeEventListener("kin:later", no); form.remove(); document.body.classList.remove("asking"); resolve(yes); };
+      const done = (yes) => { clearInterval(gone); document.removeEventListener("kin:later", no, true); form.remove(); document.body.classList.remove("asking"); resolve(yes); };
       const no = (e) => { e.stopImmediatePropagation(); done(false); };
       document.addEventListener("kin:later", no, true);
       document.getElementById("stage").replaceChildren(form);
@@ -40,6 +39,8 @@ const Made = (() => {
     });
   }
 
+  const libraries = (names) => allow({ title: `To make this I need ${names.join(names.length > 2 ? ", " : " and ")}, from npm, where people share code. It runs sealed off: it can use nothing you have not said yes to. Shall I get it?`, submit: "Yes, get it" });
+
   // one made thing in its place: run, put right, shown, looked at, made better. `at` is the element that stands for it
   // in the answer; when that goes, so does the thing
   async function run(...a) { making++; try { await make(...a); } finally { making--; formed(); } }
@@ -53,6 +54,8 @@ const Made = (() => {
       host.append(f);
       await Promise.race([f.ready, wait(4000)]);
       await wait(ms);
+      // it is asking for something to use: how it goes is seen once they have answered
+      if (await Lend.settled()) await wait(Math.max(ms, FIRST));
       return f;
     };
     // tried first in a copy that keeps nothing, everything in it pressed and filled; then the one they get, untouched
@@ -97,7 +100,7 @@ const Made = (() => {
       // a yes is to the package: another file of the same one is not asked about again
       const pack = (n) => n.split("/").slice(0, n[0] === "@" ? 2 : 1).join("/").replace(/(.)@.*$/, "$1");
       const fresh = missing.filter((n) => !agreed.has(pack(n)));
-      if (fresh.length && !(await allow(fresh))) return `The person did not want ${missing.join(" or ")}: do the same without.`;
+      if (fresh.length && !(await libraries(fresh))) return `The person did not want ${missing.join(" or ")}: do the same without.`;
       for (const n of fresh) agreed.add(pack(n));
       const wrong = [];
       for (const n of missing) {
@@ -206,10 +209,11 @@ const Made = (() => {
   function close() {
     if (!front) return false;
     leave(front);
+    Lend.closed(front.id);
     front = null;
     say("");
     shape();
     return true;
   }
-  return { open, close, front: () => front ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up) => { say = words; hear = jobs; formed = up; } };
+  return { open, close, allow, front: () => front ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up) => { say = words; hear = jobs; formed = up; } };
 })();

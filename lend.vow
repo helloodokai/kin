@@ -1,0 +1,74 @@
+// Lending (ADR 0059): what kin can use, an app kin made can use too, once the person has said yes to that app having it.
+// An app still runs sealed: it asks kin's page, which asks the person, and what it uses comes to it through kin.
+import "store";
+import "keys";
+
+// what an app may be lent besides a site, and how the person hears of each
+fn lent_words(what: str) -> str
+  example lent_words("microphone") == "the microphone"
+  example lent_words("api.weather.example") == "api.weather.example"
+{
+    if what == "microphone" { return "the microphone"; }
+    if what == "camera" { return "the camera"; }
+    if what == "notices" { return "notifications"; }
+    if what == "model" { return "the model I think with"; }
+    return what;
+}
+
+// whether there is such a thing to lend: one of kin's own, or a site by its name alone
+pub fn lendable(what: str) -> bool uses Alloc
+  example lendable("microphone")
+  example lendable("api.weather.example")
+  example lendable("127.0.0.1")
+  example not lendable("everything")
+  example not lendable("")
+  example not lendable("https://a.example/x")
+{
+    if lent_words(what) != what { return true; }
+    return what.contains(".") and what.len <= 253 and what == url_host(f"https://{what}/");
+}
+
+// the yes that lends this to this app: its id, 0 with none
+pub fn lent_id(d: i64, app: i64, what: str) -> i64 uses Db(read) {
+    return json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'lent' AND of = CAST(? AS INTEGER) AND json_extract(body, '$.what') = ? LIMIT 1", list_of([f"{app}", what])), "0.id", 0);
+}
+
+// keep the person's yes; false when there is no such app or no such thing to lend
+pub fn lend_to(d: i64, app: i64, what: str) -> bool uses Db, Alloc {
+    let a = get_doc(d, app);
+    if json_str(a, "kind", "") != "app" or not lendable(what) { return false; }
+    if lent_id(d, app, what) > 0 { return true; }
+    put_doc_of(d, "lent", f"{{\"what\": {json_quote(what)}}}", app);
+    record(d, f"Let {app_title(a)} use {lent_words(what)}", app);
+    return true;
+}
+
+fn app_title(app: str) -> str uses Alloc { return json_str(json_str(app, "body", "{}"), "title", "an app"); }
+
+// everything lent to an app still kept: [{id, what, may}], for the settings
+pub fn all_lent(d: i64) -> str uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT l.id, json_extract(l.body, '$.what') AS what, json_extract(a.body, '$.title') AS title FROM docs l JOIN docs a ON a.id = l.of AND a.kind = 'app' WHERE l.kind = 'lent' ORDER BY l.of DESC, l.id", list(str));
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        let what = lent_words(json_str(rows, f"{i}.what", ""));
+        out.push(f"{{\"id\": {json_i64(rows, f"{i}.id", 0)}, \"what\": {json_quote(f"{json_str(rows, f"{i}.title", "An app")}: {what}")}, \"may\": {json_quote("An app I made, using this since you said yes. Turned off, it asks again.")}}}");
+    }
+    return f"[{join(out, ", ")}]";
+}
+
+example "an app is lent one thing at a time, and it is taken back" {
+    let d = store_open(":memory:");
+    let app = put_doc(d, "app", "{\"title\": \"Sound meter\", \"html\": \"\"}");
+    let other = put_doc(d, "app", "{\"title\": \"Weather\", \"html\": \"\"}");
+    check lent_id(d, app, "microphone") == 0;
+    check lend_to(d, app, "microphone");
+    check lend_to(d, app, "microphone");
+    check lent_id(d, app, "microphone") > 0;
+    check lent_id(d, app, "camera") == 0 and lent_id(d, other, "microphone") == 0;
+    check not lend_to(d, app, "everything") and not lend_to(d, 9999, "microphone");
+    check json_len(all_lent(d), "") == 1;
+    check json_str(all_lent(d), "0.what", "") == "Sound meter: the microphone";
+    drop_doc(d, lent_id(d, app, "microphone"));
+    check lent_id(d, app, "microphone") == 0 and json_len(all_lent(d), "") == 0;
+    db_close(d);
+}

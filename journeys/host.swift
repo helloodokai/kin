@@ -32,6 +32,7 @@ final class Files: NSObject, WKURLSchemeHandler {
     let ui: URL
     init(_ ui: URL) { self.ui = ui }
     func webView(_ w: WKWebView, start task: WKURLSchemeTask) {
+        if task.request.url!.path == "/_vow/camera/frame" { return red(task) }
         let path = task.request.url!.path, sealed = path == "/_vow/sealed"
         let file = ui.appendingPathComponent(path == "/" || path.isEmpty ? "index.html" : path).standardizedFileURL
         let types = ["html": "text/html", "css": "text/css", "js": "text/javascript", "json": "application/json", "svg": "image/svg+xml",
@@ -41,6 +42,25 @@ final class Files: NSObject, WKURLSchemeHandler {
             "Content-Type": sealed ? "text/html" : types[file.pathExtension] ?? "application/octet-stream",
             "Content-Security-Policy": sealed ? sealedPolicy : policy, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"])!)
         if let body { task.didReceive(body) }
+        task.didFinish()
+    }
+    // a camera that sees only red, never the room
+    var frames = 0
+    let still: Data = {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 240, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(deviceRed: 0.8, green: 0.15, blue: 0.15, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 320, height: 240).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])!
+    }()
+    func red(_ task: WKURLSchemeTask) {
+        frames += 1
+        task.didReceive(HTTPURLResponse(url: task.request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+            "Content-Type": "image/png", "X-Vow-Frame": "\(frames)", "Cache-Control": "no-store"])!)
+        task.didReceive(still)
         task.didFinish()
     }
     func webView(_ w: WKWebView, stop task: WKURLSchemeTask) {}

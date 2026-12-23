@@ -142,6 +142,26 @@ def check(name, store):
             problems.append("an app kept a list without a title")
         if "Groceries" not in said:
             problems.append(f"an app's keep was not recorded as its doing: {said!r}")
+        # an app uses only what it was lent, whatever it asks for, and it is taken back in what kin can reach
+        db = sqlite3.connect(d.dir / "kin.db")
+        app = db.execute("INSERT INTO docs(kind, body) VALUES ('app', '{\"title\": \"Test meter\", \"html\": \"\"}')").lastrowid
+        db.commit(); db.close()
+        web = lambda url: json.loads(d.call("app_web", app=app, method="GET", url=url, headers=[], body=""))
+        before = web("http://127.0.0.1:9/x")
+        d.call("lend", app=app, what="127.0.0.1")
+        after = web("http://127.0.0.1:9/x")
+        came = json.loads(d.call("app_web_came", job=after.get("job", 0)))
+        other, file = web("https://site.example/"), web("file:///etc/hosts")
+        unlent = (d.call("app_think", app=app, words="hello"), d.call("app_notice", app=app, words="hello"), d.call("lend", app=app, what="everything"))
+        rows = [r for r in json.loads(d.call("reach")) if r["what"] == "Test meter: 127.0.0.1"]
+        d.call("turn_off", id=rows[0]["id"] if rows else 0)
+        back = web("http://127.0.0.1:9/x")
+        db = sqlite3.connect(d.dir / "kin.db")
+        db.execute("DELETE FROM docs WHERE id = ?", (app,)); db.commit(); db.close()
+        if before != {"host": "127.0.0.1"} or not after.get("job") or came.get("status") != 0 or other != {"host": "site.example"} or "problem" not in file:
+            problems.append(f"an app reaching a site: {before}, lent {after}, came {came}, another {other}, a file {file}")
+        if unlent != ("0", "false", "false") or len(rows) != 1 or back != {"host": "127.0.0.1"}:
+            problems.append(f"an app used what it was not lent, or kept it: {unlent}, {rows}, {back}")
         # a pin held open stays held, and is put back; only a pin can be held
         db = sqlite3.connect(d.dir / "kin.db")
         p = db.execute("INSERT INTO docs(kind, body) VALUES ('pin', '{\"what\": \"Test weather\", \"value\": \"9°\"}')").lastrowid

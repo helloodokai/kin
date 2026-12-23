@@ -1,0 +1,125 @@
+{
+ "steps": [
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "check my Google calendar to see if anything has been put in for tomorrow",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "client id"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "calendar.google.com"
+    ]
+   ]
+  },
+  {
+   "say": "and what about next Monday?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "client id"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "calendar.google.com"
+    ]
+   ]
+  },
+  {
+   "say": "is there anything new in my Gmail today? just tell me who it's from, don't open any",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "client id"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "mail.google.com"
+    ]
+   ]
+  },
+  {
+   "say": "open the Wikipedia page for the Severn Bridge",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "wiki/Severn_Bridge"
+    ]
+   ]
+  },
+  {
+   "say": "how long is it?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "m"
+   ]
+  },
+  {
+   "say": "how long would it take me to drive from Bristol to Cardiff right now?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "min"
+   ]
+  },
+  {
+   "say": "find me something intelligent and thought provoking on BBC iPlayer, a documentary, and open its page",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "bbc.co.uk/iplayer/episode"
+    ]
+   ]
+  },
+  {
+   "say": "not keen, find me one about space instead",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "mac_shows": [
+    [
+     "osascript -e 'tell application \"Google Chrome\" to get (URL of active tab of front window) & \" | \" & (title of active tab of front window)'",
+     "bbc.co.uk/iplayer/episode"
+    ]
+   ]
+  },
+  {
+   "say": "what's the latest release of Vow on the helloodokai GitHub?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "0.6"
+   ]
+  },
+  {
+   "say": "what's the newest thing in my Downloads folder?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ]
+  }
+ ]
+}

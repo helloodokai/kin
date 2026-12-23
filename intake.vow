@@ -77,7 +77,7 @@ example "an ability's answer taken in twice" {
     check again.len == 1;
     check again[0].starts_with("changed #");
     check json_len(docs_of_kind(d, "event", 10), "") == 1;
-    check json_str(record_since(d, "2000-01-01", 10), "0.what", "") == "Changed the event “Lunch with Tom” (from read mail)";
+    check json_str(record_folded(d, "2000-01-01", 10), "0.what", "") == "Changed the event “Lunch with Tom” (from read mail)";
 }
 
 // whether an ability may send or change something on the network, as its card says; one that only reads (its

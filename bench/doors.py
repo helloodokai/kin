@@ -51,7 +51,9 @@ class Doors:
             shutil.copy(f, self.dir)
         shutil.copy(KIN / "vow.policy", self.dir)
         shutil.copytree(KIN / "keeper", self.dir / "keeper")
-        if grow:   # the compiler for abilities, beside kin as in Kin.app, so kin can grow and use them
+        if grow:
+            (self.dir / "Downloads").mkdir()    # files kin gives them, never this Mac's own
+            # the compiler for abilities, beside kin as in Kin.app, so kin can grow and use them
             shutil.copy(KIN / "grow.sh", self.dir)
             self.grower = subprocess.Popen(["./grow.sh"], cwd=self.dir, env=dict(os.environ, VOWC=os.environ.get("VOWC", "vowc")),
                                            stdout=subprocess.DEVNULL, stderr=open(self.dir / "grow.txt", "w"))

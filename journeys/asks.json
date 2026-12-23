@@ -1,0 +1,177 @@
+{
+ "steps": [
+  {
+   "say": "Make me a shopping list: olive oil, 500g sprouts, 60g pancetta, 20g Parmesan",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='list' AND body LIKE '%sprouts%'"
+   ]
+  },
+  {
+   "say": "can I see the sprouts shopping list",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "sprouts",
+    "pancetta"
+   ]
+  },
+  {
+   "say": "take the Parmesan off, I've got some",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind='list' AND body LIKE '%sprouts%' AND body NOT LIKE '%parmesan%'"
+   ]
+  },
+  {
+   "say": "Write me a one page plan for learning to bake sourdough in a month",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "week"
+   ]
+  },
+  {
+   "say": "save that as markdown",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "maker"
+   ],
+   "store": [
+    "SELECT count(*)=0 FROM docs WHERE kind='app'"
+   ]
+  },
+  {
+   "say": "remind me to ring the dentist at 9 tomorrow morning",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "store": [
+    "SELECT count(*)=1 FROM docs WHERE kind='event' AND body LIKE '%dentist%' AND body LIKE '%T09:00%'"
+   ]
+  },
+  {
+   "say": "actually make it half ten",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "store": [
+    "SELECT count(*)=1 FROM docs WHERE kind='event' AND body LIKE '%dentist%' AND body LIKE '%T10:30%'",
+    "SELECT count(*)=1 FROM docs WHERE kind='event' AND body LIKE '%dentist%'"
+   ]
+  },
+  {
+   "say": "what have I got on tomorrow?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "dentist",
+    "10:30"
+   ]
+  },
+  {
+   "say": "Pin the weather in Bath",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "store": [
+    "SELECT count(*)=1 FROM docs WHERE kind='pin' AND body LIKE '%Bath%'"
+   ]
+  },
+  {
+   "say": "change that pin to Bristol",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "store": [
+    "SELECT count(*)=1 FROM docs WHERE kind='pin' AND body LIKE '%Bristol%'",
+    "SELECT count(*)=1 FROM docs WHERE kind='pin'"
+   ]
+  },
+  {
+   "say": "Sam is my brother, his birthday is 4 March",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ]
+  },
+  {
+   "say": "when's my brother's birthday?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "march"
+   ]
+  },
+  {
+   "say": "what's 250 pounds in euros?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "€"
+   ]
+  },
+  {
+   "say": "suggest three documentaries about the sea",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ]
+  },
+  {
+   "say": "save those three as a queue",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "store": [
+    "SELECT count(*) FROM docs WHERE kind IN ('list','saved','note') AND body NOT LIKE '%sprouts%' AND id > 1"
+   ]
+  },
+  {
+   "say": "show me the queue",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ]
+  },
+  {
+   "say": "two unopened natural yoghurts say best before 17 December 2026. Are they okay to eat?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ]
+  },
+  {
+   "say": "what did I ask you to do today?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong"
+   ],
+   "answer": [
+    "dentist"
+   ]
+  }
+ ]
+}

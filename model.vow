@@ -483,9 +483,11 @@ pub fn wants_pictures(query: str) -> bool
 pub fn picture_subject(query: str) -> str uses Alloc
   example picture_subject("Eva Green Cannes photos") == "Eva Green Cannes"
   example picture_subject("photos of the Lotus Emira") == "the Lotus Emira"
+  example picture_subject("deep sea anglerfish photo Wikimedia Commons") == "deep sea anglerfish"
 {
     var kept = list(str);
-    for w in query.words() {
+    // where to look is not part of what it is of
+    for w in query.replace("Wikimedia Commons", "").words() {
         let l = w.to_lower();
         if not (l.starts_with("photo") or l.starts_with("picture") or l.starts_with("image") or l == "pics" or l == "of") { kept.push(w); }
     }

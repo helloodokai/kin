@@ -6,7 +6,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "bench"))
-from doors import Doors  # noqa: E402
+from doors import Doors, copy_store  # noqa: E402
 
 REAL = Path.home() / "Library/Application Support/kin/kin.db"
 
@@ -180,10 +180,18 @@ def check(name, store):
         said = [w for (w,) in db.execute("SELECT what FROM record ORDER BY id DESC LIMIT 3")]
         if db.execute("SELECT count(*) FROM record").fetchone()[0] - lines != 3 or "Test record" not in said[0]:
             problems.append(f"a drop, undo and drop did not leave three record lines: {said}")
+        # someone reading the store, for however long, never keeps kin from saving (it waits 5 seconds at most)
+        reader = sqlite3.connect(d.dir / "kin.db")
+        reader.execute("BEGIN"); reader.execute("SELECT count(*) FROM docs").fetchone()
+        db.close()
+        d.call("undo", id=n)
+        d.call("drop", id=n)
+        reader.close()
+        db = sqlite3.connect(d.dir / "kin.db")
         # past the grace, a dropped thing is gone for good: its earlier copies go when the store next opens
         db.execute("UPDATE versions SET at = datetime('now', '-31 days') WHERE doc = ?", (n,)); db.commit(); db.close()
         kept = Path(tempfile.mkdtemp(prefix="kin-grace-")) / "kin.db"
-        shutil.copy(d.dir / "kin.db", kept)
+        copy_store(d.dir / "kin.db", kept)
         d.close()
         d = Doors(store=kept)
         shutil.rmtree(kept.parent, ignore_errors=True)
@@ -232,7 +240,7 @@ def main():
         old_store(tmp / "old.db")
         ok &= check("an old store, from before versions", tmp / "old.db")
         if REAL.exists():
-            shutil.copy(REAL, tmp / "real.db")
+            copy_store(REAL, tmp / "real.db")
             ok &= check("a copy of this Mac's kin store", tmp / "real.db")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

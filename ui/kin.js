@@ -130,7 +130,7 @@ async function go(input, picture = "", before = []) {
       else if (w.then && !upNext) upNext = { input: { text: w.then } };
     }
     const began = performance.now();
-    for (let n = 0; !over() && blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < 40; n++) {
+    for (let n = 0; !over() && blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < TURNS_MOST; n++) {
       const last = blocks[blocks.length - 1];
       // work that takes time (learning something new, or anything past half a minute) goes off as an offshoot,
       // and the composer is theirs again; it comes home with its answer
@@ -1229,6 +1229,8 @@ vow.on((text) => {
 });
 // wait until every job is done (true), or stop() says to stop waiting here (false); onPiece sees each piece of
 // news. A job that never ends (kin was closed meanwhile) is let go after a few minutes, and the step goes on.
+// the rounds one request may take here: the Vow program ends it long before (TASK_STEPS, each step up to three of these)
+const TURNS_MOST = 120;
 const JOB_LIMIT = 180000, MAKING_LIMIT = 600000;   // a page kin makes takes longer to write
 const limitOf = (b) => b.doing === "make" ? MAKING_LIMIT : JOB_LIMIT;
 function hear(jobs, onPiece = () => {}, stop = () => false, limit = JOB_LIMIT) {

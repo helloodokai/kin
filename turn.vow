@@ -1007,16 +1007,17 @@ pub fn keys_change(keys: str) -> bool uses Alloc
 }
 
 // whether an ask is a task to work through rather than a question: hunting something down across places, comparing,
-// or getting it done, so kin has the steps for it (ADR 0037)
+// getting it done, or making something, whose facts may take some finding, so kin has the steps for it (ADR 0037)
 pub fn is_task(ask: str) -> bool uses Alloc
   example is_task("find me somewhere that has the Sony XM6 in stock for less than £300")
   example is_task("compare flights to Lisbon in May and pick the cheapest")
   example is_task("track down a copy of Dune in hardback under £15")
+  example is_task("Make me a globe with every capital in the EU on it")
   example not is_task("what's the capital of Peru?")
   example not is_task("remind me to call Mum at 6")
 {
     let w = f" {ask.to_lower()} ";
-    for c in ["in stock", "less than", "cheaper than", "under £", "under $", "under €", "cheapest", "compare", "best price", "track down", "hunt down", "shop around", "find somewhere", "find me somewhere", "find a place", "book me", "sort out", "work out which", "go through"] {
+    for c in ["make me a", "build me a", "in stock", "less than", "cheaper than", "under £", "under $", "under €", "cheapest", "compare", "best price", "track down", "hunt down", "shop around", "find somewhere", "find me somewhere", "find a place", "book me", "sort out", "work out which", "go through"] {
         if w.contains(c) { return true; }
     }
     return false;

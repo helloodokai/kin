@@ -2399,8 +2399,7 @@ async function signals(picture) {
   if (!picture) return kin.signal(null);
   const places = await placesFor(picture);
   if (pictured !== picture) return;
-  const size = inFront() ? 0.45 : 1;   // over an app the flock has only the strip along its foot
-  kin.signal(places.map(([x, y]) => [x * size, y * size]), Doing.done, size);
+  kin.signal(places, Doing.done);
 }
 
 // what kin is doing now, told three ways at once: the note's words, the flock's motion and its signal. A step is told

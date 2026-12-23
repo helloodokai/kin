@@ -100,7 +100,7 @@ const Formations = (() => {
   // across, centred on (cx, cy). An icon is mostly a tile with a mark on it: the tile's colour is read near its edge, as a
   // plane so a shaded tile is still one tile, and the mark is what stands out from it. One with no tile (a round logo, a
   // drawing) is drawn by its lines instead: its outline and where its colours meet. [] when there is nothing to draw
-  function mark({ n, px }, cx, cy, size = 240, across = 30) {
+  function mark({ n, px }, cx, cy, size = 240, across = 30, parted = false) {
     const v = new Float32Array(n * n * 4);
     for (let i = 0; i < v.length; i++) v[i] = parseInt(px.substr(i * 2, 2), 16);
     const solid = (x, y) => x >= 0 && y >= 0 && x < n && y < n && v[(y * n + x) * 4 + 3] > 200;
@@ -124,6 +124,12 @@ const Formations = (() => {
     const on = new Uint8Array(n * n);
     let many = 0;
     if (even < 42) for (const [x, y] of all) if (deep(x, y, thin) && off(x, y) > 64) { on[y * n + x] = 1; many++; }
+    // parted: a gap is left where two colours of the mark meet, so one of many colours is not a blot
+    if (parted) {
+      const r = Math.max(1, Math.round(n * 0.04)), was = on.slice(), c3 = (i) => [v[i * 4], v[i * 4 + 1], v[i * 4 + 2]];
+      const differ = (i, j) => was[i] && was[j] && Math.hypot(...c3(i).map((c, k) => c - c3(j)[k])) > 88;
+      for (const [x, y] of all) if (x >= r && y >= r && x < n - r && y < n - r && (differ(y * n + x - r, y * n + x + r) || differ((y - r) * n + x, (y + r) * n + x))) on[y * n + x] = 0;
+    }
     if (many < all.length * 0.025 || many > all.length * 0.72) {
       on.fill(0);
       const gap = (x, y, X, Y) => !solid(X, Y) ? 999 : Math.hypot(...[0, 1, 2].map((c) => v[(y * n + x) * 4 + c] - v[(Y * n + X) * 4 + c]));
@@ -260,7 +266,7 @@ const Formations = (() => {
   // an app's own mark the same way, from its icon
   function signalMark(icon) {
     const x = sheet(), n = 60, cell = FINE / n;
-    for (const [px, py] of mark(icon, FINE / 2, FINE / 2, FINE, n)) x.fillRect(px - cell / 2, py - cell / 2, cell + 0.5, cell + 0.5);
+    for (const [px, py] of mark(icon, FINE / 2, FINE / 2, FINE, n, true)) x.fillRect(px - cell / 2, py - cell / 2, cell + 0.5, cell + 0.5);
     return spread(x.getImageData(0, 0, FINE, FINE).data, 1.3);
   }
 

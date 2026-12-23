@@ -86,7 +86,7 @@ const Made = (() => {
         return await vow.later_better(job);
       } catch (_) { return true; }     // no judge to be had: it ran and it shows something
     };
-    const form = (one) => { one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (host === layer && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
+    const form = (one) => { one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
 
     // a library it needs from npm is got on the person's yes, once; without it, the page is written again to do without
     const agreed = new Set();

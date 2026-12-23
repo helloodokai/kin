@@ -203,5 +203,66 @@ const Formations = (() => {
     return out;
   }
 
-  return { fit, matrix, mark, face, arrow, FACES };
+  // the signal: a picture of what kin is doing that the whole flock becomes, as a solid shape and never an outline. Each
+  // is drawn on a square of 100: ink fills, and a gap is cut out of it where a part must be told from the next
+  const line = (d, w) => ({ d, w }), cut = (d, w) => ({ d, w, cut: true });
+  const disc = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+  const SHAPES = {
+    search: [line(disc(41, 41, 25), 17), line("M66 66 88 88", 19)],
+    globe: [line(disc(50, 50, 43)), cut("M50 4C20 28 20 72 50 96", 5), cut("M50 4C80 28 80 72 50 96", 5), cut("M4 50H96", 5)],
+    page: [line("M46 24C36 15 20 13 6 17V79C20 75 36 77 46 86Z"), line("M54 24C64 15 80 13 94 17V79C80 75 64 77 54 86Z")],
+    screen: [line("M14 14H86Q94 14 94 22V62Q94 70 86 70H14Q6 70 6 62V22Q6 14 14 14Z"), line("M50 70V84", 16), line("M30 86H70", 9)],
+    folder: [line("M6 26Q6 18 14 18H36L45 28H86Q94 28 94 36V76Q94 84 86 84H14Q6 84 6 76Z"), cut("M4 41H96", 5)],
+    pencil: [line("M10 90 17 65 69 13Q75 7 81 13L87 19Q93 25 87 31L35 83Z"), cut("M60 20 80 40", 5), cut("M15 64 36 85", 4)],
+    save: [line("M50 8V50", 19), line("M22 40H78L50 68Z"), line("M12 66V86H88V66", 13)],
+    hammer: [line("M22 14H66Q84 16 90 36L74 34 68 42H22Z"), line("M46 50V92", 17)],
+    sprout: [line("M50 92V46", 10), line("M50 60C22 62 10 46 8 24 34 22 50 34 50 60Z"), line("M52 46C52 22 66 10 92 8 94 34 80 48 52 46Z")],
+    clock: [line(disc(50, 50, 43)), cut("M50 22V52L70 64", 8)],
+    glass: [line("M20 10H80", 11), line("M20 90H80", 11), line("M26 20H74C74 38 56 42 54 50 56 58 74 62 74 80H26C26 62 44 58 46 50 44 42 26 38 26 20Z")],
+    thinking: [line(disc(18, 50, 14)), line(disc(50, 50, 14)), line(disc(82, 50, 14))],
+  };
+  // every picture is made of the same motes at the same density, so each is drawn at the size that gives it the same
+  // ink: a slender one a little larger, a full one a little smaller
+  const INK = 9000, KEEPS = 640, FINE = 120;
+  const chance = (n) => { const x = Math.sin(n * 78.233) * 43758.5453; return x - Math.floor(x); };
+  // places spread evenly over a shape (an image's data, FINE pixels square), each as far from the rest as it can be
+  function spread(px, most) {
+    const inside = [];
+    for (let i = 0; i < FINE * FINE; i++) if (px[i * 4 + 3] > 127) inside.push(i);
+    if (!inside.length) return [];
+    const unit = Math.max(0.6, Math.min(most, Math.sqrt(INK / inside.length))), out = [];
+    let seed = 1;
+    while (out.length < KEEPS) {
+      let best = null, far = -1;
+      for (let k = 0; k < 14; k++) {
+        const at = inside[Math.floor(chance(seed++) * inside.length)], x = at % FINE + chance(seed++), y = Math.floor(at / FINE) + chance(seed++);
+        let near = Infinity;
+        for (const q of out) { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < near) near = d; }
+        if (near > far) { far = near; best = [x, y]; }
+      }
+      out.push(best);
+    }
+    const mx = inside.reduce((n, i) => n + i % FINE, 0) / inside.length, my = inside.reduce((n, i) => n + Math.floor(i / FINE), 0) / inside.length;
+    return out.map(([x, y]) => [(x - mx) * unit, (y - my) * unit]);
+  }
+  const sheet = () => { const c = document.createElement("canvas"); c.width = c.height = FINE; return c.getContext("2d", { willReadFrequently: true }); };
+  function signal(name) {
+    const x = sheet();
+    x.scale(FINE / 100, FINE / 100);
+    x.lineCap = "round"; x.lineJoin = "round";
+    for (const { d, w, cut } of SHAPES[name]) {
+      x.globalCompositeOperation = cut ? "destination-out" : "source-over";
+      x.lineWidth = w || 0;
+      if (w) x.stroke(new Path2D(d)); else x.fill(new Path2D(d));
+    }
+    return spread(x.getImageData(0, 0, FINE, FINE).data, 1.5);
+  }
+  // an app's own mark the same way, from its icon
+  function signalMark(icon) {
+    const x = sheet(), n = 60, cell = FINE / n;
+    for (const [px, py] of mark(icon, FINE / 2, FINE / 2, FINE, n)) x.fillRect(px - cell / 2, py - cell / 2, cell + 0.5, cell + 0.5);
+    return spread(x.getImageData(0, 0, FINE, FINE).data, 1.3);
+  }
+
+  return { fit, matrix, mark, face, arrow, signal, signalMark, FACES };
 })();

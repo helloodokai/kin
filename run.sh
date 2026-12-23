@@ -59,14 +59,17 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
   else echo "without UP=path/to/up, this kin cannot offer a model on this Mac"; fi
   rm -rf "$next/Contents/Resources/ui"     # the page is read from kin's home, so a page change needs no rebuild
   xattr -cr "$next"
-  # signed with the "kin dev" certificate in the login keychain when there is one: macOS then knows a rebuilt kin
-  # as the same app and keeps what was allowed it. Without it, each build is a new app (signed for this Mac only)
-  if security find-certificate -c "kin dev" >/dev/null 2>&1; then
+  # signed as a release is, by a Developer ID in the login keychain when there is one, so macOS knows this kin and a
+  # released one as the same app and keeps what was allowed either; else by the "kin dev" certificate, which keeps it
+  # from one build here to the next. With neither, each build is a new app (signed for this Mac only)
+  by=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)
+  [ -z "$by" ] && security find-certificate -c "kin dev" >/dev/null 2>&1 && by="kin dev"
+  if [ -n "$by" ]; then
     # Kin-vow first: it is the program macOS asks about the screen and the keyboard, so it carries the app's name and
     # certificate (codesign on the app signs only its front door). The helpers keep names of their own, so what was
     # allowed kin is never theirs
-    codesign --force --sign "kin dev" --identifier dev.vow.app.kin "$next/Contents/MacOS/Kin-vow" || exit 1
-    codesign --force --sign "kin dev" "$next" || exit 1
+    codesign --force --sign "$by" --identifier dev.vow.app.kin "$next/Contents/MacOS/Kin-vow" || exit 1
+    codesign --force --sign "$by" "$next" || exit 1
   else
     # as release.sh: Kin-vow and the app say they are the app by its name alone, so what macOS allowed fits Kin-vow
     same='designated => identifier "dev.vow.app.kin"'

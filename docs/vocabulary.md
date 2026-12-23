@@ -42,7 +42,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **screen** | the whole window |
 | **thread** | the line in the top left where kin speaks about the work |
 | **gist** | a few words in the thread on what you are on, only while that is worth a title |
-| **note** | what kin is doing now, after the gist, only while it works |
+| **note** | what kin is doing now, after the gist, only while it works; never blank, and it says how long once a wait grows |
 | **answer** | the one thing in the middle: words, a table, a form, a page |
 | **composer** | where you type, at the bottom |
 | **caret** | the point under the next letter |
@@ -73,6 +73,8 @@ How each works, where it lives in the code and the words we no longer use for it
 | **split** | part of the flock going off on its own |
 | **dash** | the flock going somewhere fast |
 | **moving with the work** | the flock's shape showing what kin is doing |
+| **the signal** | the whole flock becoming a picture of what kin is doing now, with a small knot under it for each step finished |
+| **the beat** | the flock drawing in and opening once, the moment you ask and as each step ends |
 | **leaning** | its thinking shape, taken from your words |
 | **notice / attending** | the flock drawing your eye to something |
 | **pointing** | the flock flying to where something is |

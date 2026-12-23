@@ -12,6 +12,7 @@
 // quick only for a moment when it must be: going somewhere, forming something, starting on work.
 // Working side by side with an app (ADR 0054) it leans on the edge kin shares with it, the seam (its right or its left): a tall soft body with
 // bands rolling along it; a slow light runs along it as it reads there, and it gathers and points at what it means to change.
+// While it works it becomes a picture of what it is doing, one solid soft body, with a knot under it for each step done: the signal.
 // It can also make a formation anywhere on the screen, as dots: a picture in a dot matrix (a pin's icon), a face that
 // shows how it feels, an arrow toward something that needs them. The formation forms, holds a moment and lets go. A state is a wish:
 // the motes drift towards it, each with its own lag; a new home is a place they flow to, the far ones last.
@@ -137,6 +138,14 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let fields = null, filling = -1, f = 0;
   // a formation: the dots it forms on the screen ([[x, y]] in window pixels, from formations.js), and how far it has formed
   let figure = null, g = 0;
+  // the signal: a picture of what kin is doing now that the whole flock becomes, a mote to each place ([[x, y]] from its
+  // middle, in pixels), one full soft body with a loose edge. A slow light passes through it as it works, and under it
+  // gathers a small knot of motes for each step finished. sg is how far it has formed
+  const KNOTS_MOST = 12, PER_KNOT = 7, LOOSE = 0.1;
+  let signal = null, picture = [], finished = 0, hub = 1, sg = 0, foot = 0;
+  // the beat: the whole flock draws in and opens again, once, at the moment something is taken up or finished
+  const BEAT_MS = 700;
+  let beaten = -1e9, beatBy = 0;
   // a sweep: the box it carries away, which way it goes and how long it takes, and how far the flock is the wing
   let wing = null, w = 0;
   // the flock is slow by nature (CALM slows every motion's clock) and quick only when a moment needs it: going
@@ -223,6 +232,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     a = glide("a", a, ring ? 1 : 0, 0.8, dt);
     f = glide("f", f, fields ? 1 : 0, 0.8, dt);
     g = glide("g", g, figure ? 1 : 0, figure ? 1.1 : 0.9, dt);
+    sg = glide("sg", sg, signal && !figure && !ring && !wing && !fields && !seam && !want[7] ? 1 : 0, 0.6, dt);
+    const since = Math.max(0, now - beaten) / BEAT_MS,   // a frame's time can be a little before the key that beat it
+       drawn = since < 1 ? 1 - beatBy * Math.sin(Math.PI * Math.pow(since, 0.6)) : 1;
+    const knots = Math.min(finished, KNOTS_MOST), inKnots = knots * PER_KNOT, tilt = 0.05 * Math.sin(t * 1.3), swellBy = 1 + 0.025 * Math.sin(t * 2.2);
+    const sweepAt = (t * 0.3 % 1) * 3 - 1;   // the light crosses, and rests a while before it comes again
     if (wing) {
       // where the birds really are paces it: the wing waits for a flock still on its way, and what it carries goes
       // where they have passed, never ahead of them
@@ -334,6 +348,24 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
         const rad = U * (10 + 22 * p.r / R) * (0.5 + 0.5 * pull);
         gx += (cx + Math.cos(ra) * rad - gx) * work[5]; gy += (cy + Math.sin(ra) * rad * 0.85 - gy) * work[5];
       }
+      if (drawn !== 1) { gx = cx + (gx - cx) * drawn; gy = cy + (gy - cy) * drawn; }
+      // the signal: each mote to its place in the picture, a few loose about its edge, the whole of it leaning and
+      // breathing a little; and those of the steps finished in their knots under it
+      const knot = i < inKnots;
+      if (sg > 0.001) {
+        let ex, ey;
+        if (knot) {
+          const n = Math.floor(i / PER_KNOT), r = 2.6 * Math.sqrt((i % PER_KNOT + 0.5) / PER_KNOT), th = i * 2.39996 + t * 0.4;
+          ex = (n - (knots - 1) / 2) * 13 * hub + Math.cos(th) * r; ey = foot + 20 * hub + Math.sin(th) * r;
+        } else {
+          const [qx, qy] = picture[i % picture.length], stray = p.s < LOOSE ? 6 + 90 * (LOOSE - p.s) : 0, th = p.a + t * 0.25;
+          const x = qx * swellBy, y = qy * swellBy;
+          ex = x - y * tilt + Math.cos(th) * stray * hub + 0.7 * Math.sin(t * 0.9 + p.s * 40);
+          ey = y + x * tilt + Math.sin(th) * stray * hub + 0.7 * Math.cos(t * 0.8 + p.s * 31);
+          lit = Math.max(lit, sg * Math.exp(-Math.pow(((qx + qy * 0.4) / (75 * hub) - sweepAt) / 0.32, 2)));
+        }
+        gx += (cx + ex * dpr - gx) * sg; gy += (cy + ey * dpr - gy) * sg;
+      }
       // attending: a full, soft flock flowing round the edge of the thing, far enough out that it never covers it, deepest in its middle
       if (a > 0.001 && ring) {
         const q = ((t - ring.t) * 0.16 + 0.09 * p.u + 0.02 * p.s) % 1 + 1, off = 18 + 22 * (p.r / R) * (0.55 + 0.45 * (1 - Math.abs(p.u)));
@@ -389,7 +421,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       if (Number.isNaN(p.x)) { p.x = gx; p.y = gy; }
       // a soft spring, in small even steps, and never faster than a calm glide
       // the bank is held firmly while it shows, so it reads plainly as the mark
-      const pull = (0.012 + 0.02 * p.s) * (1 + 2.5 * hurry) * (1 + 3 * quick) * (1 + 5 * fe * fe), n = Math.ceil(step), h = step / n;
+      const pull = (0.012 + 0.02 * p.s) * (1 + 2.5 * hurry) * (1 + 3 * quick) * (1 + 5 * fe * fe) * (1 + 1.8 * sg), n = Math.ceil(step), h = step / n;
       for (let j = 0; j < n; j++) {
         // a dash is damped harder, so the flock lands where it was going rather than swinging past it
         const damp = Math.pow(0.9 - 0.18 * quick, h);
@@ -403,7 +435,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       p.lend = (p.lend ?? 1) + ((p.s < lent ? 0 : 1) - (p.lend ?? 1)) * ease(0.06);
       p.al = p.lend * Math.min(1, (0.55 + 0.4 * (1 - p.r / R)) * (1 - 0.92 * o * Math.pow(Math.abs(u), 1.6)) * (1 - 0.25 * d) * (1 + 0.5 * a) * (1 + 0.8 * lit) * mine);
     }
-    const blurPx = (1 - 0.85 * g) * (1 - 0.85 * fe) * (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * Math.max(work[4], work[6])) * (1 - 0.6 * f) * (1 + 0.25 * ed) * D / 3;
+    const blurPx = (1 - 0.5 * sg) * (1 - 0.85 * g) * (1 - 0.85 * fe) * (2.5 + 6 * k + 6 * work[5] + 4 * d - 2.5 * o + 2 * b * (1 - o)) * (1 - 0.2 * a) * (1 - 0.75 * Math.max(work[4], work[6])) * (1 - 0.6 * f) * (1 + 0.25 * ed) * D / 3;
     // where the flock's shape would reach past the window, it is drawn in: scaled about its middle and moved, both eased
     // not during a dash: its shape is still changing on the way, and fitting to that would swing it about as it lands
     if (Number.isFinite(x0) && quick < 0.05) {
@@ -449,9 +481,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     for (let i = 0; i < motes.length; i++) {
       const p = motes[i];
       if (tint) lctx.fillStyle = leads(i) ? tint : ink;
-      lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * Math.max(g, 0.7 * w, 0.7 * lime));
+      lctx.globalAlpha = p.al * (p.dn + (1 - p.dn) * Math.max(g, 0.7 * w, 0.7 * lime, 0.6 * sg));
       lctx.beginPath();
-      lctx.arc(p.x - dox, p.y - doy, (p.size + (1.15 - p.size) * g) * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], work[6], a)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
+      lctx.arc(p.x - dox, p.y - doy, (p.size + (1.15 - p.size) * g) * D * (0.72 + 0.28 * Math.max(o, work[2], work[4], work[6], a, sg)) * (1 - 0.3 * o) * (1 + 0.4 * d), 0, Math.PI * 2);
       lctx.fill();
     }
     // a soft body under faint sharp motes: more blur while thinking, clearer while speaking
@@ -461,7 +493,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     last = [dox, doy, L];
     soften(layer, blurPx, dox, doy);
     // in the lattice each mote shows clearly: a full sheet of soft points
-    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] + 0.3 * Math.max(work[4], work[6]) + 0.3 * g + 0.4 * lime) * (1 - 0.35 * d);
+    ctx.globalAlpha = (0.5 + 0.2 * o + 0.1 * a + 0.14 * work[2] * (1 - sg) + 0.3 * Math.max(work[4], work[6]) + 0.3 * g + 0.4 * sg + 0.4 * lime) * (1 - 0.35 * d);
     ctx.drawImage(layer, dox, doy);
     if (alive) requestAnimationFrame(draw);
   }
@@ -593,6 +625,15 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       homeX = (l + r) / 2; homeY = (tp + bt) / 2; rush();
     },
     forming() { return !!figure; },
+    // become a picture of what kin is doing now ([[x, y]] from the flock's middle, in pixels) with a knot under it for each
+    // step finished, or none (null). size is how big it is drawn, 1 being whole
+    signal(places, done = 0, size = 1) {
+      signal = places && places.length ? places : null;
+      if (!signal) return;
+      picture = signal; finished = done; hub = size; foot = Math.max(...picture.map((q) => q[1])); rush();
+    },
+    // draw in and open again, once: something was taken up (by about 0.4) or finished (less)
+    beat(by = 0.4) { beaten = performance.now(); beatBy = by; hurry = 1; quick = Math.max(quick, 0.5); },
     // carry a box of words away: the flock spreads into a wing as tall as it and passes over it once, from the side
     // it is nearer, in about ms; onto(x, way) hears each frame how far it has passed, over() that it is done. Then it
     // lifts off to [x, y]

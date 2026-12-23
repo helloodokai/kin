@@ -78,13 +78,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let lt = Math.random() * 1000, tempo = 1, pace = 1;
   // a feeling's shape: how much the ribbon bends and how wide it is, eased toward what the feeling wants
   let bendMood = 1, wideMood = 1, bendWant = 1, wideWant = 1;
-  // kin's mark: the turn, the moment a flock banks, which kin's own flock forms as it opens. One curved stroke rising
+  // kin's mark: the bank, the moment a flock banks, which kin's own flock forms as it opens. One curved stroke rising
   // left to right, full in the middle and fine at both ends, each mote its own place across it so it reads as a
   // flock and not a line. It breathes a little while it holds. grow is how far it has opened out, 0 to 1. Gives a
   // place relative to the flock's middle
   const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
   const bend = (t) => { const m = 1 - t; return [2 * m * t * 0.38 + t * t * 0.82 - 0.4, m * m * 0.37 - 2 * m * t * 0.37 + t * t * 0.17]; };
-  function theTurn(i, t, grow) {
+  function theBank(i, t, grow) {
     const L = U * 170 * grow, along = hash(i + 0.5), [x0, y0] = bend(Math.max(0, along - 0.01)), [x1, y1] = bend(Math.min(1, along + 0.01));
     const len = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
     // across the stroke: most near its middle line, fewer at its edges, as a bank of birds is densest in its core
@@ -120,12 +120,12 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // the settings are open, and remembering
   const work = [0, 0, 0, 0, 0, 0, 0];
   let want = WANT.resting, k = 0, o = 0, d = 0, a = 0, ring = null;
-  // how far the flock is the turn: all of it as kin opens, growing out from small; after a moment it loosens into
+  // how far the flock is the bank: all of it as kin opens, growing out from small; after a moment it loosens into
   // the murmuration, and sooner should kin be asked to do anything first
   // only kin's own flock opens as the mark; the small ones (offshoots, the perch's) are just flock
   let fe = mark ? 1 : 0;
   const born = performance.now(), MARK_MS = 4600;
-  // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the Shoal has parted
+  // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the flock has parted
   let fields = null, filling = -1, f = 0;
   // a formation: the dots it forms on the screen ([[x, y]] in window pixels, from formations.js), and how far it has formed
   let figure = null, g = 0;
@@ -234,7 +234,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       // so each action's own shape forms close by and quickly, not from the ribbon's far ends
       const [mx, my] = murm(p, 0.15 + 0.15 * b), inn = 1 - 0.6 * busy;
       let rx = cx + mx * inn * SPREAD, ry = cy + my * inn * SPREAD;
-      if (fe > 0.001) { const [qx, qy] = theTurn(i, t, grow); rx += (cx + qx - rx) * fe; ry += (cy + qy - ry) * fe; }
+      if (fe > 0.001) { const [qx, qy] = theBank(i, t, grow); rx += (cx + qx - rx) * fe; ry += (cy + qy - ry) * fe; }
       // thinking: its own shape, the body slowly folding and reshaping, lobes swelling and passing round it the way
       // the question leans, the inside turning faster than the edge, the whole bending a little so it is never an oval
       const th = p.a + turn * (0.5 - 0.14 * p.r) + 0.3 * Math.sin(t * 0.8 + p.s * 6), sh = t * 0.35;
@@ -310,7 +310,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
         const ex = cx + (qx - hx) * dpr + 0.35 * dpr * Math.sin(t * 0.7 + p.s * 40), ey = cy + (qy - hy) * dpr + 0.35 * dpr * Math.cos(t * 0.6 + p.s * 31);
         gx += (ex - gx) * g; gy += (ey - gy) * g;
       }
-      // tending a form: the Shoal parts into faint lines of motes, one drifting just under each field, the one
+      // tending a form: the flock parts into faint lines of motes, one drifting just under each field, the one
       // being filled a little fuller
       let mine = 1;
       if (f > 0.001 && fields) {
@@ -328,7 +328,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       gx = held.mx + (gx - held.mx) * held.s + held.dx; gy = held.my + (gy - held.my) * held.s + held.dy;
       if (Number.isNaN(p.x)) { p.x = gx; p.y = gy; }
       // a soft spring, in small even steps, and never faster than a calm glide
-      // the turn is held firmly while it shows, so it reads plainly as the mark
+      // the bank is held firmly while it shows, so it reads plainly as the mark
       const pull = (0.012 + 0.02 * p.s) * (1 + 2.5 * hurry) * (1 + 3 * quick) * (1 + 5 * fe * fe), n = Math.ceil(step), h = step / n;
       for (let j = 0; j < n; j++) {
         // a dash is damped harder, so the flock lands where it was going rather than swinging past it

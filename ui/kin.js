@@ -1489,13 +1489,13 @@ const PLACES = {
   pins: () => pinsEl, cues: () => cuesEl, settings: () => document.getElementById("cog"),
   voice: () => document.getElementById("voice"), box: () => document.getElementById("composer"),
   thread: () => document.getElementById("thread"), observations: () => document.getElementById("footprints"),
-  shelf: () => document.getElementById("shapes"),
+  shelf: () => document.getElementById("nine"),
 };
 const PLACE_WORDS = { pin: "pins", pinned: "pins", cue: "cues", mind: "cues", setting: "settings", cog: "settings",
   gear: "settings", preferences: "settings", mic: "voice", microphone: "voice", audio: "voice", talk: "voice", speak: "voice",
   type: "box", write: "box", ask: "box", composer: "box", conversation: "thread", gist: "thread",
   observation: "observations", observed: "observations", noticed: "observations", footprints: "observations", footprint: "observations",
-  apps: "shelf", shapes: "shelf" };
+  apps: "shelf" };
 const QUIET_WORDS = new Set(["my", "the", "a", "an", "is", "where", "show", "me", "pin", "pins", "cue", "cues", "of", "for", "in", "on", "that", "this", "one"]);
 const wordsOf = (s) => String(s || "").toLowerCase().split(/[^a-z0-9°]+/).filter(Boolean);
 function placeOf(said) {
@@ -1880,10 +1880,16 @@ async function openApp(id) {
   const gone = () => present([{ type: "say", text: "I can't open that one." }]);
   try { const none = await draw({ type: "show", kind: "html", doc: id }); if (none || Made.front() !== id) gone(); } catch (_) { gone(); }
 }
-Shelf.on(openApp);
+// one run where it stands on the shelf, only to have its picture taken
+Shelf.on(openApp, async (id) => {
+  const doc = JSON.parse((await vow.read_doc(id)) || "null"), data = JSON.parse(doc.body);
+  const f = Blocks.app(data, id, await vow.app_data(id), await Page.libs(String(data.html)), "still");
+  f.scene = Made.isScene(String(data.html));
+  return f;
+});
 addEventListener("shelved", () => { if (Shelf.open) { Observed.close(); outOfMind(); aside(); } });
 // an app opened may be a new one; closed, it goes back among the others
-addEventListener("front", () => { Shelf.close(); Shelf.load(); if (!Made.front()) Shelf.stir(); });
+addEventListener("front", () => { Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
 addEventListener("observing", () => { if (Observed.open) Shelf.close(); outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
 
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
@@ -1897,8 +1903,9 @@ function aside(drift = false) {
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
+  if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
   if (inFront()) return kin.to(innerWidth * 0.74, innerHeight - 52);   // in the strip an app leaves free, off what it shows
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #shapes, body.shelved #shelf .name, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));

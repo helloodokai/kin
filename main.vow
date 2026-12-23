@@ -175,10 +175,10 @@ pub fn observations() -> str uses Db {
     return got;
 }
 
-// the shelf (ADR 0060): the apps kin has made for them, newest first: [{id, title, at}]
+// the shelf (ADR 0060): the apps kin has made for them, newest first: [{id, title}]
 pub fn apps() -> str uses Db {
     let d = open();
-    let got = db_query(d, "SELECT id, coalesce(nullif(json_extract(body, '$.title'), ''), 'An app') AS title, at FROM docs WHERE kind = 'app' AND json_valid(body) ORDER BY id DESC", list(str));
+    let got = db_query(d, "SELECT id, coalesce(nullif(json_extract(body, '$.title'), ''), 'An app') AS title FROM docs WHERE kind = 'app' AND json_valid(body) ORDER BY id DESC", list(str));
     db_close(d);
     return got;
 }
@@ -6718,8 +6718,33 @@ pub fn app_notice(app: i64, words: str) -> bool uses Db, Clock, Notify {
     return may and notify(title, clip(words, 240));
 }
 
-// the page as the person sees it, for the maker to look at (a JPEG, base64); "" where there is no picture to have
-pub fn seen_now() -> str uses Ui, Alloc { return base64_encode(page_picture(1280)); }
+// the page as the person sees it, `wide` pixels across, for the maker to look at and for the shelf (a JPEG, base64); ""
+// where there is no picture to have
+pub fn seen_now(wide: i64) -> str uses Ui, Alloc { return base64_encode(page_picture(if wide < 320 { 320 } else if wide > 6000 { 6000 } else { wide })); }
+
+// an app's picture on the shelf, the last one taken (a JPEG, base64), or ""
+pub fn app_picture(app: i64) -> str uses Db {
+    let d = open();
+    let got = db_query(d, "SELECT body FROM docs WHERE kind = 'still' AND of = ? ORDER BY id DESC LIMIT 1", list_of([f"{app}"]));
+    db_close(d);
+    return json_str(got, "0.body", "");
+}
+
+// a new picture of an app takes the place of the one before
+pub fn picture_app(app: i64, picture: str) -> bool uses Db {
+    if picture == "" or picture.len > STILL_MAX { return false; }
+    let d = open();
+    let is_app = json_str(get_doc(d, app), "kind", "") == "app";
+    if is_app {
+        db_exec(d, "DELETE FROM docs WHERE kind = 'still' AND of = ?", list_of([f"{app}"]));
+        db_exec(d, "INSERT INTO docs(kind, body, of) VALUES ('still', ?, ?)", list_of([picture, f"{app}"]));
+        // an app gone for good takes its picture with it
+        db_exec(d, "DELETE FROM docs WHERE kind = 'still' AND of NOT IN (SELECT id FROM docs) AND of NOT IN (SELECT doc FROM versions)", list(str));
+    }
+    db_close(d);
+    return is_app;
+}
+const STILL_MAX: i64 = 400000;
 
 // a page that was run goes back to the maker with what it reported, or else with a picture of it (a JPEG, base64);
 // the job its answer comes in, 0 when it was not made this way

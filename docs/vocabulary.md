@@ -135,7 +135,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **sheet, scene** | an app standing in the middle of the screen; an app with the whole window |
 | **library** | code from npm a page needs, got once on your yes and kept |
 | **app** | what it made; it can keep its own data |
-| **the shelf** | where the apps kin made are kept; opens from **the shapes**, the icon in the middle of the top edge |
+| **the shelf** | where the apps kin made are kept, each a picture of itself; opens from **the nine**, the motes in the middle of the top edge |
 | **in front** | an open app: everything but your line goes behind it until you close it |
 | **shared things** | an app reading and keeping your things through kin |
 | **lend / lent** | kin letting one app use what kin can use (the microphone, the camera, a site), on your yes |

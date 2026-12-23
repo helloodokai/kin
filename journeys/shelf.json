@@ -3,19 +3,20 @@
   {
    "js": "1",
    "page": [
-    "!document.getElementById('shapes').classList.contains('some')",
-    "getComputedStyle(document.getElementById('shapes')).opacity === '0'"
+    "!document.getElementById('nine').classList.contains('some')",
+    "getComputedStyle(document.getElementById('nine')).opacity === '0'"
    ],
    "proves": "ADR 0060: with no apps there is no icon"
   },
   {
-   "js": "await vow.put('app', JSON.stringify({title:'Tea timer', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Tea timer here</h2></body></html>'}));await vow.put('app', JSON.stringify({title:'Dot ocean', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Dot ocean here</h2></body></html>'}));await vow.put('app', JSON.stringify({title:'Tip splitter', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Tip splitter here</h2></body></html>'}));await Shelf.load();",
+   "js": "await vow.put('app', JSON.stringify({title:'Tea timer', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Tea timer here</h2></body></html>'}));await vow.put('app', JSON.stringify({title:'Dot ocean', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Dot ocean here</h2></body></html>'}));await vow.put('app', JSON.stringify({title:'Tip splitter', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Tip splitter here</h2></body></html>'}));{const c=document.createElement('canvas');c.width=480;c.height=300;const x=c.getContext('2d');x.fillStyle='#062a3a';x.fillRect(0,0,480,300);x.fillStyle='#7ee';for(let i=0;i<200;i++)x.fillRect((i*37)%480,(i*61)%300,4,4);const top=JSON.parse(await vow.apps())[0].id;window.kept=[await vow.picture_app(top,c.toDataURL('image/jpeg').split(',')[1]),await vow.picture_app(999999,'x')].join()}await Shelf.load();",
    "page": [
-    "document.getElementById('shapes').classList.contains('some')"
+    "document.getElementById('nine').classList.contains('some')",
+    "window.kept === 'true,false'"
    ]
   },
   {
-   "tap": "#shapes",
+   "tap": "#nine",
    "page": [
     "document.body.classList.contains('shelved')"
    ],
@@ -26,18 +27,20 @@
    "screen": [
     "Tea timer",
     "Dot ocean",
-    "Tip splitter",
-    "today"
+    "Tip splitter"
    ],
    "page": [
-    "document.querySelector('#shelf .name span').textContent === 'Tip splitter'",
-    "document.getElementById('shapes').getAttribute('aria-expanded') === 'true'",
-    "Math.abs(document.getElementById('shapes').getBoundingClientRect().left + 13 - innerWidth / 2) < 1"
+    "document.querySelector('#shelf .said').textContent === 'Tip splitter'",
+    "document.getElementById('nine').getAttribute('aria-expanded') === 'true'",
+    "Math.abs(document.getElementById('nine').getBoundingClientRect().left + 16 - innerWidth / 2) < 1",
+    "document.getElementById('nine').getBoundingClientRect().top >= 32",
+    "document.querySelectorAll('#shelf .pic img').length === 1",
+    "new Set([...document.querySelectorAll('#shelf .one')].map(o => o.getBoundingClientRect().top)).size === 1"
    ],
-   "see": "three names under the shapes, no box"
+   "see": "three apps side by side under the nine motes, the first with its picture, no box"
   },
   {
-   "js": "[...document.querySelectorAll('#shelf .row')].find(r => r.textContent.includes('Dot ocean')).querySelector('.x').click();",
+   "js": "[...document.querySelectorAll('#shelf .one')].find(r => r.textContent.includes('Dot ocean')).querySelector('.x').click();",
    "page": [
     "document.querySelector('#shelf .back').textContent === 'Put Dot ocean back'"
    ]
@@ -58,7 +61,7 @@
     "SELECT count(*) = 3 FROM docs WHERE kind = 'app'"
    ],
    "page": [
-    "[...document.querySelectorAll('#shelf .name span')].map(n => n.textContent).join() === 'Tip splitter,Dot ocean,Tea timer'"
+    "[...document.querySelectorAll('#shelf .said')].map(n => n.textContent).join() === 'Tip splitter,Dot ocean,Tea timer'"
    ],
    "proves": "and put back where it was"
   },
@@ -73,7 +76,7 @@
    "page": [
     "Made.front() > 0",
     "document.body.classList.contains('app')",
-    "getComputedStyle(document.getElementById('shapes')).opacity === '0'"
+    "getComputedStyle(document.getElementById('nine')).opacity === '0'"
    ],
    "store": [
     "SELECT count(*) = 0 FROM docs WHERE kind = 'trail'"
@@ -88,11 +91,11 @@
    "wait": 1.5,
    "page": [
     "Made.front() === 0",
-    "Number(getComputedStyle(document.getElementById('shapes')).opacity) > .3"
+    "Number(getComputedStyle(document.getElementById('nine')).opacity) > .3"
    ]
   },
   {
-   "tap": "#shapes"
+   "tap": "#nine"
   },
   {
    "wait": 1
@@ -104,7 +107,7 @@
    ]
   },
   {
-   "tap": "#shapes"
+   "tap": "#nine"
   },
   {
    "tap": "#footprints",
@@ -115,11 +118,24 @@
    "proves": "one or the other, never both"
   },
   {
-   "tap": "#shapes",
+   "tap": "#nine",
    "page": [
     "document.body.classList.contains('shelved')",
     "!document.body.classList.contains('observing')"
    ]
+  },
+  {
+   "js": "for (let i=0;i<30;i++) await vow.put('app', JSON.stringify({title:'App '+i, looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>'+i+'</h2></body></html>'}));await Shelf.load();"
+  },
+  {
+   "wait": 1.5,
+   "js": "document.getElementById('shelf').scrollTop=400;",
+   "page": [
+    "document.getElementById('shelf').scrollTop === 400",
+    "document.querySelectorAll('#shelf .one').length === 33"
+   ],
+   "see": "many apps, scrolled, fading under the nine and above the composer",
+   "proves": "it scrolls"
   }
  ]
 }

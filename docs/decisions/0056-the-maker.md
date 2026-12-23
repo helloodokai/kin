@@ -27,7 +27,9 @@ were sometimes written from memory.
 - **Tools to make with.** `kin.shader` and `kin.world` do the plumbing models get wrong; three.js and D3 come with kin.
   Any other **library** comes from npm on the person's yes, once, and is kept.
 - **Real things are fetched.** A page that would show figures or records of the real world is not made until kin has
-  fetched them, and one that was given data and never reads it goes back.
+  fetched them, and one that was given data and never reads it goes back. The data must be about the very thing shown (a
+  country's row does not say where its capital is), and when the maker looks at its page it checks a few places, dates
+  and names against what it knows, and claims (shortest, best) against what was worked out.
 - **kin's own abilities.** A page can use an ability kin wrote (`kin.use`): compiled Vow, for the heavy work.
 
 ## What a page can never do

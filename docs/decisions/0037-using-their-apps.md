@@ -27,8 +27,11 @@ their Mac, not only a browser: Music, Spotify, Mail, Notes, Finder, Slack.
   and works the Mac app if it is there, its website only if not; and it may not answer before it has worked it, so it
   never answers from memory of a page. Every key goes to the app only once it is in front, and is raised again only if
   something else came in front (`in_front`): raising an app already in front can move its focus out of the field.
-- A task (`is_task`: in stock, under a price, cheapest, compare, track down) or any turn that works an app runs up to
+- A task (`is_task`: in stock, under a price, cheapest, compare, track down, make me a) or any turn that works an app runs up to
   30 steps instead of 7, worked through to the answer: where, the price, a link, and the best one opened.
+- It does not go round in circles: a step that came to just what it came to before in this request is told so
+  (`came_before`), a window that reads as it did before the step is said to (`read_before`), and the fourth time is the
+  last: kin answers with what it has.
 - Looking something up is done freely: going to an address, filling a field for searching (`searches`: Search,
   Find, Filter, "Titles, people, genres"...), opening a result. Anything that sends, posts, deletes, pays or changes
   something is still asked first: a press by `press_changes`, a fill of any other field (a message, a form), keys

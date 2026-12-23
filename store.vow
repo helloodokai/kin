@@ -14,6 +14,8 @@ pub const STORE_VERSION: i64 = 9;
 pub fn store_open(path: str) -> i64 uses Db {
     let db = db_open(path);
     if db < 0 { panic(f"store: cannot open {path}: {db_error(-1)}"); }
+    // written ahead: a long read (the keeper's, an export, someone looking into the file) never keeps kin from saving
+    db_exec(db, "PRAGMA journal_mode = WAL", list(str));
     let v = store_version(db);
     if v < STORE_VERSION { move_store(db, path, v); }
     // a dropped thing can be brought back for 30 days, then it is gone

@@ -45,7 +45,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 KIN = HERE.parent
 sys.path.insert(0, str(KIN / "bench"))
-from doors import Doors   # noqa: E402
+from doors import Doors, copy_store   # noqa: E402
 
 BUILD = HERE / ".build"
 VOWC = os.environ.get("VOWC", "vowc")
@@ -350,7 +350,7 @@ def main():
             page.shot(shot)
             failed += bool(bad)
             if bad and (Path(kin.dir) / "kin.db").exists():   # the store as it was when the step failed, to look into
-                shutil.copy(Path(kin.dir) / "kin.db", run / f"{i:02d}.db")
+                copy_store(Path(kin.dir) / "kin.db", run / f"{i:02d}.db")
             mark = "skip" if i < lo else ("FAIL" if bad else "ok")
             print(f"{mark:4} {i:2} {describe(s)[:90]}", flush=True)
             for b in bad:
@@ -370,7 +370,7 @@ def main():
         page.close()
         for f in ("kin.db", "stderr.txt"):   # kin's store and log stay with the report, to see what it did
             if (Path(kin.dir) / f).exists():
-                shutil.copy(Path(kin.dir) / f, run / f)
+                (copy_store if f == "kin.db" else shutil.copy)(Path(kin.dir) / f, run / f)
         kin.close()
     print(f"{hi - lo + 1 - failed} of {hi - lo + 1} steps held; report: {run / 'report.md'}")
     sys.exit(1 if failed else 0)

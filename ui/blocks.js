@@ -163,6 +163,8 @@ const Blocks = (() => {
     if (!line.trim() || line.replace(PIC, "").trim()) return null;
     return [...line.matchAll(PIC)].map((m) => [m[1], m[2], m[3]]);
   }
+  // an address that is a picture file itself, not a page about one ("/wiki/File:Owl.jpg")
+  const isPicture = (url) => /^[^?#]*\.(?:jpe?g|png|webp|gif|avif)(?:[?#][^\s]*)?[.,;:]*$/i.test(url) && !/\/[^/]*:[^/]*$/.test(url.replace(/[?#].*$/, "").replace(/[.,;:]*$/, ""));
   // the placements, how pictures sit: strip (small, apart, at the foot), moment (the middle for a moment, then the strip),
   // margin (beside the words), lead (wide, above the words)
   const PLACEMENTS = ["strip", "moment", "margin", "lead"];
@@ -176,6 +178,12 @@ const Blocks = (() => {
       else if (m[6] !== undefined) { const b = el("strong"); inline(b, m[6]); parent.append(b); }
       else if (m[7] !== undefined) parent.append(el("code", "", m[7]));
       else if (m[8] !== undefined) { const i = el("em"); inline(i, m[8]); parent.append(i); }
+      else if (isPicture(m[4] || m[5])) {
+        // the address of a picture file, written as a link or bare, is the picture
+        const [, url, after] = /^(.*?)([.,;:]*)$/.exec(m[4] || m[5]);
+        if (m[3]) parent.append(m[3]);
+        parent.append(picture(m[3] || "", url), after);
+      }
       else parent.append(link(m[3] || site(m[5]), m[4] || m[5]));
       at = re.lastIndex;
     }
@@ -251,12 +259,31 @@ const Blocks = (() => {
     return img;
   }
 
-  // where a picture comes from: photo:ID is a photo the person gave kin, kept in its store; anything else kin fetches
-  async function source(url) {
+  // where a picture comes from: photo:ID is a photo the person gave kin, kept in its store; anything else kin fetches.
+  // An answer is drawn again and again as it is said, so each address is asked for once and that answer shared; one
+  // that could not be had is asked for anew a minute later
+  const asked = new Map();
+  function source(url) {
+    if (!asked.has(url)) {
+      const got = sourced(url);
+      asked.set(url, got);
+      got.catch(() => "").then((src) => setTimeout(() => asked.delete(url), src ? 5000 : 60000));
+    }
+    return asked.get(url);
+  }
+  async function sourced(url) {
     const id = (String(url).match(/^photo:(\d+)$/) || [])[1];
-    if (!id) return vow.image(url);
-    const doc = JSON.parse((await vow.read_doc(Number(id))) || "null");
-    return doc && doc.kind === "photo" ? `data:image/jpeg;base64,${doc.body}` : "";
+    if (id) {
+      const doc = JSON.parse((await vow.read_doc(Number(id))) || "null");
+      return doc && doc.kind === "photo" ? `data:image/jpeg;base64,${doc.body}` : "";
+    }
+    // a site asked too much at once says so: asked again a little later each time, then let go
+    for (const wait of [2, 5, 10, 0]) {
+      const src = await vow.image(url);
+      if (src !== "later") return src;
+      if (wait) await new Promise((r) => setTimeout(r, wait * 1000));
+    }
+    return "";
   }
 
   const site = (url) => { try { return new window.URL(url).hostname.replace(/^www\./, ""); } catch (_) { return url; } };

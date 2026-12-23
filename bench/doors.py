@@ -1,5 +1,5 @@
 """Talk to kin's doors the way the app page does: `vowc run main.vow --mcp` on stdio, one call at a time."""
-import json, os, queue, shutil, subprocess, tempfile, threading
+import json, os, queue, shutil, sqlite3, subprocess, tempfile, threading
 import spend
 from pathlib import Path
 
@@ -38,6 +38,14 @@ def kin_model_name():
     return "subq-savant-1.4" if subq() else os.environ.get("VOW_MODEL", "openai:gpt-6.2-sol")
 
 
+def copy_store(store, to):
+    """a store copied whole: its newest saves may still be in the file beside it (-wal), which a plain copy leaves"""
+    one, two = sqlite3.connect(store), sqlite3.connect(to)
+    with one, two:
+        one.backup(two)
+    one.close(); two.close()
+
+
 class Doors:
     """A fresh copy of kin (its own empty store) with its doors served over MCP."""
 
@@ -46,7 +54,7 @@ class Doors:
         self.grower = None
         self.answered = None    # told when an answer is done, for a stand-in model that settles only then
         if store:   # start from this store (a copy), not an empty one
-            shutil.copy(store, self.dir / "kin.db")
+            copy_store(store, self.dir / "kin.db")
         for f in (f for f in KIN.glob("*.vow") if f.is_file()):
             shutil.copy(f, self.dir)
         shutil.copy(KIN / "vow.policy", self.dir)

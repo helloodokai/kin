@@ -206,19 +206,31 @@ const working = () => document.body.classList.contains("busy");
 // the voice asks kin as the composer does, and hears back what was shown
 Voice.ask = (text) => {
   if (document.body.classList.contains("busy")) throw new Error("I am in the middle of something; ask again when I have answered");
-  return go({ text });
+  // said from another app, kin is told which window is in front of them, and looks at it if it needs to
+  return elsewhere && !withApp
+    ? vow.talking_from().catch(() => "").then((from) => go({ text, talking_from: from }))
+    : go({ text });
 };
+// the perch shows the call too, and can start and end it: this window holds it, open or hidden
+const voiceSaid = (state, why = "") => vow.voice_is(state, why).catch(() => {});
+voiceSaid("off");
+async function talk(on) {
+  if (!on) return Voice.stop();
+  try { await Voice.start(); }
+  catch (e) { const why = String(e && e.message || e); voiceSaid("off", why); throw e; }
+}
 const voiceEl = document.getElementById("voice");
 Voice.on((state) => {
   document.body.dataset.voice = state;
   voiceEl.setAttribute("aria-pressed", String(state !== "off"));
   micShows(state);
+  voiceSaid(state);
   if (document.body.classList.contains("busy")) return;     // kin's own turn moves the cloud meanwhile
   kin.set({ starting: "stirring", listening: "idle", hearing: "stirring", speaking: "speaking", off: "resting" }[state] || "resting");
 });
 voiceEl.addEventListener("click", async () => {
-  if (Voice.live) { Voice.stop(); composing.focus({ preventScroll: true }); return; }
-  try { await Voice.start(); }
+  if (Voice.live) { talk(false); composing.focus({ preventScroll: true }); return; }
+  try { await talk(true); }
   catch (e) { stage.replaceChildren(Blocks.say({ text: String(e && e.message || e) })); }
 });
 
@@ -1208,6 +1220,7 @@ vow.on((text) => {
   try { m = JSON.parse(text); } catch (_) { return; }
   if (m.watched !== undefined) return looked(m);
   if (m.stopped) return void stopWork();
+  if (m.voice !== undefined) return void talk(m.voice).catch(() => {});   // from the perch, which says why it did not start
   if (m.job === undefined) return;
   news.set(m.job, { ...news.get(m.job), ...m });
   for (const w of [...waiters]) w(m);

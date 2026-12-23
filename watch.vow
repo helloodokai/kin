@@ -213,11 +213,13 @@ pub fn perch_state(st: str, now: str) -> str uses Alloc
   example json_str(perch_state("{\"until\": \"2026-12-19 14:00:00\"}", "2026-12-19 13:00:00"), "until", "") == "14:00"
   example json_str(perch_state("{\"until\": \"9999\"}", "2026-12-19 13:00:00"), "until", "x") == ""
   example json_str(perch_state("{\"doing\": \"reading\", \"app\": \"Safari\"}", "2026-12-19 13:00:00"), "doing", "") == "reading"
+  example json_str(perch_state("{\"voice\": \"hearing\"}", "2026-12-19 13:00:00"), "voice", "") == "hearing"
+  example json_str(perch_state("{}", "2026-12-19 13:00:00"), "voice", "") == "off"
 {
     let p = paused(st, now);
     let until = json_str(st, "until", "");
     let shown = if p and until.len >= 16 { until[11..16] } else { "" };
     let watching = not p and not json_bool(st, "blind", false);
     let offer = if offer_standing(st, clock_secs(now)) != "" { json_str(st, "offer", "") } else { "" };
-    return f"{{\"offer\": {json_quote(offer)}, \"watching\": {if watching { "true" } else { "false" }}, \"paused\": {if p { "true" } else { "false" }}, \"until\": {json_quote(shown)}, \"blind\": {if json_bool(st, "blind", false) { "true" } else { "false" }}, \"doing\": {json_quote(json_str(st, "doing", ""))}, \"app\": {json_quote(json_str(st, "app", ""))}}}";
+    return f"{{\"voice\": {json_quote(json_str(st, "voice", "off"))}, \"voice_why\": {json_quote(json_str(st, "voice_why", ""))}, \"offer\": {json_quote(offer)}, \"watching\": {if watching { "true" } else { "false" }}, \"paused\": {if p { "true" } else { "false" }}, \"until\": {json_quote(shown)}, \"blind\": {if json_bool(st, "blind", false) { "true" } else { "false" }}, \"doing\": {json_quote(json_str(st, "doing", ""))}, \"app\": {json_quote(json_str(st, "app", ""))}}}";
 }

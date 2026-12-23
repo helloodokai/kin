@@ -28,7 +28,9 @@ How each works, where it lives in the code and the words we no longer use for it
 | **thread**, **conversation**, **turn** | the line in the top left; what kin has in mind while you stay on a subject, never shown; one exchange in it |
 | **gist**, **note** | what this is about; what kin is doing right now |
 | **ask**, **request** | kin asks you; you ask kin |
+| **gathered**, **folder** | things kin keeps, laid out again; files on your Mac, read when you ask |
 | **ways**, **placement** | how to save an answer; where its pictures sit |
+| **layout**, **parts** | how one answer is set out; the kinds of thing kin can draw |
 | **record**, **evidence** | everything kin did; what one reply is checked against |
 | **reminder**, **timed ask** | kin tells you something at a time; kin does something at a time |
 
@@ -53,6 +55,8 @@ How each works, where it lives in the code and the words we no longer use for it
 | **clear** | you sending the answer away: the cross, or Esc |
 | **widen / narrow** | the screen growing only as far as it needs, and going back |
 | **spread** | a few things side by side for one task |
+| **layout** | how an answer's parts are set out: a column, two or three side by side, a board, or one main part |
+| **part** | one named piece of a laid out answer |
 | **the whole screen** | one thing given the full window while it needs it |
 | **surface** | the room taking on an app's shade when the app fills the screen |
 
@@ -166,6 +170,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **thing** | something of yours: list, note, person, place, event, money, saved |
 | **link** | how two things belong together: an event with a person |
 | **photo** | a picture you gave kin |
+| **folder** | kin reading what is in a folder on your Mac, when you ask; it only reads, and keeps none of it |
 | **message** | an email dropped on kin |
 | **earlier copy** | a thing as it was before a change |
 | **undo** | putting it back |
@@ -261,6 +266,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **spend** | the tokens and money a test run used |
 | **grower** | the helper that compiles and runs abilities |
 | **player, printer** | the helpers that play films and make PDFs |
+| **reader** | the helper that reads your folders |
 | **release** | a Kin.app published for everyone |
 
 Words only the code needs are in [vocabulary-in-code.md](vocabulary-in-code.md) alone: action as words, Firecrawl,

@@ -131,7 +131,7 @@ async function go(input, picture = "", before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying); }, () => !liveEl && (giveWay() || performance.now() - began > AWAY_AFTER));
+        const back = await hear(last.jobs, (m) => { if (m.saying && !before.length) speakLive(m.saying, m.layout); }, () => !liveEl && (giveWay() || performance.now() - began > AWAY_AFTER));
         if (!back) {
           const id = Number(await vow.send_away());
           if (id) { away(id, last); blocks = []; break; }
@@ -210,7 +210,10 @@ async function present(blocks, asked = "", picture = "") {
   stage.classList.remove("out");
   if (!live) stage.classList.add("in");
   if (live) for (const n of nodes) if (n instanceof Element) Blocks.keep([live, strip], n);
+  const were = live ? partsAt() : [];
+  roomFor(nodes);
   stage.replaceChildren(...nodes);
+  settleParts(were);
   for (const w of stage.querySelectorAll(".ways")) waysSeen.observe(w);
   settle();
   stage.getBoundingClientRect();          // let the start state apply before fading in
@@ -1080,10 +1083,36 @@ function hear(jobs, onPiece = () => {}, stop = () => false) {
   });
 }
 
+// the room an answer takes (ADR 0053): a column of words, or as much more as what is in it can use. style.css keeps it
+// between the cues and the pins, in the middle of the window and off it only as far as it must be
+function roomFor(nodes) {
+  const wide = nodes.filter((n) => n instanceof Element).flatMap((n) => [n, ...n.querySelectorAll(".wide")]).map((n) => Number(n.dataset.room) || 0);
+  centreEl.style.setProperty("--room", `${Math.max(640, ...wide)}px`);
+}
+// where the edges end: the cues' faces on the left, the pins on the right with the words of any held open
+function edges() {
+  const seen = (els) => [...els].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  const left = seen(document.querySelectorAll("#cues .at.on .face")).map((r) => r.right);
+  const right = seen(document.querySelectorAll("#pins .pin.on:not(.going) .face, #pins .pin.on.held .words, #pins .pin.on.done .words")).map((r) => innerWidth - r.left);
+  document.body.style.setProperty("--edge-l", `${Math.round(Math.max(24, ...left) + 32)}px`);
+  document.body.style.setProperty("--edge-r", `${Math.round(Math.max(24, ...right) + 32)}px`);
+}
+addEventListener("resize", edges);
+for (const e of ["cues", "pins"]) new MutationObserver(edges).observe(document.getElementById(e), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
+// the parts of a laid out answer glide to their places once all are here and it is plain how many there are
+const partsAt = () => [...stage.querySelectorAll(".laid .part")].map((e) => e.getBoundingClientRect());
+function settleParts(were) {
+  stage.querySelectorAll(".laid .part").forEach((e, i) => {
+    if (!were[i]) return;
+    const now = e.getBoundingClientRect(), x = were[i].left - now.left, y = were[i].top - now.top;
+    if (Math.abs(x) + Math.abs(y) > 1) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, .7, .2, 1)" });
+  });
+}
+
 // an answer forming in the middle as kin says it, drawn as it will be when done; the finished one takes its place
 // without a fade
 let liveEl = null;
-function speakLive(text) {
+function speakLive(text, layout) {
   Voice.stream(text);
   if (!liveEl) {
     answered();
@@ -1092,13 +1121,14 @@ function speakLive(text) {
     kin.set("speaking");
   } else if (liveEl.dataset.cut) return;
   // past the length a finished answer is cut at, the words stop where the cut will be and wait with …
-  const short = Blocks.cut(text);
+  const short = Blocks.cut(text, layout);
   const shown = Blocks.settled(short === null ? text : short);
   if (liveEl && liveEl.dataset.shown === shown) return;
-  const next = Blocks.forming(shown);
+  const next = Blocks.forming(shown, layout);
   next.classList.add("live");
   next.dataset.shown = shown;
   if (short !== null) { next.dataset.cut = "1"; next.append(Blocks.el("span", "more", "…")); }
+  roomFor([next]);
   if (liveEl) { Blocks.keep([liveEl, strip], next); liveEl.replaceWith(next); }
   else stage.replaceChildren(next);
   liveEl = next;

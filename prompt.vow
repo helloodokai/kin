@@ -77,6 +77,7 @@ pub fn system_prompt() -> str {
          + "  \"Pin X\" always makes or refreshes a pin for X, whatever is on screen or due: never a tick, a done or a reply\n"
          + "  to something else.\n"
          + files_rules()
+         + layout_rules()
          + "- say: a short paragraph. ask: a form, only for what only the person knows and has not told you\n"
          + "  Answer as the answer, never as a report of looking (not \"I found that...\").\n"
          + "  (check the conversation and About the person first; a reasonable guess beats a question). show: draw a stored document,\n"
@@ -462,4 +463,18 @@ fn files_rules() -> str uses Alloc
          + "  my Trip folder\"): set folder, and words when what the files say matters; it lists what is there. Then read one\n"
          + "  whole with its name when its start is not enough. Do the whole of what they asked across all the files it lists,\n"
          + "  naming any you could not read. You can only read there: never say you moved, renamed or deleted a file.\n";
+}
+
+// how an answer of several parts is laid out (ADR 0053): kin chooses, the page draws
+fn layout_rules() -> str uses Alloc
+  example layout_rules().contains("board")
+{
+    return "- layout: a say has the whole middle of their window, as wide as it needs. Most answers are a column: leave layout\n"
+         + "  out. When it is several parts that are quicker to take in at a glance than read down, set layout, and start each\n"
+         + "  part with its name on its own line (## Friday), then a few short lines, a list, a small table or a picture:\n"
+         + "  two or three, as many parts side by side, level (this one or that one, before and after, three days); board, four\n"
+         + "  or more things each with a line or more said about it, as many across as fit (each file, each day of a week,\n"
+         + "  games, films, places to stay): always this, never a list of bold names; main, one part that matters\n"
+         + "  most, first, and the others small beside it (a plan with its costs and what to pack). A line before the first\n"
+         + "  part goes above them all. Never for a story, an explanation, steps to follow or one short thing.\n";
 }

@@ -69,7 +69,7 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     let j = job_body(d, id);
     if json_str(j, "for", "") != "step" { return ""; }
     let said = saying(json_str(j, "text", ""));
-    return if said == "" { "" } else { f"{{\"job\": {id}, \"saying\": {json_quote(said)}}}" };
+    return if said == "" { "" } else { with_layout(f"{{\"job\": {id}, \"saying\": {json_quote(said)}}}", saying_layout(json_str(j, "text", ""))) };
 }
 
 // a job is over: a fetch's answer, or the end of a stream (its text, if not ok, says why); the page is told
@@ -587,6 +587,20 @@ pub fn says_action(text: str) -> bool uses Alloc
 {
     let w = text.to_lower();
     return w.trim().starts_with("action:") or w.contains("\naction:") or w.contains("\"action\"") or w.contains("put kind ") or led_by_action(text);
+}
+
+// how the answer being said is laid out, known before its words when the model gave it first; "" when it is a plain one
+pub fn saying_layout(reply: str) -> str uses Alloc
+  example saying_layout("{\"action\": \"say\", \"layout\": \"board\", \"text\": \"## Mon") == "board"
+  example saying_layout("{\"action\": \"say\", \"text\": \"about \\\"layout\\\"") == ""
+  example saying_layout("{\"action\": \"say\", \"text\": \"Hi") == ""
+{
+    let t = reply.find("\"text\"");
+    let head = if t < 0 { reply } else { reply[0..t] };
+    let k = head.find("\"layout\"");
+    if k < 0 { return ""; }
+    let parts = head[k + 8..head.len].split("\"");
+    return if parts.len > 2 { parts[1] } else { "" };
 }
 
 // the words of a say, as far as they have come: "" until the reply is known to be a say, and "" while they

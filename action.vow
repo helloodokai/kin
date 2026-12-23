@@ -36,10 +36,39 @@ pub fn action_fit(o: str) -> str uses Alloc
     let o2 = if thing.starts_with("{") and json_raw(o1, "body") == "" { set_field(set_field(o1, "body", thing), "doc", "null") } else { o1 };
     // a make with a formation and no page is the flock forming it: a say
     let o3 = if json_str(o2, "action", "") == "make" and json_str(o2, "formation", "") != "" and json_str(o2, "brief", "") == "" { set_field(o2, "action", "\"say\"") } else { o2 };
-    let a = kind_guessed(fitted(o3, json_schema(action_shape())));
+    let a = times_plain(kind_guessed(fitted(o3, json_schema(action_shape()))));
     let text = json_str(a, "text", "");
     let clean = without_workings(text);
     return if clean == text { a } else { set_field(a, "text", json_quote(clean)) };
+}
+
+// a time as kin keeps it, YYYY-MM-DDTHH:MM, from one written with a space or with seconds; any other is left as it is
+fn plain_time(s: str) -> str uses Alloc
+  example plain_time("2026-12-29T10:00:00") == "2026-12-29T10:00"
+  example plain_time("2026-12-29 10:00") == "2026-12-29T10:00"
+  example plain_time("2026-12-29T10:00") == "2026-12-29T10:00"
+  example plain_time("2026-12-29") == "2026-12-29"
+  example plain_time("2026-12-29T10:00:00Z") == "2026-12-29T10:00:00Z"
+  example plain_time("tomorrow at ten") == "tomorrow at ten"
+{
+    if (s.len != 16 and s.len != 19) or s[4] != 45u8 or s[7] != 45u8 or s[13] != 58u8 or (s[10] != 84u8 and s[10] != 32u8) { return s; }
+    if s.len == 19 and (s[16] != 58u8 or not is_i64(s[17..19])) { return s; }
+    return f"{s[0..10]}T{s[11..16]}";
+}
+
+// an event put with its times as kin keeps them
+fn times_plain(a: str) -> str uses Alloc
+  example json_str(json_str(times_plain("{\"action\": \"put\", \"kind\": \"event\", \"body\": \"{\\\"title\\\": \\\"Sam\\\", \\\"at\\\": \\\"2026-12-29T10:00:00\\\"}\"}"), "body", ""), "at", "") == "2026-12-29T10:00"
+  example times_plain("{\"action\": \"say\", \"text\": \"Hi\"}") == "{\"action\": \"say\", \"text\": \"Hi\"}"
+{
+    let was = json_str(a, "body", "");
+    if json_str(a, "action", "") != "put" or json_str(a, "kind", "") != "event" or not json_valid(was) { return a; }
+    var body = was;
+    for k in ["at", "until", "snoozed", "follow"] {
+        let s = json_str(body, k, "");
+        if plain_time(s) != s { body = set_field(body, k, json_quote(plain_time(s))); }
+    }
+    return if body == was { a } else { set_field(a, "body", json_quote(body)) };
 }
 
 // words with kin's own workings taken off their ends: a feeling, a cue, a formation, an action written in
@@ -171,7 +200,7 @@ pub fn action_problem(a: str) -> str
   example action_problem("{\"action\": \"grow\", \"name\": \"add_up\", \"code\": \"// adds\\npub fn add_up(a: i64) -> i64 { return a; }\"}") == ""
   example action_problem("{\"action\": \"grow\", \"name\": \"Add Up\", \"code\": \"x\"}") == "grow needs a name: lower_case words joined by _"
   example action_problem("{\"action\": \"use\", \"name\": \"add_up\", \"input\": \"{}\"}") == ""
-  example action_problem("{\"action\": \"dance\"}") == "unknown action dance"
+  example action_problem("{\"action\": \"dance\"}") .starts_with("there is no action dance. The actions are: say, ")
   example action_problem("{\"action\": \"quiet\"}") == ""
   example action_problem("{\"action\": \"gather\", \"what\": \"films\"}") == ""
   example action_problem("{\"action\": \"gather\", \"what\": \"songs\"}") == "gather needs what: files, apps, photos or films"
@@ -263,7 +292,10 @@ pub fn action_problem(a: str) -> str
         return if json_str(a, "code", "").trim().len < 20 { "grow needs the whole Vow file in code" } else { "" };
     }
     if kind == "use" { return if ability_name(json_str(a, "name", "")) { "" } else { "use needs the name of an ability you have" }; }
-    return f"unknown action {kind}";
+    let shape = json_schema(action_shape());
+    var names = list(str);
+    for i in 0..json_len(shape, "properties.action.enum") { names.push(json_str(shape, f"properties.action.enum.{i}", "")); }
+    return f"there is no action {kind}. The actions are: {join(names, ", ")}";
 }
 
 fn form_problem(a: str) -> str {

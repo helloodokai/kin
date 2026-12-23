@@ -1,7 +1,7 @@
 # 0021: Trust: a record of what kin did, a yes before each send, and everything removable and portable
 
 Status: accepted
-Scope: the `record` table (store step 6), `record()`, `record_since()`, `record_words()`; `carry_out()`, the
+Scope: the `record` table (store step 6), `record()`, `record_folded()`, `record_words()`; `carry_out()`, the
 `send` input, kind `asking`; `GRACE_DAYS`; `reach()`, `turn_off()`, `set_mac()`; export.vow, `export_all()`,
 `import_all()`, `store_dump()`, `store_take()`; docs/foundation.md F5
 

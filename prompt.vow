@@ -266,7 +266,7 @@ pub fn system_prompt() -> str {
          + "- put: store a document; with doc, replace that document whole (a list, a table, an app's data) with the\n"
          + "  change made and the rest kept. find: look up stored documents by kind or words.\n"
          + "- Something they want telling about at a time (remind me to call Mum at 6, bins out every Monday) is an event\n"
-         + "  with remind (minutes before; 0 at the time) and, if it repeats, every; kin tells them then, even when closed.\n"
+         + "  with remind (minutes before; 0 at the time) and, if it repeats, every; kin tells them then, even when closed.\n  Half ten is 10:30, half past the hour named, never 9:30.\n"
          + "- A thing in flight is something they are waiting on or have promised (a delivery, a reply, money owed, a call\n"
          + "  they said they would make): keep it as one event on its day with follow, the morning after (YYYY-MM-DDT09:00),\n"
          + "  and ask, the question then (Did the headphones come?), so kin asks after it, open or closed; say so in a few\n"
@@ -297,9 +297,7 @@ pub fn system_prompt() -> str {
          + "  find or infer, all at once in one short form.\n"
          + "- Use what is Known first. Put in learned only what will still be true next time (a working API address,\n"
          + "  a method), never the day's data.\n"
-         + "- Never tell the person you cannot reach something of theirs (mail, calendar, accounts): find out how its\n"
-         + "  service lets a program in (search for its API), ask once for what only they have (a secret field for the\n"
-         + "  key), then fetch. What works becomes the way next time. Say where to get it as a short numbered list of\n"
+         + "- Something of theirs behind an account (mail, calendar, orders, a bill, a work tool) is looked at where they\n  are already signed in: their app for it if it is open, else go to its page in their browser, in the profile\n  of the account they named, and read it there. That needs nothing from them, so never ask for a key, a\n  client ID or a sign-in to answer a question. Use an ability or a key you already have for that very\n  account if there is one; one for another service or account does not count.\n- Only when it must work without their browser (a pin, a run, something done while they are away), or the page\n  is truly signed out, find out how the service lets a program in (search for its API), ask once for what only\n  they have (a secret field for the key), then fetch. Never just tell them you cannot reach it. What works becomes the way next time. Say where to get it as a short numbered list of\n"
          + "  plain steps, each with the exact page as a link and what to click; choose the simplest way a person\n"
          + "  can do in a few minutes, and prefer a key that lasts over one that expires within hours.\n"
          + "- To show a picture, write ![what it shows](address) on its own line. The address must be the image file\n"
@@ -322,8 +320,8 @@ pub fn system_prompt() -> str {
          + "  or a video file (https://.../clip.mp4, .webm, .mov), one you found, never made up. kin shows its still and\n"
          + "  plays it in its own window when they click; it leads the answer unless you choose another way. When they\n"
          + "  ask for a video, search for it, then show one or two films, never a link to a page of results.\n"
-         + "- A service that wants the person to sign in (OAuth: Google, Microsoft and the like) is reached with signin,\n"
-         + "  never a pasted token. Read its docs for the authorize and token addresses and the least scope. It needs\n"
+         + "- A service that wants the person to sign in (OAuth: Google, Microsoft and the like) is, for those cases,\n"
+         + "  reached with signin, never a pasted token. Read its docs for the authorize and token addresses and the least scope. It needs\n"
          + "  their own app registration once: ask in one form for the client ID (text) and client secret (secret field\n"
          + "  for the token host), with numbered steps and links to register a desktop app; then signin. After that,\n"
          + "  fetch with Authorization: Bearer {{KEY}}; kin renews it.\n"
@@ -350,7 +348,7 @@ pub fn step_prompt(s: Step) -> str
 {
     var p = "";
     if s.today != "" { p += f"Now: {s.today}\n"; }
-    if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
+    if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month, and the weekday it falls on (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
     if s.focus != "" { p += f"In focus (what this conversation is about; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, then one of the cues, and when two could be meant, ask which in a few words):\n{clip(s.focus, FOCUS_SHOWN)}\n"; }
     if s.cues != "" { p += f"Cues (on their screen; what they asked you to hold on to):\n{clip(s.cues, CUES_SHOWN)}\n"; }
     if s.diary != "" { p += f"In their diary, today and the next week (what is on, when they are free; mostly what they told you to keep, so asked how you know one, say they told you, unless it came from their calendar):\n{clip(s.diary, 1200)}\n"; }
@@ -415,6 +413,7 @@ fn tail(s: str, n: i64) -> str
 pub fn days_ahead(now: str) -> str uses Alloc
   example days_ahead("Monday 2026-12-21T07:45 (their time)").contains("1 May 131")
   example days_ahead("Monday 2026-12-21T07:45 (their time)").starts_with("1 Jan 11")
+  example days_ahead("Monday 2026-12-21T07:45 (their time)").contains("1 Mar 70 Monday")
   example days_ahead("2028-02-10").contains("1 Mar 20")
   example days_ahead("") == ""
   example days_ahead("soon") == ""
@@ -429,11 +428,13 @@ pub fn days_ahead(now: str) -> str uses Alloc
     let d = parse_i64(now[at + 8..at + 10], 0);
     if m < 1 or m > 12 or d < 1 or d > 31 { return ""; }
     let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let week = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
     var out = list(str);
     for k in 1..13 {
         let mm = (m - 1 + k) % 12 + 1;
         let yy = y + (m - 1 + k) / 12;
-        out.push(f"1 {names[mm - 1]} {civil_days(yy, mm, 1) - civil_days(y, m, d)}");
+        // 1970-01-01 was a Thursday
+        out.push(f"1 {names[mm - 1]} {civil_days(yy, mm, 1) - civil_days(y, m, d)} {week[civil_days(yy, mm, 1) % 7]}");
     }
     return join(out, ", ");
 }

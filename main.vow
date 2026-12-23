@@ -2516,7 +2516,7 @@ fn told_evidence(asked: str, kept: str, did: str, does: str, reply: str) -> str 
   example told_evidence("Hi", "", "", "", "Hello.") == "kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: Hi\n\nWhat kin already kept before this:\n(nothing)\n\nWhat kin did for it before this reply:\n(nothing)\n\nWhat kin does along with this reply:\n(nothing: only words)\n\nkin's reply to them:\nHello."
 {
     let none = "(nothing)";
-    return f"kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: {asked}\n\nWhat kin already kept before this:\n{if kept.trim() == "" { none } else { clip(kept.trim(), 1800) }}\n\nWhat kin did for it before this reply:\n{if did.trim() == "" { none } else { clip(did.trim(), 1200) }}\n\nWhat kin does along with this reply:\n{if does == "" { "(nothing: only words)" } else { does }}\n\nkin's reply to them:\n{clip(reply, 1500)}";
+    return f"kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: {asked}\n\nWhat kin already kept before this:\n{if kept.trim() == "" { none } else { clip(kept.trim(), 3000) }}\n\nWhat kin did for it before this reply:\n{if did.trim() == "" { none } else { clip(did.trim(), 1200) }}\n\nWhat kin does along with this reply:\n{if does == "" { "(nothing: only words)" } else { does }}\n\nkin's reply to them:\n{clip(reply, 1500)}";
 }
 
 // whether a reply is true to the evidence; Fine when the model is not sure enough, or cannot be asked
@@ -2573,8 +2573,10 @@ fn does_with(a: str) -> str uses Alloc
 fn kept_now(d: i64, t: Thread) -> str uses Db, Model, Clock, Alloc {
     let day = day_of(t.now, now_local());
     var out = list(str);
-    for part in [["", about_for(d, t.outcome)], ["In their diary:\n", diary_lines(d, day)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
-        if part[1] != "" { out.push(f"{part[0]}{part[1]}"); }
+    // each has its share, so a long one never leaves the rest out. What kin did for them earlier is here too: asked what
+    // it has done today, a true answer is about that, not this ask
+    for part in [["", about_for(d, t.outcome)], ["In their diary:\n", diary_lines(d, day)], ["What kin did for them earlier, newest first:\n", clip(record_lines(d, ""), 700)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
+        if part[1] != "" { out.push(f"{part[0]}{clip(part[1], 700)}"); }
     }
     return join(out, "\n");
 }
@@ -2585,12 +2587,14 @@ fn came_of(talk: List[str]) -> str uses Alloc
   example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"kind\\\": \\\"note\\\", \\\"body\\\": \\\"{}\\\"}\"}", "{\"role\": \"user\", \"text\": \"stored #4 note\"}"])) == "keeps: note {}\nstored #4 note"
   example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"kind\\\": \\\"note\\\", \\\"body\\\": \\\"{}\\\"}\"}", "{\"role\": \"user\", \"text\": \"refused (no such thing)\"}"])) == "refused (no such thing)"
   example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{}\"}"])) == ""
+  example came_of(list_of(["{\"role\": \"user\", \"text\": \"refused (what you say is not what was done. What was done for this: nothing)\"}"])) == ""
 {
     var out = list(str);
     for i in 0..talk.len {
         let text = json_str(talk[i], "text", "");
         let refused = i + 1 < talk.len and json_str(talk[i + 1], "text", "").starts_with("refused");
-        let line = if json_str(talk[i], "role", "") == "user" { clip(text, 400) } else if refused { "" } else { does_with(text) };
+        // a reply taken back is not something kin did: quoted here, each one would hold the last
+        let line = if text.starts_with("refused (what you say is not what was done") { "" } else if json_str(talk[i], "role", "") == "user" { clip(text, 400) } else if refused { "" } else { does_with(text) };
         if line != "" { out.push(line); }
     }
     return join(out, "\n");
@@ -4077,9 +4081,12 @@ fn recalls(a: Ask) -> bool {
 
 // the record from a day on, one line each with its time: what kin did, newest first
 fn record_lines(d: i64, day: str) -> str uses Db(read), Alloc {
-    let rows = record_since(d, day, RECORD_SHOWN);
+    let rows = record_folded(d, day, RECORD_SHOWN);
     var out = list(str);
-    for i in 0..json_len(rows, "") { out.push(f"{json_str(rows, f"{i}.at", "").replace("T", " ")} {json_str(rows, f"{i}.what", "")}"); }
+    for i in 0..json_len(rows, "") {
+        let times = json_i64(rows, f"{i}.times", 1);
+        out.push(f"{json_str(rows, f"{i}.at", "").replace("T", " ")} {json_str(rows, f"{i}.what", "")}{if times > 1 { f" ({times} times, this the last)" } else { "" }}");
+    }
     if out.len == 0 { return "(nothing yet)"; }
     return join(out, "\n");
 }

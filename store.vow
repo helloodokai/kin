@@ -218,12 +218,13 @@ pub fn set_clock(db: i64, now: str) -> bool uses Db(write), Alloc {
     return db_exec(db, "INSERT INTO docs(kind, body) VALUES ('clock', ?)", list_of([f"{{\"now\": {json_quote(now[0..16])}}}"]));
 }
 
-// the record from a day on ("YYYY-MM-DD", the person's time), newest first: [{id, at, what, doc}]
-pub fn record_since(db: i64, day: str, limit: i64) -> str
+// the record from a day on ("YYYY-MM-DD", the person's time), each different line once with how often and when last, newest first: a pin looked up every
+// few minutes is one line, not the whole of it. [{at, what, times}]
+pub fn record_folded(db: i64, day: str, limit: i64) -> str
   requires limit > 0
   uses Db(read)
 {
-    let rows = db_query(db, "SELECT id, at, what, doc FROM record WHERE at >= ? ORDER BY id DESC LIMIT ?", list_of([day, f"{limit}"]));
+    let rows = db_query(db, "SELECT max(at) AS at, what, count(*) AS times FROM record WHERE at >= ? GROUP BY what ORDER BY max(id) DESC LIMIT ?", list_of([day, f"{limit}"]));
     return if rows == "" { "[]" } else { rows };
 }
 
@@ -425,11 +426,11 @@ example "the record" {
     let db = store_open(":memory:");
     check record(db, "Kept the list “Films”", 7);
     check record(db, "Told you: Dentist", 8);
-    let rows = record_since(db, "2000-01-01", 10);
+    let rows = record_folded(db, "2000-01-01", 10);
     check json_len(rows, "") == 2;
     check json_str(rows, "0.what", "") == "Told you: Dentist";
     check json_str(rows, "0.at", "").len == 16;
-    check json_len(record_since(db, "2999-01-01", 10), "") == 0;
+    check json_len(record_folded(db, "2999-01-01", 10), "") == 0;
 }
 
 example "earlier copies and undo" {
@@ -469,4 +470,14 @@ example "previews are short" {
     for i in 0..50 { long += "words "; }
     put_doc(db, "note", long);
     check json_str(find_docs(db, "note", 5), "0.preview", "").len <= PREVIEW;
+}
+
+example "a pin looked up again and again is one line of the record" {
+    let d = store_open(":memory:");
+    for at in ["2026-12-23T09:00", "2026-12-23T09:05"] { db_exec(d, "INSERT INTO record(at, what) VALUES (?, 'Used ci status')", list_of([at])); }
+    db_exec(d, "INSERT INTO record(at, what) VALUES ('2026-12-23T09:02', 'Kept Sam')", list(str));
+    let r = record_folded(d, "", 10);
+    check json_len(r, "") == 2;
+    check json_str(r, "0.what", "") == "Kept Sam";
+    check json_i64(r, "1.times", 0) == 2 and json_str(r, "1.at", "") == "2026-12-23T09:05";
 }

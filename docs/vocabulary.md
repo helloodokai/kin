@@ -67,6 +67,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **the flock** | kin's presence on screen; our word, never said to the person |
 | **motes** | the points it is made of |
 | **the bank** | kin's mark, the curve of a flock banking: the icon, and how kin opens |
+| **the hint** | the lime at the front of kin's mark, and in the flock as kin opens |
 | **the cog** | the flock while settings are open |
 | **the mic** | the part of the flock that listens |
 | **split** | part of the flock going off on its own |
@@ -204,6 +205,9 @@ How each works, where it lives in the code and the words we no longer use for it
 | **ask from the perch** | a quick question about the window in front of you |
 | **offer** | help kin brings without being asked |
 | **look** | kin reading the window you are in |
+| **work with** | kin and one app side by side, kin a third of the screen, until you are done with it |
+| **the app's mark** | its logo, formed by the flock from its own icon while kin works with it |
+| **the seam** | the edge kin shares with that app, where the flock leans |
 | **launch, go, fill, keys** | kin opening an app, going to an address, filling a field, pressing keys |
 | **kin's own tab** | the browser tab kin opened; it never takes one of yours anywhere else |
 | **profile** | which of your Chrome profiles a page opens in |
@@ -223,6 +227,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **job** | something kin waits on in the background |
 | **offshoot** | longer work gone off with its own small flock while you talk |
 | **comes home / joins** | an offshoot returning done, or returning because you changed it |
+| **stop** | Escape ends whatever kin is doing, an offshoot's cross ends that one; kin stays, and knows it was not done |
 | **told** | whether kin's words are true to what it did |
 | **evidence** | what a reply is checked against: what you asked, and what kin did and kept |
 | **left undone** | part of your request kin has not done yet, so it carries on |

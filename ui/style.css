@@ -425,20 +425,38 @@ body.watching main, body.watching #strip { opacity: 0; transition: opacity var(-
 .offshoot { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5;
   opacity: 0; transition: opacity .45s ease; }
 .offshoot.on { opacity: .9; }
-/* its line is set as the thread is: what it is off doing firm in ink, what it is doing now under it */
-.offshoot-word { position: fixed; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
-  font: inherit; color: var(--ink); background: none; border: 0; padding: 4px 6px; white-space: nowrap; pointer-events: none;
-  opacity: 0; transition: opacity 1s ease; z-index: 6; }
-.offshoot-word.on { opacity: 1; }
-.offshoot-word .about { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
-.offshoot-word .doing { font-size: 13px; font-weight: 500; opacity: .5; transition: opacity .6s ease; }
+/* it stands along the top edge (alongTop in kin.js), its line beside it, set as the thread is: what it is off doing firm
+   in ink, what it is doing now under it, and a cross that stops it */
+.offshoot-word { position: fixed; transform: translateY(-50%); box-sizing: border-box; padding: 0 14px 0 58px; display: flex; align-items: center; gap: 2px;
+  opacity: 0; pointer-events: none; z-index: 6;
+  transition: opacity .6s ease, left .6s cubic-bezier(.4, 0, .2, 1), top .6s cubic-bezier(.4, 0, .2, 1), width .6s cubic-bezier(.4, 0, .2, 1); }
+.offshoot-word.on { opacity: 1; pointer-events: auto; }
+.offshoot-word button { font: inherit; color: var(--ink); background: none; border: 0; padding: 4px 0; }
+.offshoot-word .back { min-width: 0; display: grid; gap: 3px; text-align: left; white-space: nowrap; cursor: default; }
+.offshoot-word .back > span { overflow: hidden; text-overflow: ellipsis; }
+.offshoot-word .about { font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
+.offshoot-word .doing { font-size: 12.5px; font-weight: 500; opacity: .55; transition: opacity .6s ease; }
 .offshoot-word span span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -4px));
   animation: gist-in 1200ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
 .offshoot-word .go span { animation: gist-out 600ms ease-in both; animation-delay: calc(var(--i) * 8ms); }
+.offshoot-word .stop { flex: none; padding: 7px; color: var(--soft); cursor: pointer; transition: color .3s ease; }
+.offshoot-word .stop svg { display: block; width: 13px; height: 13px; }
+.offshoot-word .stop:hover, .offshoot-word .stop:focus-visible { color: var(--ink); }
+/* too tight for words: only its flock, and its words under it while the pointer or the keys are there */
+.offshoot-word.face { height: 52px; padding: 0; }
+.offshoot-word.face > * { position: absolute; opacity: 0; transition: opacity .3s ease; }
+.offshoot-word.face .back { top: 50px; left: 0; width: 210px; }
+.offshoot-word.face.end .back { left: auto; right: 0; text-align: right; }
+.offshoot-word.face .stop { inset: 0; display: grid; place-items: center; }
+.offshoot-word.face:hover > *, .offshoot-word.face:focus-within > * { opacity: 1; }
 /* done: it waits, breathing, and its line is a quiet way to bring it home */
-.offshoot-word.ready { pointer-events: auto; cursor: pointer; }
+.offshoot-word.ready .back { cursor: pointer; }
 .offshoot-word.ready .doing { opacity: .8; }
-.offshoot-word.ready:hover .doing { text-decoration: underline; text-decoration-color: var(--soft); text-underline-offset: 4px; }
+.offshoot-word.ready .back:hover .doing { text-decoration: underline; text-decoration-color: var(--soft); text-underline-offset: 4px; }
+.offshoot.along.on { opacity: 1; }
+/* an answer starts below the row, and fades out under it */
+body.along main { padding-top: calc(var(--along) + 8px); --head: var(--along); }
+body:has(#settings.on) .along, body:has(#settings.on) .offshoot-word { opacity: 0 !important; pointer-events: none; }
 
 /* the voice: a quiet mic, bottom left, beside the cog; steady while kin is listening, breathing slowly while
    it hears or speaks. Esc or a second click ends the call. */
@@ -680,7 +698,7 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 main:has(.wide) { padding-top: 104px; --head: 96px; }
 /* while the hand is on a cue or a pin, or one is open, the answer, whatever its width, dims evenly and drops behind it.
    It never moves: it is there again as it was when they leave */
-main { --head: 0px; transition: opacity .3s ease, filter .3s ease, --foot .3s ease, padding-left .6s ease, padding-right .6s ease; }
+main { --head: 0px; transition: opacity .3s ease, filter .3s ease, --foot .3s ease, padding-top .6s ease, padding-left .6s ease, padding-right .6s ease; }
 body:is(.opened, :has(#cues .at.on:is(:hover, :focus-within, .pointed), #pins .pin.on:is(:hover, :focus-within, .pointed))) main { opacity: .1; filter: blur(3px); }
 
 /* a gathering (ADR 0027): the past laid out to pick up. Never cards or a list in boxes: talks are lines in kin's
@@ -755,6 +773,14 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 #pins .pin.on.held { opacity: 1; }
 #pins .pin.on.held .words { opacity: 1; filter: none; transform: none;
   transition: opacity .5s ease .55s, filter .5s ease .55s, transform .6s cubic-bezier(.2, .7, .2, 1) .55s; }
+/* where they would leave an answer too little room, they fold to their icons while it is there, and come near, one shows
+   its words again; only the icons take the pointer, so the answer beside them can be read and pressed */
+body.tight:has(#stage:not(:empty):not(.out)) #pins .pin.on.held:not(.done):not(:hover):not(:focus-within):not(.pointed) .words {
+  opacity: 0; filter: blur(4px); transform: translateX(6px); transition: opacity .35s ease, filter .35s ease, transform .35s ease; }
+body.tight:has(#stage:not(:empty):not(.out)) #pins .pin.on.held:is(:hover, :focus-within, .pointed) .words {
+  transition: opacity .3s ease, filter .3s ease, transform .4s cubic-bezier(.2, .7, .2, 1); }
+body.tight:has(#stage:not(:empty):not(.out)) #pins .pin { pointer-events: none; }
+body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: auto; }
 /* rising, the icon takes a small breath; put back, it gives a small nod as it sinks */
 #pins .pin.lifting .face { animation: pin-lift .9s cubic-bezier(.3, .7, .2, 1); }
 #pins .pin.settling .face { animation: pin-settle .9s cubic-bezier(.4, 0, .2, 1); }
@@ -808,6 +834,25 @@ body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):no
 
 /* watching (ADR 0032): while they work elsewhere the room is a little quieter, the thread saying what kin sees them
    doing; it comes back to full as they return */
+/* work with (ADR 0054): side by side with an app the flock leans on the edge they share, so the pins step back from it
+   until they are done; a quiet cross at the thread's end, clear of the flock, ends it */
+#pins { transition: opacity .5s ease, filter .5s ease; }
+body.with:not(.seam-left) #pins, body.seam-left #cues { visibility: hidden; opacity: 0; filter: blur(8px); transition: opacity .5s ease, filter .5s ease, visibility 0s .5s; }
+body.with #thread { transition: left .6s cubic-bezier(.4, 0, .2, 1); }
+body.marked #thread { left: 76px; }
+canvas.emblem { transition: opacity .5s ease; }
+body:has(#settings.on) canvas.emblem { opacity: 0 !important; }
+body.seam-left #composer { --lean: 20px; }
+body.with #composer { left: calc(50% + var(--lean, -20px)); width: min(640px, calc(100% - 200px)); }
+#part { position: fixed; top: 44px; right: 24px; z-index: 6; padding: 6px; border: 0; background: none; color: var(--soft); cursor: pointer;
+  visibility: hidden; opacity: 0; filter: blur(6px); transition: opacity .5s ease, filter .5s ease, visibility 0s .5s; }
+/* while they talk with kin the mic has that corner, and the cross stands just left of it, still level with the title */
+body.talking #part { right: 112px; }
+#part svg { display: block; width: 14px; height: 14px; }
+body.with #part { visibility: visible; opacity: .7; filter: none;
+  transition: opacity .5s ease, filter .5s ease, right .6s cubic-bezier(.4, 0, .2, 1); }
+#part:hover, #part:focus-visible { color: var(--ink); }
+body:has(#settings.on) #part, body.observing #part { opacity: 0; pointer-events: none; }
 body.away main, body.away #composer { opacity: .5; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
 
 /* a grave question (forgetting a lot): the room a shade darker and warmer, the pins and cues stepped back; all of it
@@ -817,6 +862,13 @@ body.grave { background: color-mix(in srgb, var(--bg) 92%, rgb(150 70 50)); tran
 body.grave #pins, body.grave #cues, body:has(#settings.on) #pins, body:has(#settings.on) #cues,
 body:has(#settings.on) #thread, body:has(#settings.on) main { opacity: 0; filter: blur(6px); }
 body.grave #pins *, body.grave #cues * { pointer-events: none !important; }
+/* a question comes before everything else: while kin asks, it stands over the cues and pins, which step back and take no
+   touch, so nothing can cover its Yes or dim it */
+body.asking:not(:has(#settings.on)) main { position: relative; z-index: 6; opacity: 1 !important; filter: none !important; pointer-events: none; }
+body.asking #centre { pointer-events: auto; }
+body.asking #composer { z-index: 7; }   /* still theirs to type in, and to say something else */
+body.asking #pins, body.asking #cues { opacity: .25; filter: blur(3px); }
+body.asking #pins *, body.asking #cues * { pointer-events: none !important; }
 body.grave .ask .draft { color: var(--ink); opacity: .7; }
 
 /* a ticked item on a list: struck through and faded, still readable */

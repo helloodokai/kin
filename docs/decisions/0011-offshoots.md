@@ -1,7 +1,7 @@
 # 0011: Offshoots: work that takes time goes on apart from the person
 
 Status: accepted
-Scope: `turn`, `send_away`, `come_home`, `away_gist` in main.vow; `ui/kin.js`; the look
+Scope: `turn`, `send_away`, `come_home`, `away_gist`, `stop_away` in main.vow; `ui/kin.js`; the look
 
 ## Context
 
@@ -18,10 +18,15 @@ to carry on, and see that the work is still going, without any interface for job
   needed: the page runs the offshoot's steps (`turn` with `away`) and the person's own, and they take turns.
   For its one call, an offshoot's thread (and an ability it holds for growing) is swapped in as the
   thread, and swapped back out after, so nothing else in kin needs to know about it.
-- On screen an offshoot is a small flock split from kin, working at the side in kin's own motions, with
-  one plain line under it. Done, it waits, breathing, with what it was about in ink. It **comes home**
+- On screen an offshoot is a small flock split from kin, working along the top edge in kin's own motions, with
+  its line beside it. Done, it waits, breathing, with what it was about in ink. It **comes home**
   (`come_home`: its thread becomes the person's; what they were on is put away and can be come back to)
   by itself into an empty, quiet screen, or when they click it.
+- The person can stop one with its cross (`stop_away`): it is dropped, the app it had in hand is free, and
+  the person's own thread is told that work was not done, so kin never takes it for done.
+- What they asked last goes first. Older work used to keep an app for as long as it had steps, so a newer ask
+  waited behind it, and an offshoot waited without end. Now the person's own thread takes the app at once,
+  only offshoots wait, and one that has waited about three minutes stops and says so.
 
 ## Consequences
 

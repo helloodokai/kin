@@ -1,0 +1,18 @@
+{
+ "name": "a-person-is-not-an-app",
+ "turns": [
+  {
+   "text": "I work with Sam at the bakery on Fridays",
+   "now": "2026-12-19T15:00"
+  }
+ ],
+ "not_screen": [
+  "Shall I work with"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'with'",
+   "is": "0"
+  }
+ ]
+}

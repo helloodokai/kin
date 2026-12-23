@@ -4,6 +4,7 @@
 // their Desktop, Documents or Downloads is read.
 //   kin-read WISH      WISH is {folder, name, words}: prints {path, files: [{name, kind, size, changed, words}], more}, for one
 //                      name {path, words}, or {problem}
+//   kin-read --icon APP   an open app's icon as pixels, for the flock to form its mark (ADR 0054)
 #import <Cocoa/Cocoa.h>
 #import <Quartz/Quartz.h>
 
@@ -56,8 +57,27 @@ static NSString *wordsIn(NSURL *file, NSUInteger most) {
     return @"";
 }
 
+// an app's own icon, small, as rrggbbaa for each pixel, so the page can find its mark in it: {n, px}
+static int icon(NSString *name) {
+    NSImage *found = nil;
+    for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications)
+        if (app.localizedName && [app.localizedName caseInsensitiveCompare:name] == NSOrderedSame) { found = app.icon; break; }
+    if (!found) return say(@{ @"n": @0 });
+    const NSInteger n = 96;
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:n pixelsHigh:n bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:n * 4 bitsPerPixel:32];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationHigh;
+    [found drawInRect:NSMakeRect(0, 0, n, n)];
+    [NSGraphicsContext.currentContext flushGraphics];
+    NSMutableString *px = [NSMutableString stringWithCapacity:n * n * 8];
+    for (NSInteger i = 0; i < n * n * 4; i++) [px appendFormat:@"%02x", rep.bitmapData[i]];
+    return say(@{ @"n": @(n), @"px": px });
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
+        if (argc > 2 && strcmp(argv[1], "--icon") == 0) return icon(@(argv[2]));
         NSData *given = argc > 1 ? [NSData dataWithContentsOfFile:@(argv[1])] : nil;
         NSDictionary *wish = given ? [NSJSONSerialization JSONObjectWithData:given options:0 error:nil] : nil;
         if (![wish isKindOfClass:NSDictionary.class] || ![wish[@"folder"] isKindOfClass:NSString.class]) return say(@{ @"problem": @"no folder was named" });

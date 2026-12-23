@@ -15,6 +15,7 @@
 <header data-vow-drag></header>
   <!-- the thread: kin's few words at the top on what this is about and, while it works, what it is doing -->
   <p id="thread" aria-live="polite"><span id="gist"></span><span id="note"></span></p>
+  <button id="part" type="button" aria-label="Done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <aside id="cues" aria-label="Cues"><div class="col"></div></aside>
 <aside id="pins" aria-label="Pinned"></aside>
   <div id="recall" hidden aria-live="polite"></div>
@@ -61,6 +62,8 @@
     <dt>Flock</dt>
     <dd class="flock"><input type="range" id="s-flock-o" min="0" max="100" step="5" aria-label="How much of the flock shows" title="How much of the flock shows"></dd>
     <dd class="choices" id="s-flock-size"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="standard">Standard</button><button data-v="large">Large</button></dd>
+    <dt>Work with</dt>
+    <dd class="choices" id="s-side"><button data-v="left">kin on the left</button><button data-v="right">kin on the right</button></dd>
     </div>
     <div class="set">
     <dt>Your Mac</dt>

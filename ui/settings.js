@@ -37,6 +37,7 @@ const Settings = (() => {
     const s = JSON.parse(await vow.settings());
     now = { provider: provider(s.name || "openai:"), model: s.model, thinking: s.thinking, decide: s.decide, quick: decider(s.decide) };
     if (!stay) want = { ...now };
+    press("s-side", s.side); sideIs(s.side);
     press("s-search", s.search); set("s-search-label", s.search_label);
     press("s-embed", s.embed || "auto");
     for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!(s.mac && s.mac[b.dataset.v])));
@@ -205,6 +206,7 @@ const Settings = (() => {
   for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => { want.thinking = b.dataset.v; show(); });
   for (const b of $("s-decide").querySelectorAll("button")) b.addEventListener("click", () => { want.quick = b.dataset.v; show(); });
   $("s-decide-models").addEventListener("change", (ev) => { want.decide = `${want.quick}:${ev.target.value}`; show(); });
+  for (const b of $("s-side").querySelectorAll("button")) b.addEventListener("click", () => { press("s-side", b.dataset.v); vow.set_side(b.dataset.v); sideIs(b.dataset.v, true); });
   for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-search", b.dataset.v); await vow.set_search(b.dataset.v); load(); });
   for (const b of $("s-embed").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-embed", b.dataset.v); await vow.set_embed(b.dataset.v); load(true); });
   // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it

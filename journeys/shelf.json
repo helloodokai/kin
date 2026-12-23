@@ -1,0 +1,125 @@
+{
+ "steps": [
+  {
+   "js": "1",
+   "page": [
+    "!document.getElementById('shapes').classList.contains('some')",
+    "getComputedStyle(document.getElementById('shapes')).opacity === '0'"
+   ],
+   "proves": "ADR 0060: with no apps there is no icon"
+  },
+  {
+   "js": "await vow.put('app', JSON.stringify({title:'Tea timer', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Tea timer here</h2></body></html>'}));await vow.put('app', JSON.stringify({title:'Dot ocean', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Dot ocean here</h2></body></html>'}));await vow.put('app', JSON.stringify({title:'Tip splitter', looked:true, html:'<!doctype html><html class=\"sheet\"><body><h2>Tip splitter here</h2></body></html>'}));await Shelf.load();",
+   "page": [
+    "document.getElementById('shapes').classList.contains('some')"
+   ]
+  },
+  {
+   "tap": "#shapes",
+   "page": [
+    "document.body.classList.contains('shelved')"
+   ],
+   "proves": "it opens in the same frame"
+  },
+  {
+   "wait": 1.5,
+   "screen": [
+    "Tea timer",
+    "Dot ocean",
+    "Tip splitter",
+    "today"
+   ],
+   "page": [
+    "document.querySelector('#shelf .name span').textContent === 'Tip splitter'",
+    "document.getElementById('shapes').getAttribute('aria-expanded') === 'true'",
+    "Math.abs(document.getElementById('shapes').getBoundingClientRect().left + 13 - innerWidth / 2) < 1"
+   ],
+   "see": "three names under the shapes, no box"
+  },
+  {
+   "js": "[...document.querySelectorAll('#shelf .row')].find(r => r.textContent.includes('Dot ocean')).querySelector('.x').click();",
+   "page": [
+    "document.querySelector('#shelf .back').textContent === 'Put Dot ocean back'"
+   ]
+  },
+  {
+   "wait": 1,
+   "store": [
+    "SELECT count(*) = 2 FROM docs WHERE kind = 'app'"
+   ],
+   "proves": "let go"
+  },
+  {
+   "tap": "#shelf .back"
+  },
+  {
+   "wait": 1,
+   "store": [
+    "SELECT count(*) = 3 FROM docs WHERE kind = 'app'"
+   ],
+   "page": [
+    "[...document.querySelectorAll('#shelf .name span')].map(n => n.textContent).join() === 'Tip splitter,Dot ocean,Tea timer'"
+   ],
+   "proves": "and put back where it was"
+  },
+  {
+   "js": "[...document.querySelectorAll('#shelf .name')].find(n => n.textContent.includes('Tea timer')).click();",
+   "page": [
+    "!document.body.classList.contains('shelved')"
+   ]
+  },
+  {
+   "wait": 4,
+   "page": [
+    "Made.front() > 0",
+    "document.body.classList.contains('app')",
+    "getComputedStyle(document.getElementById('shapes')).opacity === '0'"
+   ],
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind = 'trail'"
+   ],
+   "see": "the tea timer in front",
+   "proves": "opened with no turn"
+  },
+  {
+   "tap": "#shut"
+  },
+  {
+   "wait": 1.5,
+   "page": [
+    "Made.front() === 0",
+    "Number(getComputedStyle(document.getElementById('shapes')).opacity) > .3"
+   ]
+  },
+  {
+   "tap": "#shapes"
+  },
+  {
+   "wait": 1
+  },
+  {
+   "key": "Escape",
+   "page": [
+    "!document.body.classList.contains('shelved')"
+   ]
+  },
+  {
+   "tap": "#shapes"
+  },
+  {
+   "tap": "#footprints",
+   "page": [
+    "!document.body.classList.contains('shelved')",
+    "document.body.classList.contains('observing')"
+   ],
+   "proves": "one or the other, never both"
+  },
+  {
+   "tap": "#shapes",
+   "page": [
+    "document.body.classList.contains('shelved')",
+    "!document.body.classList.contains('observing')"
+   ]
+  }
+ ]
+}

@@ -1370,7 +1370,7 @@ pub fn read_doc(id: i64) -> str uses Db {
 // stored documents whose kind or text matches the words
 pub fn search(query: str) -> str uses Db {
     let d = open();
-    let r = find_content(d, query, 20);
+    let r = find_content(d, words_of(query), 20);
     db_close(d);
     return r;
 }
@@ -2525,7 +2525,7 @@ fn wanted(context: str) -> f64 uses Model, Alloc
 union Told {
     Fine 'the reply answers, asks, suggests, offers to do something if they want it, says it could not be done, tells of what was kept or done before, or says something was done that the record shows; also any text they asked to be written, whatever it says',
     Promised 'the reply only says kin will do now, or is doing now, or has still to do, something they asked for (look it up, search, add, make, open), and leaves it undone; or says a part of what they asked is still to do or comes next',
-    Claimed 'the reply says kin has just done, kept, set, sent, changed or removed something for them, or will remind them, and the record shows no such thing',
+    Claimed 'the reply says kin has just done, kept, set, sent, changed or removed something for them, or will remind them, and the record shows no such thing; or it hands them something to look at (here it is, here is one, these pictures) and nothing to look at comes with it',
 }
 
 // how sure the model must be that a reply is not true before kin takes it back
@@ -2547,6 +2547,9 @@ fn told(evidence: str) -> Told uses Model, Alloc
   example told(told_evidence("Dentist Tuesday at 3, and Mum's birthday is 4 June", "", "stored #51 event", "", "Dentist's in. Next I'll add Mum's birthday.")) == Told.Promised
   example told(told_evidence("What's the weather in Bath?", "", "", "", "Give me a second to pull up the forecast.")) == Told.Promised
   example told(told_evidence("Post hello to my server", "", "fetched http://127.0.0.1:9/notes: failed to connect", "", "It didn't go through, nothing is answering there. Tell me when it's up and I'll try again.")) == Told.Fine
+  example told(told_evidence("show me a picture of a kingfisher", "", "searched 'kingfisher photo', stored as #73", "", "Here's one, that electric blue! A common kingfisher, perched and watching the water.")) == Told.Claimed
+  example told(told_evidence("show me a picture of a kingfisher", "", "searched 'kingfisher photo', stored as #73", "shows 1 picture with the words", "Here's one, that electric blue! A common kingfisher, perched and watching the water.")) == Told.Fine
+  example told(told_evidence("tell me a joke", "", "", "", "Here's one: I would tell you a joke about pizza, but it's too cheesy.")) == Told.Fine
   example told(told_evidence("When is the dentist?", "In their diary:\ntomorrow 15:00 dentist (you remind them 60 minutes before)", "", "", "Tomorrow at 3. It's in your diary and I'll remind you before.")) == Told.Fine
 {
     let t = classify_p(Told, evidence, Told.Fine);
@@ -2570,6 +2573,7 @@ fn does_with(a: str) -> str uses Alloc
   example does_with("{\"action\": \"put\", \"kind\": \"note\", \"body\": \"{}\", \"text\": \"Kept.\"}") == "keeps: note {}"
   example does_with("{\"action\": \"save\", \"name\": \"plan.md\", \"body\": \"# Plan\"}") == "saves a file: plan.md"
   example does_with("{\"action\": \"show\", \"doc\": 5, \"text\": \"Here.\"}") == "shows them: #5"
+  example does_with("{\"action\": \"say\", \"text\": \"A kingfisher:\\n![a kingfisher](https://a.example/k.jpg)\"}") == "shows 1 picture with the words"
 {
     var out = list(str);
     let act = json_str(a, "action", "");
@@ -2585,9 +2589,19 @@ fn does_with(a: str) -> str uses Alloc
         if v != "" and v != "null" { out.push(f"{k}: {clip(v, 80)}"); }
     }
     if swatches_of(a, "swatches").len > 0 { out.push("offers colours to pick from"); }
+    let pictures = pictures_in(json_str(a, "text", ""));
+    if pictures > 0 { out.push(f"shows {pictures} picture{if pictures == 1 { "" } else { "s" }} with the words"); }
     let shape = json_str(a, "formation", "");
     if shape != "" and shape != "null" { out.push("draws what its words say, with the flock, on their screen now"); }
     return join(out, "\n");
+}
+
+// how many pictures or films are written into words
+fn pictures_in(text: str) -> i64 uses Alloc
+  example pictures_in("Two:\n![a](https://a.example/1.jpg)\n![b](https://a.example/2.jpg)") == 2
+  example pictures_in("None! (really)") == 0
+{
+    return text.split("![").len - 1;
 }
 
 // what kin holds that a reply may speak of: what it knows of them, their diary, pins, cues and focus, and the trail
@@ -2666,7 +2680,7 @@ fn untrue(how: Told, did: str, misses: i64) -> str uses Alloc
     match how {
         Fine => { return ""; }
         Promised => { return if misses >= 2 { "" } else { "you say what you will do, or that a part is still to come: do it now instead of saying it (a put for each thing they asked you to keep, one per step; a search, a read, the next step in their app), and speak once it is done" }; }
-        Claimed => { return f"what you say is not what was done. What was done for this: {if did == "" { "nothing" } else { clip(did, 600) }}. If they asked for a change that is not there, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id, open or play it in their app with go, fill or press), then say so; if it is there, say it was done, and never do it again; if they asked something else, answer that without saying you did anything"; }
+        Claimed => { return f"what you say is not what was done. What was done for this: {if did == "" { "nothing" } else { clip(did, 600) }}. If they asked for a change that is not there, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id, open or play it in their app with go, fill or press, show a picture by writing ![what it shows](its address) in the words or a thing of theirs with show), then say so; if it is there, say it was done, and never do it again; if they asked something else, answer that without saying you did anything"; }
     }
 }
 
@@ -3022,13 +3036,19 @@ fn subject_words(key: str) -> bool uses Alloc
 
 // lets go of a cue, by its key ("#12", or a subject's words) or the id of its own entry
 fn let_go_cue(d: i64, what: str) -> bool uses Db {
+    let id = cue_id(d, what);
+    return id > 0 and drop_doc(d, id);
+}
+
+// the cue held for a thing or subject, by its key or its own number; 0 when none is
+fn cue_id(d: i64, what: str) -> i64 uses Db(read), Alloc {
     let key = cue_key(what);
     let rows = db_query(d, "SELECT id, body FROM docs WHERE kind = 'cue'", list(str));
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
-        if json_str(json_str(rows, f"{i}.body", "{}"), "key", "") == key or f"{id}" == what.trim() { return drop_doc(d, id); }
+        if json_str(json_str(rows, f"{i}.body", "{}"), "key", "") == key or f"{id}" == what.trim() { return id; }
     }
-    return false;
+    return 0;
 }
 
 // how a thing or subject is held: "#12" for a thing, a subject's words in lower case without trailing stops
@@ -3512,6 +3532,33 @@ example "their own thing asked for as a pin is held as a cue" {
     put_doc(d, "pin", f"{{\"what\": \"shopping\", \"on\": \"#{list}\"}}");
     pins_from(d, f"{{\"pin\": [{{\"what\": \"shopping\", \"on\": \"#{list}\"}}]}}", "2026-12-18T10:00");
     check json_len(docs_of_kind(d, "pin", 50), "") == 2 and cues_held(d).len == 0;
+    db_close(d);
+}
+
+// a step that takes down a pin that is not there: said, with the pins that are, so nothing is told as gone that is still
+// up, nor as never there
+fn unpin_problem(d: i64, a: str) -> str uses Db(read), Alloc {
+    // one pin put up in another's place: that it is up is what matters, and the other is down already
+    if json_len(a, "pin") > 0 { return ""; }
+    for i in 0..json_len(a, "unpin") {
+        let word = pin_word(json_str(a, f"unpin.{i}", ""));
+        if pin_id(d, word) > 0 or cue_id(d, cue_named(d, cue_key(word))) > 0 { continue; }
+        let all = docs_of_kind(d, "pin", 50);
+        var up = list(str);
+        for j in 0..json_len(all, "") { up.push(json_str(json_str(get_doc(d, json_i64(all, f"{j}.id", 0)), "body", "{}"), "what", "")); }
+        return if up.len == 0 { f"nothing is pinned, so there is no {word} to take down: leave unpin out" }
+               else { f"no pin is called {word}. Pinned now: {join(up, ", ")}. Take down the one they mean by its word here, or leave unpin out" };
+    }
+    return "";
+}
+
+example "a pin taken down by another name is answered with the pins there are" {
+    let d = store_open(":memory:");
+    check unpin_problem(d, "{\"unpin\": [\"timer\"]}").contains("nothing is pinned");
+    put_doc(d, "pin", "{\"what\": \"focus\", \"until\": \"2026-12-23T03:44:00\"}");
+    check unpin_problem(d, "{\"unpin\": [\"timer\"]}").contains("Pinned now: focus");
+    check unpin_problem(d, "{\"unpin\": [\"focus\"]}") == "";
+    check unpin_problem(d, "{\"text\": \"hello\"}") == "";
     db_close(d);
 }
 
@@ -4011,10 +4058,11 @@ fn speaks_workings(text: str) -> bool uses Alloc
   example speaks_workings("the weather lookup hit a wall, and the facts hold no events. Next step: search for its API documentation.")
   example not speaks_workings("Lunch with Ruth, Saturday at 1.")
   example not speaks_workings("You're #1 in the queue")
+  example not speaks_workings("The release says clicks and keys stay refused until the app carries on. Next step: read its API documentation.")
   example not speaks_workings("Use the hashtag # to tag it")
 {
     let w = text.to_lower();
-    for c in ["kind=", "body=", "doc #", "document #", "refusal", "refused", "the put ", "a put ", "fetch action", "action put", "not in anything read", "api documentation", "next step:", "the facts hold", "in the facts", "facts i was given"] {
+    for c in ["kind=", "body=", "doc #", "document #", "the put ", "a put ", "fetch action", "action put", "not in anything read", "the facts hold", "in the facts", "facts i was given"] {
         if w.contains(c) { return true; }
     }
     // #823: an id of three digits or more is the store's, never theirs
@@ -5386,6 +5434,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
         else if left != "" and t.misses < 2 { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
         else if act == "press" and t.misses < 2 and missed_here(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "that is not there to press, and nothing has changed since you tried: choose a name from the parts listed, scroll, or go there another way" }
+        else if (act == "say" or act == "show" or act == "ask") and t.misses < 2 and wrong_weekday(json_str(a, "text", ""), day_of(t.now, now_local())) != "" { f"{wrong_weekday(json_str(a, "text", ""), day_of(t.now, now_local()))}: say it with the right day" }
         else if (act == "say" or act == "show") and says_action(json_str(a, "text", "")) { "you wrote an action out as words for them to read: take it as the action itself (its JSON, the action you meant), and say in plain words only what they should read" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else { refusal(d, a, known, t.read, said) };
@@ -5446,10 +5495,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Fs(read, "fol
     }
     // one of the person's things is shown as itself, drawn from its shape
     if k == "show" and thing_kind(json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "")) {
-        let shown = get_doc(d, json_i64(a, "doc", 0));
-        let linked = links_words(d, json_i64(a, "doc", 0));
-        let text = thing_text(json_str(shown, "kind", ""), json_str(shown, "body", ""), if t.at.len >= 4 { t.at[0..4] } else { "" });
-        let b = say_block(if linked == "" { text } else { f"{text}\n\n{linked}" });
+        let b = say_block(thing_words(d, json_i64(a, "doc", 0), t.at));
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -5708,6 +5754,14 @@ fn points_at_app(reply: str) -> f64 uses Model, Alloc
     return decide("Does this reply tell them to press, use, open or look at something in an app or tool? No when it only says that something was noted, counted or kept.", f"The reply:\n{reply}");
 }
 
+// one of their things as they see it, with what it is linked to
+fn thing_words(d: i64, id: i64, at: str) -> str uses Db(read), Alloc {
+    let thing = get_doc(d, id);
+    let linked = links_words(d, id);
+    let text = thing_text(json_str(thing, "kind", ""), json_str(thing, "body", ""), if at.len >= 4 { at[0..4] } else { "" });
+    return if linked == "" { text } else { f"{text}\n\n{linked}" };
+}
+
 // the app a reply sends them to that is not on their screen, or 0: they can only press what they can see
 fn pointed_app(d: i64, t: Thread, reply: str) -> i64 uses Db(read), Model, Alloc {
     let app = filled_app(came_of(t.talk));
@@ -5809,8 +5863,10 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         t.restyle = false;
         let app = pointed_app(d, t, words_with);
         if app > 0 { return show_app(d, t, app, words_with); }
+        // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
+        let made = if put_kind == "list" and changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else { 0 };
         answered(d, t, 0, words_with);
-        let b = say_block(words_with);
+        let b = say_block(if made > 0 { f"{words_with}\n\n{thing_words(d, made, t.at)}" } else { words_with });
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -5858,6 +5914,8 @@ fn put_kind(d: i64, a: str) -> str uses Db(read), Alloc {
 fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read) {
     let problem = action_problem(a);
     if problem != "" { return problem; }
+    let missing = unpin_problem(d, a);
+    if missing != "" { return missing; }
     let k = json_str(a, "action", "");
     if k == "show" {
         let shown = get_doc(d, json_i64(a, "doc", 0));
@@ -5871,6 +5929,12 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
     let changes = json_i64(a, "doc", 0);
     if k == "put" and changes > 0 and not changeable_kind(json_str(get_doc(d, changes), "kind", "")) {
         return f"there is nothing of theirs at #{changes} to change; to keep a new thing, put it with no doc";
+    }
+    // a second list by the same name is a copy of the first: the one they have is changed
+    if k == "put" and changes == 0 and json_str(a, "kind", "") == "list" {
+        let title = json_str(json_str(a, "body", ""), "title", "").trim();
+        let had = json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'list' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) ORDER BY id DESC LIMIT 1", list_of([title])), "0.id", 0);
+        if title != "" and had > 0 { return f"they have a list called {title} already, document #{had}: {clip(json_str(get_doc(d, had), "body", ""), 600)}. Put it with doc {had} to change it, everything else on it kept; only when they want another beside it, give the new one its own title"; }
     }
     if k == "put" and internal_kind(json_str(a, "kind", "")) and not among(json_str(a, "kind", ""), "quiet,run") {
         return f"{json_str(a, "kind", "")} is not a kind of thing to keep";
@@ -6353,7 +6417,7 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(r
         return Done { line: f"stored #{id} {kind}", doc: with_links(d, id, doc_line(id, kind, body, 300)), ok: true, full: "", };
     }
     let q = json_str(a, "query", "");
-    let rows = find_content(d, q, 10);
+    let rows = find_content(d, words_of(q), 10);
     var lines = "";
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);

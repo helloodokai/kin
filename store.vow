@@ -313,14 +313,33 @@ pub fn thing_from(db: i64, kind: str, origin: str) -> i64 uses Db(read) {
     return json_i64(rows, "0.id", 0);
 }
 
-// like find_docs, but only the person's content: never kin's own bookkeeping (internal_kind)
-pub fn find_content(db: i64, query: str, limit: i64) -> str
+// the person's own content that holds these words, those with most of them first, then the newest; capitals and a plural
+// make no difference, and a word may name the kind ("jobs list" is the list called Jobs). All of it when there are no
+// words. Never kin's own bookkeeping (internal_kind)
+pub fn find_content(db: i64, words: List[str], limit: i64) -> str
   requires limit > 0
-  uses Db(read)
+  uses Db(read), Alloc
 {
-    let rows = db_query(db, f"SELECT id, kind, substr(body, 1, ?) AS preview FROM docs WHERE kind NOT IN ({internal_kinds()}) AND (? = '' OR kind = ? OR instr(body, ?) > 0) ORDER BY id DESC LIMIT ?",
-                        list_of([f"{PREVIEW}", query, query, query, f"{limit}"]));
+    var hits = "0";
+    var said = list_of([f"{PREVIEW}"]);
+    for w in words {
+        hits = f"{hits} + (instr(lower(kind || ' ' || body), ?) > 0)";
+        said.push(singular(w));
+    }
+    said.push(f"{words.len}");
+    said.push(f"{limit}");
+    let rows = db_query(db, f"SELECT id, kind, preview FROM (SELECT id, kind, substr(body, 1, ?) AS preview, {hits} AS hits FROM docs WHERE kind NOT IN ({internal_kinds()})) WHERE hits > 0 OR CAST(? AS INTEGER) = 0 ORDER BY hits DESC, id DESC LIMIT ?", said);
     return if rows == "" { "[]" } else { rows };
+}
+
+// a word as one of the thing it names: "jobs" finds a job, "glass" stays as it is
+fn singular(word: str) -> str uses Alloc
+  example singular("Jobs") == "job"
+  example singular("glass") == "glass"
+  example singular("bus") == "bus"
+{
+    let w = word.to_lower();
+    return if w.len > 3 and w.ends_with("s") and not w.ends_with("ss") { w[0..w.len - 1] } else { w };
 }
 
 // whether text is one JSON object, the shape an app's data keeps
@@ -458,9 +477,9 @@ example "find_content skips bookkeeping" {
     let db = store_open(":memory:");
     let a = put_doc(db, "note", "trail of thought");
     put_doc(db, "trail", "{\"gist\": \"trail\"}");
-    check json_len(find_content(db, "trail", 10), "") == 1;
-    check json_i64(find_content(db, "trail", 10), "0.id", 0) == a;
-    check json_len(find_content(db, "", 10), "") == 1;
+    check json_len(find_content(db, list_of(["trail"]), 10), "") == 1;
+    check json_i64(find_content(db, list_of(["trail"]), 10), "0.id", 0) == a;
+    check json_len(find_content(db, list(str), 10), "") == 1;
 }
 
 // a preview is for choosing, not reading
@@ -480,4 +499,13 @@ example "a pin looked up again and again is one line of the record" {
     check json_len(r, "") == 2;
     check json_str(r, "0.what", "") == "Kept Sam";
     check json_i64(r, "1.times", 0) == 2 and json_str(r, "1.at", "") == "2026-12-23T09:05";
+}
+
+example "a thing is found by any of its words, the one with most of them first" {
+    let db = store_open(":memory:");
+    let jobs = put_doc(db, "list", "{\"title\": \"Jobs\", \"items\": [{\"text\": \"Call the plumber\"}]}");
+    let shop = put_doc(db, "list", "{\"title\": \"Shopping\", \"items\": []}");
+    check json_i64(find_content(db, list_of(["jobs", "list"]), 10), "0.id", 0) == jobs;
+    check json_i64(find_content(db, list_of(["Shopping"]), 10), "0.id", 0) == shop;
+    check json_len(find_content(db, list_of(["yacht"]), 10), "") == 0;
 }

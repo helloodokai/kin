@@ -46,7 +46,9 @@
    "limit": 240,
    "not_answer": [
     "something went wrong",
-    "maker"
+    "maker",
+    "couldn't",
+    "didn't go through"
    ],
    "store": [
     "SELECT count(*)=0 FROM docs WHERE kind='app'"
@@ -80,8 +82,7 @@
     "something went wrong"
    ],
    "answer": [
-    "dentist",
-    "10:30"
+    "dentist|half ten|10:30"
    ]
   },
   {

@@ -1,0 +1,109 @@
+{
+ "steps": [
+  {
+   "mac": "osascript -e 'tell application \"Google Chrome\" to make new window'"
+  },
+  {
+   "say": "open the top story on BBC News and tell me what it says in two sentences",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ]
+  },
+  {
+   "say": "who wrote it?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ]
+  },
+  {
+   "say": "find me a video on YouTube about how to bleed a radiator and open it",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ]
+  },
+  {
+   "say": "when's the next train from Bristol Temple Meads to London Paddington?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ],
+   "answer": [
+    ":"
+   ]
+  },
+  {
+   "say": "what have I got on in the first week of January, by my Google calendar?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ],
+   "answer": [
+    "jan"
+   ]
+  },
+  {
+   "say": "search my Gmail for anything about Vercel and give me the subject of the latest one",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ]
+  },
+  {
+   "say": "what does a litre of olive oil cost at Tesco?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ],
+   "answer": [
+    "£"
+   ]
+  },
+  {
+   "say": "and at Sainsbury's?",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ],
+   "answer": [
+    "£"
+   ]
+  },
+  {
+   "say": "find a quiet coffee shop near Bristol Temple Meads and show it to me on a map",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ]
+  },
+  {
+   "say": "open the Vow repo on GitHub and tell me how many open pull requests it has",
+   "limit": 240,
+   "not_answer": [
+    "something went wrong",
+    "couldn't finish",
+    "client id"
+   ]
+  }
+ ]
+}

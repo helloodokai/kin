@@ -96,7 +96,7 @@ example "an ability's run, kept and moved on" {
     check json_len(docs_of_kind(d, "person", 10), "") == 1;
     ran(d, id, "failed: 401", "2026-12-17T09:15");
     ran(d, id, "failed: 401", "2026-12-17T09:30");
-    check json_len(record_since(d, "2000-01-01", 10), "") == 2;    // kept Tom, then one failure, not two
+    check json_len(record_folded(d, "2000-01-01", 10), "") == 2;    // kept Tom, then one failure, not two
     check json_str(json_str(get_doc(d, id), "body", ""), "state", "") == "h42";
 }
 

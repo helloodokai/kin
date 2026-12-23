@@ -60,9 +60,14 @@ fn step_system() -> str uses Alloc {
     return f"{system_prompt()}\n\nReply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}";
 }
 
-// the model reads kin's own words before anything is asked (stir)
+// the model reads kin's own words before anything is asked (stir). It may answer one token and no more: a real question
+// waits behind it. The rest of its settings stay, as they are part of what it reads
 pub fn start_stir(d: i64) -> i64 uses Model, Db, Alloc {
-    return put_stream(d, chat_stream(chat_add(chat_new(step_system()), "user", "Nothing yet. Be quiet.")), "stir", "");
+    let was = model_setting("extra");
+    let short = model_set("extra", set_field(if was == "" { "{}" } else { was }, "max_tokens", "1"));
+    let id = put_stream(d, chat_stream(chat_add(chat_new(step_system()), "user", "Nothing yet. Be quiet.")), "stir", "");
+    let back = model_set("extra", was);
+    return id;
 }
 
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document

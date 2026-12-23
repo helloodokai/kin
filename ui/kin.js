@@ -118,6 +118,8 @@ async function go(input, picture = "", before = []) {
   const top = document.getElementById("thread").getBoundingClientRect();
   if (inFront()) aside(); else kin.to(innerWidth / 2, top.bottom + 110);
   let blocks;
+  // a model on this Mac that has only just woken reads kin's own words first: they are told why this one is slow
+  const slow = cold && setTimeout(() => note(WAKING), 2000);
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
     blocks = await asking;
@@ -139,7 +141,7 @@ async function go(input, picture = "", before = []) {
         const id = Number(await vow.send_away());
         if (id) { away(id, last); blocks = []; break; }
       }
-      note(last.type === "signin" ? `${last.text}, or click here to stop waiting` : last.text);
+      note(last.type === "signin" ? `${last.text}, or click here to stop waiting` : cold ? WAKING : last.text);
       if (withApp && last.level !== undefined) { kin.pointAcross(null); kin.ripple(innerHeight * last.level / 100); }
       steady(last.type === "signin" ? "waiting" : moving(last.doing));
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
@@ -163,7 +165,9 @@ async function go(input, picture = "", before = []) {
   } catch (e) {
     blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
   }
+  clearTimeout(slow);
   if (over()) return STOPPED;
+  cold = false;
   onIt = false;
   note("");
   // what they asked for since is next, and kin goes straight on to it; a question of kin's they went past goes
@@ -1611,6 +1615,20 @@ async function beginHere() {
   await instead(got ? [{ type: "say", text: "Getting it now. It comes by itself, even if you close me, and I'll say when I'm ready.", getting: true }]
     : [{ type: "say", text: "I couldn't start that. Open me again and I'll ask once more." }]);
 }
+const WAKING = "Waking my model, up to a minute the first time";
+let cold = false;
+async function stir() {
+  if (typeof vow !== "undefined" && await vow.stir()) cold = true;
+}
+// they chose the model on this Mac: it may start again with more room, then reads kin's own words
+document.addEventListener("kin:waking", async () => {
+  cold = true;
+  for (let n = 0; n < 40; n++) {
+    await wait(1500);
+    if (JSON.parse(await vow.here()).state === "ready" && n > 1) break;
+  }
+  stir();
+});
 let coming = false;
 async function getting() {
   if (coming) return;
@@ -1628,7 +1646,7 @@ async function getting() {
   note("");
   await instead(h.state === "ready" ? [{ type: "say", text: `Ready. I'm thinking with ${h.name} now, right here on this Mac. The cog changes it. What can I do for you?` }]
     : [{ type: "say", text: h.trouble || "My model didn't come. Open me again and I'll carry on from where it got to." }]);
-  if (h.state === "ready") suggest();
+  if (h.state === "ready") { suggest(); stir(); }
 }
 
 // secrets go to the keychain first; the turn only hears that they were kept
@@ -1810,7 +1828,7 @@ async function muse() {
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
 }
 composing.addEventListener("input", () => {
-  if (composing.value.length === 1 && typeof vow !== "undefined") vow.stir();   // a model on this Mac gets ready as they begin
+  if (composing.value.length === 1) stir();   // a model on this Mac gets ready as they begin
   clearTimeout(musing);
   if (!Corrected.own()) beat();
   const typed = composing.value;

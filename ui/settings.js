@@ -233,8 +233,11 @@ const Settings = (() => {
   function keys() { $("s-keys").replaceChildren(...KEYS.map(([p, label, why]) => keyRow(p, label, why))); }
 
   for (const b of $("s-providers").querySelectorAll("button")) b.addEventListener("click", () => {
+    const from = want.provider;
     want.provider = b.dataset.p;
     want.model = want.provider === now.provider ? now.model : DEFAULTS[want.provider] || "";
+    // a model on this Mac answers in seconds without thinking, in a minute with it
+    if (want.provider !== from && [want.provider, from].includes("up")) want.thinking = want.provider === "up" && now.provider !== "up" ? "off" : now.thinking;
     show();
     if (want.provider === "up") lookHere();
   });
@@ -263,7 +266,9 @@ const Settings = (() => {
     if ($("s-switch").hidden || typeof vow === "undefined") return;
     $("s-switch").hidden = true;
     const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
-    if (changed && want.model) await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide);
+    if (!changed || !want.model) return;
+    await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide);
+    if (want.provider === "up") document.dispatchEvent(new Event("kin:waking"));
   }
   // everything kin has, as files in Downloads; and an export's kin.json taken back in
   const memoryNote = (text) => { $("s-memory-note").hidden = !text; set("s-memory-note", text); };

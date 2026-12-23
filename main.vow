@@ -1995,10 +1995,12 @@ pub fn models() -> str uses Net, Secret, Db {
 
 // the model, how much it thinks, and the model for classify and decide, used from the next call on; false if any
 // is not one the settings offer
-pub fn set_model(name: str, thinking: str, decide: str) -> bool uses Db, Env, Model, Secret {
+pub fn set_model(name: str, thinking: str, decide: str) -> bool uses Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
     let d = open();
     let r = set_model_in(d, name, thinking, decide);
     if r { use_settings(d); }
+    // the one there may be asleep, stopped, or have been started by an older up with less room than kin needs
+    if r and up_on(d) { up_does("start"); }
     db_close(d);
     return r;
 }

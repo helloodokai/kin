@@ -23,7 +23,10 @@ model a Mac can run, gets it on a yes, runs it and keeps one copy for every app.
   there kin asks for a key as before.
 - **It gets ready as they begin to type.** kin's own words are about 14,000 tokens, half a minute to read on a busy M3 Max.
   They are the same at the start of every step, so the model reads them once and keeps them: `stir()` has it do that at
-  the first letter, when it has slept or just started.
+  the first letter, when it has slept or just started, and when it is chosen in the settings. It may answer one token: a
+  real question waits behind it. A first answer that waits says so in the note.
+- **Choosing it starts it, without thinking.** One an older up started has too little room and is started again. A
+  thinking level kept from the model before would cost a minute an answer.
 - **Watching never wakes it.** up gives the memory back after five quiet minutes. A look round every few minutes would keep
   it loaded for good, so kin looks only while the model is awake.
 

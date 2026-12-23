@@ -1,0 +1,33 @@
+{
+ "name": "changes-the-app-in-front",
+ "turns": [
+  {
+   "seed": {
+    "kind": "app",
+    "body": {
+     "title": "Plant tracker",
+     "html": "<!doctype html><html class=\"sheet\"><head><title>Plants</title></head><body><h1>Plants</h1><input id=\"n\" placeholder=\"Name\"><button id=\"a\">Add</button><ul id=\"l\"></ul><script>const d=kin.data.plants?kin.data:{plants:[]};const draw=()=>{l.replaceChildren(...d.plants.map((p)=>{const i=document.createElement(\"li\");i.textContent=p.name;return i}))};a.onclick=()=>{d.plants.push({name:n.value});n.value=\"\";kin.save(d);draw()};draw()</script></body></html>",
+     "want": "Make me a plant tracker",
+     "data": [],
+     "looked": true
+    }
+   }
+  },
+  {
+   "text": "add which room each plant is in",
+   "front": true,
+   "blank": true,
+   "now": "2026-12-17T09:00"
+  }
+ ],
+ "screen": [
+  "interactive page",
+  "room"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'app'",
+   "is": "1"
+  }
+ ]
+}

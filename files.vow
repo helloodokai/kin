@@ -25,6 +25,36 @@ pub fn file_name(name: str) -> str uses Alloc
     return clean;
 }
 
+// whether a file may be opened for them once it is saved: only what is read, looked at or heard, never what can run (a web
+// page, a drawing with a script in it, a program), since an app kin made may have written it
+pub fn opens(name: str) -> bool uses Alloc
+  example opens("garden plan.PDF")
+  example opens("drawing.png")
+  example not opens("page.html")
+  example not opens("tidy.command")
+  example not opens("notes")
+{
+    return kind_among(name, "txt,md,csv,tsv,json,pdf,png,jpg,jpeg,gif,webp,ics,vcf,wav,mp3,m4a,mid,mp4,mov");
+}
+
+// the name a file from an app is saved under: a kind kin does not know could be one that runs, so it is kept as words
+pub fn known_name(name: str) -> str uses Alloc
+  example known_name("room.stl") == "room.stl"
+  example known_name("sheet.png") == "sheet.png"
+  example known_name("tidy.command") == "tidy.command.txt"
+  example known_name("notes") == "notes.txt"
+{
+    let clean = file_name(name);
+    return if opens(clean) or kind_among(clean, "html,svg,xml,yaml,css,js,zip,xlsx,docx,pptx,epub,rtf,stl,obj,gltf,glb,usdz,gpx,kml,geojson,srt,webm,svgz,tex,ttf,otf") { clean } else { f"{clean}.txt" };
+}
+
+fn kind_among(name: str, kinds: str) -> bool uses Alloc {
+    let parts = name.to_lower().split(".");
+    if parts.len < 2 { return false; }
+    for k in kinds.split(",") { if k == parts[parts.len - 1] { return true; } }
+    return false;
+}
+
 // a name with a number before its extension, as the Mac numbers copies: "notes.md", 2 -> "notes 2.md"
 pub fn numbered(name: str, n: i64) -> str uses Alloc
   example numbered("notes.md", 2) == "notes 2.md"

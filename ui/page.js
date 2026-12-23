@@ -1,0 +1,394 @@
+// What runs inside a page kin makes (ADR 0056), before the page's own script: each is a function whose text goes into the
+// page's sealed frame (blocks.js), so nothing here can reach kin's own page.
+const Page = (() => {
+  // what goes wrong in the page is kept, and told with a picture when kin asks. A shader that does not compile says
+  // nothing by itself, so each one is asked
+  function probe() {
+    const wrong = [];
+    const say = (m) => { m = String(m && m.stack && m.message ? m.message : m).slice(0, 600); if (wrong.length < 8 && !wrong.includes(m)) wrong.push(m); };
+    addEventListener("error", (e) => say((e.message || "error") + (e.lineno ? ` (line ${e.lineno})` : "")));
+    addEventListener("unhandledrejection", (e) => say(e.reason));
+    const heard = console.error;
+    console.error = (...a) => { say(a.map(String).join(" ")); heard.apply(console, a); };
+    for (const G of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
+      if (!G) continue;
+      const P = G.prototype, compile = P.compileShader, link = P.linkProgram;
+      P.compileShader = function (s) { compile.call(this, s); if (!this.getShaderParameter(s, this.COMPILE_STATUS)) say("shader: " + (this.getShaderInfoLog(s) || "did not compile")); };
+      P.linkProgram = function (p) { link.call(this, p); if (!this.getProgramParameter(p, this.LINK_STATUS)) say("shader program: " + (this.getProgramInfoLog(p) || "did not link")); };
+    }
+    // a drawing given a number that is not one draws nothing and says nothing, so the ones that matter are asked; and a
+    // canvas does not know the page's own colours by name (var(--ink)), so they are looked up for it
+    const C = CanvasRenderingContext2D.prototype;
+    for (const k of ["moveTo", "lineTo", "bezierCurveTo", "quadraticCurveTo", "arc", "rect", "fillRect", "ellipse"]) {
+      const draw = C[k];
+      C[k] = function (...a) { if (a.some((v) => typeof v !== "boolean" && !Number.isFinite(+v))) say(`canvas ${k}(${a.join(", ")}): a number there is not one, so nothing is drawn`); return draw.apply(this, a); };
+    }
+    // and one of them with two figures after it (accent + "40") is meant as that colour, thinner
+    const colour = (v) => {
+      if (typeof v !== "string") return v;
+      if (v.includes("var(")) v = v.replace(/var\(\s*(--[\w-]+)[^)]*\)/g, (_, n) => getComputedStyle(document.body).getPropertyValue(n).trim() || "gray");
+      if (CSS.supports("color", v)) return v;
+      const thin = /^(.+?)([0-9a-f]{2})$/i.exec(v.trim());
+      if (thin && CSS.supports("color", thin[1])) return `color-mix(in srgb, ${thin[1]} ${Math.round(parseInt(thin[2], 16) / 2.55)}%, transparent)`;
+      say(`"${v.slice(0, 60)}" is not a colour`);
+      return "transparent";
+    };
+    for (const k of ["fillStyle", "strokeStyle"]) {
+      const of = Object.getOwnPropertyDescriptor(C, k);
+      Object.defineProperty(C, k, { ...of, set(v) { of.set.call(this, colour(v)); } });
+    }
+    const stop = CanvasGradient.prototype.addColorStop;
+    CanvasGradient.prototype.addColorStop = function (at, v) { stop.call(this, at, colour(v)); };
+    // the same slip in a drawing made of shapes, or in the words themselves
+    const slips = () => {
+      for (const e of document.querySelectorAll("svg *")) for (const a of e.attributes) if (/\bNaN\b|\bundefined\b/.test(a.value)) return say(`<${e.tagName} ${a.name}="${a.value.slice(0, 60)}">: a number there is not one`);
+      const words = /[^\n]*(\bNaN\b|\bundefined\b|\[object Object\])[^\n]*/.exec(document.body.innerText || "");
+      if (words) say(`the page shows the words "${words[0].slice(0, 80)}"`);
+    };
+    const context = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (k, o) { return context.call(this, k, /webgl/.test(k) ? { ...o, preserveDrawingBuffer: true } : o); };
+    // the drawings on the page as they stand, on one small canvas
+    const still = (w) => {
+      const h = Math.round(w * innerHeight / innerWidth), c = document.createElement("canvas"), k = w / innerWidth;
+      c.width = w; c.height = h;
+      const x = context.call(c, "2d", { willReadFrequently: true });
+      x.fillStyle = getComputedStyle(document.documentElement).backgroundColor; x.fillRect(0, 0, w, h);
+      x.fillStyle = getComputedStyle(document.body).backgroundColor; x.fillRect(0, 0, w, h);
+      for (const v of document.querySelectorAll("canvas")) {
+        const r = v.getBoundingClientRect();
+        if (r.width && v.width) try { x.drawImage(v, r.left * k, r.top * k, r.width * k, r.height * k); } catch (_) { /* not ours to read */ }
+      }
+      return c;
+    };
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // the mouse taken across it, as a person would
+    const stir = async () => {
+      for (let i = 0; i <= 45; i++) {
+        const X = innerWidth * (.3 + .4 * i / 45), Y = innerHeight * (.55 - .2 * Math.sin(i / 7)), to = document.elementFromPoint(X, Y) || document.body;
+        const o = { clientX: X, clientY: Y, bubbles: true, pointerId: 1, isPrimary: true, pointerType: "mouse" };
+        to.dispatchEvent(new PointerEvent("pointermove", o)); to.dispatchEvent(new MouseEvent("mousemove", o));
+        await wait(16);
+      }
+    };
+    // its shade round the edges, where kin's own words sit, and whether there is anything to see
+    const shade = (c) => {
+      const w = c.width, h = c.height, d = c.getContext("2d").getImageData(0, 0, w, h).data, s = [0, 0, 0];
+      let n = 0, lo = 255, hi = 0;
+      for (let y = 0; y < h; y += 6) for (let x = 0; x < w; x += 6) {
+        const i = (y * w + x) * 4, l = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
+        lo = Math.min(lo, l); hi = Math.max(hi, l);
+        if (y < h * .12 || y > h * .82 || x < w * .06 || x > w * .94) { n++; for (let k = 0; k < 3; k++) s[k] += d[i + k]; }
+      }
+      return { flat: hi - lo < 10, shade: "#" + s.map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("") };
+    };
+    addEventListener("message", async (e) => {
+      if (e.source === parent && e.data && e.data.dress) document.documentElement.style.colorScheme = e.data.dress.dark ? "dark" : "light";
+      if (e.source === parent && e.data && e.data.dress) for (const [k, v] of Object.entries(e.data.dress)) if (/^--(bg|ink|soft|line|accent)$/.test(k)) document.documentElement.style.setProperty(k, v, "important");
+      if (e.source !== parent || !e.data || !e.data.look) return;
+      if (e.data.use) await trying();
+      slips();
+      const out = { looked: e.data.look, wrong: [...wrong] };
+      if (document.querySelector("canvas")) try {
+        await frame();
+        const a = still(960);
+        Object.assign(out, shade(a));
+        if (e.data.picture && !wrong.length) {
+          await stir(); await wait(500); await frame();
+          const b = still(960), c = document.createElement("canvas");
+          c.width = 960; c.height = a.height + b.height;
+          const x = context.call(c, "2d");
+          x.drawImage(a, 0, 0); x.drawImage(b, 0, a.height);
+          out.picture = c.toDataURL("image/jpeg", .8).split(",")[1];
+          out.wrong = [...wrong];
+          Object.assign(out, shade(b));
+        }
+      } catch (_) { /* no picture to give */ }
+      parent.postMessage(out, "*");
+    });
+    window.alert = window.confirm = window.prompt = () => { say("alert, confirm and prompt do not work here: ask in the page itself"); };
+    // the page tried as a person would, in a copy nobody sees: everything that can be pressed, filled or dragged is, once,
+    // and what goes wrong is told with what was done
+    const trying = async () => {
+      const done = new WeakSet(), until = performance.now() + 6000, seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.disabled; };
+      const fire = (e, ...kinds) => kinds.forEach((k) => e.dispatchEvent(new Event(k, { bubbles: true })));
+      const point = (e, k, x, y) => { const o = { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: "mouse", buttons: k === "up" ? 0 : 1 }; e.dispatchEvent(new PointerEvent("pointer" + k, o)); e.dispatchEvent(new MouseEvent("mouse" + k, o)); };
+      const put = (e, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), "value").set.call(e, v); fire(e, "input", "change"); };
+      const act = {
+        BUTTON: (e) => e.click(), A: (e) => { if (!/^https?:/.test(e.href)) e.click(); },
+        SELECT: (e) => { for (const o of [...e.options].slice(0, 4)) put(e, o.value); },
+        TEXTAREA: (e) => put(e, "Some words of theirs"),
+        INPUT: (e) => {
+          if (/^(checkbox|radio|button|submit)$/.test(e.type)) return e.click();
+          if (e.type === "file") return;
+          if (e.type === "range") { put(e, e.min || 0); put(e, e.max || 100); return put(e, ((+e.min || 0) + (+e.max || 100)) / 2); }
+          const asks = e.type === "text" && (/numeric|decimal/.test(e.inputMode) || /^[\d.,£$€%]+$/.test(e.placeholder)) ? "number" : e.type;
+          put(e, { number: "3", date: "2026-05-14", time: "09:30", month: "2026-05", color: "#336699", email: "sam@example.com" }[asks] || "Sam");
+          e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
+        },
+        CANVAS: (e) => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; point(e, "down", x, y); for (let i = 1; i < 9; i++) point(e, "move", x + i * 12, y + i * 7); point(e, "up", x + 96, y + 56); e.click(); },
+      };
+      for (let next; performance.now() < until;) {
+        // fields before buttons, so a button has something to work on
+        next = [..."INPUT TEXTAREA SELECT BUTTON CANVAS A".split(" ").flatMap((t) => [...document.getElementsByTagName(t)]), ...document.querySelectorAll("[role=button],[onclick],[contenteditable]")].find((e) => !done.has(e) && seen(e));
+        if (!next) break;
+        done.add(next);
+        const before = wrong.length, name = (next.innerText || next.placeholder || next.getAttribute("aria-label") || next.id || next.tagName).trim().slice(0, 40);
+        try { (act[next.tagName] || ((e) => e.click()))(next); } catch (x) { say(x); }
+        await wait(40);
+        for (let i = before; i < wrong.length; i++) wrong[i] = `on using "${name}": ${wrong[i]}`;
+      }
+      for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "Backspace", "Enter"]) for (const k of ["keydown", "keyup"]) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(k, { key, code: key === " " ? "Space" : key, bubbles: true }));
+      await wait(300);
+    };
+    // whether the page listens for keys itself; if not, letters typed at it are for kin
+    let keys = false;
+    const add = EventTarget.prototype.addEventListener;
+    setTimeout(() => { EventTarget.prototype.addEventListener = function (k, ...a) { if (/^key/.test(k) && !(this instanceof Element && this.matches("input, textarea, select"))) keys = true; return add.call(this, k, ...a); }; }, 0);
+    add.call(window, "keydown", (e) => {
+      const t = e.target;
+      if (!e.isTrusted || e.key.length !== 1 || e.key === " " || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (keys || window.onkeydown || document.onkeydown || document.body.onkeydown || t.isContentEditable || (t.matches && t.matches("input, textarea, select"))) return;
+      parent.postMessage({ typed: e.key }, "*");
+    });
+    // busy in the page is busy with kin; Escape is kin's
+    let last = 0;
+    for (const k of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(k, (e) => {
+      if (!e.isTrusted) return;
+      if (k === "keydown" && e.key === "Escape") return parent.postMessage({ escape: true }, "*");
+      if (k === "pointerdown" || k === "keydown") parent.postMessage({ used: true }, "*");
+      if (Date.now() - last > 1000) { last = Date.now(); parent.postMessage({ here: [e.clientX || 0, e.clientY || 0] }, "*"); }
+    }, { passive: true });
+  }
+
+  // the page's own scripts, each opened as a file of the frame's own: a sealed frame hears only "Script error." of what
+  // goes wrong in a script written into it, and the whole of it, with its line, from one it opened itself
+  function open() {
+    // a loop that never ends would hold kin's own window still too: every loop in a page's script asks here first, and one
+    // that has kept everything waiting for seconds is stopped, as an error the maker hears
+    let since = performance.now(), n = 0;
+    setInterval(() => { since = performance.now(); }, 100);
+    window.__on = () => {
+      if (++n & 1023) return true;
+      if (performance.now() - since > 4000) { since = performance.now(); throw new Error("a loop in the page ran for over 4 seconds without ending: do less at once, or a little each frame"); }
+      return true;
+    };
+    window.__opened = (text, given) => {
+      let code = decodeURIComponent(text);
+      if (given) { try { new Function(decodeURIComponent(given)); code = decodeURIComponent(given); } catch (_) { /* as it was written */ } }
+      const at = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      document.write(`<script src="${at}" crossorigin></` + "script>");
+    };
+  }
+  // a script with __on() asked in the condition of each while and for, its lines kept as they are. Strings, comments,
+  // templates and patterns are stepped over
+  function guarded(code) {
+    const cuts = [], word = /[A-Za-z0-9_$]/;
+    let i = 0, last = "";
+    const skip = (end) => { for (i++; i < code.length && code[i] !== end; i++) if (code[i] === "\\") i++; i++; };
+    const template = () => { for (i++; i < code.length && code[i] !== "`"; i++) { if (code[i] === "\\") i++; else if (code[i] === "$" && code[i + 1] === "{") { i += 2; walk("}"); i--; } } i++; };
+    const loops = [];       // the open brackets, each with the loop it belongs to, if any
+    const walk = (until) => {
+      let depth = 0;
+      for (; i < code.length;) {
+        const c = code[i];
+        if (c === "/" && code[i + 1] === "/") { while (i < code.length && code[i] !== "\n") i++; continue; }
+        if (c === "/" && code[i + 1] === "*") { i = code.indexOf("*/", i + 2) + 2; if (i < 2) i = code.length; continue; }
+        if (c === '"' || c === "'") { skip(c); last = "x"; continue; }
+        if (c === "`") { template(); last = "x"; continue; }
+        if (c === "/" && !/[\w$)\]]/.test(last)) { let set = false; for (i++; i < code.length && (set || code[i] !== "/") && code[i] !== "\n"; i++) { if (code[i] === "\\") i++; else if (code[i] === "[") set = true; else if (code[i] === "]") set = false; } i++; last = "x"; continue; }
+        if (word.test(c)) {
+          const from = i;
+          while (i < code.length && word.test(code[i])) i++;
+          const w = code.slice(from, i);
+          const at = /^\s*\(/.exec(code.slice(i, i + 40));
+          if ((w === "while" || w === "for") && at && last !== ".") { i += at[0].length; loops.push({ kind: w, at: i, parts: 0, depth: ++depth }); last = "("; continue; }
+          last = /^(return|typeof|case|in|of|delete|void|throw|new|else|do)$/.test(w) ? "" : "x";
+          continue;
+        }
+        if (c === until && depth === 0) { i++; last = "x"; return; }
+        if ("([{".includes(c)) depth++;
+        const top = loops[loops.length - 1];
+        if (c === ";" && top && top.kind === "for" && top.depth === depth) { top.parts++; if (top.parts === 1) top.from = i + 1; else top.to = i; }
+        if (")]}".includes(c)) {
+          if (top && top.depth === depth) {
+            loops.pop();
+            if (top.kind === "while") cuts.push([top.at, i]);
+            else if (top.parts === 2) cuts.push([top.from, top.to]);
+          }
+          depth--;
+        }
+        if (!/\s/.test(c)) last = c;
+        i++;
+      }
+    };
+    walk("");
+    let out = code;
+    for (const [a, b] of cuts.sort((x, y) => y[0] - x[0])) {
+      // an inner loop inside this one's condition is done already, so its end is found from what it grew by
+      const grown = out.length - code.length - cuts.filter((c) => c[0] > b).reduce((s, c) => s + (code.slice(...c).trim() ? 10 : 6), 0);
+      const said = out.slice(a, b + grown);
+      out = out.slice(0, a) + (said.trim() ? `__on()&&(${said})` : "__on()") + out.slice(b + grown);
+    }
+    return out;
+  }
+  const opened = (html) => html.replace(/<script(\s*)>([\s\S]*?)<\/script>/gi, (_, s, code) => `<script>__opened("${encodeURIComponent(code)}","${encodeURIComponent(guarded(code))}")</` + "script>");
+
+  // what a page can draw with, so the maker makes the picture and not the plumbing
+  function kit() {
+    const over = (c) => { c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:-1;touch-action:none"; document.body.prepend(c); document.body.style.background = "transparent"; };
+    // draws fewer points while the Mac cannot keep up: slower(ms between frames) says when to
+    const pace = () => { let slow = 0; return (gap) => { slow = gap > 24 && gap < 400 ? slow + 1 : Math.max(0, slow - .25); if (slow < 24) return false; slow = 0; return true; }; };
+
+    const HEAD = `#version 300 es
+precision highp float;precision highp int;
+uniform vec2 size;uniform float time;uniform vec2 mouse;uniform float press;uniform vec2 drag;uniform float zoom;out vec4 color;
+float kHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float kHash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float kNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(kHash(i),kHash(i+vec2(1,0)),f.x),mix(kHash(i+vec2(0,1)),kHash(i+vec2(1,1)),f.x),f.y);}
+float kNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(kHash(i),kHash(i+vec3(1,0,0)),f.x),mix(kHash(i+vec3(0,1,0)),kHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(kHash(i+vec3(0,0,1)),kHash(i+vec3(1,0,1)),f.x),mix(kHash(i+vec3(0,1,1)),kHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float kFbm(vec2 p){float v=0.,a=.5;for(int i=0;i<6;i++){v+=a*kNoise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return v;}
+float kFbm(vec3 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*kNoise(p);p=mat3(0.,1.6,1.2,-1.6,.72,-.96,-1.2,-.96,1.28)*p+3.1;a*=.5;}return v;}
+float kStars(vec2 p,float many){vec2 i=floor(p),f=fract(p);float h=kHash(i);if(h>many)return 0.;vec2 c=vec2(.2)+.6*vec2(kHash(i+17.),kHash(i+43.));float b=pow(kHash(i+71.),6.)+.12;return b*exp(-dot(f-c,f-c)*mix(500.,140.,b))*(.75+.25*sin(time*(1.+3.*kHash(i+9.))+h*900.));}
+vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));return c+(kHash(gl_FragCoord.xy+fract(time)*61.)-.5)/90.;}
+#line 1
+`;
+    // the window filled by a fragment shader: sharp, following the window and the mouse
+    window.kin.shader = (text, uniforms) => {
+      const c = document.createElement("canvas");
+      over(c);
+      const g = c.getContext("webgl2", { antialias: false, powerPreference: "high-performance" }), p = g.createProgram();
+      const shader = (kind, s) => { const o = g.createShader(kind); g.shaderSource(o, s); g.compileShader(o); g.attachShader(p, o); };
+      shader(g.VERTEX_SHADER, "#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}");
+      // what is there already, written again, is dropped
+      const own = String(text).replace(/^\s*#version.*$/m, "").replace(/^\s*precision\s+\w+\s+\w+\s*;/gm, "")
+        .replace(/^\s*uniform\s+\w+\s+(size|time|mouse|press|drag|zoom)\s*;/gm, "").replace(/^\s*out\s+vec4\s+color\s*;/m, "");
+      shader(g.FRAGMENT_SHADER, HEAD + own);
+      g.linkProgram(p);
+      if (!g.getProgramParameter(p, g.LINK_STATUS)) return c;
+      g.useProgram(p);
+      const places = {}, place = (n) => n in places ? places[n] : (places[n] = g.getUniformLocation(p, n));
+      const slower = pace(), began = performance.now(), m = [.5, .5], to = [.5, .5], d = [0, 0], dragged = [0, 0];
+      let k = Math.min(devicePixelRatio, 2), press = 0, down = 0, zoom = 1, zoomTo = 1, last = 0;
+      addEventListener("pointermove", (e) => { const x = e.clientX / innerWidth, y = 1 - e.clientY / innerHeight; if (down) { dragged[0] += x - to[0]; dragged[1] += y - to[1]; } to[0] = x; to[1] = y; });
+      addEventListener("pointerdown", () => { down = 1; }); addEventListener("pointerup", () => { down = 0; });
+      addEventListener("wheel", (e) => { zoomTo = Math.max(.2, Math.min(8, zoomTo * Math.exp(-e.deltaY * .002))); }, { passive: true });
+      const draw = (now) => {
+        requestAnimationFrame(draw);
+        const w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
+        if (!w || !h) return;
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        if (slower(now - last) && k > .7) k *= .8;
+        last = now;
+        for (let i = 0; i < 2; i++) { m[i] += (to[i] - m[i]) * .06; d[i] += (dragged[i] - d[i]) * .08; }
+        press += (down - press) * .1; zoom += (zoomTo - zoom) * .08;
+        const time = (now - began) / 1000, given = typeof uniforms === "function" ? uniforms(time) : uniforms;
+        g.viewport(0, 0, w, h);
+        for (const [n, v] of Object.entries({ size: [w, h], time, mouse: m, press, drag: d, zoom, ...given })) {
+          const a = Array.isArray(v) ? v : [Number(v)];
+          if (place(n) && a.length < 5) g[`uniform${a.length}f`](place(n), ...a);
+        }
+        g.drawArrays(g.TRIANGLES, 0, 3);
+      };
+      requestAnimationFrame(draw);
+      return c;
+    };
+
+    // a world in three.js, lit, with shadows, glow and film colour, that they can turn and come close to. build(w) puts
+    // things in it and gives back what happens each frame, each(seconds, since the last frame)
+    window.kin.world = (o, build) => {
+      if (typeof o === "function") { build = o; o = {}; }
+      const { camera: from = [7, 5, 9], look = [0, 0, 0], fov = 40, background = "#07080c", light = 1, glow = .5, turn = .35, shadows = true, exposure = 1 } = o;
+      const T = window.THREE, renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      over(renderer.domElement);
+      renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = exposure;
+      renderer.shadowMap.enabled = shadows; renderer.shadowMap.type = T.PCFSoftShadowMap;
+      const scene = new T.Scene(), camera = new T.PerspectiveCamera(fov, innerWidth / innerHeight, .05, 4000);
+      scene.background = new T.Color(background);
+      camera.position.set(...from);
+      const controls = new T.OrbitControls(camera, renderer.domElement);
+      Object.assign(controls, { enableDamping: true, dampingFactor: .05, enablePan: false, autoRotate: turn !== 0, autoRotateSpeed: turn, rotateSpeed: .6, zoomSpeed: .6 });
+      controls.target.set(...look);
+      let still = 0;     // turned by hand, it stays so a while before it drifts again
+      controls.addEventListener("start", () => { clearTimeout(still); controls.autoRotate = false; });
+      controls.addEventListener("end", () => { still = setTimeout(() => { controls.autoRotate = turn !== 0; }, 5000); });
+      const far = Math.hypot(from[0] - look[0], from[1] - look[1], from[2] - look[2]);
+      const sun = new T.DirectionalLight("#ffffff", 2.2 * light);
+      sun.position.set(look[0] + far * .5, look[1] + far * .9, look[2] + far * .35); sun.target.position.set(...look);
+      sun.castShadow = shadows; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; sun.shadow.radius = 5;
+      Object.assign(sun.shadow.camera, { left: -far, right: far, top: far, bottom: -far, near: .1, far: far * 4 });
+      if (light) {
+        scene.add(sun, sun.target);
+        scene.environment = new T.PMREMGenerator(renderer).fromScene(new T.RoomEnvironment(), .04).texture;
+        scene.environmentIntensity = .35 * light;
+      }
+      const composer = new T.EffectComposer(renderer, new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 }));
+      const bloom = new T.UnrealBloomPass(new T.Vector2(1, 1), glow, .55, .95);
+      composer.addPass(new T.RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new T.OutputPass());
+      let k = Math.min(devicePixelRatio, 2), each = null, last = 0;
+      const fit = () => {
+        if (!innerWidth || !innerHeight) return;
+        renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight, false);
+        composer.setPixelRatio(k); composer.setSize(innerWidth, innerHeight);
+        camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+      };
+      addEventListener("resize", fit); fit();
+      const mouse = new T.Vector2(), to = new T.Vector2(), ray = new T.Raycaster();
+      addEventListener("pointermove", (e) => to.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2));
+      // the first of these things under the mouse (three's own hit, with object, point and instanceId), or null
+      const pick = (things) => { ray.setFromCamera(to, camera); return ray.intersectObjects([].concat(things), true)[0] || null; };
+      const slower = pace(), began = performance.now(), w = { scene, camera, renderer, controls, composer, bloom, sun, mouse, pick };
+      const draw = (now) => {
+        requestAnimationFrame(draw);
+        const gap = now - last;
+        if (slower(gap) && k > .8) { k *= .8; fit(); }
+        last = now;
+        mouse.lerp(to, .06); controls.update();
+        if (each) each((now - began) / 1000, Math.min(gap / 1000, .05));
+        composer.render();
+        if (glow && now > next) { next = now + 400; temper(); }
+      };
+      // light that adds up until it drowns the picture is turned down, a little at a time: first the glow, then the light
+      const eye = Object.assign(document.createElement("canvas"), { width: 48, height: 27 }), sees = eye.getContext("2d", { willReadFrequently: true });
+      let next = 0;
+      const temper = () => {
+        sees.drawImage(renderer.domElement, 0, 0, 48, 27);
+        const p = sees.getImageData(0, 0, 48, 27).data;
+        let white = 0;
+        for (let i = 0; i < p.length; i += 4) if (Math.min(p[i], p[i + 1], p[i + 2]) > 200) white++;
+        if (white < 48 * 27 * .22 || new T.Color(background).getHSL({}).l > .5) return;
+        if (bloom.strength > .08) bloom.strength *= .7; else renderer.toneMappingExposure *= .9;
+      };
+      Promise.resolve(build(w)).then((f) => { if (typeof f === "function") each = f; });
+      requestAnimationFrame(draw);
+      return w;
+    };
+  }
+
+  // the libraries kin has for its pages (lib/), each read the first time a page uses it
+  const NEEDS = { three: /\bTHREE\b|\bkin\.world\b/, d3: /\bd3\s*\./ };
+  // and those from npm it names itself, in its head or where it asks for them, once kin has them (made.js sees to that)
+  const named = (html) => {
+    const meta = (html.match(/<meta[^>]+name=["']uses["'][^>]*>/i) || [""])[0].match(/content=["']([^"']*)["']/i);
+    const called = [...html.matchAll(/kin\s*\.\s*library\s*\(\s*["'`]([^"'`$]+)["'`]/g)].map((m) => m[1]);
+    return [...new Set([...(meta ? meta[1].split(",") : []), ...called].map((n) => n.trim()))].filter((n) => n && !/^(three|d3)(@|$)/.test(n)).slice(0, 5);
+  };
+  // a library's own browser build, as text the page opens in its turn; a file of data is kept for kin.library(name)
+  const DATA = /\.(json|geojson|csv|tsv|txt)$/i;
+  const theirs = async (names) => (await Promise.all(names.map(async (n) => [n, await vow.library(n)]))).filter(([, t]) => t)
+    .map(([n, t]) => DATA.test(n) ? `(window.__files||={})[${JSON.stringify(n)}]="${encodeURIComponent(t)}"` : [`__was=Object.getOwnPropertyNames(window)`, `__opened("${encodeURIComponent(t)}")`,
+      // what it put on the page, whatever it calls itself, is what kin.library(its name) gives
+      `(()=>{const g=Object.getOwnPropertyNames(window).filter((k)=>!__was.includes(k));(window.__libs||={})[${JSON.stringify(n)}]=g.length===1?window[g[0]]:Object.fromEntries(g.map((k)=>[k,window[k]]))})()`]);
+  const libs = async (html) => {
+    const used = Object.keys(NEEDS).filter((n) => NEEDS[n].test(html));
+    await Promise.all(used.map((n) => Libs[n] || new Promise((r) => {
+      const s = document.createElement("script");
+      s.src = `lib/${n}.js`; s.onload = s.onerror = r;
+      document.head.append(s);
+    })));
+    return [...used.filter((n) => Libs[n]).map((n) => `(${Libs[n]})()`), ...(await theirs(named(html))).flat()].map((s) => `<script>${s}</` + "script>").join("");
+  };
+  const text = (f) => `(${f})();`;
+  return { probe: text(probe), open: text(open), kit: text(kit), opened, guarded, libs, named };
+})();
+const Libs = {};

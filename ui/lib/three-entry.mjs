@@ -1,0 +1,16 @@
+export * from "three";
+export { OrbitControls } from "three/addons/controls/OrbitControls.js";
+export { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+export { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+export { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+export { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+export { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+export { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+export { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+export { ParametricGeometry } from "three/addons/geometries/ParametricGeometry.js";
+export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+export { Sky } from "three/addons/objects/Sky.js";
+export { Water } from "three/addons/objects/Water.js";
+export { Reflector } from "three/addons/objects/Reflector.js";
+export { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
+export { SimplexNoise } from "three/addons/math/SimplexNoise.js";

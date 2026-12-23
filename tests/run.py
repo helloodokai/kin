@@ -25,7 +25,8 @@ to press Yes on the send kin last asked about, or {"drop": {"name":
 "anna.vcf", "text": "..."}} to drop something on kin (the next turn's words go with it), or {"keeper": "2026-12-19T09:30"} for one minute of kin's keeper at that time, as while kin is closed (what it
 tells is checked by told, or that minute alone by the turn's own "says" and "not_says"), or {"seed": {"kind":
 "recipe", "body": {...}}} to put a document in the store as kin would have kept it before; "goes_off": true beside
-"text" sends the work away after its first step, as an offshoot that is still working when the next turn comes; "now" is the
+"text" sends the work away after its first step, as an offshoot that is still working when the next turn comes; "front": true says the last app
+made is open in front of them; "now" is the
 page's clock, so a replay sees the same time it was recorded at.
 """
 import json, os, sqlite3, sys, threading
@@ -105,6 +106,10 @@ def play(case, record):
                     problems.append("a yes was due, but kin did not ask")
                     break
                 inp = {"send": asked[-1]["send"]}
+            if inp.pop("front", False):   # the last app made is open in front of them
+                db = sqlite3.connect(d.dir / "kin.db")
+                inp["front"] = db.execute("SELECT max(id) FROM docs WHERE kind = 'app'").fetchone()[0]
+                db.close()
             if "now" in inp:
                 inp.setdefault("day", day_of(inp["now"]))
             if out and "text" in inp:

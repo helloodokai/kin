@@ -14,7 +14,6 @@
     color-scheme: dark;
   }
 }
-body { transition: background-color var(--fade) ease, color var(--fade) ease; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 /* a feeling (ADR 0028) tints the light a few percent, eased over seconds: never a colour you notice changing, only a
@@ -180,7 +179,32 @@ svg.chart path { fill: none; stroke-width: 2; stroke-dasharray: 2000; stroke-das
 svg.chart .bar { fill: var(--accent); opacity: .85; transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); animation: rise .7s cubic-bezier(.2,.7,.2,1) forwards; }
 @keyframes trace { to { stroke-dashoffset: 0; } }
 @keyframes rise { to { transform: scaleY(1); } }
-iframe.app { display: block; width: 100%; height: 320px; border: 0; background: transparent; color-scheme: normal; transition: height var(--fade) ease; }
+iframe.app { display: block; width: 100%; height: 320px; border: 0; background: transparent; transition: height var(--fade) ease; }
+/* what kin makes runs unseen until it runs well, then forms (made.js) */
+iframe.app { opacity: 1; transition: height var(--fade) ease, opacity 1.2s ease; }
+iframe.app.unseen { opacity: 0; pointer-events: none; }
+/* the app in front (made.js): over everything of kin's but the line they type into, the cog and the mic. The cues, the
+   pins, the footprints and the guesses go until it is closed. A scene goes edge to edge; a sheet stands in the middle,
+   as tall as it needs, scrolling under the line */
+#scene { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+#scene > div { position: absolute; inset: 0; opacity: 1; transition: opacity .9s ease;
+  -webkit-mask-image: var(--under); mask-image: var(--under);
+  --under: linear-gradient(to top, transparent calc(var(--clear, 0px) + var(--said, 0px)), #000 calc(var(--clear, 0px) + var(--said, 0px) + var(--soften, 0px))); }
+#scene > div.sheet { --clear: var(--foot); --soften: 54px; pointer-events: auto; overflow-y: auto; display: grid; padding: 88px 48px calc(var(--foot) + 60px); }
+#scene > div.going { opacity: 0; pointer-events: none; }
+#scene iframe.app { pointer-events: auto; }
+#scene > div:not(.sheet) > iframe.app { position: absolute; inset: 0; height: 100%; }
+#scene > .sheet > iframe.app { grid-area: 1 / 1; width: min(980px, 100%); margin: auto; }
+#scene iframe.app.unseen { pointer-events: none; }
+body.app main { position: fixed; inset: auto 0 0 0; max-height: 48vh; padding-left: 56px; padding-right: 56px; pointer-events: none; --fades: none; }
+body.app main #stage > *, body.app main #clear { pointer-events: auto; }
+body.app #thinking { display: none; }
+/* the app has its own name; kin's words up there are only what it is doing */
+body.app #gist { display: none; }
+body.app:has(#stage:not(:empty)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
+body.app #guess:not(.echo) { display: none; }
+body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
+body.app:not(.busy) #kin { opacity: .45; }
 a { color: var(--accent); }
 
 /* the composer you type into lives at the bottom of the window, where everyone expects it, in the answer's column;
@@ -849,6 +873,14 @@ body.with #composer { left: calc(50% + var(--lean, -20px)); width: min(640px, ca
 /* while they talk with kin the mic has that corner, and the cross stands just left of it, still level with the title */
 body.talking #part { right: 112px; }
 #part svg { display: block; width: 14px; height: 14px; }
+#shut { position: fixed; top: 44px; right: 24px; z-index: 6; padding: 6px; border: 0; background: none; color: var(--soft); cursor: pointer;
+  visibility: hidden; opacity: 0; filter: blur(6px); transition: opacity .5s ease, filter .5s ease, visibility 0s .5s; }
+#shut svg { display: block; width: 16px; height: 16px; }
+#shut:hover, #shut:focus-visible { color: var(--ink); opacity: 1; }
+body.talking #shut { right: 112px; }
+body.app.with #shut { right: 60px; }
+body.app #shut { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
+body:has(#settings.on) #shut { opacity: 0; pointer-events: none; }
 body.with #part { visibility: visible; opacity: .7; filter: none;
   transition: opacity .5s ease, filter .5s ease, right .6s cubic-bezier(.4, 0, .2, 1); }
 #part:hover, #part:focus-visible { color: var(--ink); }

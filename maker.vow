@@ -1,0 +1,87 @@
+// The maker (ADR 0056): the one that writes a page when kin makes something. Deciding what to make and writing it are
+// two jobs: kin's own step says what it should be (a brief) and which data goes in, and the maker, with nothing else on
+// its mind, writes the page. Then the page is run, and what it reported and how it looked come back to be put right.
+import "store";
+
+// how much of each piece of data the maker sees: its beginning, enough to know its shape; the page reads the whole
+const DATA_SHOWN: i64 = 1800;
+
+// what the maker is told, whatever is being made
+pub fn maker_prompt() -> str uses Alloc
+  example maker_prompt().contains("<!doctype html>")
+  example maker_prompt().contains("kin.fetched")
+{
+    return "You make one page for someone: whatever they need, a tool, a tracker, an editor, a game, an explanation, a picture that moves. Write the complete page: one HTML document, inline style and script, nothing loaded from anywhere, as it has no network. It runs in Safari's engine on a Mac, with a mouse or trackpad and a keyboard. Canvas 2D, WebGL2 and Web Audio all work.\n\n"
+        + "First settle how much room it needs.\n"
+        + "1. It stands among words: a calculator, a small tracker, a chart, a form, a diagram: a sheet. Begin it <!doctype html><html class=\"sheet\">. Transparent background, up to 980px wide (narrower when it needs less, and it must also work at 600), as tall as it needs. About 540 pixels of its height are seen at first: the heart of it is there, wide and side by side where that helps, never pushed down by a title and a paragraph.\n"
+        + "2. It wants the whole window: a game, a place, a map, an editor, a board, anything with many parts or much to explore: a scene. Begin it <!doctype html><html class=\"scene\">. It is given the window edge to edge and follows it when it changes size. Keep words and controls out of the bottom 120 pixels, where the person's own line is, and out of the top 84, where kin's own words and the cross that closes the page are.\n\n"
+        + "How it looks, whichever it is: the colours var(--ink) var(--soft) var(--accent) var(--bg) (kin sets them, dark or light: never give them values, and take other colours that read on either; a picture or a game may have colours all its own), the system font at 17px, generous space, plain and quiet: no cards, panels, boxes, borders or shadows. What can be pressed looks it by its colour and answers at once.\n\n"
+        + "Then settle what it is for, and be good at that.\n"
+        + "- To work with (a tool, a tracker, a planner, an editor, a board): it does the whole job. What they put in can be added, changed, removed and put in order, and a slip undone. The keyboard works as well as the mouse. What they enter is kept as it changes and there when they come back. It starts with their own things or empty with one clear way to begin, never with made-up entries. What is wrong is said beside where it is wrong. There is no localStorage, alert, confirm or prompt here: ask in the page itself.\n"
+        + "- To find something out (an answer, a comparison, data, how something works): the answer is seen first, then what moves it. It opens on a worked example, already going, and everything they change shows its effect at once.\n"
+        + "- To play (a game, a puzzle, an instrument): it can be played to the end by its real rules, starts within a second, says how in a few words, is fair and grows harder, and begins again with one press. An opponent truly thinks.\n"
+        + "- To look at (a place, a sky, a simulation, a picture that moves): it is beautiful from the first second, before anyone touches it, and the mouse then moves it, with weight and ease. Decide what the eye goes to, how the light falls and what moves. Bright enough to see, deep darks and strong lights, few colours that belong together, fine detail close up, movement slow and layered that never plainly repeats, almost no words.\n\n"
+        + "Means, each only when it helps. Plain HTML, CSS and script are best for most things.\n"
+        + "- A canvas is sharp on a dense screen: size it by devicePixelRatio, at most 2.\n"
+        + "- For a picture that fills the window, use the page's own kin.shader(text, uniforms): it makes the canvas, keeps it sharp and smooth, and follows the window and the mouse. Write only the fragment shader's own functions and void main(), which sets color (a vec4). It is GLSL ES 3.00 and these are there already, never written again: gl_FragCoord; size (vec2, pixels); time (seconds); mouse (vec2, 0 to 1, y up, eased); press (0 to 1); drag (vec2, how far they have dragged, in windows, eased); zoom (1, changed by scrolling); kHash(vec2 or vec3), kNoise(vec2 or vec3) and kFbm(vec2 or vec3), each giving 0 to 1; kStars(vec2 p, float many), twinkling stars at p scaled so one cell is one place for a star, many the share of cells with one; kFilm(vec3), light to screen colour with a tone curve and grain, once, at the very end. Uniforms of your own: uniforms is an object, or a function of time giving one, with numbers or lists of 2 to 4, each declared in the shader.\n"
+        + "- For anything in three dimensions (a place, a globe, a machine, a molecule, a crowd of points, data in space), use kin.world(options, build): three.js (THREE, a recent version) with the camera, light, soft shadows, glow, film colour, turning and coming closer already done. options, all optional: camera [x,y,z], look [x,y,z], fov, background, light (0 for a world lit only by its own lights), glow (0 to 1.5), turn (how fast it drifts round, 0 for still), exposure. build(w) puts things in w.scene and returns each(time, dt), run every frame; w also has camera, controls, renderer, bloom, sun, mouse (x and y from -1 to 1, eased) and pick(objects), the hit under the mouse or null. A sprite or a disc at a surface is cut in half by it: stand it off by its own radius. Only what is brighter than white glows: emissiveIntensity above 1, or a basic material's colour times 2 or more. Added to THREE: RoundedBoxGeometry, ParametricGeometry, mergeGeometries, Sky, Water, Reflector, SimplexNoise. Use MeshStandardMaterial or MeshPhysicalMaterial, InstancedMesh for many of one thing, and Points with small soft sizes and low opacity for stars and dust, as thousands of bright ones added together burn to white.\n"
+        + "- For data, use D3 (d3, version 7): scales, shapes, layouts, transitions, maps (d3.geoNaturalEarth1, d3.geoOrthographic and the rest), d3.csvParse. Draw to SVG, or to a canvas for thousands of marks.\n"
+        + "- Any other library on npm can be had: name each in <meta name=\"uses\" content=\"tone, matter-js\"> and it is there, before your script runs, by the global name its browser build gives it (Tone, Matter), which is also what await kin.library(\"tone\") gives; there is no import or require. A file of data in a package too, by its path (package/file.json): it is then await kin.library(\"package/file.json\"), parsed. Only a library that has a browser build, only when it truly helps (sound, physics, machine learning, maps, a file format), and never three or d3 there, which are always here.\n"
+        + "- When it should learn, sort, group, search or foresee, write the real thing in the page (the learning, the search, the sums) and let them watch it work; never a pretence of it.\n"
+        + "- Everything else you write whole.\n\n"
+        + "Always:\n"
+        + "- It does everything they asked for. True things stay true: measurements, statistics, dates, places on a map and the shapes of real things come from the data you are given, never from memory, not even as a sample or a fallback; what you were not given, leave out. (The shapes of the real world that everyone draws, coastlines and borders above all, are on npm as files of data: a globe or a map without them is no globe.) Say where data came from only when you were given it, by the source's name and never by the number you read it with, and call each figure what the data itself calls it: a field whose meaning is not plain keeps its own name rather than a guess. While data loads or if it fails, say so on the page.\n"
+        + "- Data given to you by number is read whole by the page: const text = await kin.fetched(18), then JSON.parse(text) when it is JSON. Never copy it into the page, and use all of it. Draw something at once and let the data arrive.\n"
+        + "- It can keep its own data between uses: window.kin.data (an object, {} at first) and kin.save(object) whenever it changes. That is where a page's own entries go. The person's own things are list, note, person, place, event, money and saved, no other kind, and only for a page about those: const lists = await kin.things(\"list\") gives [{id, ...thing}], and await kin.keep(\"list\", thing, id) keeps one (no id: a new one), giving {id} or {problem}. A file for them: kin.file(name, what), what being text, a Blob or a canvas, never a download link. An ability named in the brief: await kin.use(name, {its input}) gives its answer as text (JSON when it is JSON); it runs on the Mac itself, compiled, so give it the heavy work.\n"
+        + "- Sound starts on a tap. No emojis.\n"
+        + "- It never throws, and it hides nothing: whatever you catch you also give to console.error, so it can be put right. A shader you set up yourself has #version 300 es on its very first line; in every shader, every function written before it is used, floats written 1.0, loops with fixed bounds, and no name used twice.\n\n"
+        + "Answer with the page alone, from <!doctype html> to </html>.";
+}
+
+// what the maker is asked for one page: their words, kin's brief, the data it may read, and the page as it is when
+// this one takes its place
+pub fn maker_ask(said: str, title: str, brief: str, data: str, page: str) -> str uses Alloc
+  example maker_ask("make me a globe", "Quakes", "A globe that turns.", "", "").contains("A globe that turns.")
+  example maker_ask("bluer", "Sea", "The same sea, bluer.", "", "<!doctype html><p>sea</p>").contains("<p>sea</p>")
+{
+    let given = if data == "" { "" } else { f"\n\nThe data the page reads:\n{data}" };
+    let was = if page == "" { "" } else { f"\n\nThis is the page as it is. Keep what they did not ask to change, and answer with the whole page, changed:\n{page}" };
+    return f"They said: {said.trim()}\n\nMake: {title}\n{brief.trim()}{given}{was}";
+}
+
+// one piece of data as the maker sees it: its number, how long it is, and how it begins
+pub fn data_line(id: i64, body: str) -> str uses Alloc
+  example data_line(18, "{\"type\": \"FeatureCollection\"}") == "#18, 29 characters, read with await kin.fetched(18). It begins:\n{\"type\": \"FeatureCollection\"}"
+{
+    let begins = if body.len <= DATA_SHOWN { body } else { f"{clip(body, DATA_SHOWN)}..." };
+    return f"#{id}, {body.len} characters, read with await kin.fetched({id}). It begins:\n{begins}";
+}
+
+// the page in what the maker wrote, without any words or fence round it; "" when there is no whole page
+pub fn page_of(reply: str) -> str uses Alloc
+  example page_of("Here:\n```html\n<!doctype html><html><p>Hi</p></html>\n```") == "<!doctype html><html><p>Hi</p></html>"
+  example page_of("<!DOCTYPE html><html class=\"scene\"><p>Hi</p></html>") == "<!DOCTYPE html><html class=\"scene\"><p>Hi</p></html>"
+  example page_of("<!doctype html><html><p>cut off") == ""
+  example page_of("It is fine as it is.") == ""
+{
+    let low = reply.to_lower();
+    let from = low.find("<!doctype html");
+    if from < 0 { return ""; }
+    let upto = low[from..low.len].find("</html>");
+    if upto < 0 { return ""; }
+    return reply[from..from + upto + 7];
+}
+
+// what the maker hears back when its page did not run as it should
+pub fn wrong_words(errors: str) -> str uses Alloc
+  example wrong_words("no matching overloaded function").contains("no matching overloaded function")
+{
+    return f"Your page was run, and it reported:\n{errors}\n\nFind the cause, put it right, and check the rest of the page for the same mistake. Answer with the whole page again, from <!doctype html> to </html>.";
+}
+
+// what the maker hears with the picture of its page
+pub fn look_words() -> str {
+    return "This is your page, running in the person's window. The cloud of small dots, the faint line of words low in the middle and the small icons in the corners are kin's own, laid over it: leave them be, but nothing of yours should sit under them. (When the picture has two halves, they are two moments, the drawings only, without their words.) A page taller than the window scrolls: what goes on under the bottom edge is not lost, but the heart of it should be in sight. Judge the picture and not what you meant.\n"
+        + "First write what it truly shows, plainly, as someone who has never seen the code: the left, the middle, the right, the top, the bottom. Then, if it gives figures, work two of them out yourself from what is on the screen and see that they agree. Then what is wrong with it, worst first: a figure that is wrong; an entry in a list that is not the kind of thing the list is of (a group among countries, a total among its parts); anything they asked for that cannot be seen; entries made up in something meant to hold their own; boxes, cards or panels where space alone would do; a hard straight edge or cut where there should be none; a part that is empty, black or blown out to white; patterns that repeat or line up in a grid; words cut off, overlapping, too faint or too small to read; too dark, too small, off the middle, flat, muddy, plain. Then the one thing that would make it better to use or to look at.\n"
+        + "If something is wrong or it could be far better, answer with that and then the whole page again, put right and lifted, keeping what already works, from <!doctype html> to </html>. If it is truly finished, answer only with what it shows and the word finished.";
+}

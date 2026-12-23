@@ -1,0 +1,200 @@
+// What kin makes, as it runs (ADR 0056). A page is run out of sight first: what goes wrong in it goes back to the
+// maker, and it forms once it runs. Then kin looks at a picture of it and the maker makes it better, once, while the
+// person already has it. A scene (something to look at or play in) has the whole window, edge to edge, beneath the thread, the
+// composer and the edges, and the room takes on its shade; a sheet (something to work with) sits in the answer.
+const Made = (() => {
+  const FIRST = 1100, SECOND = 2600;   // when the page is asked how it goes, and when it is looked at
+  const REPAIRS = 3, LOOKS = 3;        // times it is put right, and looked over, at most
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const layer = document.getElementById("scene");
+  let say = () => {}, hear = async () => {}, formed = () => {}, mine = 0, making = 0;
+
+  // the one question making can ask: whether kin may get what it needs. true on a yes
+  function allow(names) {
+    return new Promise((resolve) => {
+      const list = names.join(names.length > 2 ? ", " : " and ");
+      const form = Blocks.ask({ title: `To make this I need ${list}, from npm, where people share code. It runs sealed off, with no way out to the network. Shall I get it?`, submit: "Yes, get it", fields: [] }, () => done(true));
+      const gone = setInterval(() => { if (!form.isConnected) done(false); }, 400);
+      const done = (yes) => { clearInterval(gone); document.removeEventListener("kin:later", no); form.remove(); document.body.classList.remove("asking"); resolve(yes); };
+      const no = (e) => { e.stopImmediatePropagation(); done(false); };
+      document.addEventListener("kin:later", no, true);
+      document.getElementById("stage").replaceChildren(form);
+      document.body.classList.add("asking");
+    });
+  }
+
+  // a scene's words stand on its own picture, not on the room: its ink is what reads there, whatever kin's colour is
+  function dress(f, shade) {
+    if (shade && f.scene) f.contentWindow.postMessage({ dress: Paint.palette(shade) }, "*");
+  }
+
+  // how a page says it goes: {wrong, flat, shade, picture}; one that cannot answer has stopped
+  function look(f, picture, use = false) {
+    return new Promise((resolve) => {
+      const n = ++mine;
+      const end = (r) => { removeEventListener("message", on); clearTimeout(late); resolve(r); };
+      const on = (ev) => { if (ev.source === f.contentWindow && ev.data && ev.data.looked === n) { dress(f, ev.data.shade); end(ev.data); } };
+      const late = setTimeout(() => end({ wrong: ["the page stopped answering: something in it never ends, or is far too slow"] }), use ? 14000 : picture ? 9000 : 5000);
+      addEventListener("message", on);
+      f.contentWindow.postMessage({ look: n, picture, use }, "*");
+    });
+  }
+
+  // one made thing in its place: run, put right, shown, looked at, made better. `at` is the element that stands for it
+  // in the answer; when that goes, so does the thing
+  async function run(...a) { making++; try { await make(...a); } finally { making--; formed(); } }
+  async function make(at, host, data, id, build) {
+    while (document.body.classList.contains("busy")) await wait(60);   // kin finishes what it is saying first
+    const here = () => at.isConnected;
+    const open = async (html, ms, trial) => {
+      const f = await build(html, trial);
+      f.classList.add("unseen");
+      f.scene = isScene(html);
+      host.append(f);
+      await new Promise((r) => { f.addEventListener("load", r, { once: true }); setTimeout(r, 4000); });
+      await wait(ms);
+      return f;
+    };
+    // tried first in a copy that keeps nothing, everything in it pressed and filled; then the one they get, untouched
+    const start = async (html, ms) => {
+      if (data.looked === false) {
+        const t = await open(html, FIRST, true);
+        const went = here() ? await look(t, false, true) : { wrong: [] };
+        t.remove();
+        if (went.wrong.length) return { f: await open(html, 0, false), html, ...went };
+      }
+      const f = await open(html, ms, false);
+      return { f, html, ...(here() ? await look(f, false) : { wrong: [] }) };
+    };
+    const better = async (html, wrong, picture) => {
+      let job = 0;
+      try { job = await vow.make_better(id, html, wrong, picture); } catch (_) { return ""; }
+      if (!job) return "";
+      await hear([job], () => {}, () => !here());
+      return vow.made_better(job).catch(() => "");
+    };
+    const form = (one) => { one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (host === layer && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
+
+    // a library it needs from npm is got on the person's yes, once; without it, the page is written again to do without
+    const agreed = new Set();
+    const ready = async (html) => {
+      const missing = [];
+      for (const n of Page.named(html)) if (!(await vow.library(n))) missing.push(n);
+      if (!missing.length || !here()) return "";
+      // a yes is to the package: another file of the same one is not asked about again
+      const pack = (n) => n.split("/").slice(0, n[0] === "@" ? 2 : 1).join("/").replace(/(.)@.*$/, "$1");
+      const fresh = missing.filter((n) => !agreed.has(pack(n)));
+      if (fresh.length && !(await allow(fresh))) return `The person did not want ${missing.join(" or ")}: do the same without.`;
+      for (const n of fresh) agreed.add(pack(n));
+      const wrong = [];
+      for (const n of missing) {
+        say(`Getting ${n}`);
+        const job = await vow.library_get(n);
+        if (job) await hear([job], () => {}, () => !here());
+        const why = job ? await vow.library_keep(n, job) : `npm has no ${n}`;
+        const files = why && await vow.library_files(n);
+        if (files) await hear([files], () => {}, () => !here());
+        if (why) wrong.push((files && await vow.library_holds(n, files)) || why);
+      }
+      return wrong.length ? `${wrong.join("; ")}: use another, or do without.` : "";
+    };
+    const first = String(data.html), ids = Array.isArray(data.data) ? data.data : [];
+    const without = await ready(first);
+    // a page that never reads what it was given has made its figures up
+    const unread = ids.length && !/kin\s*\.\s*fetched/.test(first) ? "The page never reads the data it was given (await kin.fetched(id)): every real figure in it must come from there." : "";
+    if (!here()) return;
+    let now = await start(first, FIRST);
+    if (without) now.wrong.unshift(without);
+    if (unread) now.wrong.unshift(unread);
+    for (let i = 0; i < REPAIRS && now.wrong.length && here(); i++) {
+      say("Putting it right");
+      const html = await better(now.html, now.wrong.join("\n"), "");
+      if (!html || !here()) break;
+      const still = await ready(html);
+      if (!here()) break;
+      const next = await start(html, FIRST);
+      if (still) next.wrong.unshift(still);
+      now.f.remove();
+      now = next;
+      if (!now.wrong.length) vow.keep_better(id, now.html, false);
+    }
+    say("");
+    if (!here()) return now.f.remove();
+    form(now);
+    if (data.looked !== false || now.wrong.length || !now.f.contentWindow) return;
+    await wait(SECOND - FIRST);
+    // once they have pressed or typed in it, it is theirs, and nothing changes under their hands, now or
+    // when it is opened again
+    let theirs = false;
+    const used = (ev) => { if (ev.source === now.f.contentWindow && ev.data && ev.data.used) theirs = true; };
+    addEventListener("message", used);
+    for (let i = 0; i < LOOKS && here() && !theirs; i++) {
+      const seen = await look(now.f, true);
+      if (!here()) break;
+      say("Looking it over");
+      // the window as they see it, words and all, where it can be had; else the page's own drawings
+      const whole = seen.wrong.length ? "" : await vow.seen_now().catch(() => "");
+      if (!here()) break;
+      const html = await better(now.html, seen.wrong.join("\n"), seen.wrong.length ? "" : whole || seen.picture);
+      if (!html || !here()) break;     // nothing left to put right
+      const without = await ready(html);
+      if (!here()) break;
+      let next = await start(html, SECOND);
+      if (without) next.wrong.unshift(without);
+      if (next.wrong.length && here()) {
+        const right = await better(html, next.wrong.join("\n"), "");
+        next.f.remove();
+        if (!right || !here()) break;
+        next = await start(right, SECOND);
+      }
+      // the better one takes its place only when it runs and shows something
+      if (!here() || theirs || next.wrong.length || next.flat) { next.f.remove(); break; }
+      form(next);
+      const was = now;
+      was.f.classList.add("unseen");
+      now = next;
+      vow.keep_better(id, now.html, false);
+      await wait(1400);
+      was.f.remove();
+    }
+    say("");
+    removeEventListener("message", used);
+    if (here()) vow.keep_better(id, now.html, true);
+  }
+
+  // the app in front: one at a time, over everything of kin's but the line they type into. It is no part of the answer, so
+  // nothing kin says takes its place; it goes when they close it, or for another. Opened again as it is, it stays put
+  let front = null;
+  const isScene = (html) => /<html[^>]*\bclass\s*=\s*["']?[^"'>]*\bscene\b/i.test(html);
+  const shape = () => {
+    document.body.classList.toggle("app", !!front);
+    document.body.classList.toggle("scene", !!front && front.scene);
+    if (!front || !front.scene) Paint.under("");
+    formed();
+  };
+  function leave(one) {
+    if (!one) return;
+    one.host.classList.add("going");
+    setTimeout(() => one.host.remove(), 900);
+  }
+  function open(data, id, build) {
+    const html = String(data.html), scene = isScene(html);
+    if (front && front.id === id && front.html === html) return;
+    const host = document.createElement("div"), was = front;
+    if (!scene) host.className = "sheet";
+    layer.append(host);
+    const me = front = { id, html, host, scene };
+    shape();
+    leave(was);
+    run({ get isConnected() { return front === me; } }, host, data, id, build);
+  }
+  function close() {
+    if (!front) return false;
+    leave(front);
+    front = null;
+    say("");
+    shape();
+    return true;
+  }
+  return { open, close, front: () => front ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up) => { say = words; hear = jobs; formed = up; } };
+})();

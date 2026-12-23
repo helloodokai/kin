@@ -1008,7 +1008,7 @@ function showRecall(at, parts) {
 }
 // the detail beside the one opened, cue on the left edge or pin on the right, its why level with it so the eye goes
 // straight across. Its words start (or, on the right, end) where the hover words did, so opening it moves nothing the
-// eye was on, and the conversation makes room on that side
+// eye was on, and the answer dims behind it where it is
 function placeRecall(at, parts, side) {
   parts.forEach((el, i) => el.style.setProperty("--i", i));
   recallEl.replaceChildren(...parts);
@@ -1018,10 +1018,7 @@ function placeRecall(at, parts, side) {
   if (side === "left") recallEl.style.left = `${Math.round(words.left - parseFloat(cs.paddingLeft))}px`;
   else recallEl.style.left = `${Math.round(words.right + parseFloat(cs.paddingRight) - recallEl.offsetWidth)}px`;
   recallEl.style.top = `${Math.max(16, Math.min(innerHeight - h - 16, a.top - 24))}px`;
-  const r = recallEl.getBoundingClientRect();
-  if (side === "left") document.body.style.setProperty("--clear", `${Math.ceil(r.right + 24)}px`);
-  else document.body.style.setProperty("--clear-r", `${Math.ceil(innerWidth - r.left + 24)}px`);
-  document.body.classList.add(side === "left" ? "opened" : "opened-r");
+  document.body.classList.add("opened");
   recallEl.getBoundingClientRect();
   recallEl.classList.add("on");
   // the flock moves off into the nearest open space, clear of these words and the answer's
@@ -1034,7 +1031,7 @@ function outOfMind() {
   recalling = null;
   for (const el of document.querySelectorAll(".minded")) el.classList.remove("minded");
   recallEl.classList.remove("on");
-  document.body.classList.remove("opened", "opened-r");
+  document.body.classList.remove("opened");
   setTimeout(() => { if (!recalling) recallEl.hidden = true; }, FADE + 200);
   clearTimeout(noticing); kin.attend(null); aside();
 }
@@ -1089,11 +1086,14 @@ function roomFor(nodes) {
   const wide = nodes.filter((n) => n instanceof Element).flatMap((n) => [n, ...n.querySelectorAll(".wide")]).map((n) => Number(n.dataset.room) || 0);
   centreEl.style.setProperty("--room", `${Math.max(640, ...wide)}px`);
 }
-// where the edges end: the cues' faces on the left, the pins on the right with the words of any held open
+// where the edges end: the cues' faces on the left, the pins on the right with the words of any held open, at their
+// widest, so a new reading never moves the answer
 function edges() {
   const seen = (els) => [...els].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
   const left = seen(document.querySelectorAll("#cues .at.on .face")).map((r) => r.right);
-  const right = seen(document.querySelectorAll("#pins .pin.on:not(.going) .face, #pins .pin.on.held .words, #pins .pin.on.done .words")).map((r) => innerWidth - r.left);
+  const words = [...document.querySelectorAll("#pins .pin.on.held .words, #pins .pin.on.done .words")];
+  const right = [...seen(document.querySelectorAll("#pins .pin.on:not(.going) .face")).map((r) => innerWidth - r.left),
+    ...words.map((e) => innerWidth - e.getBoundingClientRect().right + parseFloat(getComputedStyle(e).maxWidth))];
   document.body.style.setProperty("--edge-l", `${Math.round(Math.max(24, ...left) + 32)}px`);
   document.body.style.setProperty("--edge-r", `${Math.round(Math.max(24, ...right) + 32)}px`);
 }

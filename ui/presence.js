@@ -398,9 +398,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       const a = side * 0.95, c = Math.cos(a), n = Math.sin(a), go = 2.3 / (ms / 1000);
       off = [(dx * c - dy * n) * go, (dx * n + dy * c) * go];
     }
-    // however fast it was going, or however little room there is, the curve stays inside the window
+    // however fast it was going, or however little room there is, the curve stays inside the window with the whole of it, or as
+    // near an edge as where it leaves from and goes to: never flattened along one
+    const ends = roomy().map((m, k) => Math.max(EDGE, Math.min(m, ...[here[k], k ? y : x].map((v) => Math.min(v, (k ? H : W) - v)))));
     const way = { from: [...here], off, to: [x, y], t: performance.now(), ms }, turns = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
-    const strays = () => turns.some((u) => { const [a, b] = along(way, u), [c, d] = within(a, b); return a !== c || b !== d; });
+    const strays = () => turns.some((u) => { const [a, b] = along(way, u), [c, d] = within(a, b, ends); return Math.abs(a - c) > 1 || Math.abs(b - d) > 1; });
     for (let n = 0; n < 12 && strays(); n++) way.off = way.off.map((v) => v * 0.8);
     flight = way;
   }

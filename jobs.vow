@@ -106,7 +106,9 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     let before = text[0..text.len - min(piece.len, text.len)];
     if kind == "make" { return news_so_far(id, written(before, "\n", LINES_TOLD), written(text, "\n", LINES_TOLD), "lines"); }
     if kind != "step" { return ""; }
-    let said = worked_so_far(saying(text));
+    // words that come with a change to the app they have open are of work not done yet
+    let change = json_str(begun(text), "action", "") == "make" and json_i64(json_str(latest_doc(d, "state"), "body", "{}"), "front", 0) > 0;
+    let said = if change { "" } else { worked_so_far(saying(text)) };
     if said != "" { return with_layout(f"{{\"job\": {id}, \"saying\": {json_quote(said)}}}", saying_layout(text)); }
     let a = begun(text);
     if a == "" { return ""; }

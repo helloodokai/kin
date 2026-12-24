@@ -4,7 +4,7 @@ real key: the model is a stand-in, and a HOME of its own with a keychain of its 
 
   python3 tests/setup.py [pictures DIR]     # the scenarios run side by side, each with a kin and a stand-in of its own
 """
-import json, os, shutil, subprocess, sys, tempfile, threading, time
+import json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +23,7 @@ class StandIn:
     kin's next; every small question gets "Hello." """
     def __init__(self, models=()):
         self.says = says = []
+        self.heard = heard = []   # what kin's steps asked it
         self.busy = busy = []     # one taken for each of kin's steps that finds the model too busy
         class Asked(BaseHTTPRequestHandler):
             def send(self, o):
@@ -34,6 +35,7 @@ class StandIn:
             def do_POST(self):
                 q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if not q.get("stream"): return self.send({"choices": [{"message": {"role": "assistant", "content": "Hello."}, "finish_reason": "stop"}]})
+                heard.append(json.dumps(q))
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
                 for o in ({"choices": [{"delta": {"content": says.pop(0) if says else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
@@ -271,6 +273,28 @@ def a_long_list():
     busy.extend([1] * 9); got = kin.ask("and now?"); check("one that stays busy is said, not asked for ever", "did not answer" in got["text"] and len(busy) >= 2, [got, len(busy)])
 
 
+def an_offshoot_and_an_app():
+    """an offshoot at work beside an open app: its cross is never beside the app's, and nothing says its work is done early"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    page = '<!doctype html><html class="sheet"><body><h1>Kettle log</h1><p>Three cups today.</p></body></html>'
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    put = lambda kind, body: db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (kind, json.dumps(body))).lastrowid
+    app = put("app", {"title": "Kettle log", "html": page, "want": "a kettle log", "data": [], "looked": True})
+    out = put("away", {"state": json.dumps({"outcome": "mend the kettle log", "active": True}), "growing": ""}); db.commit(); db.close()
+    at = lambda: json.loads(kin.js("""const s = document.querySelector('.offshoot-word .stop'), x = document.getElementById('shut').getBoundingClientRect(), b = s.getBoundingClientRect();
+        return JSON.stringify({ gap: x.left - b.right, shows: getComputedStyle(s).opacity })"""))
+    kin.js(f"""const s = sprout({out}, "making kettle log", "making"); offshootSays(s.label, "Mending the kettle log", "making kettle log"); await openApp({app}); await new Promise((r) => setTimeout(r, 2500)); return ''""")
+    r = at(); check("its cross stands clear of the app's, and waits for the pointer", r["gap"] >= 24 and r["shows"] == "0", r)
+    kin.shot("11-offshoot-and-app")
+    kin.model.heard.clear(); kin.ask("what's a good tea for the evening?")
+    check("kin knows that work is not done", any("Still being done by you" in h and "mend the kettle log" in h for h in kin.model.heard), len(kin.model.heard))
+    kin.js(f"leaves({out}); window.early = ''; new MutationObserver(() => {{ early += document.getElementById('stage').textContent; }}).observe(document.getElementById('stage'), {{ childList: true, subtree: true, characterData: true }}); return ''")
+    told = "I found what was wrong and put it right: the cups are counted again each morning now, and every one you add shows at once in the list, with the time beside it."
+    kin.says[:] = [json.dumps({"action": "make", "text": told, "doc": app, "title": "Kettle log", "brief": "count the cups again each morning"}), page]
+    kin.ask("the count is broken"); time.sleep(2)
+    early = kin.js("return early"); check("words on a change are not said before it is made", "put it right" not in early, early)
+
+
 def keys_saved():
     """a wrong key is refused and the one before it stays; one at an address of their own is kept, and gives kin a model"""
     k = Kin(OPENAI_API_KEY="the-old-key")
@@ -301,6 +325,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(7) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, keys_saved, no_environment_keys]))
+with ThreadPoolExecutor(8) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, an_offshoot_and_an_app, keys_saved, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

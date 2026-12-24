@@ -3168,6 +3168,7 @@ struct Thread {
     settling: i64,   // the settling of what they just said (ADR 0044), 0 when none was begun
     app: str,        // the app kin worked in this ask, "" when none: it is looked at again before kin says it is done
     waited: i64,     // how many times running it has found that app in other hands
+    out: List[i64],  // the offshoots out as they asked, so kin never says their work is done
     front: i64,      // the app of kin's making they have open, in front of everything (ADR 0056), 0 when none
     unmet: List[str], // what this ask needed and kin does not have (setup.vow), said under its answer
     drawing: bool,   // they only ask to see a thing itself, which the flock becomes (ADR 0074)
@@ -5810,6 +5811,16 @@ fn still_working(d: i64, input: str) -> List[i64] uses Db(read), Alloc {
     return out;
 }
 
+// what the offshoots still working are doing, a line each, for the model
+fn away_lines(d: i64, out: List[i64]) -> str uses Db(read), Alloc {
+    var said = "";
+    for id in out {
+        let t = away_thread(d, id);
+        if t.active { said += f"- {clip(t.outcome.replace("\n", " "), 160)}\n"; }
+    }
+    return said;
+}
+
 // the thread an offshoot is working on; an empty one when there is no such offshoot
 fn away_thread(d: i64, id: i64) -> Thread uses Db(read), Alloc {
     let doc = get_doc(d, id);
@@ -6064,6 +6075,14 @@ example "Escape ends the work in their own thread, and kin knows it was not done
     check not stop_own_in(d);
 }
 
+example "kin is told what its offshoots are still doing, and of none that is done" {
+    let d = store_open(":memory:");
+    let busy = put_doc(d, "away", f"{{\"state\": {json_quote("{\"outcome\": \"the app seems broken\", \"active\": true}")}, \"growing\": \"\"}}");
+    let done = put_doc(d, "away", f"{{\"state\": {json_quote("{\"outcome\": \"find a film\", \"active\": false}")}, \"growing\": \"\"}}");
+    check away_lines(d, list_of([busy, done, 999])) == "- the app seems broken\n";
+    db_close(d);
+}
+
 example "only an offshoot that is out and still working can be changed" {
     let d = store_open(":memory:");
     let busy = put_doc(d, "away", f"{{\"state\": {json_quote("{\"outcome\": \"find headphones\", \"active\": true}")}, \"growing\": \"\"}}");
@@ -6254,6 +6273,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
     t.held = "";
     if json_bool(input, "blank", false) { t.screen = "nothing"; }
     t.front = json_i64(input, "front", 0);
+    t.out = ids_at(input, "out");
     t.fresh = false;
     t.image = 0;
     t.unasked = false;
@@ -6422,7 +6442,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: f"{paint_rules(paints_by(d))}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
+    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -6789,7 +6809,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         let whole = with_given(d, own_app(d, t.outcome, a), if t.image > 0 { t.image } else { held_photo(d, t.focus) });
         t.jobs = list_of([start_making(d, t.outcome, t.now, whole)]);
         t.held = whole;
-        return meanwhile(waiting_on(doing(a), k, t.jobs), if t.unasked { "" } else { json_str(a, "text", "") });
+        // words with a change to an app tell of a change not made yet; it opening again is what says so
+        return meanwhile(waiting_on(doing(a), k, t.jobs), if t.unasked or json_i64(whole, "doc", 0) > 0 { "" } else { json_str(a, "text", "") });
     }
     if is_block(a) and k != "ask" {
         let shown = if k == "show" and json_str(a, "show_kind", "") == "table" { json_i64(a, "doc", 0) } else { 0 };
@@ -8002,7 +8023,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"unmet\": {lines_json(t.unmet)}, \"drawing\": {if t.drawing { "true" } else { "false" }}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"out\": [{ids_json(t.out)}], \"unmet\": {lines_json(t.unmet)}, \"drawing\": {if t.drawing { "true" } else { "false" }}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -8032,7 +8053,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), unmet: lines_at(s, "unmet"), drawing: json_bool(s, "drawing", false), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), out: ids_at(s, "out"), unmet: lines_at(s, "unmet"), drawing: json_bool(s, "drawing", false), };
 }
 
 // the state is one document, replaced each step

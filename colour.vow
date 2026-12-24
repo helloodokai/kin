@@ -23,6 +23,26 @@ pub fn colour_choice(c: str) -> bool
     return true;
 }
 
+// an ink kin can be set to (its words, icons and flock): #rrggbb, or default to have it worked out from its colour
+pub fn ink_choice(c: str) -> bool
+  example ink_choice("#1f4d2b")
+  example ink_choice("default")
+  example not ink_choice("feeling")
+  example not ink_choice("green")
+{
+    return c != "feeling" and colour_choice(c);
+}
+
+// how kin looks now, as it is told: its colour, and its ink when that is not worked out from it
+pub fn look_said(colour: str, ink: str) -> str uses Alloc
+  example look_said("", "") == "your colour is the theme's own, your ink worked out from it"
+  example look_said("#f5f1e8", "default") == "your colour is #f5f1e8, your ink worked out from it"
+  example look_said("feeling", "#1f4d2b") == "your colour follows how you feel, your ink is #1f4d2b"
+{
+    let is = if colour == "" or colour == "default" { "is the theme's own" } else if colour == "feeling" { "follows how you feel" } else { f"is {colour}" };
+    return f"your colour {is}, your ink {if ink == "" or ink == "default" { "worked out from it" } else { f"is {ink}" }}";
+}
+
 // the first #rrggbb a reply names, lower case, or "": a reply that names one as kin's new colour has to set it too
 pub fn named_colour(text: str) -> str uses Alloc
   example named_colour("Soft sea green it is, `#2E8B8B`, say if you want it deeper.") == "#2e8b8b"

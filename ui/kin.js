@@ -1610,8 +1610,9 @@ async function pointTo(said, open) {
 }
 
 // kin's colour changes: the room glides to it, and once it has, the pins' icons are drawn again in the new grey
+let inkNow = "default";
 function colourTo(colour, hue) {
-  if (Paint.to(colour, hue)) setTimeout(reInk, 1700);
+  if (Paint.to(colour, hue, inkNow)) setTimeout(reInk, 1700);
 }
 
 // a feeling (ADR 0028): how this moment feels to kin moves the flock (its tempo and shape) and tints the light, a
@@ -1659,6 +1660,7 @@ async function feelNow() {
   if (!flockKnown) { flockKnown = true; flockNow = f.flock || {}; flockShown(); }
   feltNow = m;
   kin.feel(tempered(m));
+  inkNow = f.ink || "default";
   colourTo(f.colour || "default", m.hue);
   const want = Math.min(360, Math.round((f.days || 0) * 6));
   if (want > grown) { kin.grow(want - grown); grown = want; }

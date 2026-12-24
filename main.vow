@@ -1894,6 +1894,8 @@ pub fn set_colour(colour: str) -> bool uses Db {
     if not colour_choice(colour.to_lower()) { return false; }
     let d = open();
     put_doc(d, "colour", json_quote(colour.to_lower()));
+    // back to the theme is back to its ink too
+    if colour.to_lower() == "default" { put_doc(d, "ink", json_quote("default")); }
     db_close(d);
     return true;
 }
@@ -2421,7 +2423,7 @@ pub fn forget_everything() -> bool uses Db {
 // forget_everything, with the store already open
 fn forget_everything_in(d: i64) -> bool uses Db {
     // what was forgotten goes whole: no earlier copies to bring it back, no record of what it was
-    return db_exec(d, "DELETE FROM docs WHERE kind NOT IN ('theme', 'colour', 'flock', 'model', 'extra', 'decide', 'search', 'address', 'key', 'signin', 'ability')", list(str))
+    return db_exec(d, "DELETE FROM docs WHERE kind NOT IN ('theme', 'colour', 'ink', 'flock', 'model', 'extra', 'decide', 'search', 'address', 'key', 'signin', 'ability')", list(str))
         and db_exec(d, "DELETE FROM versions", list(str))
         and db_exec(d, "DELETE FROM record", list(str))
         and db_exec(d, "DELETE FROM links WHERE from_id NOT IN (SELECT id FROM docs) OR to_id NOT IN (SELECT id FROM docs)", list(str));
@@ -3203,7 +3205,7 @@ fn does_with(a: str) -> str uses Alloc
     for k in ["about", "pin", "unpin", "refresh", "uncue", "forget", "undo"] {
         if json_len(a, k) > 0 { out.push(f"{k}: {clip(json_raw(a, k), 400)}"); }
     }
-    for k in ["colour", "point"] {
+    for k in ["colour", "ink", "point"] {
         let v = json_str(a, k, "");
         if v != "" and v != "null" { out.push(f"{k}: {clip(v, 80)}"); }
     }
@@ -3217,13 +3219,26 @@ fn does_with(a: str) -> str uses Alloc
     return join(out, "\n");
 }
 
+// whether an action changes kin's colour or its ink
+fn recoloured(a: str) -> bool uses Alloc
+  example recoloured("{\"action\": \"say\", \"ink\": \"#1F4D2B\"}")
+  example not recoloured("{\"action\": \"say\", \"colour\": \"green\"}")
+{
+    return colour_choice(json_str(a, "colour", "").to_lower()) or ink_choice(json_str(a, "ink", "").to_lower());
+}
+
+// how kin looks now, for its prompt and for the check on its words
+fn look_now(d: i64) -> str uses Db(read), Alloc {
+    return look_said(json_str(latest_doc(d, "colour"), "body", "").replace("\"", ""), json_str(latest_doc(d, "ink"), "body", "").replace("\"", ""));
+}
+
 // whether an action changes how kin itself looks, or offers colours to pick from
 fn new_look(a: str) -> bool uses Alloc
   example new_look("{\"action\": \"say\", \"colour\": \"#FFC9A3\"}")
   example new_look("{\"action\": \"say\", \"flock\": {\"pace\": 1.6}}")
   example not new_look("{\"action\": \"say\", \"text\": \"A warmer room.\"}")
 {
-    return colour_choice(json_str(a, "colour", "").to_lower()) or flock_of(a, "flock") != "" or swatches_of(a, "swatches").len > 0;
+    return recoloured(a) or flock_of(a, "flock") != "" or swatches_of(a, "swatches").len > 0;
 }
 
 // how many pictures or films are written into words
@@ -3240,7 +3255,7 @@ fn kept_now(d: i64, t: Thread) -> str uses Db, Model, Clock, Alloc {
     var out = list(str);
     // each has its share, so a long one never leaves the rest out. What kin did for them earlier is here too: asked what
     // it has done today, a true answer is about that, not this ask
-    for part in [["", about_for(d, t.outcome)], ["In their diary:\n", diary_lines(d, day)], ["What kin did for them earlier, newest first:\n", clip(record_lines(d, ""), 700)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
+    for part in [["", about_for(d, t.outcome)], ["How kin looks now: ", look_now(d)], ["In their diary:\n", diary_lines(d, day)], ["What kin did for them earlier, newest first:\n", clip(record_lines(d, ""), 700)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
         if part[1] != "" { out.push(f"{part[0]}{clip(part[1], 700)}"); }
     }
     return join(out, "\n");
@@ -3288,20 +3303,27 @@ fn asked_after(asked: str, before: str) -> str uses Alloc
     return f"{asked} (kin had just said to them: “{clip(before.trim(), 200)}”)";
 }
 
-// how likely it must be that they mean kin's own look before its colour changes
-const LOOK_BAR: f64 = 0.25;
+// how sure it must be that they meant something else before kin is told so, instead of changing how it looks. High on
+// purpose: a colour they asked for and did not get is worse than one they can take back in a word
+const NOT_LOOK_BAR: f64 = 0.75;
 
-// whether what they say, after what kin had just said, is about kin's own look: "warmer" of a letter is the letter's
-fn wants_new_look(said: str, before: str) -> f64 uses Model, Alloc
-  example wants_new_look("warmer, and mention the dog", "Dear Ruth, looking forward to lunch on Sunday. I'll bring dessert.") < LOOK_BAR
-  example wants_new_look("make the kitchen wall in the plan green", "") < LOOK_BAR
-  example wants_new_look("make it brighter", "Here's the poster for the fair.") < LOOK_BAR
-  example wants_new_look("something calmer, like the sea at night", "") > LOOK_BAR
-  example wants_new_look("warmer", "I've gone a soft grey-blue.") > LOOK_BAR
-  example wants_new_look("it's evening, dim the lights in here", "") > LOOK_BAR
+// whether kin is about to change how it looks for words that were about something else: "warmer" of a letter is the
+// letter's, not kin's
+fn not_its_look(said: str, before: str) -> f64 uses Model, Alloc
+  example not_its_look("warmer, and mention the dog", "Dear Ruth, looking forward to lunch on Sunday. I'll bring dessert.") > NOT_LOOK_BAR
+  example not_its_look("make the kitchen wall in the plan green", "") > NOT_LOOK_BAR
+  example not_its_look("make it brighter", "Here's the poster for the fair.") > NOT_LOOK_BAR
+  example not_its_look("make the bars blue", "Your steps this week, best on Thursday.") > NOT_LOOK_BAR
+  example not_its_look("something calmer, like the sea at night", "") < NOT_LOOK_BAR
+  example not_its_look("warmer", "I've gone a soft grey-blue.") < NOT_LOOK_BAR
+  example not_its_look("it's evening, dim the lights in here", "") < NOT_LOOK_BAR
+  example not_its_look("go green", "a perfectly curved little yellow moon") < NOT_LOOK_BAR
+  example not_its_look("Change your color to off white", "Royal blue now, properly this time.") < NOT_LOOK_BAR
+  example not_its_look("You are still green.", "Royal blue it is, the deep blue of the badge.") < NOT_LOOK_BAR
+  example not_its_look("make all your text and the flock dark green", "Off white, warm and soft.") < NOT_LOOK_BAR
 {
-    return decide("Do they want the colour or light of the assistant's own window to change? No when what they want changed is what the assistant had just written, drawn or made.",
-        f"An assistant had just said: {if before == "" { "nothing yet" } else { clip(before, 400) }}\nThe person now says: {said}");
+    return decide("People change the colour of this assistant's own window just by naming a colour or a mood (green, warmer, dim the lights, like the sea), or by saying it has not changed yet. It is about to change its own colour because of what was just said. Is that a mistake: did they plainly mean another thing, such as the letter, drawing, chart or page it had just given them, or a real wall?",
+        f"Just before, the assistant had said: {if before == "" { "nothing yet" } else { clip(before, 400) }}\nThe person then said: {said}");
 }
 
 // how sure the model must be that a part of what they asked is left before kin goes on instead of answering
@@ -3367,7 +3389,7 @@ fn untrue(how: Told, did: str, restyled: bool, misses: i64) -> str uses Alloc
     match how {
         Fine => { return ""; }
         Promised => { return if misses >= 2 { "" } else { "you say what you will do, or that a part is still to come: do it now instead of saying it (a put of each thing they asked you to keep; a search, a read, the next step in their app; an ask, when you have questions for them), and speak once it is done" }; }
-        Restyled => { return if restyled or misses >= 2 { "" } else { "you say you look different now, but nothing about you changed: set it with those words (colour, a #rrggbb you choose for it; flock, its pace, wide, bend or size), all they asked for" }; }
+        Restyled => { return if restyled or misses >= 2 { "" } else { "you say you look different now, but nothing about you changed: set it with those words (colour, a #rrggbb you choose for it; ink, for your words and flock; flock, its pace, wide, bend or size), all they asked for" }; }
         Elsewhere => { return if misses >= 2 { "" } else { "you spoke of something else and left what they have just asked for unanswered: do that now, by the action it takes (make, search, put...), or answer it" }; }
         Claimed => { return f"what you say is not what was done. What was done for this: {if did == "" { "nothing" } else { clip(did, 600) }}. If they asked for a change that is not there, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id, open or play it in their app with go, fill or press, show a picture by writing ![what it shows](its address) in the words or a thing of theirs with show), then say so; if it is there, say it was done, and never do it again; if they asked something else, answer that without saying you did anything"; }
     }
@@ -4714,7 +4736,7 @@ fn gathered_line(b: str) -> str uses Alloc {
 }
 
 // feeling: how kin feels now and its temperament over time, for the flock and the light, and the colour they gave it
-// (ADR 0035): {now, often, days, colour}
+// (ADR 0035, 0078): {now, often, days, colour, ink, flock}
 // (now is "" when the last feeling is more than a few hours old: the moment has passed)
 pub fn feeling() -> str uses Db {
     let d = open();
@@ -4724,9 +4746,10 @@ pub fn feeling() -> str uses Db {
     let fresh = json_len(rows, "") > 0 and json_f64(rows, "0.hours", 99.0) < 3.0;
     let days = db_query(d, "SELECT count(DISTINCT substr(at, 1, 10)) AS n FROM docs WHERE kind = 'trail'", list(str));
     let colour = json_str(latest_doc(d, "colour"), "body", "\"default\"").replace("\"", "");
+    let ink = json_str(latest_doc(d, "ink"), "body", "\"default\"").replace("\"", "");
     let flock = json_str(latest_doc(d, "flock"), "body", "{}");
     db_close(d);
-    return f"{{\"now\": {json_quote(if fresh { words[0] } else { "" })}, \"often\": {json_quote(temperament(words))}, \"days\": {json_i64(days, "0.n", 0)}, \"colour\": {json_quote(colour)}, \"flock\": {if flock == "" { "{}" } else { flock }}}}";
+    return f"{{\"now\": {json_quote(if fresh { words[0] } else { "" })}, \"often\": {json_quote(temperament(words))}, \"days\": {json_i64(days, "0.n", 0)}, \"colour\": {json_quote(colour)}, \"ink\": {json_quote(ink)}, \"flock\": {if flock == "" { "{}" } else { flock }}}}";
 }
 
 // watched: a film kin played, kept so "what was I watching last night" has an answer
@@ -6225,7 +6248,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: paint_rules(paints_by(d)), });
+    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: paint_rules(paints_by(d)), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -6508,7 +6531,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         else if json_str(a, "action", "") == "close" and t.front == 0 { "no app of yours is open in front of them, so there is nothing to close" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
-        else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not colour_choice(json_str(a, "colour", "").to_lower()) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour, or offer swatches to pick from; then say so" }
+        else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not recoloured(a) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour (its words, icons and flock: ink), or offer swatches to pick from; then say so" }
+        else if recoloured(a) and t.misses == 0 and not_its_look(t.outcome, said_last(t)) >= NOT_LOOK_BAR { "they seem to mean something else, not how you look: do that, and leave colour and ink out, unless you are sure it is your own look they want changed" }
         else if act == "say" and not t.unasked and not t.did and t.app == "" and t.misses < 2 and t.place != "" { f"they asked you to do this in {t.place}: do it there now, never from memory or a web search: look (app), or go to its search page in their browser, fill its search field, press what you choose to open it; then say what you found and that it is open there" }
         else if left != "" and t.misses < 2 { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
@@ -6548,9 +6572,11 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     // how this moment feels to kin, kept for the flock and the light (never said)
     let feel = json_str(a, "feel", "");
     if feel_word(feel) { put_doc(d, "feel", json_quote(feel)); }
-    // kin's colour, changed because they asked (ADR 0035)
+    // kin's colour and its ink, changed because they asked (ADR 0035, 0078)
     let colour = json_str(a, "colour", "").to_lower();
-    if colour_choice(colour) and wants_new_look(t.outcome, said_last(t)) >= LOOK_BAR { put_doc(d, "colour", json_quote(colour)); noted(t, f"changed kin's colour to {colour}"); t.did = true; }
+    if colour_choice(colour) { put_doc(d, "colour", json_quote(colour)); noted(t, f"changed kin's colour to {colour}"); t.did = true; }
+    let ink = json_str(a, "ink", "").to_lower();
+    if ink_choice(ink) { put_doc(d, "ink", json_quote(ink)); noted(t, f"changed kin's ink to {ink}"); t.did = true; }
     // the flock changed because they asked, or shown where something is (ADR 0036): the page does both
     if flock_of(a, "flock") != "" { noted(t, f"changed your flock: {flock_of(a, "flock")}"); t.did = true; }
     if json_str(a, "point", "") != "" { noted(t, f"pointed to {json_str(a, "point", "")}"); t.did = true; }

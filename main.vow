@@ -1,9 +1,9 @@
 // kin: the doors. Everything the app, and so the model, can do is a pub fn here (ADR 0001).
 // The page calls them as vow.turn(...), vow.get(...); the model reaches them only through turn's actions.
 
-// the page may talk to OpenAI's Realtime endpoint and use the microphone, for kin's voice (voice.vow, ADR 0023);
-// nothing else: everything else the page needs goes through kin's own calls
-page uses Net("api.openai.com/v1/realtime"), Microphone;
+// the page may use the microphone, for kin's voice (voice.vow, ADR 0077), and reaches no host itself: everything it
+// needs goes through kin's own calls, the voice's connection too
+page uses Microphone;
 
 import "store";
 import "update";
@@ -2226,6 +2226,13 @@ pub fn voice_session() -> str uses Secret, Alloc, Db {
     db_close(d);
     if not own { return "{\"error\": \"no_key\"}"; }
     return f"{{\"session\": {voice_call(voice_instructions(), voice)}}}";
+}
+
+// the connection a call is held on, opened here with the person's own OpenAI key, which never leaves the keychain, and
+// handed to the page to talk through; -1 when OpenAI cannot be reached
+pub fn voice_open() -> i64 uses Net("api.openai.com"), Secret, Alloc {
+    let key = secret("OPENAI_API_KEY", "api.openai.com");
+    return ws_to_page(ws_connect_with("wss://api.openai.com/v1/live/sessions", list_of([f"Authorization: Bearer {key}"])));
 }
 
 // the models each provider offers: Ollama's from this Mac, its cloud's from ollama.com's public list, OpenAI's and

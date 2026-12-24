@@ -202,7 +202,7 @@ const Voice = (() => {
     // which is later when the turn before has to give way first
     ask: async () => [],
     // the connection, opened by the Vow program with the person's key
-    dial: async () => { throw new Error("I can't start the voice in this version."); },
+    dial: async () => vowSocket(await vow.voice_open()),
     // kin.js gives the words of its answer as they form
     stream,
     // work that went off by itself has come home: the voice says so, if they are still talking

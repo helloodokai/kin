@@ -490,6 +490,7 @@ float kStars(vec2 p,float many){vec2 i=floor(p),f=fract(p);float h=kHash(i);if(h
 vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));return c+(kHash(gl_FragCoord.xy+fract(time)*61.)-.5)/90.;}
 #line 1
 `;
+    if (window.__drawing) window.kin.drawing = window.__drawing;     // the drawing kit (drawing.js), when the page uses it
     // the window filled by a fragment shader: sharp, following the window and the mouse
     window.kin.shader = (text, uniforms) => {
       const c = document.createElement("canvas");
@@ -628,7 +629,7 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
       s.src = `lib/${n}.js`; s.onload = s.onerror = r;
       document.head.append(s);
     })));
-    return [...used.filter((n) => Libs[n]).map((n) => `(${Libs[n]})()`), ...(await theirs(named(html))).flat()].map((s) => `<script>${s}</` + "script>").join("");
+    return [...(/\bkin\s*\.\s*drawing\b/.test(html) ? [`(${drawingKit})()`] : []), ...used.filter((n) => Libs[n]).map((n) => `(${Libs[n]})()`), ...(await theirs(named(html))).flat()].map((s) => `<script>${s}</` + "script>").join("");
   };
   const text = (f) => `(${f})();`;
   return { probe: text(probe), hush: text(hush), called: text(called), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };

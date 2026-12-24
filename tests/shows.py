@@ -61,6 +61,15 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} the flock under {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # the chip gone while the flock is set up never stops kin opening, and the flock is there once it can be
+    got = json.loads(page.js("""const W = WebGL2RenderingContext.prototype, was = W.getShaderParameter, link = W.linkProgram; let linked = 0;
+        W.getShaderParameter = () => false; const flock = Murmuration(document.createElement("canvas"), 64, () => [0, 0, 0, 0]); let threw = false;
+        try { flock.begin(() => [0, 0, 0]); } catch (_) { threw = true; }
+        W.getShaderParameter = was; W.linkProgram = function (p) { linked++; return link.call(this, p); };
+        await new Promise((r) => setTimeout(r, 1500)); W.linkProgram = link; return JSON.stringify([threw, linked]);"""))
+    print(f"{'ok  ' if got == [False, 5] else 'FAIL'} the flock is set up again" + ("" if got == [False, 5] else f": {got}"))
+    if got != [False, 5]:
+        failed.append("the flock set up again")
     # cues and pins are put in order by hand, open or not, and stay so when they are looked at again
     db = sqlite3.connect(kin.dir / "kin.db")
     for word in ("Harbour", "Garden", "Lantern"):

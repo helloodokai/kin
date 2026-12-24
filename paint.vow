@@ -1,0 +1,166 @@
+// Pictures made by an image model, when the person gave kin a key for one (ADR 0068): which one makes it, what it is
+// asked, and what it sent back. Pure; main.vow asks and keeps.
+
+import "model";
+
+pub const PAINT_MAX: i64 = 1600;
+
+// which image model paints: the one chosen in the settings, or on Automatic whichever has a key, Google's first; ""
+// when none can
+pub fn painter(choice: str, google_key: bool, openai_key: bool) -> str
+  example painter("auto", true, true) == "google"
+  example painter("auto", false, true) == "openai"
+  example painter("auto", false, false) == ""
+  example painter("openai", true, false) == ""
+  example painter("off", true, true) == ""
+{
+    if (choice == "auto" or choice == "google") and google_key { return "google"; }
+    if (choice == "auto" or choice == "openai") and openai_key { return "openai"; }
+    return "";
+}
+
+pub fn painter_ok(choice: str) -> bool
+  example painter_ok("google")
+  example not painter_ok("search")
+{
+    return choice == "auto" or choice == "google" or choice == "openai" or choice == "off";
+}
+
+// who paints, as the settings say it
+pub fn painter_label(choice: str, by: str) -> str
+  example painter_label("auto", "google") == "Google's Nano Banana 3 makes pictures when you ask for one. Each costs a few cents on your key."
+  example painter_label("off", "") == "Off: I draw with code, and find pictures on the web."
+  example painter_label("openai", "") == "Add an OpenAI key below to have pictures made."
+  example painter_label("auto", "") == "Add a Google or OpenAI key below to have pictures made."
+{
+    if choice == "off" { return "Off: I draw with code, and find pictures on the web."; }
+    if by == "" { return if choice == "google" { "Add a Google key below to have pictures made." } else { if choice == "openai" { "Add an OpenAI key below to have pictures made." } else { "Add a Google or OpenAI key below to have pictures made." } }; }
+    return f"{if by == "google" { "Google's Nano Banana 3" } else { "OpenAI's GPT Image" }} makes pictures when you ask for one. Each costs a few cents on your key.";
+}
+
+// the picture as the image model is asked for it: what kin wrote, and for a thing by itself how it stands on the screen.
+// The room may be any colour, and may change after, so it is never told one
+pub fn paint_words(picture: str, alone: bool) -> str uses Alloc
+  example paint_words(" A heron ", false) == "A heron"
+  example paint_words("A heron", true).contains("transparent background")
+{
+    let p = picture.trim();
+    if not alone { return p; }
+    return f"{p}\n\nThe subject alone, whole and in the middle, large, on a transparent background. It will stand directly on a plain page that may be near-black, white or any colour, so every edge must read clearly on all of them: nothing at its edge as dark as black or as light as white, no glow, no haze, no frame, no ground, no cast shadow, and no words, letters or numbers.";
+}
+
+// the sides of a picture: wide, tall or square
+fn google_sides(sides: str) -> str
+  example google_sides("tall") == "2:3"
+{
+    return if sides == "tall" { "2:3" } else { if sides == "square" { "1:1" } else { "3:2" } };
+}
+
+fn openai_sides(sides: str) -> str
+  example openai_sides("") == "1536x1024"
+{
+    return if sides == "tall" { "1024x1536" } else { if sides == "square" { "1024x1024" } else { "1536x1024" } };
+}
+
+// from: a picture to work from, base64, or ""
+pub fn google_body(words: str, sides: str, alone: bool, from: str) -> str uses Alloc
+  example json_str(google_body("A heron", "tall", true, ""), "generationConfig.imageConfig.background", "") == "transparent"
+  example json_str(google_body("A heron", "tall", true, ""), "generationConfig.imageConfig.aspectRatio", "") == "2:3"
+  example json_str(google_body("Bluer", "", false, "iVBORw0KGgo="), "contents.0.parts.0.inlineData.mimeType", "") == "image/png"
+  example json_raw(google_body("Bluer", "", false, "iVBORw0KGgo="), "generationConfig.imageConfig.aspectRatio") == ""
+{
+    let given = if from == "" { "" } else { f"{{\"inlineData\": {{\"mimeType\": {json_quote(image_type(base64_decode(from)))}, \"data\": {json_quote(from)}}}}}, " };
+    // a picture worked from keeps its own sides unless others are asked for
+    let ratio = if from != "" and sides == "" { "" } else { f"\"aspectRatio\": \"{google_sides(sides)}\", " };
+    let ground = if alone { ", \"background\": \"transparent\"" } else { "" };
+    return f"{{\"contents\": [{{\"parts\": [{given}{{\"text\": {json_quote(words)}}}]}}], \"generationConfig\": {{\"responseModalities\": [\"IMAGE\"], \"imageConfig\": {{{ratio}\"imageSize\": \"1K\"{ground}}}}}}}";
+}
+
+pub fn openai_body(words: str, sides: str, alone: bool, from: str) -> str uses Alloc
+  example json_str(openai_body("A heron", "", true, ""), "background", "") == "transparent"
+  example json_str(openai_body("A heron", "", false, ""), "size", "") == "1536x1024"
+  example json_str(openai_body("Bluer", "", false, "iVBORw0KGgo="), "images.0.image_url", "") == "data:image/png;base64,iVBORw0KGgo="
+{
+    let given = if from == "" { "" } else { f", \"images\": [{{\"image_url\": {json_quote(f"data:{image_type(base64_decode(from))};base64,{from}")}}}]" };
+    let size = if from != "" and sides == "" { "auto" } else { openai_sides(sides) };
+    return f"{{\"model\": \"gpt-image-2.6-flare\", \"prompt\": {json_quote(words)}, \"size\": \"{size}\", \"quality\": \"medium\", \"output_format\": \"webp\", \"background\": \"{if alone { "transparent" } else { "auto" }}\"{given}}}";
+}
+
+pub fn quoted_list(ws: List[str]) -> str uses Alloc
+  example quoted_list(list_of(["a", "b"])) == "[\"a\", \"b\"]"
+{
+    var out = list(str);
+    for w in ws { out.push(json_quote(w)); }
+    return f"[{join(out, ", ")}]";
+}
+
+// the picture an image model sent back, base64, or "" when it sent none
+pub fn painted_picture(reply: str) -> str uses Alloc
+  example painted_picture("{\"data\": [{\"b64_json\": \"UklGRg==\"}]}") == "UklGRg=="
+  example painted_picture("{\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Here\"}, {\"inlineData\": {\"data\": \"iVBO\"}}]}}]}") == "iVBO"
+  example painted_picture("{\"error\": {\"message\": \"no\"}}") == ""
+{
+    let openai = json_str(reply, "data.0.b64_json", "");
+    if openai != "" { return openai; }
+    for i in 0..json_len(reply, "candidates.0.content.parts") {
+        let p = json_str(reply, f"candidates.0.content.parts.{i}.inlineData.data", "");
+        if p != "" { return p; }
+    }
+    return "";
+}
+
+// why there is no picture, in words kin can pass on
+pub fn paint_trouble(by: str, code: i64, reply: str) -> str uses Alloc
+  example paint_trouble("google", 429, "") == "Google says there have been too many requests, or the key has no credit left"
+  example paint_trouble("openai", 401, "") == "OpenAI refused the key: it can be replaced in the settings"
+  example paint_trouble("google", 200, "{\"promptFeedback\": {\"blockReason\": \"SAFETY\"}}") == "Google would not make that picture"
+  example paint_trouble("openai", 0, "") == "OpenAI did not answer"
+{
+    let who = if by == "google" { "Google" } else { "OpenAI" };
+    let why = json_str(reply, "error.message", "");
+    if code == 0 { return f"{who} did not answer"; }
+    if code == 401 or code == 403 or why.to_lower().contains("api key") { return f"{who} refused the key: it can be replaced in the settings"; }
+    if code == 429 or code == 402 { return f"{who} says there have been too many requests, or the key has no credit left"; }
+    if code == 200 or why.to_lower().contains("safety") or json_str(reply, "error.code", "").contains("moderation") { return f"{who} would not make that picture"; }
+    return f"{who} answered {code}{if why == "" { "" } else { f": {why[0..min(why.len, 200)]}" }}";
+}
+
+// what kin is told while an image model is there to use
+pub fn paint_rules(by: str) -> str
+  example paint_rules("") == ""
+  example paint_rules("google").contains("paint")
+{
+    if by == "" { return ""; }
+    return "You can have a picture made (paint): picture says everything it shows, as to an artist who cannot ask you: the subject and what it is doing, the setting, the light, the medium or style, how it is framed, any words in it in quotes. Use it when they ask for a picture, an illustration, a poster, a card, a logo, a room or a thing imagined, or for one of theirs changed (doc: its number, picture: only what changes and what stays). alone: true for a thing by itself with no background. sides: wide, tall or square. text: a few words said with it. To explain a real thing by what is in it (a heart, a lock, a flower, an engine), paint it once, cut open, alone true, in the manner of a fine museum: true to life, matt, quiet natural colours, seen square on. One thing in one picture, never panels, steps, arrows, a title or any words in it: names gives the four to eight parts to name, one to three words each and nothing more, and they are set beside it for you. text is then the explanation itself, a short paragraph or two. What has to move, be tried or be counted to be understood is a make. Never paint a chart, or a real place, person or product they could see a photo of: search. One picture for one ask.";
+}
+
+// what a model is asked to find the parts of a picture
+pub fn point_words(names: List[str]) -> str uses Alloc
+  example point_words(list_of(["Aorta"])).contains("Aorta")
+{
+    return f"Point at each of these parts in the picture: {join(names, ", ")}. Reply with JSON alone: [{{\"name\": \"...\", \"x\": 0, \"y\": 0}}], each name as it is written here, x from the left and y from the top, each 0 to 1000 across the whole picture, on the middle of the part itself where it can plainly be seen. Leave out a part that is not in the picture.";
+}
+
+// where a model found them: only the parts asked for, each inside the picture
+pub fn places_in(reply: str, names: List[str]) -> str uses Alloc
+  example places_in("```json\n[{\"name\": \"aorta\", \"x\": 500, \"y\": 200}, {\"name\": \"Hat\", \"x\": 1, \"y\": 1}]\n```", list_of(["Aorta"])) == "[{\"name\": \"Aorta\", \"x\": 500, \"y\": 200}]"
+  example places_in("I cannot see it.", list_of(["Aorta"])) == "[]"
+  example places_in("[{\"name\": \"Aorta\", \"x\": 5000, \"y\": 200}]", list_of(["Aorta"])) == "[]"
+{
+    let from = reply.find("[");
+    let upto = reply.find("]");
+    if from < 0 or upto < from { return "[]"; }
+    let list_ = reply[from..upto + 1];
+    var out = list(str);
+    for name in names {
+        for i in 0..json_len(list_, "") {
+            if json_str(list_, f"{i}.name", "").trim().to_lower() != name.trim().to_lower() { continue; }
+            let x = json_i64(list_, f"{i}.x", 0 - 1);
+            let y = json_i64(list_, f"{i}.y", 0 - 1);
+            if x < 0 or y < 0 or x > 1000 or y > 1000 { continue; }
+            out.push(f"{{\"name\": {json_quote(name.trim())}, \"x\": {x}, \"y\": {y}}}");
+            break;
+        }
+    }
+    return f"[{join(out, ", ")}]";
+}

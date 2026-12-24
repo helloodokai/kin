@@ -151,7 +151,11 @@ const Blocks = (() => {
     for (const from of froms) for (const e of from.querySelectorAll("[data-src]")) if (!old.has(key(e))) old.set(key(e), e);
     for (const e of into.querySelectorAll("[data-src]")) {
       const o = old.get(key(e));
-      if (o) { e.dataset.kept = "1"; e.replaceWith(o); old.delete(key(e)); }
+      if (!o) continue;
+      e.dataset.kept = "1"; old.delete(key(e));
+      // a whole picture moves with its names
+      const was = o.closest(".media.whole"), now = e.closest(".media.whole");
+      if (was && now) now.replaceWith(was); else e.replaceWith(o);
     }
   }
 
@@ -166,8 +170,99 @@ const Blocks = (() => {
   // an address that is a picture file itself, not a page about one ("/wiki/File:Owl.jpg")
   const isPicture = (url) => /^[^?#]*\.(?:jpe?g|png|webp|gif|avif)(?:[?#][^\s]*)?[.,;:]*$/i.test(url) && !/\/[^/]*:[^/]*$/.test(url.replace(/[?#].*$/, "").replace(/[.,;:]*$/, ""));
   // the placements, how pictures sit: strip (small, apart, at the foot), moment (the middle for a moment, then the strip),
-  // margin (beside the words), lead (wide, above the words)
-  const PLACEMENTS = ["strip", "moment", "margin", "lead"];
+  // margin (beside the words), lead (wide, above the words), whole (the picture is the answer, large in the middle)
+  const PLACEMENTS = ["strip", "moment", "margin", "lead", "whole"];
+
+  // the names of a painted picture's parts (ADR 0068), in two straight columns beside it, a hairline from each to its
+  // part, coming one after another. The first time, kin's model finds the parts; a model that cannot see leaves them under it
+  let hear = async () => {};
+  // a thing painted by itself comes with empty room about it: what it truly fills, as shares of the whole, and whether
+  // a place on it is the thing or the room. "" for a picture with no room about it
+  const GRID = 160;
+  function filled(img) {
+    const c = document.createElement("canvas"), w = GRID, h = Math.max(1, Math.round(GRID * img.naturalHeight / Math.max(1, img.naturalWidth)));
+    c.width = w; c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, w, h);
+    const px = x.getImageData(0, 0, w, h).data, on = (i, j) => px[(j * w + i) * 4 + 3] > 90;
+    let l = w, t = h, r = -1, b = -1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (on(i, j)) { l = Math.min(l, i); r = Math.max(r, i); t = Math.min(t, j); b = Math.max(b, j); }
+    if (r < l || (r - l + 1) * (b - t + 1) > w * h * .97) return null;
+    // the nearest place on the thing to one that missed it
+    const onto = (u, v) => {
+      let best = [u, v], near = Infinity;
+      for (let j = t; j <= b; j++) for (let i = l; i <= r; i++) if (on(i, j)) { const d = ((i + .5) / w - u) ** 2 + (((j + .5) / h - v) * h / w) ** 2; if (d < near) { near = d; best = [(i + .5) / w, (j + .5) / h]; } }
+      return near < .0002 ? [u, v] : best;
+    };
+    return { l: Math.max(0, l - 1) / w, t: Math.max(0, t - 1) / h, r: Math.min(w, r + 2) / w, b: Math.min(h, b + 2) / h, onto };
+  }
+  // the picture cut to what it fills, so the thing itself is as large as the room allows
+  function trimmed(img) {
+    const f = filled(img);
+    if (!f) return null;
+    const c = document.createElement("canvas"), W = img.naturalWidth, H = img.naturalHeight;
+    c.width = Math.round((f.r - f.l) * W); c.height = Math.round((f.b - f.t) * H);
+    c.getContext("2d").drawImage(img, -f.l * W, -f.t * H);
+    return { src: c.toDataURL("image/png"), f };
+  }
+  const COLUMN = 190, APART = 14;
+  async function named(row, fig) {
+    const id = Number((fig.dataset.src.match(/^photo:(\d+)$/) || [])[1]), kept = id && typeof vow !== "undefined" ? JSON.parse((await vow.picture_names(id)) || "null") : null;
+    // an answer drawn again moves its row, out of the page for that moment
+    const here = async () => row.isConnected || (await new Promise((r) => setTimeout(r, 400)), row.isConnected);
+    if (!kept || !(await here())) return;
+    row.classList.add("names");
+    let places = kept.places;
+    if (!places.length) {
+      const job = await vow.point_out(id);
+      if (job) { await hear([job], () => {}, () => !row.isConnected); places = JSON.parse((await vow.pointed_out(id, job)) || "[]"); }
+    }
+    if (!(await here())) return;
+    if (!places.length) { row.append(el("p", "parts", kept.names.join(" · "))); return; }
+    const img = fig.querySelector("img"), NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    const cut = fig.cut, labels = places.map((q, i) => {
+      const [u, v] = cut ? cut.onto(q.x / 1000, q.y / 1000) : [q.x / 1000, q.y / 1000], p = cut ? { x: (u - cut.l) / (cut.r - cut.l), y: (v - cut.t) / (cut.b - cut.t) } : { x: u, y: v };
+      const word = el("span", "part-name", q.name[0].toUpperCase() + q.name.slice(1)), g = document.createElementNS(NS, "g");
+      for (const c of ["under", "line"]) { const l = document.createElementNS(NS, "polyline"); l.setAttribute("class", c); l.setAttribute("pathLength", "1"); g.append(l); }
+      const dot = document.createElementNS(NS, "circle"); dot.setAttribute("r", "3"); g.append(dot);
+      for (const e of [word, g]) e.style.setProperty("--i", i);
+      word.addEventListener("pointerenter", () => { row.classList.add("one"); g.classList.add("on"); word.classList.add("on"); });
+      word.addEventListener("pointerleave", () => { row.classList.remove("one"); g.classList.remove("on"); word.classList.remove("on"); });
+      svg.append(g); row.append(word);
+      return { p, word, g, dot };
+    });
+    row.append(svg);
+    const lay = () => {
+      const all = row.getBoundingClientRect(), pic = img.getBoundingClientRect();
+      if (!pic.width) return;
+      const left = pic.left - all.left, top = pic.top - all.top, narrow = left < COLUMN - 40;
+      row.classList.toggle("narrow", narrow);
+      if (narrow) return;
+      svg.setAttribute("viewBox", `0 0 ${all.width} ${all.height}`);
+      const at = labels.map((l) => ({ ...l, x: left + l.p.x * pic.width, y: top + l.p.y * pic.height })).sort((a, b) => a.x - b.x), half = Math.ceil(at.length / 2);
+      // each side takes the parts nearer to it, never many more than the other
+      let split = at.filter((l) => l.p.x < .5).length;
+      split = Math.max(half - 1, Math.min(half + (at.length % 2 ? 0 : 1), split));
+      for (const [side, mine] of [["left", at.slice(0, split)], ["right", at.slice(split)]]) {
+        mine.sort((a, b) => a.y - b.y);
+        const tall = mine.map((l) => l.word.offsetHeight);
+        let y = 0;
+        mine.forEach((l, i) => { l.top = Math.max(l.y - tall[i] / 2, y); y = l.top + tall[i] + APART; });
+        let foot = all.height;
+        for (let i = mine.length - 1; i >= 0; i--) { mine[i].top = Math.min(mine[i].top, foot - tall[i]); foot = mine[i].top - APART; }
+        mine.forEach((l, i) => {
+          const from = side === "left" ? Math.min(l.word.offsetWidth, COLUMN) + 10 : all.width - COLUMN - 10, mid = l.top + tall[i] / 2, way = side === "left" ? 1 : -1;
+          l.word.style.cssText += `;top:${l.top}px;left:${side === "left" ? 0 : all.width - COLUMN}px`;
+          const bend = from + way * Math.max(0, Math.abs(l.x - from) - Math.abs(l.y - mid));
+          for (const p of l.g.querySelectorAll("polyline")) p.setAttribute("points", `${from},${mid} ${bend},${mid} ${l.x},${l.y}`);
+          l.dot.setAttribute("cx", l.x); l.dot.setAttribute("cy", l.y);
+        });
+      }
+    };
+    lay(); new ResizeObserver(lay).observe(row);
+    requestAnimationFrame(() => row.classList.add("told"));
+  }
 
   function inline(parent, s) {
     const re = new RegExp(`!\\[([^\\]]*)\\]\\((${URL})\\)|\\[([^\\]]+)\\]\\((${URL})\\)|(https?:\\/\\/[^\\s)\\]]+)|\\*\\*(.+?)\\*\\*|\\x60([^\\x60\\n]+)\\x60|(?<![\\w*])\\*(?![\\s*])([^*\\n]+?)(?<!\\s)\\*(?![\\w*])`, "g");
@@ -199,6 +294,10 @@ const Blocks = (() => {
     fig.append(img);
     if (alt) fig.append(el("figcaption", null, alt));
     img.addEventListener("load", () => {
+      const row = fig.closest(".media.whole"), cut = row && !fig.cut && trimmed(img);
+      if (cut) { fig.cut = cut.f; img.src = cut.src; return; }      // it loads again, cut to the thing itself
+      if (row && row.parentElement && row.parentElement.textContent.length > 260) row.classList.add("told-long");
+      if (row) named(row, fig).catch(() => { /* a picture without its names is still the picture */ });
       fig.style.flex = `${img.naturalWidth / Math.max(1, img.naturalHeight)} 1 0`;
       fig.classList.add("in");
     });
@@ -275,7 +374,7 @@ const Blocks = (() => {
     const id = (String(url).match(/^photo:(\d+)$/) || [])[1];
     if (id) {
       const doc = JSON.parse((await vow.read_doc(Number(id))) || "null");
-      return doc && doc.kind === "photo" ? `data:image/jpeg;base64,${doc.body}` : "";
+      return doc && doc.kind === "photo" ? `data:image/${/^iVBO/.test(doc.body) ? "png" : /^UklG/.test(doc.body) ? "webp" : "jpeg"};base64,${doc.body}` : "";
     }
     // a site asked too much at once says so: asked again a little later each time, then let go
     for (const wait of [2, 5, 10, 0]) {
@@ -808,5 +907,5 @@ const Blocks = (() => {
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text, layout) => shortened(String(text || "").trim(), layout ? LAID : LONG);
-  return { say, app, ask, show, table, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
+  return { on: (jobs) => { hear = jobs; }, say, app, ask, show, table, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
 })();

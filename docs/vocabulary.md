@@ -134,6 +134,9 @@ How each works, where it lives in the code and the words we no longer use for it
 | **make** | kin building something you can use, from its own brief |
 | **maker** | the part of kin that writes the page, runs it, looks at it and betters it |
 | **sheet, scene** | an app standing in the middle of the screen; an app with the whole window |
+| **drawing kit** | what the maker draws a diagram with, so every one is in kin's own hand |
+| **paint** | kin having an image model make a picture, on your key |
+| **named parts** | the parts of a painted thing, named beside it by kin |
 | **library** | code from npm a page needs, got once on your yes and kept |
 | **app** | what it made; it can keep its own data |
 | **the shelf** | where the apps kin made are kept, each a picture of itself; opens from **the nine**, the motes in the middle of the top edge |
@@ -146,7 +149,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **3D object** | a 3D file, softly lit |
 | **strip** | the small pictures standing just above the composer |
 | **look closer** | clicking one to see it alone |
-| **placement** | how pictures sit: strip, moment, margin, lead |
+| **placement** | how pictures sit: strip, moment, margin, lead, whole |
 | **film / watch** | a video in an answer, and playing it |
 | **watched** | the films kin has played for you |
 

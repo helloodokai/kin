@@ -42,6 +42,7 @@ import "handle";
 import "beside";
 import "maker";
 import "lend";
+import "paint";
 import "up";
 
 const MAX_STEPS: i64 = 7;
@@ -1772,7 +1773,8 @@ fn settings_in(d: i64) -> str uses Model, Secret, Db {
     var theme = json_str(latest_doc(d, "theme"), "body", "system");
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
-    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    let paints = paint_choice(d);
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}, \"google\": {has_secret("GEMINI_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 fn mac_json(d: i64) -> str uses Db(read), Alloc {
@@ -1791,6 +1793,14 @@ fn search_choice(d: i64) -> str uses Db(read), Alloc {
     let o = json_str(old, "0.body", "auto");
     return if search_ok(o) { o } else { "auto" };
 }
+
+// which image model paints, as the settings chose, and the one that will (ADR 0068)
+fn paint_choice(d: i64) -> str uses Db(read), Alloc {
+    let c = json_str(latest_doc(d, "paint_choice"), "body", "");
+    return if painter_ok(c) { c } else { "auto" };
+}
+
+fn paints_by(d: i64) -> str uses Db(read), Secret, Alloc { return painter(paint_choice(d), has_secret("GEMINI_API_KEY"), openai_own(d)); }
 
 // how kin matches things by meaning, as the settings chose (auto when they never did)
 fn embed_choice(d: i64) -> str uses Db(read), Alloc {
@@ -2191,6 +2201,15 @@ pub fn set_embed(choice: str) -> bool uses Db, Env, Model, Secret {
     let d = open();
     put_doc(d, "embed_choice", choice);
     use_settings(d);
+    db_close(d);
+    return true;
+}
+
+// which image model paints: auto, google, openai or off
+pub fn set_paint(choice: str) -> bool uses Db {
+    if not painter_ok(choice) { return false; }
+    let d = open();
+    put_doc(d, "paint_choice", choice);
     db_close(d);
     return true;
 }
@@ -2762,6 +2781,79 @@ fn commons_lines(body: str) -> str uses Alloc {
         if picture_address(src) { out.push(f"[picture: {title} (Wikimedia Commons) <{src}>]"); }
     }
     return join(out, "\n");
+}
+
+// ask an image model for a picture, in the background; from: the picture it works from, base64, or ""
+fn paint_start(d: i64, a: str, by: str, from: str) -> i64 uses Net, Secret, Db, Alloc timeout 150 {
+    let alone = json_bool(a, "alone", false);
+    let words = paint_words(json_str(a, "picture", ""), alone);
+    let sides = json_str(a, "sides", "");
+    let run = if by == "google" {
+        http_start("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent", list_of([f"x-goog-api-key: {secret("GEMINI_API_KEY", "generativelanguage.googleapis.com")}", "Content-Type: application/json"]), google_body(words, sides, alone, from))
+    } else {
+        http_start("POST", if from == "" { "https://api.openai.com/v1/images/generations" } else { "https://api.openai.com/v1/images/edits" }, list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]), openai_body(words, sides, alone, from))
+    };
+    return put_request(d, run, "paint", "");
+}
+
+// the picture is back: kept as one of theirs and shown with the words kin gave it, or why there is none
+fn painted(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Clock {
+    let j = take_job(d, job);
+    let reply = json_str(j, "text", "");
+    let picture = painted_picture(reply);
+    if picture == "" { return worked(d, t, a, Done { line: f"the picture was not made: {paint_trouble(json_str(a, "by", ""), json_i64(j, "code", 0), reply)}. Say so in a line; never try it again unasked", doc: "", ok: false, full: "", }); }
+    let id = kept_photo(d, picture);
+    record(d, f"Painted “{clip(json_str(a, "picture", "").trim(), 80)}”", id);
+    t.did = true;
+    let what = clip(json_str(a, "picture", "").trim().replace("\n", " ").replace("[", "").replace("]", ""), 160);
+    let names = lines_at(a, "names");
+    noted(t, f"painted it, kept as photo #{id}, and it is on their screen");
+    // the names go on it once it is seen: the page asks for each part to be found (point_out)
+    if names.len > 0 { put_doc(d, "named", f"{{\"photo\": {id}, \"names\": {quoted_list(names)}, \"places\": []}}"); }
+    let words = f"![{what}](photo:{id} \"whole\")\n\n{json_str(a, "text", "").trim()}".trim();
+    t.restyle = false;
+    answered(d, t, 0, words);
+    t.screen = block_line(say_block(words));
+    t.active = false;
+    return f"[{say_block(words)}]";
+}
+
+// the parts named on a picture kin painted, and where each is once they were found: "" for a picture with none
+pub fn picture_names(photo: i64) -> str uses Db {
+    let d = open();
+    let body = json_str(named_on(d, photo), "body", "");
+    db_close(d);
+    return body;
+}
+
+fn named_on(d: i64, photo: i64) -> str uses Db(read), Alloc {
+    return json_raw(db_query(d, "SELECT id, body FROM docs WHERE kind = 'named' AND json_extract(body, '$.photo') = CAST(? AS INTEGER) ORDER BY id DESC LIMIT 1", list_of([f"{photo}"])), "0");
+}
+
+// have the model kin runs on find each named part in the picture, in the background; pointed_out keeps what it says
+pub fn point_out(photo: i64) -> i64 uses Db, Model, Fs(read, "making"), Fs(write, "making") {
+    let d = open();
+    let names = lines_at(json_str(named_on(d, photo), "body", "{}"), "names");
+    let body = json_str(get_doc(d, photo), "body", "");
+    var job = 0;
+    if names.len > 0 and body != "" {
+        let at = f"making/{photo}-named.png";
+        write_file(at, base64_decode(body));
+        job = ask_maker(d, chat_add_image(chat_new("You find things in pictures, exactly."), at, point_words(names)));
+        write_file(at, "");
+    }
+    db_close(d);
+    return job;
+}
+
+// where the parts were found, kept with the picture
+pub fn pointed_out(photo: i64, job: i64) -> str uses Db, Model {
+    let d = open();
+    let was = named_on(d, photo);
+    let places = places_in(json_str(take_job(d, job), "text", ""), lines_at(json_str(was, "body", "{}"), "names"));
+    if places != "[]" { replace_doc(d, json_i64(was, "id", 0), set_field(json_str(was, "body", "{}"), "places", places)); }
+    db_close(d);
+    return places;
 }
 
 // start looking query up on the web in the background (with pictures when it, or the request it is for, asks for them):
@@ -5840,6 +5932,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
         t.held = "";
         if held == "" { return act(d, t, step_action(d, jobs[0])); }
         if json_str(held, "action", "") == "make" { return made(d, t, held, jobs[0]); }
+        if json_str(held, "action", "") == "paint" { return painted(d, t, held, jobs[0]); }
         if json_str(held, "action", "") != "fetch" { return worked(d, t, held, finish_search(d, held, jobs)); }
         let s = fetch_sent(d, held, jobs[0]);
         // a page a plain fetch could not read is read again with Firecrawl's browser, in the background
@@ -5883,7 +5976,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), });
+    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: paint_rules(paints_by(d)), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -6279,6 +6372,17 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
             return waiting_on(doing(a), k, out.jobs);
         }
         return worked(d, t, a, Done { line: f"{k} failed: {out.problem}", doc: "", ok: false, full: "", });
+    }
+    // paint: an image model makes the picture in the background; painted() shows it when it is there (ADR 0068)
+    if k == "paint" {
+        let by = paints_by(d);
+        if by == "" { return worked(d, t, a, Done { line: "there is no image model to paint with: one works once they add a Google or OpenAI key in the settings", doc: "", ok: false, full: "", }); }
+        let from = json_i64(a, "doc", 0);
+        let photo = if from > 0 { get_doc(d, from) } else { "" };
+        if from > 0 and json_str(photo, "kind", "") != "photo" { return worked(d, t, a, Done { line: f"#{from} is not a picture: paint takes the number of a photo, or none for a new one", doc: "", ok: false, full: "", }); }
+        t.jobs = list_of([paint_start(d, a, by, json_str(photo, "body", ""))]);
+        t.held = set_field(a, "by", json_quote(by));
+        return meanwhile(waiting_on(doing(a), k, t.jobs), json_str(a, "text", ""));
     }
     // save: a document they asked for as a file, written in their Downloads and opened in its usual app (ADR 0042)
     if k == "save" {

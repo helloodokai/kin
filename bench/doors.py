@@ -1,5 +1,5 @@
 """Talk to kin's doors the way the app page does: `vowc run main.vow --mcp` on stdio, one call at a time."""
-import json, os, queue, shutil, sqlite3, subprocess, tempfile, threading
+import json, os, queue, shutil, sqlite3, subprocess, tempfile, threading, time
 import spend
 from pathlib import Path
 
@@ -54,7 +54,7 @@ BOXED = ["sandbox-exec", "-p", '(version 1)(allow default)(deny lsopen)(deny app
 class Doors:
     """A fresh copy of kin (its own empty store) with its doors served over MCP."""
 
-    def __init__(self, env=None, store=None, grow=False, mac=False):
+    def __init__(self, env=None, store=None, grow=False, mac=False, files=False):
         self.dir = Path(tempfile.mkdtemp(prefix="kin-"))
         self.grower = None
         self.answered = None    # told when an answer is done, for a stand-in model that settles only then
@@ -65,6 +65,12 @@ class Doors:
         shutil.copy(KIN / "vow.policy", self.dir)
         shutil.copytree(KIN / "keeper", self.dir / "keeper")
         (self.dir / "making").mkdir()       # where the maker's pictures go (grow.sh makes it in the app)
+        # the folders grow.sh makes in the app. Without it nobody reads this Mac's own files, so every wish finds nothing,
+        # unless the test answers for the files itself (files)
+        for f in ("folders", "spelling"):
+            (self.dir / f).mkdir()
+        if not grow and not files:
+            threading.Thread(target=self.no_files, daemon=True).start()
         if grow:
             (self.dir / "Downloads").mkdir()    # files kin gives them, never this Mac's own
             # the compiler for abilities, beside kin as in Kin.app, so kin can grow and use them
@@ -86,6 +92,17 @@ class Doors:
         self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                 "clientInfo": {"name": "kin-bench", "version": "0"}})
         self.tools = {t["name"]: list(t["inputSchema"].get("properties", {})) for t in self.rpc("tools/list", {})["result"]["tools"]}
+
+    def no_files(self):
+        """Answers for the helpers grow.sh runs in the app: no file found, no slip in the spelling."""
+        said = {"folders/want": ("folders/came", '{"problem": "nothing there by that name"}'), "folders/icon-want": ("folders/iconed", '{"n": 0}'),
+                "spelling/want": ("spelling/came", "[]")}
+        while self.dir.exists():
+            for want, (came, words) in said.items():
+                if (self.dir / want).exists():
+                    (self.dir / want).unlink()
+                    (self.dir / came).write_text(words)
+            time.sleep(0.03)
 
     def rpc(self, method, params):
         with self.lock:

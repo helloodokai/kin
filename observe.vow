@@ -14,6 +14,8 @@ const STRETCHES_NEAR: i64 = 14;
 const MEANT_TOLD: i64 = 12;
 const LATEST_TOLD: i64 = 4;       // the latest stretches told whatever was said
 const BEARING_TOLD: i64 = 5;
+const TELLING: i64 = 3;           // a word in the names of more stretches than this, and of more than one in
+const TELLING_SHARE: i64 = 8;     // so many, says nothing by itself
 
 // when a line begins, and how long it was still so, in SQL
 fn line_at() -> str { return "json_extract(body, '$.at')"; }
@@ -65,13 +67,16 @@ pub fn stretches_bearing(d: i64, said: str) -> str uses Db(read), Alloc {
 // a line for each stretch sharing at least so many words with this, the most first and then the latest; and the latest few
 // whatever they share. Each is told by the line of its own that is nearest
 fn stretches_like(d: i64, said: str, least: i64, latest: i64, most: i64) -> str uses Db(read), Alloc {
-    let words = join(words_of(said), "\",\"");
+    let words = words_of(said);
+    let each = if words.len == 0 { "[]" } else { f"[\"{join(words, "\",\"")}\"]" };
     let near = "(SELECT count(DISTINCT w.value) FROM json_each(?) w WHERE instr(' ' || lower(name || ' ' || app || ' ' || doing), ' ' || w.value) > 0)";
+    // a word only a few stretches are called by says which one by itself: "the van" is the one named Finding a van
+    let telling = f"(SELECT count(*) FROM json_each(?) w WHERE instr(' ' || lower(s.name), ' ' || w.value) > 0 AND (SELECT count(DISTINCT lower(l.name)) FROM l WHERE instr(' ' || lower(l.name), ' ' || w.value) > 0) <= max({TELLING}, (SELECT count(DISTINCT lower(l.name)) FROM l) / {TELLING_SHARE}))";
     let rows = db_query(d, f"WITH l AS (SELECT id, {line_at()} AS since, json_extract(body, '$.app') AS app, json_extract(body, '$.doing') AS doing, coalesce(nullif(json_extract(body, '$.stretch'), ''), 'In ' || json_extract(body, '$.app')) AS name FROM docs WHERE kind = 'noticed'), "
         + f"n AS (SELECT *, {near} AS near FROM l), "
         + "s AS (SELECT id, since, app, doing, name, near, max(near * 1000000000000 + id) AS best FROM n GROUP BY lower(name)), "
-        + "r AS (SELECT *, row_number() OVER (ORDER BY since DESC, id DESC) AS nth FROM s) "
-        + f"SELECT id, since, app, name, doing FROM r WHERE near >= {least} OR nth <= {latest} ORDER BY near DESC, since DESC, id DESC LIMIT {most}", list_of([if words == "" { "[]" } else { f"[\"{words}\"]" }]));
+        + f"r AS (SELECT *, row_number() OVER (ORDER BY since DESC, id DESC) AS nth, {telling} AS telling FROM s) "
+        + f"SELECT id, since, app, name, doing FROM r WHERE near >= {least} OR telling > 0 OR nth <= {latest} ORDER BY telling DESC, near DESC, since DESC, id DESC LIMIT {most}", list_of([each, each]));
     var out = list(str);
     for i in 0..json_len(rows, "") {
         out.push(f"#{json_i64(rows, f"{i}.id", 0)} {json_str(rows, f"{i}.since", "")} {json_str(rows, f"{i}.app", "")}: {json_str(rows, f"{i}.name", "")}, {clip(json_str(rows, f"{i}.doing", ""), 160)}");

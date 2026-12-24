@@ -742,6 +742,7 @@ pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"list\", \"doc\": {\"title\": \"Dinner\", \"items\": []}}"), "body", "").contains("Dinner")
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "pin.0.what", "") == "Lisbon weather"
   example json_str(fitted_action("{\"action\": \"pin\", \"pins\": [{\"what\": \"Lisbon weather\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
+  example json_str(fitted_action("{\"action\": \"forget\", \"forget\": [32], \"text\": \"It's off your diary.\"}"), "action", "") == "say"
   example fitted_action("{\"text\": \"Done, parmesan's off.\", \"type\": \"list\", \"forget\": [14], \"title\": \"Risotto\", \"items\": []}") == ""
   example json_str(fitted_action("{\"show_kind\": \"text\", \"doc\": 9, \"text\": \"Here it is again.\"}"), "action", "") == "show"
   example json_str(fitted_action("{\"kind\": \"list\", \"doc\": 26, \"body\": {\"title\": \"Risotto\", \"items\": []}, \"text\": \"Parmesan is off.\"}"), "action", "") == "put"
@@ -752,7 +753,8 @@ pub fn fitted_action(o: str) -> str uses Alloc
     // words given under the action's own name ("say": "Timer's up") are a say's text
     if json_str(x, "action", "") == "" and json_str(x, "say", "") != "" and not json_has(x, "text") { x = set_field(set_field(x, "text", json_quote(json_str(x, "say", ""))), "action", "\"say\""); }
     let named = json_str(x, "action", "");
-    if named == "pin" or named == "unpin" { x = set_field(x, "action", "\"say\""); }
+    // and what goes beside words given as an action of its own ("action": "forget") is a say that does it
+    if among(named, "pin,unpin,forget,undo,about,refresh") or (named == "cue" and json_has(x, "cue")) { x = set_field(x, "action", "\"say\""); }
     if json_str(x, "action", "") != "" { return action_fit(x); }
     if not x.trim().starts_with("{") { return ""; }
     // a thing's kind and body with no action is that thing put
@@ -819,11 +821,12 @@ pub fn says_action(text: str) -> bool uses Alloc
   example says_action("Here it is:\naction: make")
   example says_action("put kind quiet {\"from\": \"22:00\", \"to\": \"07:00\"}")
   example says_action("put kind: note, title: Hobs, body:\n\n# Hobs")
+  example says_action("Here it is: {\"kind\": \"note\", \"title\": \"To Ruth\"}")
   example not says_action("What action should I take on the boiler?")
   example not says_action("Lunch with Ruth, Saturday at 1.")
 {
     let w = text.to_lower();
-    return w.trim().starts_with("action:") or w.contains("\naction:") or w.contains("\"action\"") or w.contains("put kind ") or led_by_action(text);
+    return w.trim().starts_with("action:") or w.contains("\naction:") or w.contains("\"action\"") or w.contains("\"kind\":") or w.contains("put kind ") or led_by_action(text);
 }
 
 // how the answer being said is laid out, known before its words when the model gave it first; "" when it is a plain one

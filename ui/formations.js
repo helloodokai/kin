@@ -157,43 +157,44 @@ const Formations = (() => {
     return out;
   }
 
-  // a small round eye of dots, or a closed one (a short line) when it winks or smiles with its eyes
-  const eye = (x, y, r, shut) => shut
-    ? along((u) => [x - r + 2 * r * u, y + r * 0.3 * Math.sin(Math.PI * u) * (shut === "smile" ? -1 : 1)], 2 * r)
-    : [[x, y], [x - GAP * 0.8, y], [x + GAP * 0.8, y], [x, y - GAP * 0.8], [x, y + GAP * 0.8]];
-
   // how each face holds its eyes and mouth: the mouth's curve (positive smiles), how wide it is, whether it is
   // round, and the eyes
   const FACES = {
     happy: { curve: 0.5, wide: 1, eyes: "smile" },
     calm: { curve: 0.25, wide: 0.8 },
     playful: { curve: 0.45, wide: 1, eyes: "wink" },
-    curious: { round: 0.12, eyes: "up" },
+    curious: { round: 0.095, eyes: "up" },
     focused: { curve: 0, wide: 0.6 },
     concerned: { curve: -0.3, wide: 0.7, brows: true },
     sad: { curve: -0.45, wide: 0.8 },
   };
 
-  // a face of dots, size pixels across, centred on (cx, cy): two eyes and a mouth, no outline
-  function face(kind, cx, cy, size = 110) {
-    const f = FACES[kind] || FACES.calm, r = size * 0.09, ex = size * 0.22, ey = cy - size * 0.14 - (f.eyes === "up" ? size * 0.03 : 0);
-    const out = [
-      ...eye(cx - ex, ey, r, f.eyes === "smile" ? "smile" : false),
-      ...eye(cx + ex, ey, r, f.eyes === "smile" ? "smile" : f.eyes === "wink" ? "line" : false),
-    ];
-    if (f.brows) {
-      out.push(...along((u) => [cx - ex - r + 2 * r * u, ey - r * 2.2 + u * r * 0.8], 2 * r));
-      out.push(...along((u) => [cx + ex - r + 2 * r * u, ey - r * 1.4 - u * r * 0.8], 2 * r));
-    }
-    const my = cy + size * 0.2;
-    if (f.round) {
-      const mr = size * f.round;
-      out.push(...along((u) => [cx + mr * Math.cos(2 * Math.PI * u), my + mr * Math.sin(2 * Math.PI * u)], 2 * Math.PI * mr));
-    } else {
-      const w = size * 0.32 * f.wide;
-      out.push(...along((u) => [cx - w + 2 * w * u, my + f.curve * size * 0.3 * Math.sin(Math.PI * u)], 2 * w));
-    }
-    return out;
+  // evenly spread numbers of 0..1 that are the same each time, so a stroke is strewn and never in rows
+  const strewn = (i, k) => { const s = Math.sin(i * k) * 43758.5453; return s - Math.floor(s); };
+  // one stroke in kin's own hand, as its mark is: motes strewn along a curve (0..1 to [x, y]), full in the middle and fine
+  // at both ends, wide pixels at its fullest
+  function stroke(curve, wide, count) {
+    return Array.from({ length: count }, (_, i) => {
+      const u = (i + strewn(i, 78.233)) / count, [x, y] = curve(u), [x2, y2] = curve(Math.min(1, u + 0.01)), [x1, y1] = curve(Math.max(0, u - 0.01));
+      const d = Math.hypot(x2 - x1, y2 - y1) || 1, off = (strewn(i, 12.9898) + strewn(i, 39.425) - 1) * wide * (0.25 + 0.75 * Math.sin(Math.PI * u));
+      return [x - (y2 - y1) / d * off, y + (x2 - x1) / d * off];
+    });
+  }
+
+  // a face, size pixels across, centred on (cx, cy): two eyes and a mouth, each one stroke, no outline
+  const FACE_MOTES = 620;
+  function face(kind, cx, cy, size = 180) {
+    const f = FACES[kind] || FACES.calm, r = size * 0.085, ex = size * 0.21, ey = cy - size * 0.15 - (f.eyes === "up" ? size * 0.04 : 0), wide = size * 0.075;
+    const line = (x1, y1, x2, y2, bow = 0) => (u) => [x1 + (x2 - x1) * u, y1 + (y2 - y1) * u - bow * Math.sin(Math.PI * u)];
+    const eye = (x, shut) => shut ? [line(x - r, ey, x + r, ey, shut === "smile" ? r * 0.8 : 0), wide * 0.8, 2.4 * r]
+      : [line(x, ey - r * 0.7, x, ey + r * 0.7), wide * 1.5, 2.2 * r];
+    const strokes = [eye(cx - ex, f.eyes === "smile" ? "smile" : ""), eye(cx + ex, f.eyes === "smile" ? "smile" : f.eyes === "wink" ? "line" : "")];
+    if (f.brows) strokes.push([line(cx - ex - r, ey - r * 1.7, cx - ex + r, ey - r * 2.4), wide * 0.7, 2 * r], [line(cx + ex - r, ey - r * 2.4, cx + ex + r, ey - r * 1.7), wide * 0.7, 2 * r]);
+    const my = cy + size * 0.18, w = size * 0.3 * (f.wide || 1), mr = size * (f.round || 0);
+    strokes.push(f.round ? [(u) => [cx + mr * Math.cos(2 * Math.PI * u), my + mr * Math.sin(2 * Math.PI * u)], wide * 0.8, 2 * Math.PI * mr] : [line(cx - w, my, cx + w, my, -f.curve * size * 0.3), wide, 2 * w]);
+    // each stroke has motes for its length, so the whole face is of one weight
+    const all = strokes.reduce((n, s) => n + s[2], 0);
+    return strokes.flatMap(([curve, thick, long]) => stroke(curve, thick, Math.round(FACE_MOTES * long / all)));
   }
 
   // a soft arrow of dots toward (x, y), from the side `from` ([x, y]) is on, stopping short of it: a short shaft and
@@ -291,7 +292,7 @@ const Formations = (() => {
 
   // two soft bodies, `apart` from middle to middle, each leaning toward the other: two things kin has noticed (ADR 0072).
   // A dot keeps its side whatever the distance, so brought close they fly into one
-  const PAIR_R = 96, strewn = (i, k) => { const s = Math.sin(i * k) * 43758.5453; return s - Math.floor(s); };
+  const PAIR_R = 96;
   function pair(x, y, apart) {
     return Array.from({ length: RING_DOTS }, (_, i) => {
       // a wing: full toward the other, thinning and falling away behind, strewn and never in rows

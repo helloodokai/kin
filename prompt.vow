@@ -483,7 +483,10 @@ fn files_rules() -> str uses Alloc
          + "  my Trip folder\"): set folder, and words when what the files say matters; it lists what is there. Then read one\n"
          + "  whole with its name when its start is not enough. Do the whole of what they asked across all the files it lists,\n"
          + "  naming any you could not read. You can only read there: never say you moved, renamed or deleted a file,\n"
-         + "  or offer to open or look at a picture or a film there.\n";
+         + "  or offer to open or look at a picture or a film there.\n"
+         + "- mac: how their Mac itself is, when they ask or it matters (its battery, the space left, memory, what is slowing\n"
+         + "  it, network, sound, screens, its macOS, which apps are open): you read it all at once, there and then. Never open\n"
+         + "  an app or a page to find it out. Say the part they asked for in a line or two, as they would, not every number.\n";
 }
 
 // how an answer of several parts is laid out (ADR 0053): kin chooses, the page draws

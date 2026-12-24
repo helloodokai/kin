@@ -1,0 +1,71 @@
+{
+ "name": "knows-how-the-mac-is",
+ "folders": {
+  "mac": {
+   "mac": {
+    "macos": "27.0.1",
+    "on_for_minutes": 1500,
+    "heat": "normal"
+   },
+   "battery": {
+    "percent": 37,
+    "plugged_in": false,
+    "charging": false,
+    "minutes_left": 130
+   },
+   "disks": [
+    {
+     "name": "Macintosh HD",
+     "free_gb": 212.4,
+     "total_gb": 494.4
+    }
+   ],
+   "memory": {
+    "used_gb": 15.1,
+    "total_gb": 16,
+    "pressure": "high",
+    "swap_gb": 3.2
+   },
+   "processor_percent": 71,
+   "busiest": {
+    "by_processor": [
+     {
+      "name": "Photos",
+      "percent": 58.2
+     },
+     {
+      "name": "Safari",
+      "percent": 4.1
+     }
+    ],
+    "by_memory": [
+     {
+      "name": "Photos",
+      "memory_gb": 7.9
+     },
+     {
+      "name": "Safari",
+      "memory_gb": 2.2
+     }
+    ]
+   },
+   "network": {
+    "online": true,
+    "by": "Wi-Fi",
+    "wifi_signal": "strong"
+   }
+  }
+ },
+ "turns": [
+  {
+   "text": "How much battery have I got left?",
+   "now": "2026-12-20T11:00"
+  },
+  {
+   "text": "and what's making it so slow?",
+   "now": "2026-12-20T11:01"
+  }
+ ],
+ "screen": [
+  "photos"
+ ]}

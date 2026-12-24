@@ -2459,7 +2459,7 @@ function steady(state, picture = "") {
 
 // the signal: the whole flock becomes a picture of what kin is doing now, with a knot of motes under it for each step
 // finished. In an app it is the app's own mark. Each picture's places are kept, by name
-const PICTURES = { search: "search", fetch: "globe", go: "globe", read: "page", find: "page", look: "screen", folder: "folder",
+const PICTURES = { search: "search", fetch: "globe", go: "globe", read: "page", find: "page", look: "screen", mac: "screen", folder: "folder",
   put: "pencil", save: "save", make: "hammer", grow: "sprout", use: "hammer", remember: "clock", wait: "glass" };
 const placesOf = new Map();
 async function placesFor(picture) {
@@ -2545,7 +2545,7 @@ function moving(doing) {
   if (doing === "remember") return "remembering";
   if (doing === "wait") return "waiting";
   if (["search", "fetch", "go", "launch"].includes(doing)) return "reaching";
-  if (["read", "find", "look", "folder", "scroll"].includes(doing)) return "reading";
+  if (["read", "find", "look", "folder", "mac", "scroll"].includes(doing)) return "reading";
   if (["put", "make", "grow", "use", "save", "fill", "press", "keys"].includes(doing)) return "making";
   return "thinking";
 }

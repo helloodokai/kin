@@ -106,7 +106,7 @@ while :; do
     cp folders/wish folders/asked
     { "${KIN_READ:-kin-read}" folders/asked > folders/came.part 2>/dev/null; cmp -s folders/wish folders/asked && mv folders/came.part folders/came; rm -f folders/came.part folders/asked; } &
   fi
-  # a picture an app of kin's asked about (ADR 0061), read by kin-see, or a document dropped on kin, read by kin-read, both
+  # a picture an app of kin's asked about (ADR 0061), read by kin-see, or a document dropped on kin or how the Mac is (ADR 0062), read by kin-read, both
   # beside kin in Kin.app: seeing/N.KIND, and seeing/N.want says the kind. Each on its own; the file goes once it is read,
   # and what came of it a minute after
   for w in seeing/*.want; do
@@ -115,7 +115,7 @@ while :; do
     kind=$(cat "$w")
     rm -f "$w"
     {
-      case "$kind" in jpg) "${KIN_SEE:-kin-see}" "$n.jpg" ;; *) "${KIN_READ:-kin-read}" --file "$n.$kind" ;; esac > "$n.part" 2>/dev/null \
+      case "$kind" in jpg) "${KIN_SEE:-kin-see}" "$n.jpg" ;; mac) "${KIN_READ:-kin-read}" --mac ;; *) "${KIN_READ:-kin-read}" --file "$n.$kind" ;; esac > "$n.part" 2>/dev/null \
         || echo '{"problem":"That is not one I can read"}' > "$n.part"
       rm -f "$n.$kind"; mv "$n.part" "$n.came"
       find seeing -name '*.came' -mmin +1 -exec rm -f {} +

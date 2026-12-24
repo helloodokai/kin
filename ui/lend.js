@@ -5,7 +5,7 @@ const Lend = (() => {
   const wants = {
     microphone: "use the microphone", camera: "use the camera", notices: "send you notifications", model: "ask the model I think with",
     clipboard: "read what you copy", location: "know where you are", screen: "see your screen", calendar: "read your Calendar",
-    contacts: "read your Contacts", reminders: "read your Reminders",
+    contacts: "read your Contacts", reminders: "read your Reminders", mac: "see how your Mac is doing",
   };
   const PIECE_MOST = 30000000, WORDS_MOST = 600;
   let allow = async () => false, hear = async () => {}, act = async () => "", line = Promise.resolve(), open = 0, using = 0;
@@ -85,7 +85,9 @@ const Lend = (() => {
   // a picture read by the Mac's own eye (kin-see). It never leaves the Mac, so nobody is asked
   async function see(picture) {
     const n = await vow.see(picture);
-    if (!n) return { no: "There is no picture to look at" };
+    return n ? reading(n) : { no: "There is no picture to look at" };
+  }
+  async function reading(n) {
     // the first ever on a Mac takes most of a minute, as macOS gets ready
     for (const until = Date.now() + 90000; Date.now() < until;) {
       const came = await vow.see_came(n);
@@ -116,6 +118,12 @@ const Lend = (() => {
     calendar: [{ id: "1", title: "Lunch with Sam", start: "2026-05-14T12:30:00Z", end: "2026-05-14T13:30:00Z", all_day: false, location: "", notes: "", calendar: "Home", repeats: false }],
     contacts: [{ id: "1", name: "Sam Winter", emails: ["sam@example.com"], phones: ["555 0100"], org: "" }],
     reminders: [{ id: "1", title: "Water the plants", due: "2026-05-14T18:00:00Z", done: false, notes: "", list: "Home" }], open: true,
+    mac: { mac: { model: "Mac15,3", chip: "Apple M3", macos: "27.0.1 (Build 26A434)", on_for_minutes: 1500, heat: "normal", low_power_mode: false, dark: true },
+      battery: { percent: 82, plugged_in: false, charging: false, minutes_left: 310 }, disks: [{ name: "Macintosh HD", free_gb: 212.4, total_gb: 494.4 }],
+      memory: { used_gb: 11.2, total_gb: 16, pressure: "normal", swap_gb: 0 }, processor_percent: 14,
+      busiest: { by_processor: [{ name: "Safari", percent: 6.2 }, { name: "Mail", percent: 1.1 }], by_memory: [{ name: "Safari", memory_gb: 2.1 }, { name: "Mail", memory_gb: 0.4 }] },
+      network: { online: true, by: "Wi-Fi", wifi_on: true, wifi_signal: "strong", wifi_mbps: 866 }, sound: { output: "MacBook Speakers", volume_percent: 40, muted: false },
+      screens: ["Built-in Display, 1512 by 982"], open_apps: ["Finder", "Safari", "Mail"] },
   };
 
   // one page's asks, answered by number. m.lend is what it wants
@@ -143,6 +151,11 @@ const Lend = (() => {
         return { value: true };
       }
       const words = String(m.words || "").trim();
+      if (what === "mac") {
+        if (!await may(app, what)) return refused(what);
+        const n = await vow.app_mac(app.id);
+        return n ? reading(n) : { no: "This Mac gave no reading of itself" };
+      }
       if (["clipboard", "location", "calendar", "contacts", "reminders"].includes(what)) {
         if (!await may(app, what)) return refused(what);
         const value = JSON.parse(await vow.app_reads(app.id, what, String(m.from || ""), String(m.to || "")));

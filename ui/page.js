@@ -356,7 +356,7 @@ const Page = (() => {
     Object.assign(window.kin, {
       notify: said("notices"), think: said("model"), ask: said("kin"),
       see: async (picture) => value("see", { picture: await jpeg(picture) }),
-      calendar: (from, to) => value("calendar", { from, to: to || from }), contacts: (name = "") => value("contacts", { from: name }), reminders: () => value("reminders"),
+      calendar: (from, to) => value("calendar", { from, to: to || from }), contacts: (name = "") => value("contacts", { from: name }), reminders: () => value("reminders"), mac: () => value("mac"),
     });
   }
 

@@ -134,7 +134,7 @@ fn plain_by(k: str) -> str
     if k == "folder" { return "folder"; }
     if k == "use" { return "name"; }
     if k == "make" { return "title"; }
-    if k == "put" or k == "save" or k == "read" or k == "look" { return ""; }
+    if k == "put" or k == "save" or k == "read" or k == "look" or k == "mac" { return ""; }
     return "-";
 }
 

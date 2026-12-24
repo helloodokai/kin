@@ -6,13 +6,17 @@
 //                      name {path, words}, or {problem}
 //   kin-read --file FILE   the words in a copy of a file they dropped on kin: {words}, or {problem}
 //   kin-read --ready   reads nothing, so macOS gets its models ready: a new kin's first scan can take it most of a minute
+//   kin-read --mac     how the Mac itself is (vitals.m)
 //   kin-read --icon APP   an open app's icon as pixels, for the flock to form its mark (ADR 0054)
 #import <Cocoa/Cocoa.h>
 #import <Quartz/Quartz.h>
 #import <Vision/Vision.h>
 
+NSDictionary *vitals(void);   // vitals.m
+
 static const NSUInteger FILES = 60, OPENING = 1500, OPENINGS = 24000, WHOLE = 40000;
 static const long long HEAVY = 40 * 1024 * 1024;
+static const NSTimeInterval COUNTING = 1.5;   // for all the folders in one together
 
 static int say(NSDictionary *what) {
     [NSFileHandle.fileHandleWithStandardOutput writeData:[NSJSONSerialization dataWithJSONObject:what options:0 error:nil]];
@@ -189,6 +193,17 @@ static NSString *wordsIn(NSURL *file, NSUInteger most) {
     return @"";
 }
 
+// how much a folder holds, everything in it; -1 when there is more than can be counted by then
+static long long held(NSURL *folder, NSDate *by) {
+    long long sum = 0;
+    NSArray *keys = @[NSURLFileSizeKey];
+    for (NSURL *u in [NSFileManager.defaultManager enumeratorAtURL:folder includingPropertiesForKeys:keys options:0 errorHandler:^(NSURL *_, NSError *e) { return YES; }]) {
+        if (by.timeIntervalSinceNow < 0) return -1;
+        sum += [[u resourceValuesForKeys:keys error:nil][NSURLFileSizeKey] longLongValue];
+    }
+    return sum;
+}
+
 // an app's own icon, small, as rrggbbaa for each pixel, so the page can find its mark in it: {n, px}
 static int icon(NSString *name) {
     NSImage *found = nil;
@@ -210,6 +225,7 @@ static int icon(NSString *name) {
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc > 1 && strcmp(argv[1], "--ready") == 0) return ready();
+        if (argc > 1 && strcmp(argv[1], "--mac") == 0) return say(vitals());
         if (argc > 2 && strcmp(argv[1], "--icon") == 0) return icon(@(argv[2]));
         if (argc > 2 && strcmp(argv[1], "--file") == 0) {
             NSString *said = wordsIn([NSURL fileURLWithPath:@(argv[2])], WHOLE);
@@ -217,6 +233,7 @@ int main(int argc, const char **argv) {
         }
         NSData *given = argc > 1 ? [NSData dataWithContentsOfFile:@(argv[1])] : nil;
         NSDictionary *wish = given ? [NSJSONSerialization JSONObjectWithData:given options:0 error:nil] : nil;
+        if ([wish isKindOfClass:NSDictionary.class] && wish[@"mac"]) return say(vitals());
         if (![wish isKindOfClass:NSDictionary.class] || ![wish[@"folder"] isKindOfClass:NSString.class]) return say(@{ @"problem": @"no folder was named" });
         NSString *name = [wish[@"name"] isKindOfClass:NSString.class] ? wish[@"name"] : @"";
         BOOL words = [wish[@"words"] isKindOfClass:NSNumber.class] && [wish[@"words"] boolValue];
@@ -240,6 +257,7 @@ int main(int argc, const char **argv) {
         day.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; day.dateFormat = @"yyyy-MM-dd'T'HH:mm";
         NSMutableArray *files = [NSMutableArray array];
         NSUInteger said = 0;
+        NSDate *by = [NSDate dateWithTimeIntervalSinceNow:COUNTING];
         for (NSURL *u in all) {
             if (files.count == FILES) break;
             NSDictionary *is = [u resourceValuesForKeys:keys error:nil];
@@ -249,7 +267,7 @@ int main(int argc, const char **argv) {
             NSString *opening = words && !folder && real && said < OPENINGS ? wordsIn(real, OPENING) : @"";
             said += opening.length;
             [files addObject:@{ @"name": u.lastPathComponent, @"kind": folder ? @"folder" : is[NSURLLocalizedTypeDescriptionKey] ?: @"file",
-                                @"size": is[NSURLFileSizeKey] ?: @0, @"changed": [day stringFromDate:changed(u)], @"words": opening }];
+                                @"size": folder && real ? @(held(real, by)) : is[NSURLFileSizeKey] ?: @0, @"changed": [day stringFromDate:changed(u)], @"words": opening }];
         }
         return say(@{ @"path": place.path, @"files": files, @"more": @(all.count - files.count) });
     }

@@ -224,6 +224,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **type** | kin putting words into another app, on your yes |
 | **in hand** | an app one piece of work is using, so others wait |
 | **your Mac** | its Calendar, Contacts and Reminders, if you turn them on |
+| **vitals** | how your Mac itself is: battery, space, memory, what is busy, network, sound |
 | **sign in** | connecting a service through its own page |
 
 ## Work
@@ -282,7 +283,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **spend** | the tokens and money a test run used |
 | **grower** | the helper that compiles and runs abilities |
 | **player, printer** | the helpers that play films and make PDFs |
-| **reader** | the helper that reads your folders |
+| **reader** | the helper that reads your folders and your Mac's vitals |
 | **seer** | the helper that tells an app what a picture shows |
 | **release** | a Kin.app published for everyone |
 

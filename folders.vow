@@ -49,11 +49,12 @@ pub fn folder_told(a: str, came: str) -> str uses Alloc
   example folder_told("{\"query\": \"lisbon\"}", "{\"found\": true, \"files\": [{\"name\": \"plan.pdf\", \"in\": \"Documents/Trip\", \"kind\": \"PDF document\", \"size\": 2048, \"changed\": \"2026-12-20T10:00\", \"words\": \"\"}], \"more\": 0}") == "Files on their Mac for lisbon, the likeliest first:\n- plan.pdf, in Documents/Trip (PDF document, 2 KB, changed 2026-12-20 10:00)"
   example folder_told("{\"folder\": \"Desktop\"}", "{\"files\": [{\"name\": \"a.png\", \"kind\": \"PNG image\", \"size\": 2048, \"changed\": \"2026-12-20T10:00\"}], \"more\": 0}").contains("(file://Desktop/a.png \"moment\")")
   example folder_told("{\"query\": \"lisbon\"}", "{\"found\": true, \"files\": [], \"more\": 0}").starts_with("No file of theirs")
+  example folder_told("{\"query\": \"lisbon\"}", "{\"found\": true, \"files\": [], \"more\": 0, \"waiting\": \"Desktop\"}").contains("may not have looked in Desktop")
   example folder_told("{\"folder\": \"Desktop\"}", "") == ""
 {
     if json_str(came, "words", "") != "" { return f"The words of {folder_named(a)}:\n{json_str(came, "words", "")}"; }
     if not json_has(came, "files") { return ""; }
-    if json_len(came, "files") == 0 { return if json_bool(came, "found", false) { f"No file of theirs is named with, or says, {json_str(a, "query", "")}. Try fewer or other words, once." } else { f"{folder_named(a)} is empty." }; }
+    if json_len(came, "files") == 0 { return if json_bool(came, "found", false) { f"No file of theirs is named with, or says, {json_str(a, "query", "")}. Try fewer or other words, once.{not_looked(came)}" } else { f"{folder_named(a)} is empty." }; }
     var lines = list(str);
     var picture = "";
     for i in 0..json_len(came, "files") {
@@ -68,8 +69,19 @@ pub fn folder_told(a: str, came: str) -> str uses Alloc
     let more = json_i64(came, "more", 0);
     if more > 0 { lines.push(f"and {more} {if json_bool(came, "found", false) { "more" } else { "older things" }} not listed"); }
     if picture != "" { lines.push(f"If it is a picture they asked to see, your answer must show it, by its address, on a line of its own in text, like this one: ![what it shows]({picture} \"moment\")"); }
+    let asking = not_looked(came).trim();
+    if asking != "" { lines.push(asking); }
     let begins = if json_bool(came, "found", false) { f"Files on their Mac for {json_str(a, "query", "")}, the likeliest first" } else { f"In {folder_named(a)}, newest first" };
     return f"{begins}:\n{join(lines, "\n")}";
+}
+
+// the folder macOS stopped a search at to ask them, said so they know to answer it
+fn not_looked(came: str) -> str uses Alloc
+  example not_looked("{\"waiting\": \"Desktop\"}") == " You may not have looked in Desktop yet: macOS is asking them whether Kin may read it. Say so, and that they can press Allow there and ask again."
+  example not_looked("{\"waiting\": \"\"}") == ""
+{
+    let at = json_str(came, "waiting", "");
+    return if at == "" { "" } else { f" You may not have looked in {at} yet: macOS is asking them whether Kin may read it. Say so, and that they can press Allow there and ask again." };
 }
 
 // the pictures in kin's words that are named by where they are on this Mac, not by an address: each just as it is written

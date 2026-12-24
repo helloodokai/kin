@@ -988,7 +988,7 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 @keyframes pin-lift { 0% { transform: none; } 35% { transform: translateY(-3px) scale(1.14); } 100% { transform: none; } }
 @keyframes pin-settle { 0% { transform: none; } 30% { transform: scale(.88); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { #pins .pin.lifting .face, #pins .pin.settling .face { animation: none; } }
-#pins .pin.held + .pin:not(.held) { margin-top: 14px; }
+#pins .pin.held + .pin:not(.held):not(.pin:not(.held) ~ .pin) { margin-top: 14px; }
 /* arranged by hand: while carried, a cue or pin comes fully forward, its icon a touch larger, so it reads as lifted
    without a shadow */
 #pins .pin.held.on { cursor: grab; }

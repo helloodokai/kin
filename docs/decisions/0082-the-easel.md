@@ -16,7 +16,8 @@ screen while kin worked, and the next ask could lose track of which one it was a
   change is made from it. Held, a photo shows the one before.
 - **What is up goes with every ask**: the version in view is the picture the model sees and changes, or the text it edits.
 - **What kin says is one line at its foot**; a longer answer stands over it.
-- **Saving writes a new file** to Downloads, under its own name and kind. The one they gave is never written over.
+- **Saving writes the version in view as a new file** to Downloads, under its own name and kind: asked for, pressed (Save, at the
+  foot once there is a change) or Cmd S. The one they gave is never written over.
 - **Photos and plain text only.** Any other file is worked on in its own app: as it is handed over kin asks, beside it, "Want to
   edit this together in Word?", and a yes opens the file there with the two side by side. kin finds it by name and size through
   Spotlight, as the page is not told where a file came from; not found, nothing is asked. PDFs are not asked about.

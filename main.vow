@@ -5106,8 +5106,8 @@ pub fn pin_hold(id: i64, held: bool) -> bool uses Db {
     return ok;
 }
 
-// pins in the order the person arranged them (their ids, top first): those held open keep a place among themselves, the
-// rest a spot among the rest, which one held open goes back to
+// every pin in the order the person arranged them (their ids, top first): its spot, and for one held open its place too,
+// which holding it open again starts afresh at the top while its spot waits for it to be put back
 pub fn pins_arranged(ids: str) -> bool uses Db {
     let d = open();
     var ok = true;
@@ -5116,7 +5116,8 @@ pub fn pins_arranged(ids: str) -> bool uses Db {
         let doc = get_doc(d, id);
         if json_str(doc, "kind", "") != "pin" { ok = false; continue; }
         let body = json_str(doc, "body", "{}");
-        replace_doc(d, id, set_field(body, if json_bool(body, "held", false) { "place" } else { "spot" }, f"{i + 1}"));
+        let put = set_field(body, "spot", f"{i + 1}");
+        replace_doc(d, id, if json_bool(body, "held", false) { set_field(put, "place", f"{i + 1}") } else { put });
     }
     db_close(d);
     return ok;

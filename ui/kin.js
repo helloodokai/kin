@@ -577,13 +577,13 @@ async function keepPins() {
   pinsInOrder();
   pinsFit();
 }
-// held open, a pin sits at the top of the edge with its words showing; put back, it returns to its own place among
-// the others. Until they are arranged the order is the store's (oldest first), with what is held above it
+// held open, a pin rises to the top of the edge with its words showing, and stays there until they drag it or another
+// above it; put back, it returns to its own spot. Until they are arranged the order is the store's (oldest first)
 let pinsOrder = [];
 function pinsInOrder() {
   const els = [...pinsEl.querySelectorAll(".pin:not(.going)")];
-  // held first, by where they were arranged (one just held, at 0, on top), then the rest by where they were, a new one last
-  const at = (el) => (el.classList.contains("held") ? (el.p.place || 0) * 1000 : 1e6 + (el.p.spot || 900) * 1000) + Math.max(0, pinsOrder.indexOf(el.dataset.id));
+  // one just held, at 0, on top; the rest where they were put, a new one last
+  const at = (el) => (el.classList.contains("held") ? (el.p.place || 0) * 1000 - 500 : (el.p.spot || 900) * 1000) + Math.max(0, pinsOrder.indexOf(el.dataset.id));
   if (dragging) return;   // put in order when it is let go
   const want = [...els].sort((a, b) => at(a) - at(b));
   if (want.every((el, i) => el === els[i])) return;
@@ -591,10 +591,9 @@ function pinsInOrder() {
 }
 // cues and pins are arranged by hand, open or not: pressed and moved, one lifts off the edge and follows the pointer up or
 // down among the others of its kind, which glide aside as it passes; let go, it settles into its new place at once and the
-// order is kept after. A press that does not move is a click, and opens it as ever. Pins held open stay above the rest, so
-// each goes among its own
+// order is kept after. A press that does not move is a click, and opens it as ever
 let dragging = null;
-function arranges(edge, one, among, kept) {
+function arranges(edge, one, all, kept) {
   edge.addEventListener("pointerdown", (ev) => {
     const el = ev.target.closest(one);
     if (!el || ev.button !== 0 || ev.target.closest(".drop")) return;
@@ -602,7 +601,7 @@ function arranges(edge, one, among, kept) {
     // where on it it was taken hold of, so it stays under the hand
     const grip = startY - el.getBoundingClientRect().top;
     let moved = false, dy = 0;
-    const group = () => [...edge.querySelectorAll(among(el))];
+    const group = () => [...edge.querySelectorAll(all)];
     const follow = (y) => {
       const natural = el.getBoundingClientRect().top - dy;
       dy = y - grip - natural;
@@ -645,11 +644,11 @@ function arranges(edge, one, among, kept) {
   // the page's own picture dragging would take the pointer away from the one being arranged
   edge.addEventListener("dragstart", (ev) => ev.preventDefault());
 }
-arranges(pinsEl, ".pin.on", (el) => (el.classList.contains("held") ? ".pin.held:not(.going)" : ".pin:not(.held):not(.going)"), (els) => {
-  els.forEach((o, i) => { o.p[o.p.held ? "place" : "spot"] = i + 1; });
+arranges(pinsEl, ".pin.on", ".pin:not(.going)", (els) => {
+  els.forEach((o, i) => { o.p.spot = i + 1; if (o.p.held) o.p.place = i + 1; });
   vow.pins_arranged(JSON.stringify(els.map((o) => Number(o.dataset.id)))).then(keepPins);   // looked at again: a look asked for before it was let go has the old order
 });
-arranges(cuesEl, ".at.on", () => ".at:not(.going)", (els) => vow.cues_arranged(JSON.stringify(els.map((o) => o.dataset.key))).then(() => keepCues()));
+arranges(cuesEl, ".at.on", ".at:not(.going)", (els) => vow.cues_arranged(JSON.stringify(els.map((o) => o.dataset.key))).then(() => keepCues()));
 // a pin held: it takes a breath and rises to the top, its words forming as it arrives, and the flock meets it there
 // with its picture. Put back: its words go first, then it sinks to its own place and the flock sees it settle. Both
 // start in the frame they are asked for; the store keeps it after
@@ -676,7 +675,8 @@ async function holdPin(el, held) {
 function pinsFit() {
   const all = [...pinsEl.querySelectorAll(".pin:not(.going):not(.held)")];
   all.forEach((el) => el.classList.remove("spill"));
-  for (const el of all) {
+  // the oldest go first; once they are in an order of theirs, the lowest in it, and never the newest
+  for (const el of all.some((e) => e.p.spot) ? [...all.slice(0, -1).reverse(), all[all.length - 1]] : all) {
     if (pinsEl.getBoundingClientRect().height <= innerHeight - 64 || el === all[all.length - 1]) break;
     el.classList.add("spill");
   }

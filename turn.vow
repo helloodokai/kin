@@ -140,6 +140,49 @@ example "key lines" {
     check key_lines(m) == "WX_KEY for api.wx.example";
 }
 
+// the key a form asks for that is a provider's, and so is given in the settings and never here (ADR 0080): what to do
+// instead, or "" when it asks for none
+pub fn asks_provider_key(a: str, keys: Map[str, str]) -> str uses Alloc {
+    for i in 0..json_len(a, "fields") {
+        if json_str(a, f"fields.{i}.kind", "") != "secret" { continue; }
+        let given = json_str(a, f"fields.{i}.host", "").trim();
+        let host = if given.contains("://") { url_host(given) } else { url_host(f"https://{given}") };
+        for p in keyed_providers() {
+            if key_host(p) != host { continue; }
+            if keys.has(key_name(p)) { return f"you have that key already, as {key_name(p)}: never ask for it. A picture is paint; anything else there uses that key by that name"; }
+            return f"a {provider_name(p)} key is given in Settings, under Providers, never in a form: say so in a line";
+        }
+    }
+    return "";
+}
+
+example "a provider's key is never asked for in a form" {
+    var m = map(str, str);
+    let form = "{\"fields\": [{\"name\": \"k\", \"kind\": \"secret\", \"host\": \"generativelanguage.googleapis.com\"}]}";
+    check asks_provider_key(form, m).contains("Settings, under Providers");
+    m.set("GEMINI_API_KEY", "generativelanguage.googleapis.com");
+    check asks_provider_key(form, m).contains("already, as GEMINI_API_KEY");
+    check asks_provider_key(form.replace("generativelanguage.googleapis.com", "api.wx.example"), m) == "";
+}
+
+// the key a new ability names that kin has under another name: which one to use, or "" when nothing is wrong. keys are
+// the ones its card says it sends
+pub fn misnamed_key(card: str, wants: List[str], keys: Map[str, str]) -> str uses Alloc {
+    for want in wants {
+        if keys.has(want) { continue; }
+        for name in keys { if card.contains(f"secret {want} only to {keys.get(name)}") { return f"there is no key {want}: the one for {keys.get(name)} is {name}"; } }
+    }
+    return "";
+}
+
+example "an ability uses the key kin has by its name" {
+    var m = map(str, str);
+    m.set("WX_KEY", "a.com");
+    check misnamed_key("d(x) -> str | network only to a.com; secret WX only to a.com", list_of(["WX"]), m).contains("is WX_KEY");
+    check misnamed_key("d(x) -> str | network only to a.com; secret WX_KEY only to a.com", list_of(["WX_KEY"]), m) == "";
+    check misnamed_key("d(x) -> str | network only to b.com; secret B only to b.com", list_of(["B"]), m) == "";
+}
+
 // how many meaningful words two outcomes share; recipes and notes are matched by it
 pub fn overlap(a: str, b: str) -> i64
   ensures result >= 0
@@ -219,7 +262,10 @@ pub fn recipe_step(a: str) -> str
   example recipe_step("{\"action\": \"find\", \"query\": \"book\"}") == "{\"action\": \"find\", \"query\": \"book\"}"
   example recipe_step("{\"action\": \"search\", \"query\": \"a\", \"also\": [\"b\"]}") == "{\"action\": \"search\", \"query\": \"a\", \"also\": [\"b\"]}"
   example recipe_step("{\"action\": \"read\", \"id\": 5, \"question\": \"q\"}") == ""
+  example recipe_step("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}") == ""
 {
+    // facts taken off a page, a site's list and a search among papers are read by a model each time
+    if web_way(a) != "" or json_str(a, "among", "") != "" { return ""; }
     let k = json_str(a, "action", "");
     if k == "put" { return f"{{\"action\": \"put\", \"kind\": {json_quote(json_str(a, "kind", ""))}}}"; }
     let also = if k == "search" and json_len(a, "also") > 0 { f", \"also\": {json_raw(a, "also")}" } else { "" };
@@ -425,6 +471,7 @@ pub fn firecrawl_lines(answer: str, snippet: i64) -> str uses Alloc
   example firecrawl_lines("{\"success\": true, \"data\": {\"web\": [{\"title\": \"Dacia Spring\", \"url\": \"https://d.example/\", \"description\": \"Cheapest EV\", \"markdown\": \"# Spring\\nFrom 11,990\"}]}}", 100) == "- Dacia Spring https://d.example/\n  # Spring From 11,990"
   example firecrawl_lines("{\"data\": {\"web\": [{\"title\": \"T\", \"url\": \"https://t.example/\", \"description\": \"Only this\"}]}}", 100) == "- T https://t.example/\n  Only this"
   example firecrawl_lines("{\"data\": {\"web\": []}}", 100) == ""
+  example firecrawl_lines("{\"results\": [{\"title\": \"T\", \"ids\": {\"doi\": [\"10.1/a\"]}, \"passage\": \"Birds.\", \"createdDate\": \"2014-05-14\"}]}", 100) == "- T (2014-05-14) https://doi.org/10.1/a\n  Birds."
   example firecrawl_lines("{\"data\": {\"web\": [], \"images\": [{\"title\": \"Starlings\", \"imageUrl\": \"https://p.example/s.jpg\", \"url\": \"https://p.example/page\"}, {\"imageUrl\": \"data:x\"}]}}", 100) == "[picture: Starlings (p.example) <https://p.example/s.jpg>]"
 {
     var out = list(str);
@@ -435,6 +482,15 @@ pub fn firecrawl_lines(answer: str, snippet: i64) -> str uses Alloc
         if c.len > snippet { c = f"{c[0..cut(c, snippet)]}..."; }
         out.push(f"- {json_str(answer, f"data.web.{i}.title", "")} {json_str(answer, f"data.web.{i}.url", "")}\n  {c}");
     }
+    // papers and code come as results: each with what it says that bears on the question
+    for i in 0..json_len(answer, "results") {
+        let at = f"results.{i}";
+        let doi = json_str(answer, f"{at}.ids.doi.0", "");
+        let arxiv = json_str(answer, f"{at}.ids.arxiv.0", "");
+        let url = json_str(answer, f"{at}.url", if doi != "" { f"https://doi.org/{doi}" } else { if arxiv != "" { f"https://arxiv.org/abs/{arxiv}" } else { "" } });
+        let says = json_str(answer, f"{at}.passage", json_str(answer, f"{at}.passages.0.text", json_str(answer, f"{at}.abstract", ""))).replace("\n", " ").trim();
+        out.push(f"- {json_str(answer, f"{at}.title", "")}{if json_str(answer, f"{at}.createdDate", "") == "" { "" } else { f" ({json_str(answer, f"{at}.createdDate", "")})" }} {url}\n  {clip(says, snippet)}");
+    }
     // an image search's pictures, as pages list theirs: [picture: what (where) <address>]
     for i in 0..json_len(answer, "data.images") {
         let src = json_str(answer, f"data.images.{i}.imageUrl", "");
@@ -443,6 +499,56 @@ pub fn firecrawl_lines(answer: str, snippet: i64) -> str uses Alloc
         out.push(f"[picture: {json_str(answer, f"data.images.{i}.title", "a picture")} ({url_host(page)}) <{src}>]");
     }
     return join(out, "\n");
+}
+
+// which of Firecrawl's ways a fetch asks for: "pull" for facts off a page as data, "site" for a site's pages listed, ""
+// for the page itself. Only a plain read of an open page, never one with a key of theirs in it
+pub fn web_way(a: str) -> str uses Alloc
+  example web_way("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}") == "pull"
+  example web_way("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"site\": true}") == "site"
+  example web_way("{\"action\": \"fetch\", \"url\": \"https://a.example\"}") == ""
+  example web_way("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"x\", \"method\": \"POST\"}") == ""
+  example web_way("{\"action\": \"fetch\", \"url\": \"https://a.example?k={{WX_KEY}}\", \"pull\": \"x\"}") == ""
+{
+    let method = json_str(a, "method", "GET").trim().to_upper();
+    if json_str(a, "action", "") != "fetch" or (method != "" and method != "GET") or json_len(a, "headers") > 0 or json_str(a, "url", "").contains("{{") { return ""; }
+    if json_str(a, "pull", "").trim() != "" { return "pull"; }
+    return if json_bool(a, "site", false) { "site" } else { "" };
+}
+
+pub fn web_address(way: str) -> str uses Alloc { return f"https://api.firecrawl.dev/v2/{if way == "site" { "map" } else { "scrape" }}"; }
+
+// what Firecrawl is asked for it
+pub fn web_body(a: str) -> str uses Alloc
+  example json_str(web_body("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}"), "formats.0.prompt", "") == "each price"
+  example json_str(web_body("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"site\": true, \"query\": \"travel\"}"), "search", "") == "travel"
+  example not json_has(web_body("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"site\": true}"), "search")
+{
+    let url = json_quote(json_str(a, "url", ""));
+    if web_way(a) == "pull" { return f"{{\"url\": {url}, \"formats\": [{{\"type\": \"json\", \"prompt\": {json_quote(json_str(a, "pull", ""))}}}], \"onlyMainContent\": true, \"timeout\": 60000}}"; }
+    let about = json_str(a, "query", "").trim();
+    let words = if about == "" { "" } else { f", \"search\": {json_quote(about)}" };
+    return f"{{\"url\": {url}, \"limit\": 200{words}}}";
+}
+
+// what it sent back: the facts as they are, or a line for each page
+pub fn web_answer(way: str, text: str) -> str uses Alloc
+  example web_answer("pull", "{\"data\": {\"json\": {\"prices\": [4]}}}") == "{\"prices\": [4]}"
+  example web_answer("site", "{\"links\": [{\"url\": \"https://a.example/x\", \"title\": \"X\"}]}") == "- X https://a.example/x"
+{
+    if way == "pull" { return json_raw(text, "data.json"); }
+    var out = list(str);
+    for i in 0..json_len(text, "links") { out.push(f"- {json_str(text, f"links.{i}.title", "")} {json_str(text, f"links.{i}.url", "")}"); }
+    return join(out, "\n");
+}
+
+// where a search among papers, laws or code is asked; "" for the web itself
+pub fn among_address(kind: str, query: str) -> str uses Alloc
+  example among_address("papers", "bird song") == "https://api.firecrawl.dev/v2/search/research/papers?k=8&query=bird%20song"
+  example among_address("", "bird song") == ""
+{
+    let at = if kind == "papers" { "research/papers" } else { if kind == "laws" { "gov" } else { if kind == "code" { "developer" } else { "" } } };
+    return if at == "" { "" } else { f"https://api.firecrawl.dev/v2/search/{at}?k=8&query={url_encode(query)}" };
 }
 
 // a page a plain fetch could not read: turned away as a robot, or a page built by script with little text of its
@@ -630,7 +736,7 @@ pub fn doing(a: str) -> str
     if k == "fill" { return f"Searching in {json_str(a, "app", "").trim()}"; }
     if k == "press" { return f"Pressing {first_words(json_str(a, "name", ""), 5)} in {json_str(a, "app", "").trim()}"; }
     if k == "make" { return f"Making {json_str(a, "title", "").trim()}"; }
-    if k == "paint" { return if json_i64(a, "doc", 0) > 0 { "Changing the picture" } else { "Painting it" }; }
+    if k == "paint" { return if json_i64(a, "doc", 0) > 0 or (json_len(a, "from") == 1 and not json_str(a, "from.0", "").starts_with("http")) { "Changing the picture" } else { "Painting it" }; }
     if k == "scroll" or k == "keys" { return f"Working in {json_str(a, "app", "").trim()}"; }
     if k == "put" { return "Writing it down"; }
     if k == "save" { return "Saving it"; }

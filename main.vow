@@ -1876,6 +1876,14 @@ fn lack_of(d: i64, need: str) -> Lack uses Model, Secret, Db(read), Alloc {
     return quick_lack(choice, decide_ready(decide_provider(choice)));
 }
 
+// every service kin has, as it is told of them (setup.vow)
+fn services_of(d: i64) -> str uses Model, Secret, Db(read), Alloc {
+    let m = model_now();
+    let label = search_label(search_choice(d), m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY"));
+    let quick = decide_choice(d);
+    return services_told(m.model, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), has_secret("FIRECRAWL_API_KEY"));
+}
+
 fn thinks_json(model: str) -> str uses Alloc {
     var out = list(str);
     for level in thinks_in(model) { out.push(json_quote(level)); }
@@ -2745,9 +2753,14 @@ fn forget_key(d: i64, name: str) uses Db {
     }
 }
 
-// every kept key's name and the one host it may go to
-fn known_keys(d: i64) -> Map[str, str] uses Db(read) {
+// every kept key's name and the one host it may go to: the settings' own, unless its provider was given another address,
+// and those kept for other services
+fn known_keys(d: i64) -> Map[str, str] uses Db(read), Secret {
     var keys = map(str, str);
+    for p in keyed_providers() {
+        let own = if p == "openai" { openai_own(d) } else { has_secret(key_name(p)) and address_of(d, p) == "" and (p != "ollama" or address_of(d, "ollama-cloud") == "") };
+        if own { keys.set(key_name(p), key_host(p)); }
+    }
     let rows = docs_of_kind(d, "key", 100);
     for i in 0..json_len(rows, "") {
         let body = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
@@ -2966,15 +2979,48 @@ fn commons_lines(body: str) -> str uses Alloc {
     return join(out, "\n");
 }
 
-// ask an image model for a picture, in the background; from: the picture it works from, base64, or ""
-fn paint_start(d: i64, a: str, by: str, from: str) -> i64 uses Net, Secret, Db, Alloc timeout 150 {
+// the pictures a painting is worked from, base64, or why one cannot be had
+struct Used { problem: str, pictures: List[str], }
+
+// the photos of theirs, by number, and the ones found, by address, that a paint names
+fn painted_from(d: i64, a: str) -> Used uses Net, Db(read), Alloc {
+    var named = lines_at(a, "from");
+    if json_i64(a, "doc", 0) > 0 { named = with_first(f"#{json_i64(a, "doc", 0)}", named); }
+    var got = list(str);
+    for one in named {
+        if got.len >= PAINT_FROM { break; }
+        let n = one.trim();
+        if n.starts_with("http") {
+            let found = image(n);
+            if not found.starts_with("data:") { return Used { problem: f"the photo at {n} could not be fetched, so nothing was painted: paint again with another one from your search", pictures: got, }; }
+            got.push(found[found.find(",") + 1..found.len]);
+            continue;
+        }
+        let id = parse_i64(n.replace("photo:", "").replace("#", ""), 0);
+        let photo = get_doc(d, id);
+        if json_str(photo, "kind", "") != "photo" { return Used { problem: f"{n} is not a picture: paint takes the number of a photo, the address of one you found, or none for a new one", pictures: got, }; }
+        got.push(json_str(photo, "body", ""));
+    }
+    return Used { problem: "", pictures: got, };
+}
+
+fn with_first(one: str, rest: List[str]) -> List[str] uses Alloc
+  example with_first("#1", list_of(["#2", "#1"])) == list_of(["#1", "#2"])
+{
+    var out = list_of([one]);
+    for r in rest { if r.trim() != one { out.push(r); } }
+    return out;
+}
+
+// ask an image model for a picture, in the background; from: the pictures it works from, base64
+fn paint_start(d: i64, a: str, by: str, from: List[str]) -> i64 uses Net, Secret, Db, Alloc timeout 150 {
     let alone = json_bool(a, "alone", false);
     let words = paint_words(json_str(a, "picture", ""), alone);
     let sides = json_str(a, "sides", "");
     let run = if by == "google" {
-        http_start("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent", list_of([f"x-goog-api-key: {secret("GEMINI_API_KEY", "generativelanguage.googleapis.com")}", "Content-Type: application/json"]), google_body(words, sides, alone, from))
+        http_start("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent", list_of([f"x-goog-api-key: {secret("GEMINI_API_KEY", "generativelanguage.googleapis.com")}", "Content-Type: application/json"]), google_body(words, sides, alone, from, json_str(a, "fine", "")))
     } else {
-        http_start("POST", if from == "" { "https://api.openai.com/v1/images/generations" } else { "https://api.openai.com/v1/images/edits" }, list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]), openai_body(words, sides, alone, from))
+        http_start("POST", if from.len == 0 { "https://api.openai.com/v1/images/generations" } else { "https://api.openai.com/v1/images/edits" }, list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]), openai_body(words, sides, alone, from))
     };
     return put_request(d, run, "paint", "");
 }
@@ -3112,7 +3158,7 @@ fn scrape_start(d: i64, url: str) -> Out uses Net, Secret, Db, Alloc {
 // a page a plain fetch could not read may go to Firecrawl: only a plain GET with none of their keys in it (a page
 // behind their own sign-in never leaves this Mac), when they have a Firecrawl key, and not twice
 fn may_scrape(a: str, s: Sent) -> bool uses Secret, Alloc {
-    if json_bool(a, "scraped", false) or not has_secret("FIRECRAWL_API_KEY") { return false; }
+    if json_bool(a, "scraped", false) or not has_secret("FIRECRAWL_API_KEY") or web_way(a) != "" { return false; }
     if json_str(a, "method", "GET") != "GET" or json_len(a, "headers") > 0 or json_str(a, "url", "").contains("{{") { return false; }
     return s.problem == "" and thin_page(s.status, s.body, json_str(a, "url", ""));
 }
@@ -5271,10 +5317,12 @@ fn wants_drawn(said: str) -> f64 uses Model, Alloc
   example wants_drawn("show me how a lock works") < 0.4
   example wants_drawn("make a logo for my bakery") < 0.4
   example wants_drawn("show me photos of Lisbon") < 0.4
+  example wants_drawn("paint me a yellow armchair") < 0.4
+  example wants_drawn("an illustration of a heron for my wall") < 0.4
 {
     return decide(drawing_question(), drawing_asked(said));
 }
-fn drawing_question() -> str { return "A person is talking to kin, an assistant whose flock of dots can form a picture. Do they ask only to see one thing itself, there and then, drawn, shown or formed: an animal, an object, a plant, a building, a famous person, a logo, a sign or a word, on its own or doing something, real or made up? No when they only name a colour, a light or a mood, or want this assistant's own colour, ink or look changed. No when they want something said or told, information, their own things, an app or a site opened, a photo or painting, something explained, designed, planned or made to use, or anything else done as well."; }
+fn drawing_question() -> str { return "A person is talking to kin, an assistant whose flock of dots can form a picture. Do they ask only to see one thing itself, there and then, drawn, shown or formed: an animal, an object, a plant, a building, a famous person, a logo, a sign or a word, on its own or doing something, real or made up? No when they only name a colour, a light or a mood, or want this assistant's own colour, ink or look changed. No when they want something said or told, information, their own things, an app or a site opened, a photo of it, it painted, illustrated or made as an image, something explained, designed, planned or made to use, or anything else done as well."; }
 fn drawing_asked(said: str) -> str uses Alloc { return f"They said: {said}"; }
 
 // whether kin tells them of an event, for its diary line, so what it says about a reminder is true
@@ -6442,7 +6490,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
+    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{services_of(d)}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -6733,6 +6781,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         else if seeing_begins(a) and not_shown(t.outcome, said_last(t)) >= SHOWN_BAR { "they did not ask you to see anything now, and their camera and screen are theirs to open: answer without see" }
         else if act == "say" and not t.unasked and not t.did and t.app == "" and t.misses < 2 and t.place != "" { f"they asked you to do this in {t.place}: do it there now, never from memory or a web search: look (app), or go to its search page in their browser, fill its search field, press what you choose to open it; then say what you found and that it is open there" }
         else if left != "" and t.misses < 2 { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
+        else if act == "ask" and asks_provider_key(a, keys) != "" { asks_provider_key(a, keys) }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
         else if act == "press" and t.misses < 2 and missed_here(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "that is not there to press, and nothing has changed since you tried: choose a name from the parts listed, scroll, or go there another way" }
         else if (act == "say" or act == "show" or act == "ask" or act == "put") and t.misses < 2 and off_day != "" { f"{off_day}: say it with the right day" }
@@ -6890,10 +6939,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
             needed(t, "pictures");
             return worked(d, t, a, Done { line: "there is no image model, so the picture was not made. The screen says why and how to turn it on, under your words: say in one short sentence that you can't make it yet, and nothing of how", doc: "", ok: false, full: "", });
         }
-        let from = json_i64(a, "doc", 0);
-        let photo = if from > 0 { get_doc(d, from) } else { "" };
-        if from > 0 and json_str(photo, "kind", "") != "photo" { return worked(d, t, a, Done { line: f"#{from} is not a picture: paint takes the number of a photo, or none for a new one", doc: "", ok: false, full: "", }); }
-        t.jobs = list_of([paint_start(d, a, by, json_str(photo, "body", ""))]);
+        let used = painted_from(d, a);
+        if used.problem != "" { return worked(d, t, a, Done { line: used.problem, doc: "", ok: false, full: "", }); }
+        t.jobs = list_of([paint_start(d, a, by, used.pictures)]);
         t.held = set_field(a, "by", json_quote(by));
         return meanwhile(waiting_on(doing(a), k, t.jobs), json_str(a, "text", ""));
     }
@@ -8098,11 +8146,14 @@ fn search_queries(a: str) -> List[str] uses Alloc {
 // start an action's web work in the background: a job per page or query; pictures: the request asks for them
 fn start_work(d: i64, a: str, keys: Map[str, str], pictures: bool) -> Out uses Net, Secret, Model, Db {
     if json_str(a, "action", "") == "fetch" {
+        if by_web(a) != "" { return Out { problem: "", jobs: list_of([put_request(d, http_start("POST", web_address(by_web(a)), firecrawl_headers(), web_body(a)), "fetch", json_str(a, "url", ""))]), }; }
         return send_start(d, json_str(a, "method", "GET"), json_str(a, "url", ""), fetch_headers(a), json_str(a, "body", ""), keys);
     }
     var jobs = list(i64);
     var failed = list(str);
     for q in search_queries(a) {
+        let among_ = if has_secret("FIRECRAWL_API_KEY") { among_address(json_str(a, "among", ""), q) } else { "" };
+        if among_ != "" { jobs.push(put_request(d, http_start("GET", among_, firecrawl_headers(), ""), "search", q)); continue; }
         let o = search_start(d, q, pictures);
         if o.problem != "" { failed.push(f"'{q}' ({o.problem})"); }
         for j in o.jobs { jobs.push(j); }
@@ -8111,8 +8162,25 @@ fn start_work(d: i64, a: str, keys: Map[str, str], pictures: bool) -> Out uses N
     return Out { problem: "", jobs: jobs, };
 }
 
+// which of Firecrawl's ways a fetch goes, "" for a plain one: so it is with no Firecrawl key, and kin reads the page itself
+fn by_web(a: str) -> str uses Secret, Alloc { return if has_secret("FIRECRAWL_API_KEY") { web_way(a) } else { "" }; }
+
+// what Firecrawl came back with, or why it did not
+fn web_sent(way: str, j: str) -> Sent uses Alloc
+  example web_sent("pull", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{\\\"data\\\": {\\\"json\\\": {\\\"a\\\": 1}}}\"}").body == "{\"a\": 1}"
+  example web_sent("pull", "{\"done\": true, \"ok\": false, \"code\": 402, \"text\": \"\"}").problem.contains("out of credits")
+  example web_sent("site", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{}\"}").problem.contains("nothing")
+{
+    let code = json_i64(j, "code", 0);
+    if code != 200 { return Sent { problem: if code == 0 { "no answer from Firecrawl in time" } else { f"Firecrawl answered {code}{search_trouble(code)}" }, status: 0, body: "", }; }
+    let body = web_answer(way, json_str(j, "text", ""));
+    if body.trim() == "" { return Sent { problem: "Firecrawl found nothing there; fetch the page itself and read it", status: 0, body: "", }; }
+    return Sent { problem: "", status: 200, body: body, };
+}
+
 // what a fetch job brought back: the site's own answer, or Firecrawl's reading of it when it was scraped
-fn fetch_sent(d: i64, a: str, job: i64) -> Sent uses Model, Db, Alloc {
+fn fetch_sent(d: i64, a: str, job: i64) -> Sent uses Model, Secret, Db, Alloc {
+    if by_web(a) != "" { return web_sent(by_web(a), take_job(d, job)); }
     return answer_sent(take_job(d, job), json_str(a, "url", ""), json_bool(a, "scraped", false));
 }
 
@@ -8740,7 +8808,7 @@ fn known_about(d: i64, outcome: str, n: i64, floor: f64) -> str uses Db, Model {
 
 // the compiler decides whether the ability may exist; kin asks once whether to keep it, in one plain sentence
 // made from what the compiler proved it can reach. A refusal is not a miss: its reasons are how the model fixes it
-fn grow_held(d: i64, mut t: Thread, a: str) -> str uses Db, Clock, Fs(read, "abilities"), Fs(write, "abilities") {
+fn grow_held(d: i64, mut t: Thread, a: str) -> str uses Db, Secret, Clock, Fs(read, "abilities"), Fs(write, "abilities") {
     let name = json_str(a, "name", "");
     let g = grow(name, json_str(a, "code", ""));
     if not g.ok {
@@ -8749,6 +8817,8 @@ fn grow_held(d: i64, mut t: Thread, a: str) -> str uses Db, Clock, Fs(read, "abi
         noted(t, f"grow {name}: the compiler refused it: {clip(g.problem, 900)}{again}");
         return working("Learning to do this", "retry");
     }
+    let other = misnamed_key(g.card, card_keys(g.card), known_keys(d));
+    if other != "" { noted(t, f"grow {name}: {other}. Write it again with that name"); return working("Learning to do this", "retry"); }
     put_ability(d, name, g);
     // one that only works things out can read, send and change nothing: it is kept, and used, with no question (ADR 0069)
     if only_thinks(g.card) and keep_ability(d, name) {

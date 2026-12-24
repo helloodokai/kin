@@ -2,6 +2,7 @@
 // each still needs, in kin's words, and where in the settings it is put right. Pure: main.vow says which keys there are.
 
 import "model";
+import "paint";
 
 // what is missing, in kin's words, and the settings' tab that puts it right; text "" when nothing is
 pub struct Lack { need: str, text: str, tab: str, }
@@ -68,6 +69,28 @@ pub fn lack_block(l: Lack) -> str uses Alloc
   example json_str(lack_block(quick_lack("", true)), "tab", "") == "models"
 {
     return f"{{\"type\": \"setup\", \"need\": {json_quote(l.need)}, \"text\": {json_quote(l.text)}, \"tab\": {json_quote(l.tab)}}}";
+}
+
+// what kin is told it has, each service by the name they may use for it, and the way to use it: asked for one by name, it
+// uses that and never makes its own way to it. thinks is the model it runs on, quick its quick choices', searches the web
+// search it uses, by who paints; "" for one it has not
+pub fn services_told(thinks: str, quick: str, searches: str, by: str, live: bool, firecrawl: bool) -> str uses Alloc
+  example services_told("glm-5.3", "", "", "", false, false) == ""
+  example services_told("glm-5.3", "", "", "google", false, false).contains("Nano Banana 3: paint")
+  example services_told("glm-5.3", "jev-latest", "Firecrawl", "", true, true).contains("fetch with pull")
+  example not services_told("glm-5.3", "", "Ollama's search API", "", false, false).contains("fetch with pull")
+{
+    var lines = list(str);
+    if by != "" { lines.push(f"- {painter_name(by)}: paint, for any picture made or changed, from words, one of their photos or one you found."); }
+    if searches != "" { lines.push(f"- {searches}: search."); }
+    if firecrawl {
+        lines.push("- Firecrawl also reads the web for you, and you use it whenever it fits, asked for or not. fetch with pull takes facts off a page as data: prices, listings, a timetable, a league table, anything for a table, a chart or a sum, or a page too long or messy to read. fetch with site lists the pages of a whole site, or only those about query: to find the one that holds the answer, or say what is there. search with among looks only in research papers (health, science, does it really work), in laws and public records, or in code and its documentation. A page that turns fetch away is read through it by itself.");
+    }
+    if live { lines.push("- OpenAI's GPT-Live: talking out loud, and seeing their camera or screen, in a call they begin with the mic."); }
+    if lines.len == 0 { return ""; }
+    if quick != "" { lines.push(f"- {quick}: your quick choices, by itself."); }
+    lines.push(f"- {thinks}: your own thinking.");
+    return f"What you have, set up and ready, by the names they may use. Asked for one by name, or for what it does, use it as said here, at once: never say you lack it, never ask for its key, never write a program or page to reach it. Asked what you can do, tell it from here.\n{join(lines, "\n")}";
 }
 
 // what kin itself is told it cannot do yet, so it never offers it and can say how to have it

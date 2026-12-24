@@ -26,6 +26,9 @@ pub fn painter_ok(choice: str) -> bool
     return choice == "auto" or choice == "google" or choice == "openai" or choice == "off";
 }
 
+// the image model by its own name, as they may ask for it
+pub fn painter_name(by: str) -> str { return if by == "google" { "Google's Nano Banana 3" } else { "OpenAI's GPT Image" }; }
+
 // who paints, as the settings say it
 pub fn painter_label(choice: str, by: str) -> str
   example painter_label("auto", "google") == "Google's Nano Banana 3 makes pictures when you ask for one. Each costs a few cents on your key."
@@ -35,7 +38,7 @@ pub fn painter_label(choice: str, by: str) -> str
 {
     if choice == "off" { return "Off: I draw with code, and find pictures on the web."; }
     if by == "" { return if choice == "google" { "Add a Google key, under Providers, to have pictures made." } else { if choice == "openai" { "Add an OpenAI key, under Providers, to have pictures made." } else { "Add a Google or OpenAI key, under Providers, to have pictures made." } }; }
-    return f"{if by == "google" { "Google's Nano Banana 3" } else { "OpenAI's GPT Image" }} makes pictures when you ask for one. Each costs a few cents on your key.";
+    return f"{painter_name(by)} makes pictures when you ask for one. Each costs a few cents on your key.";
 }
 
 // the picture as the image model is asked for it: what kin wrote, and for a thing by itself how it stands on the screen.
@@ -49,40 +52,55 @@ pub fn paint_words(picture: str, alone: bool) -> str uses Alloc
     return f"{p}\n\nThe subject alone, whole and in the middle, large, on a transparent background. It will stand directly on a plain page that may be near-black, white or any colour, so every edge must read clearly on all of them: nothing at its edge as dark as black or as light as white, no glow, no haze, no frame, no ground, no cast shadow, and no words, letters or numbers.";
 }
 
-// the sides of a picture: wide, tall or square
+// how many pictures one can be worked from
+pub const PAINT_FROM: i64 = 6;
+
+// the shape of a picture: wide, tall or square, or made for a screen, a phone or a banner
 fn google_sides(sides: str) -> str
   example google_sides("tall") == "2:3"
+  example google_sides("phone") == "9:16"
 {
-    return if sides == "tall" { "2:3" } else { if sides == "square" { "1:1" } else { "3:2" } };
+    if sides == "tall" { return "2:3"; }
+    if sides == "square" { return "1:1"; }
+    if sides == "screen" { return "16:9"; }
+    if sides == "phone" { return "9:16"; }
+    return if sides == "banner" { "4:1" } else { "3:2" };
 }
 
 fn openai_sides(sides: str) -> str
   example openai_sides("") == "1536x1024"
+  example openai_sides("phone") == "1024x1536"
 {
-    return if sides == "tall" { "1024x1536" } else { if sides == "square" { "1024x1024" } else { "1536x1024" } };
+    return if sides == "tall" or sides == "phone" { "1024x1536" } else { if sides == "square" { "1024x1024" } else { "1536x1024" } };
 }
 
-// from: a picture to work from, base64, or ""
-pub fn google_body(words: str, sides: str, alone: bool, from: str) -> str uses Alloc
-  example json_str(google_body("A heron", "tall", true, ""), "generationConfig.imageConfig.background", "") == "transparent"
-  example json_str(google_body("A heron", "tall", true, ""), "generationConfig.imageConfig.aspectRatio", "") == "2:3"
-  example json_str(google_body("Bluer", "", false, "iVBORw0KGgo="), "contents.0.parts.0.inlineData.mimeType", "") == "image/png"
-  example json_raw(google_body("Bluer", "", false, "iVBORw0KGgo="), "generationConfig.imageConfig.aspectRatio") == ""
+// from: the pictures to work from, base64; fine: 2k or 4k, for one sharper than usual
+pub fn google_body(words: str, sides: str, alone: bool, from: List[str], fine: str) -> str uses Alloc
+  example json_str(google_body("A heron", "tall", true, list(str), ""), "generationConfig.imageConfig.background", "") == "transparent"
+  example json_str(google_body("A heron", "tall", true, list(str), ""), "generationConfig.imageConfig.aspectRatio", "") == "2:3"
+  example json_str(google_body("A heron", "", false, list(str), "4k"), "generationConfig.imageConfig.imageSize", "") == "4K"
+  example json_str(google_body("Bluer", "", false, list_of(["iVBORw0KGgo="]), ""), "contents.0.parts.0.inlineData.mimeType", "") == "image/png"
+  example json_str(google_body("Together", "", false, list_of(["iVBORw0KGgo=", "iVBORw0KGgo="]), ""), "contents.0.parts.2.text", "") == "Together"
+  example json_raw(google_body("Bluer", "", false, list_of(["iVBORw0KGgo="]), ""), "generationConfig.imageConfig.aspectRatio") == ""
 {
-    let given = if from == "" { "" } else { f"{{\"inlineData\": {{\"mimeType\": {json_quote(image_type(base64_decode(from)))}, \"data\": {json_quote(from)}}}}}, " };
+    var given = "";
+    for one in from { given += f"{{\"inlineData\": {{\"mimeType\": {json_quote(image_type(base64_decode(one)))}, \"data\": {json_quote(one)}}}}}, "; }
     // a picture worked from keeps its own sides unless others are asked for
-    let ratio = if from != "" and sides == "" { "" } else { f"\"aspectRatio\": \"{google_sides(sides)}\", " };
+    let ratio = if from.len > 0 and sides == "" { "" } else { f"\"aspectRatio\": \"{google_sides(sides)}\", " };
     let ground = if alone { ", \"background\": \"transparent\"" } else { "" };
-    return f"{{\"contents\": [{{\"parts\": [{given}{{\"text\": {json_quote(words)}}}]}}], \"generationConfig\": {{\"responseModalities\": [\"IMAGE\"], \"imageConfig\": {{{ratio}\"imageSize\": \"1K\"{ground}}}}}}}";
+    let size = if fine == "4k" { "4K" } else { if fine == "2k" { "2K" } else { "1K" } };
+    return f"{{\"contents\": [{{\"parts\": [{given}{{\"text\": {json_quote(words)}}}]}}], \"generationConfig\": {{\"responseModalities\": [\"IMAGE\"], \"imageConfig\": {{{ratio}\"imageSize\": \"{size}\"{ground}}}}}}}";
 }
 
-pub fn openai_body(words: str, sides: str, alone: bool, from: str) -> str uses Alloc
-  example json_str(openai_body("A heron", "", true, ""), "background", "") == "transparent"
-  example json_str(openai_body("A heron", "", false, ""), "size", "") == "1536x1024"
-  example json_str(openai_body("Bluer", "", false, "iVBORw0KGgo="), "images.0.image_url", "") == "data:image/png;base64,iVBORw0KGgo="
+pub fn openai_body(words: str, sides: str, alone: bool, from: List[str]) -> str uses Alloc
+  example json_str(openai_body("A heron", "", true, list(str)), "background", "") == "transparent"
+  example json_str(openai_body("A heron", "", false, list(str)), "size", "") == "1536x1024"
+  example json_str(openai_body("Bluer", "", false, list_of(["iVBORw0KGgo="])), "images.0.image_url", "") == "data:image/png;base64,iVBORw0KGgo="
 {
-    let given = if from == "" { "" } else { f", \"images\": [{{\"image_url\": {json_quote(f"data:{image_type(base64_decode(from))};base64,{from}")}}}]" };
-    let size = if from != "" and sides == "" { "auto" } else { openai_sides(sides) };
+    var pictures = list(str);
+    for one in from { pictures.push(f"{{\"image_url\": {json_quote(f"data:{image_type(base64_decode(one))};base64,{one}")}}}"); }
+    let given = if pictures.len == 0 { "" } else { f", \"images\": [{join(pictures, ", ")}]" };
+    let size = if from.len > 0 and sides == "" { "auto" } else { openai_sides(sides) };
     return f"{{\"model\": \"gpt-image-2.6-flare\", \"prompt\": {json_quote(words)}, \"size\": \"{size}\", \"quality\": \"medium\", \"output_format\": \"webp\", \"background\": \"{if alone { "transparent" } else { "auto" }}\"{given}}}";
 }
 
@@ -154,9 +172,17 @@ pub fn paint_trouble(by: str, code: i64, reply: str) -> str uses Alloc
 pub fn paint_rules(by: str) -> str
   example paint_rules("").contains("no image model")
   example paint_rules("google").contains("paint")
+  example paint_rules("google").contains("Nano Banana 3")
+  example paint_rules("openai").contains("GPT Image")
 {
     if by == "" { return "There is no image model yet, so no picture can be made. When they ask for a painting, an illustration, a poster, a card, a new logo, a room or a scene imagined, or for one of their pictures changed, still use paint: the screen then shows them how to turn it on. A thing or a known logo they only want shown or drawn is a draw, as ever."; }
-    return "You can have a picture made (paint): picture says everything it shows, as to an artist who cannot ask you: the subject and what it is doing, the setting, the light, the medium or style, how it is framed, any words in it in quotes. Use it when they ask for a painting, an illustration, a poster, a card, a new logo, a room, a scene or a thing imagined, or for one of theirs changed; a plain thing or a known logo they only want shown or drawn is a draw (doc: its number, picture: only what changes and what stays). alone: true for a thing by itself with no background. sides: wide, tall or square. text: a few words said with it. To explain a real thing by what is in it (a heart, a lock, a flower, an engine), paint it once, cut open, alone true, in the manner of a fine museum: true to life, matt, quiet natural colours, seen square on. One thing in one picture, never panels, steps, arrows, a title or any words in it: names gives the four to eight parts to name, one to three words each and nothing more, and they are set beside it for you. text is then the explanation itself, a short paragraph or two. What has to move, be tried or be counted to be understood is a make. Never paint a chart, or a real place, person or product they could see a photo of: search. One picture for one ask.";
+    return f"You can have a picture made or changed (paint) by {painter_name(by)}, on the key they gave. Asked for that model by name, this is it, ready: no other key, program or page is ever needed for a picture.\n"
+         + "- What it is for, asked for in any words, or when what they are after is a thing to look at and they never said how: a painting, illustration, poster, card, invitation, sticker, new logo, mock-up, comic or storyboard; a room, garden, outfit or place as it would look; words set in a picture, in any language. Paint it then, at once, rather than describe it or ask. A plain thing or a known logo they only want shown or drawn is a draw.\n"
+         + "- Working from pictures (from: up to six, each the #id of a photo of theirs or of one you painted, or the address of one you found): change, add or take away something; another style; mend, sharpen or colour an old photo; put the words in it into another language; put several together (this sofa in that room, these people at one table); cut one out of its background (alone true); make it larger (fine). picture then says only what changes and what stays as it is.\n"
+         + "- When it must look like a real place or thing, or they ask for a reference, search for a photo of it first and give its address in from; picture says what stays true to it and what is different. Never a photo of a person they do not know.\n"
+         + "- picture says everything it shows, as to an artist who cannot ask you: the subject and what it is doing, the setting, the light, the medium or style, how it is framed, any words in it in quotes, exactly. alone: true for a thing by itself with no background. sides: wide, tall, square, or screen, phone or banner when it is for one. fine: 2k or 4k only to print, for a wallpaper or when they want it sharper, as it is slower and costs more. text: a few words said with it.\n"
+         + "- To explain a real thing by what is in it (a heart, a lock, a flower, an engine), paint it once, cut open, alone true, in the manner of a fine museum: true to life, matt, quiet natural colours, seen square on. One thing in one picture, never panels, steps, arrows, a title or any words in it: names gives the four to eight parts to name, one to three words each and nothing more, and they are set beside it for you. text is then the explanation itself, a short paragraph or two. What has to move, be tried or be counted to be understood is a make.\n"
+         + "- Never paint a chart, or a real place, person or product just as it is, which they could see a photo of: search. One picture for one ask, and never one as decoration beside an answer in words.";
 }
 
 // what a model is asked to find the parts of a picture

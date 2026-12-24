@@ -167,6 +167,21 @@ pub fn paint_trouble(by: str, code: i64, reply: str) -> str uses Alloc
     return f"{who} answered {code}{if why == "" { "" } else { f": {why[0..min(why.len, 200)]}" }}";
 }
 
+// a paint that names no picture while one of theirs is before kin: from words alone it would be a new picture, nothing
+// like theirs. It is asked once which they meant; the same again at once is a new picture. "" when there is nothing to ask
+pub fn left_out(a: str, photo: i64, last: str) -> str uses Alloc
+  example left_out("{\"action\": \"paint\", \"picture\": \"The same street by day\"}", 14, "").contains("[\"#14\"]")
+  example left_out("{\"action\": \"paint\", \"picture\": \"The same street by day\", \"from\": [\"#14\"]}", 14, "") == ""
+  example left_out("{\"action\": \"paint\", \"picture\": \"A heron\", \"doc\": 14}", 14, "") == ""
+  example left_out("{\"action\": \"paint\", \"picture\": \"A heron\"}", 0, "") == ""
+  example left_out("{\"action\": \"paint\", \"picture\": \"A heron\"}", 14, left_out("{\"action\": \"paint\", \"picture\": \"A heron\"}", 14, "")) == ""
+{
+    if photo == 0 or json_len(a, "from") > 0 or json_i64(a, "doc", 0) > 0 { return ""; }
+    let asks = f"nothing is painted yet: with no from the painter never sees photo #{photo}";
+    if last.contains(asks) { return ""; }
+    return f"{asks}, and makes a new picture unlike it. If they want that photo changed, paint again with from [\"#{photo}\"]; if they want a new picture, paint the same again";
+}
+
 // what kin is told of having a picture made. With no image model it still asks for one, and kin shows them how to
 // have it (setup.vow)
 pub fn paint_rules(by: str) -> str
@@ -180,7 +195,7 @@ pub fn paint_rules(by: str) -> str
          + "- What it is for, asked for in any words, or when what they are after is a thing to look at and they never said how: a painting, illustration, poster, card, invitation, sticker, new logo, mock-up, comic or storyboard; a room, garden, outfit or place as it would look; words set in a picture, in any language. Paint it then, at once, rather than describe it or ask. A plain thing or a known logo they only want shown or drawn is a draw.\n"
          + "- Working from pictures (from: up to six, each the #id of a photo of theirs or of one you painted, or the address of one you found): change, add or take away something; another style; mend, sharpen or colour an old photo; put the words in it into another language; put several together (this sofa in that room, these people at one table); cut one out of its background (alone true); make it larger (fine). picture then says only what changes and what stays as it is.\n"
          + "- When it must look like a real place or thing, or they ask for a reference, search for a photo of it first and give its address in from; picture says what stays true to it and what is different. Never a photo of a person they do not know.\n"
-         + "- picture says everything it shows, as to an artist who cannot ask you: the subject and what it is doing, the setting, the light, the medium or style, how it is framed, any words in it in quotes, exactly. alone: true for a thing by itself with no background. sides: wide, tall, square, or screen, phone or banner when it is for one. fine: 2k or 4k only to print, for a wallpaper or when they want it sharper, as it is slower and costs more. text: a few words said with it.\n"
+         + "- picture says everything it shows, as to an artist who cannot ask you: the subject and what it is doing, the setting, the light, the medium or style, how it is framed, any words in it in quotes, exactly. alone: true for a thing by itself with no background. sides: wide, tall, square, or screen, phone or banner when it is for one. fine: 2k or 4k only to print, for a wallpaper or when they want it sharper, as it is slower and costs more. text: a few words that stand under the finished picture, never that it is on its way.\n"
          + "- To explain a real thing by what is in it (a heart, a lock, a flower, an engine), paint it once, cut open, alone true, in the manner of a fine museum: true to life, matt, quiet natural colours, seen square on. One thing in one picture, never panels, steps, arrows, a title or any words in it: names gives the four to eight parts to name, one to three words each and nothing more, and they are set beside it for you. text is then the explanation itself, a short paragraph or two. What has to move, be tried or be counted to be understood is a make.\n"
          + "- Never paint a chart, or a real place, person or product just as it is, which they could see a photo of: search. One picture for one ask, and never one as decoration beside an answer in words.";
 }

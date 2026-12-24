@@ -15,6 +15,8 @@ one, and wrote an ability of its own to do it. Firecrawl was only ever a search 
 - **What a service can do is a word on an action kin already has**, never an address to call. The model picks what it wants;
   kin knows where that goes. Paint: `from` (up to six pictures), `alone`, `sides`, `fine`. Fetch: `pull` (facts off a page as
   data), `site` (a site's pages). Search: `among` papers, laws or code.
+- **A photo of theirs is never quietly swapped for a new picture.** A paint that names no picture while one is before kin is
+  asked once which they meant.
 - **They are used when they fit**, not only when named: a price list is pulled as data, "do studies say" looks in papers, an
   invitation is painted.
 - **A form for a provider's key is refused**, as is an ability that wants one under another name. With the key there, kin is

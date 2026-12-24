@@ -1198,7 +1198,7 @@ function bringToMind(at, it) {
   const title = lines[0] && lines[0].startsWith("# ") ? lines.shift().slice(2) : it.photo ? "" : it.label;
   if (title) parts.push(Blocks.el("p", "title", title));
   const items = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
-  const rest = lines.filter((l) => !l.startsWith("- "));
+  const rest = lines.filter((l) => !l.startsWith("- ") && !(items.length && l.startsWith("## ")));
   // a thing's text is its name, then what it is (soft, "sister · birthday 3 May"), then what is known of it; a
   // note is all its own words. A first line that only says the name again is not said twice
   if (rest.length && rest[0] === title) rest.shift();
@@ -1787,7 +1787,7 @@ async function suggest(after = 0) {
   const mine = ++suggesting;
   let got = [];
   try {
-    got = JSON.parse((await vow.next(clock().now)) || "[]");
+    got = JSON.parse((await vow.next(clock().now, !stage.childElementCount)) || "[]");
     // guesses still to be thought of come behind whatever is asked meanwhile, which lets them go
     if (got.job) { await hear([got.job], () => {}, () => mine !== suggesting, 20000); got = JSON.parse(await vow.guessed(got.job)); }
   } catch (_) { got = []; }

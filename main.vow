@@ -294,11 +294,13 @@ pub fn perch_glance() -> str uses Screen, Db {
     let i = their_window(ws);
     let st = watch_state(d);
     let app = if i < 0 { "" } else { json_str(ws, f"{i}.app", "") };
-    let title = if i < 0 { "" } else { clip(json_str(ws, f"{i}.title", ""), 90) };
+    let whole = if i < 0 { "" } else { json_str(ws, f"{i}.title", "") };
+    let title = clip(whole, 90);
+    let could = could_here(st, app, whole);
     let doing = if app != "" and json_str(st, "app", "") == app { json_str(st, "doing", "") } else { "" };
     let with = with_now(d);
     db_close(d);
-    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"doing\": {json_quote(doing)}, \"with\": {json_quote(with)}, \"hint\": {json_quote(perch_hint(app, title))}}}";
+    return f"{{\"app\": {json_quote(app)}, \"title\": {json_quote(title)}, \"doing\": {json_quote(doing)}, \"with\": {json_quote(with)}, \"hint\": {json_quote(if could == "" { perch_hint(app, title) } else { could })}}}";
 }
 
 // how much of an app's own words kin takes from it for one ask
@@ -719,7 +721,7 @@ fn names_like(found: str) -> str uses Alloc {
 
 // a likely ask for the window they are in, shown faintly on the perch's line until they type their own
 pub fn perch_hint(app: str, title: str) -> str uses Alloc
-  example perch_hint("Google Chrome", "Re: Friday - lewis@example.com - Gmail") == "Draft a reply to this email"
+  example perch_hint("Google Chrome", "Re: Friday - sam@example.com - Gmail") == "Draft a reply to this email"
   example perch_hint("Mail", "Inbox") == "Draft a reply to this email"
   example perch_hint("Slack", "general") == "Draft a reply to this"
   example perch_hint("Safari", "How tides work - Wikipedia") == "Sum up this page"
@@ -3333,6 +3335,20 @@ fn left_asked(asked: str, did: str, reply: str) -> str uses Alloc {
     return f"They asked kin, a helper on their Mac: {asked}\n\nEverything kin did for it:\n{did}\n\nkin's reply to them:\n{reply}";
 }
 
+// whether a list just changed should be seen whole, beside the words: they asked to, or it was sorted or grouped
+const SEEN_BAR: f64 = 0.6;
+fn worth_seeing(asked: str, reply: str) -> f64 uses Model, Alloc
+  example worth_seeing("Tick the eggs and show me the list", "Eggs ticked, list open below.") > 0.6
+  example worth_seeing("Tidy my shopping list into groups", "Grouped into Food and Home.") > 0.6
+  example worth_seeing("Add olives to the shopping", "Added to your shopping list.") < 0.4
+  example worth_seeing("I got the eggs and the milk", "Both ticked off, just bread left.") < 0.4
+{
+    return decide(seeing_question(), seeing_asked(asked, reply));
+}
+
+fn seeing_question() -> str { return "The person has kin, their assistant, change a list they keep. Should kin now show them the whole list? Yes when they ask to see, hear or go through it, or when they had it sorted, grouped or put in another order, which means nothing until it is seen. No when something was added, ticked, taken off or renamed: a word is enough."; }
+fn seeing_asked(asked: str, reply: str) -> str uses Alloc { return f"They said: {asked}\nkin did it and says: {reply}"; }
+
 // why a reply is taken back, in words the model can act on, with what was really done; "" when it stands. A promise
 // is taken back twice at most; a claim that is not so never stands
 fn untrue(how: Told, did: str, restyled: bool, misses: i64) -> str uses Alloc
@@ -5321,11 +5337,11 @@ fn worth_a_title(active: bool, steps: i64, turns: i64, summary: str) -> bool
     return (active and steps >= 2) or turns >= 2 or summary != "";
 }
 
-pub fn next(now: str) -> str uses Secret, Db, Model {
+pub fn next(now: str, clear: bool) -> str uses Secret, Db, Model {
     if not has_mind() { return "[]"; }   // nothing kin could do yet
     let d = open();
     trail_meant(d);
-    let r = next_in(d, now);
+    let r = next_in(d, now, clear);
     db_close(d);
     return r;
 }
@@ -5346,7 +5362,7 @@ fn guess_ok(line: str) -> bool uses Alloc
 }
 
 // next, with the store already open
-fn next_in(d: i64, now: str) -> str uses Db, Model {
+fn next_in(d: i64, now: str, clear: bool) -> str uses Db, Model {
     let st = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     var habit = list(str);
     for r in habits(d, now) { if habit.len < 3 and guess_ok(json_str(r, "outcome", "")) { habit.push(json_quote(json_str(r, "outcome", ""))); } }
@@ -5354,7 +5370,15 @@ fn next_in(d: i64, now: str) -> str uses Db, Model {
     if habit.len == 0 and st.outcome == "" and json_len(docs_of_kind(d, "trail", 1), "") == 0 {
         return "[\"What's the weather tomorrow?\", \"Remind me at 6 to call Mum\", \"Start a shopping list\"]";
     }
-    if st.screen == "" or st.screen == "nothing" or st.outcome == "" { return f"[{join(habit, ", ")}]"; }
+    let empty = st.screen == "" or st.screen == "nothing" or st.outcome == "";
+    // on a clear screen, what they have just come from is nearest: what kin could do there, then their habits
+    let could = if clear or empty { could_lately(watch_state(d), now) } else { "" };
+    if empty or could != "" {
+        if could == "" or not guess_ok(could) { return f"[{join(habit, ", ")}]"; }
+        var first = list_of([json_quote(could)]);
+        for h in habit { if first.len < 3 and h != json_quote(could) { first.push(h); } }
+        return f"[{join(first, ", ")}]";
+    }
     let on = shown_doc(st.screen);
     let seen = if on > 0 { clip(json_str(get_doc(d, on), "body", ""), NEXT_SEEN) } else { st.screen };
     let p = f"They asked: {st.outcome}\nOn their screen now: {seen}\nWhat kin knows about them:\n{about_lines(d)}\nThings they often ask: {join(habit, ", ")}";
@@ -6932,7 +6956,10 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     if ((k == "put" and t.unshown == "") or (k == "mac" and handle_whole(a, w.line))) and w.ok and words_with != "" and not t.unasked {
         let kept_so_far = came_of(t.talk);
         let asked = asked_after(t.outcome, said_last(t));
+        let changed_list = if put_kind == "list" and changed > 0 { changed } else { 0 };
+        let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
         let looked = judged(asked, kept_so_far, words_with, told_evidence(asked, kept_now(d, t), kept_so_far, "", words_with), false, true);
+        let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
         if looked.left >= LEFT_BAR {
             noted(t, "that is done, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");
             return working(doing(a), k);
@@ -6944,7 +6971,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         if app > 0 { return show_app(d, t, app, words_with); }
         // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
         // (one changed too, when the words lead into it: "ready for snow:")
-        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if words_with.ends_with(":") { changed } else { 0 };
+        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if to_see or words_with.ends_with(":") { changed } else { 0 };
         answered(d, t, 0, words_with);
         let b = say_block(if made > 0 { f"{words_with}\n\n{thing_words(d, made, t.at)}" } else { words_with });
         t.screen = block_line(b);

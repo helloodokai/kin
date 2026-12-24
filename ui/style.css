@@ -125,6 +125,8 @@ body.dragging #composer { opacity: 1; }
 .say p { margin: 0 0 .7em; }
 .say p:last-child, .say ul:last-child, .say ol:last-child { margin-bottom: 0; }
 .say .head { font-weight: 500; }
+/* a name over a group of items, inside something already named, is a label: soft and light, so the title stays the title */
+.say .head[data-level="1"] ~ .head[data-level="2"]:has(+ ul) { font-weight: 300; color: var(--soft); margin-top: 1.1em; }
 /* code is set small and quiet in a monospace, never in a box; a long line scrolls rather than pushing the column out */
 .say code, .say pre.code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .72em; color: var(--soft); }
 .say pre.code { margin: 0 0 .9em; white-space: pre; overflow-x: auto; line-height: 1.55; max-width: 100%; }

@@ -137,7 +137,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // tending a form: the boxes of its fields, the one being filled (-1 for none), and how far the flock has parted
   let fields = null, filling = -1, f = 0;
   // a formation: the dots it forms on the screen ([[x, y]] in window pixels, from formations.js), and how far it has formed
-  let figure = null, g = 0;
+  let figure = null, g = 0, inTime = null;   // inTime: how open a figure stands this frame, about its middle, while it keeps time
   // the signal: a picture of what kin is doing now that the whole flock becomes, a mote to each place ([[x, y]] from its
   // middle, in pixels), one full soft body with a loose edge. A slow light passes through it as it works, and under it
   // gathers a small knot of motes for each step finished. sg is how far it has formed
@@ -378,7 +378,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       // a formation: every mote takes a dot of it, several to a dot, so each dot is a small bright point that barely
       // stirs; the formation is the last of the shapes, so it forms whatever kin was doing
       if (g > 0.001 && figure) {
-        const [qx, qy] = figure[i % figure.length];
+        const [px, py] = figure[i % figure.length], open = inTime ? inTime(now) : 1;
+        const qx = homeX + (px - homeX) * open, qy = homeY + (py - homeY) * open;
         const ex = cx + (qx - hx) * dpr + 0.35 * dpr * Math.sin(t * 0.7 + p.s * 40), ey = cy + (qy - hy) * dpr + 0.35 * dpr * Math.cos(t * 0.6 + p.s * 31);
         gx += (ex - gx) * g; gy += (ey - gy) * g;
       }
@@ -617,8 +618,10 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     pointAcross(y) { if (seam && seam.point !== y) { seam.point = y; rush(); } },
     // a ripple running both ways along the seam from y, v pixels a second
     ripple(y, v = 420) { if (seam) { ripples.push({ y, v, t: performance.now() }); hurry = 1; quick = Math.max(quick, 0.25); } },
-    // make a formation ([[x, y]] in window pixels), or let it go (null); kin flows to its middle while it holds
-    form(points) {
+    // make a formation ([[x, y]] in window pixels), or let it go (null); kin flows to its middle while it holds. In time,
+    // it opens and closes about its middle: by(now) says how far, 1 as it was given
+    form(points, by = null) {
+      inTime = by;
       // more dots than motes: every few dots, evenly, so the whole shape is there, only sparser
       const step = points && points.length > motes.length ? points.length / motes.length : 1;
       figure = points && points.length ? (step > 1 ? motes.map((_, i) => points[Math.floor(i * step)]) : points) : null;

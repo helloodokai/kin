@@ -271,5 +271,15 @@ const Formations = (() => {
     return spread(x.getImageData(0, 0, FINE, FINE).data, 1.3);
   }
 
-  return { fit, matrix, mark, face, arrow, signal, signalMark, FACES };
+  // a soft ring of dots, `across` wide, that the flock keeps time in: evenly strewn, never in rows, thicker to its middle line
+  const RING_DOTS = 620, TURN = Math.PI * (3 - Math.sqrt(5));
+  function ring(x, y, across) {
+    return Array.from({ length: RING_DOTS }, (_, i) => {
+      const spread = Math.sin(i * 78.233) * 43758.5453, u = (spread - Math.floor(spread)) * 2 - 1;
+      const r = across / 2 * (0.86 + 0.14 * u * Math.abs(u)), a = i * TURN;
+      return [x + r * Math.cos(a), y + r * Math.sin(a)];
+    });
+  }
+
+  return { fit, matrix, mark, face, arrow, ring, signal, signalMark, FACES };
 })();

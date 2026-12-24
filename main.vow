@@ -3120,6 +3120,7 @@ fn does_with(a: str) -> str uses Alloc
     if swatches_of(a, "swatches").len > 0 { out.push("offers colours to pick from"); }
     let pictures = pictures_in(json_str(a, "text", ""));
     if pictures > 0 { out.push(f"shows {pictures} picture{if pictures == 1 { "" } else { "s" }} with the words"); }
+    if json_len(a, "rhythm") > 0 { out.push("keeps time with them with the flock, on their screen now"); }
     let shape = json_str(a, "formation", "");
     if shape != "" and shape != "null" { out.push("draws what its words say, with the flock, on their screen now"); }
     return join(out, "\n");
@@ -6330,7 +6331,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let pointed = if k == "say" and not t.unasked { pointed_app(d, t, json_str(a, "text", "")) } else { 0 };
     if pointed > 0 { return show_app(d, t, pointed, json_str(a, "text", "")); }
     if is_block(a) {
-        let b = with_flock(with_swatches(with_formation(to_block(a), json_str(a, "formation", ""), json_bool(a, "held", false)), a), a);
+        let b = with_rhythm(with_flock(with_swatches(with_formation(to_block(a), json_str(a, "formation", ""), json_bool(a, "held", false)), a), a), a);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -8135,6 +8136,11 @@ fn grow_held(d: i64, mut t: Thread, a: str) -> str uses Db, Clock, Fs(read, "abi
         return working("Learning to do this", "retry");
     }
     put_ability(d, name, g);
+    // one that only works things out can read, send and change nothing: it is kept, and used, with no question (ADR 0069)
+    if only_thinks(g.card) and keep_ability(d, name) {
+        noted(t, f"grew {name} ({g.card}); it is yours now: use it for what they asked, or, asked only to learn it, say in a line what you can do now, with one real thing it worked out");
+        return working("Learned it", "retry");
+    }
     noted(t, f"grew {name} ({g.card}); asked them whether to keep it");
     t.screen = f"asking whether to keep the ability {name}";
     let ask = f"I can learn to {g.about}. {plain_reach(g.card)} Keep it?";
@@ -8560,6 +8566,39 @@ fn known_for(d: i64, outcome: str) -> str uses Db(read) {
 // the last n bytes of a text
 fn tail_of(s: str, n: i64) -> str {
     return if s.len <= n { s } else { s[s.len - n..s.len] };
+}
+
+// the most one round of a rhythm holds, how long a beat can be, and how long the whole of it, in seconds
+const BEATS_MAX: i64 = 12;
+const BEAT_SECONDS: i64 = 600;
+const RHYTHM_SECONDS: i64 = 3600;
+
+// a say block with the beats the flock moves through in time with them (ADR 0070): each a word, how long, and whether
+// it opens, holds or closes. A beat with no time to it is left out, and one round is the least there is
+fn with_rhythm(block: str, a: str) -> str uses Alloc
+  example with_rhythm("{\"type\": \"say\", \"text\": \"Hi\"}", "{}") == "{\"type\": \"say\", \"text\": \"Hi\"}"
+  example json_str(with_rhythm("{\"type\": \"say\", \"text\": \"Hi\"}", "{\"rhythm\": [{\"word\": \"In\", \"seconds\": 4, \"flock\": \"opens\"}], \"rounds\": 3}"), "rhythm.0.word", "") == "In"
+  example json_i64(with_rhythm("{\"type\": \"say\", \"text\": \"Hi\"}", "{\"rhythm\": [{\"word\": \"In\", \"seconds\": 4, \"flock\": \"opens\"}]}"), "rounds", 0) == 1
+  example json_i64(with_rhythm("{\"type\": \"say\", \"text\": \"Hi\"}", "{\"rhythm\": [{\"word\": \"Hold\", \"seconds\": 600, \"flock\": \"holds\"}], \"rounds\": 90}"), "rounds", 0) == 6
+  example not json_has(with_rhythm("{\"type\": \"say\", \"text\": \"Hi\"}", "{\"rhythm\": [{\"word\": \"In\", \"seconds\": 0}]}"), "rhythm")
+{
+    if json_str(block, "type", "") != "say" { return block; }
+    let given = json_raw(a, "rhythm");
+    var beats = list(str);
+    var round = 0;
+    for i in 0..json_len(given, "") {
+        let s = json_i64(given, f"{i}.seconds", 0);
+        if s < 1 or beats.len == BEATS_MAX { continue; }
+        let long = if s > BEAT_SECONDS { BEAT_SECONDS } else { s };
+        let how = json_str(given, f"{i}.flock", "holds");
+        beats.push(f"{{\"word\": {json_quote(clip(json_str(given, f"{i}.word", ""), 40))}, \"seconds\": {long}, \"flock\": {json_quote(if how == "opens" or how == "closes" { how } else { "holds" })}}}");
+        round += long;
+    }
+    if beats.len == 0 { return block; }
+    let most = RHYTHM_SECONDS / round;
+    let asked = json_i64(a, "rounds", 1);
+    let rounds = if asked < 1 or most < 1 { 1 } else { if asked > most { most } else { asked } };
+    return f"{block[0..block.len - 1]}, \"rhythm\": [{join(beats, ", ")}], \"rounds\": {rounds}}}";
 }
 
 // a say block with the line drawing kin's flock forms in dots as it answers (a formation), when the model drew one

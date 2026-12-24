@@ -265,8 +265,8 @@ async function present(blocks, asked = "", pictures = []) {
   if (blocks.some((b) => b.type === "close")) Made.close();
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
-  const drawn = blocks.find((b) => b.formation);
-  drewSubject = !!drawn;
+  const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation);
+  drewSubject = !!(drawn || timed);
   // with hardly any words to it, it is the answer, and takes the middle before they form
   const alone = drawn && drawn.held && !nodes.some((n) => n.textContent.length > ITS_WORDS);
   if (alone) showHeld(drawn);
@@ -297,7 +297,8 @@ async function present(blocks, asked = "", pictures = []) {
   if (asking) outOfMind();   // nothing lies over a question
   document.querySelector("main").scrollTop = 0;
   if (!asking) composing.focus({ preventScroll: true });
-  if (drawn && !alone) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
+  if (timed) stillWords().then(() => keepTime(timed));
+  else if (drawn && !alone) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
   if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
   keepGist();
   keepCues(true);
@@ -2495,6 +2496,40 @@ async function showHeld({ formation: svg, held: asked }, place = null) {
   stage.classList.toggle("behind", !place);
   kin.form(await Formations.matrix(svg, place ? place.x : innerWidth / 2, place ? place.y : innerHeight / 2, across, 46));
   await (asked ? lookedOver() : Promise.race([lookedOver(), wait(OFFERED)]));
+  kin.form(null);
+  stage.classList.remove("behind");
+  aside();
+}
+// a rhythm (ADR 0070): the flock is a ring that opens, holds and closes in time with them, the word for each beat standing
+// inside it. The answer steps back to a line above; a key, a click or its last round ends it, and the answer is there again
+const RING_ACROSS = 380, SHUT = 0.5, GATHER = 1600;
+const eased = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
+async function keepTime({ rhythm, rounds }) {
+  const words = stage.getBoundingClientRect(), foot = document.getElementById("composer").getBoundingClientRect().top;
+  const across = Math.min(RING_ACROSS, innerWidth * 0.6, foot - 120), x = innerWidth / 2, y = Math.min(innerHeight / 2, foot - across / 2 - 30);
+  clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
+  // the line stays when it is clear of the ring; anything longer steps back
+  stage.classList.toggle("behind", words.bottom > y - across / 2 - 10);
+  const word = Blocks.el("div", "beat-word"); word.setAttribute("role", "status");
+  Object.assign(word.style, { left: `${x}px`, top: `${y}px` });
+  document.body.append(word);
+  // how open it is at the start of each beat: opening ends open, closing ends shut, a hold stays as it was left
+  const ends = { opens: 1, closes: SHUT };
+  let from = rhythm.some((b) => b.flock === "opens") ? SHUT : 1, to = from, at = performance.now(), ms = 1;
+  kin.form(Formations.ring(x, y, across), (now) => from + (to - from) * eased((now - at) / ms));
+  const over = new AbortController(), end = () => over.abort();
+  for (const e of ["keydown", "pointerdown"]) addEventListener(e, end, { capture: true, signal: over.signal });
+  const until = (ms) => new Promise((go) => { const t = setTimeout(go, ms); over.signal.addEventListener("abort", () => { clearTimeout(t); go(); }, { once: true }); });
+  await until(GATHER);
+  for (let round = 0; round < rounds && !over.signal.aborted; round++) for (const beat of rhythm) {
+    if (over.signal.aborted) break;
+    from = to; to = ends[beat.flock] ?? to; at = performance.now(); ms = beat.seconds * 1000;
+    word.classList.remove("on");
+    setTimeout(() => { if (!over.signal.aborted) { word.textContent = beat.word; word.classList.add("on"); } }, Math.min(220, ms / 4));
+    await until(ms);
+  }
+  end();
+  word.classList.remove("on"); setTimeout(() => word.remove(), 700);
   kin.form(null);
   stage.classList.remove("behind");
   aside();

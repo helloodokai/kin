@@ -34,6 +34,10 @@ and went on when nobody was there.
 - **It is shown before it is said.** The flock parts into the two things that met, their few words under each, and flies
   together; the thought forms there. A key or a press goes straight past it.
 - What it could do is the first guess in the composer. Nothing is done until they ask.
+- **A look also says what kin could do in that window**: one short ask in the person's own words, resting on what the window
+  says, or nothing. It costs no call of its own. It is only ever the grey line in the perch, and the first guess when they
+  come to kin from there on a clear screen. Never about health, money troubles or private life, never what the window
+  itself asks for, and it never decides their answer for them.
 
 ## Consequences
 

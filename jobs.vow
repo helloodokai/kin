@@ -733,6 +733,8 @@ fn trailing_fields(t: str) -> str uses Alloc
 pub fn fitted_action(o: str) -> str uses Alloc
   example json_str(fitted_action("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}"), "body", "") == "{\"title\": \"Bank\"}"
   example fitted_action("") == ""
+  example json_str(fitted_action("{\"action\": \"say, text: Nothing kept yet.\"}"), "text", "") == "Nothing kept yet."
+  example json_str(fitted_action("{\"action\": \"say\", \"text\": \"say**gist**: a letter\\n\\nDear Sam\"}"), "text", "") == "Dear Sam"
   example json_str(fitted_action("{\"forget\": [31], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(fitted_action("{\"unpin\": [\"news\"]}"), "action", "") == "say"
   example fitted_action("{\"query\": \"x\"}") == ""
@@ -752,9 +754,13 @@ pub fn fitted_action(o: str) -> str uses Alloc
     if json_len(x, "pins") > 0 and not json_has(x, "pin") { x = set_field(x, "pin", json_raw(x, "pins")); }
     // words given under the action's own name ("say": "Timer's up") are a say's text
     if json_str(x, "action", "") == "" and json_str(x, "say", "") != "" and not json_has(x, "text") { x = set_field(set_field(x, "text", json_quote(json_str(x, "say", ""))), "action", "\"say\""); }
+    // a say written whole into the action's own name ("say, text: Nothing yet") is that say
+    let whole = json_str(x, "action", "");
+    if whole.starts_with("say,") and not json_has(x, "text") and without_fields(whole) != whole { x = set_field(set_field(x, "text", json_quote(without_fields(whole))), "action", "\"say\""); }
     let named = json_str(x, "action", "");
     // and what goes beside words given as an action of its own ("action": "forget") is a say that does it
     if among(named, "pin,unpin,forget,undo,about,refresh") or (named == "cue" and json_has(x, "cue")) { x = set_field(x, "action", "\"say\""); }
+    if json_str(x, "action", "") == "say" and without_fields(json_str(x, "text", "")) != json_str(x, "text", "") { x = set_field(x, "text", json_quote(without_fields(json_str(x, "text", "")))); }
     if json_str(x, "action", "") != "" { return action_fit(x); }
     if not x.trim().starts_with("{") { return ""; }
     // a thing's kind and body with no action is that thing put
@@ -829,6 +835,35 @@ pub fn says_action(text: str) -> bool uses Alloc
     return w.trim().starts_with("action:") or w.contains("\naction:") or w.contains("\"action\"") or w.contains("\"kind\":") or w.contains("put kind ") or led_by_action(text);
 }
 
+// an answer's words without a say's own fields written out ahead of them ("say**gist**: the letter", then the letter);
+// "" while such a line is still coming in
+pub fn without_fields(text: str) -> str uses Alloc
+  example without_fields("say**gist**: a letter\n\n# Dear Sam\nHello") == "# Dear Sam\nHello"
+  example without_fields("gist: a letter\nfeel: calm\ntext: Dear Sam") == "Dear Sam"
+  example without_fields("say, text: Nothing yet.") == "Nothing yet."
+  example without_fields("say**gist**: a let") == ""
+  example without_fields("say**gi") == ""
+  example without_fields("say it: with flowers") == "say it: with flowers"
+  example without_fields("Gist: they agreed.\nMore to come.") == "Gist: they agreed.\nMore to come."
+  example without_fields("text the plumber: he is late") == "text the plumber: he is late"
+{
+    var out = text.trim();
+    var cut = false;
+    while true {
+        let from = if out.starts_with("say,") { 4 } else if out.starts_with("say*") or out.starts_with("say\n") { 3 } else { 0 };
+        let rest = out[from..out.len].trim();
+        let bare = rest.replace("*", "");
+        var key = "";
+        for k in ["gist", "feel", "layout", "text"] { if bare.starts_with(f"{k}:") { key = k; } }
+        if key == "" { return if from > 0 and rest.starts_with("*") and not rest.contains(":") and not rest.contains(" ") { "" } else if cut { out } else { text }; }
+        cut = true;
+        if key == "text" { let said = rest[rest.find(":") + 1..rest.len].trim(); return if said.starts_with("**") and rest.starts_with("*") { said[2..said.len].trim() } else { said }; }
+        let end = rest.find("\n");
+        if end < 0 { return ""; }
+        out = rest[end + 1..rest.len].trim();
+    }
+}
+
 // how the answer being said is laid out, known before its words when the model gave it first; "" when it is a plain one
 pub fn saying_layout(reply: str) -> str uses Alloc
   example saying_layout("{\"action\": \"say\", \"layout\": \"board\", \"text\": \"## Mon") == "board"
@@ -853,6 +888,8 @@ pub fn saying(reply: str) -> str uses Alloc
   example saying("{\"action\":\"say\",\"text\":\"a \\\"b\\\"\\nc\",\"gist\":\"x\"}") == "a \"b\"\nc"
   example saying("{\"action\": \"search\", \"query\": \"x\"") == ""
   example saying("{\"text\": \"Hi\"") == ""
+  example saying("{\"action\": \"say\", \"text\": \"say**gist**: a let") == ""
+  example saying("{\"action\": \"say\", \"text\": \"say**gist**: a letter\\n\\nDear Sam") == "Dear Sam"
   example saying("{\"action\": \"say\", \"text\": \"end\\") == "end"
   example saying("{\"action\": \"say\", \"text\": \"{\\\"action\\\": \\\"pin\\\"") == ""
   example saying("{\"action\": \"say\", \"text\": \"acti") == ""
@@ -880,7 +917,7 @@ pub fn saying(reply: str) -> str uses Alloc
     if i > s.len { i = s.len - 1; }
     var raw = s[0..i];
     if raw.ends_with("\\") { raw = raw[0..raw.len - 1]; }
-    let words = raw.replace("\\n", "\n").replace("\\\"", "\"").replace("\\t", " ").replace("\\\\", "\\");
+    let words = without_fields(raw.replace("\\n", "\n").replace("\\\"", "\"").replace("\\t", " ").replace("\\\\", "\\"));
     if making and not explains(words) { return ""; }
     let lead = words.trim().to_lower();
     if lead.starts_with("{") or "action:".starts_with(lead) or says_action(words) { return ""; }

@@ -135,7 +135,7 @@ pub fn things_guide() -> str uses Alloc
 }
 
 fn shape_hint(kind: str) -> str {
-    if kind == "list" { return "{\"title\": ..., \"items\": [{\"text\": ..., \"done\": false}]}"; }
+    if kind == "list" { return "{\"title\": ..., \"items\": [{\"text\": ..., \"done\": false}]}, one thing to an item; wanted in groups, each item also has \"group\": \"Food\""; }
     if kind == "note" { return "{\"title\": ..., \"text\": \"Markdown\"}"; }
     if kind == "person" { return "{\"name\": ..., \"relation\": \"sister\", \"email\": ..., \"phone\": ..., \"birthday\": \"1990-05-03, or --05-03 when the year is not known\", \"about\": ...}, only name needed"; }
     if kind == "place" { return "{\"name\": ..., \"address\": ..., \"lat\": 51.2, \"lon\": -0.2, \"about\": ...}, only name needed"; }
@@ -174,9 +174,19 @@ fn when_text(s: str) -> bool
     return is_i64(s[11..13]) and is_i64(s[14..16]) and h >= 0 and h < 24 and m >= 0 and m < 60;
 }
 
+// the lines whose group is this one
+fn grouped(lines: List[str], under: List[str], group: str) -> List[str] uses Alloc {
+    var out = list(str);
+    for i in 0..lines.len { if under[i] == group { out.push(lines[i]); } }
+    return out;
+}
+
+fn among_strs(all: List[str], s: str) -> bool { for a in all { if a == s { return true; } } return false; }
+
 // a thing as kin shows it: Markdown the page draws, opening with its name as a # title
 pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc
   example thing_text("list", "{\"title\": \"Books\", \"items\": [{\"text\": \"Dune\"}, {\"text\": \"Emma\", \"done\": true}]}", "2026") == "# Books\n\n- Dune\n- Emma (done)"
+  example thing_text("list", "{\"title\": \"Shopping\", \"items\": [{\"text\": \"eggs\", \"group\": \"Food\"}, {\"text\": \"stamps\"}, {\"text\": \"soap\", \"group\": \"Home\"}, {\"text\": \"milk\", \"group\": \"Food\", \"done\": true}]}", "2026") == "# Shopping\n\n- stamps\n\n## Food\n\n- eggs\n- milk (done)\n\n## Home\n\n- soap"
   example thing_text("list", "{\"title\": \"Books\", \"items\": []}", "2026") == "# Books\n\nNothing on it yet."
   example thing_text("note", "{\"title\": \"Boiler\", \"text\": \"Serviced in March\"}", "2026") == "# Boiler\n\nServiced in March"
   example thing_text("person", "{\"name\": \"Anna\", \"relation\": \"sister\", \"birthday\": \"--05-03\"}", "2026") == "# Anna\n\nsister · birthday --05-03"
@@ -186,9 +196,22 @@ pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc
 {
     if kind == "list" {
         var lines = list(str);
+        var groups = list(str);
+        var under = list(str);
         for i in 0..json_len(body, "items") {
             let done = if json_bool(body, f"items.{i}.done", false) { " (done)" } else { "" };
             lines.push(f"- {json_str(body, f"items.{i}.text", "")}{done}");
+            let group = json_str(body, f"items.{i}.group", "").trim();
+            if not among_strs(groups, group) { groups.push(group); }
+            under.push(group);
+        }
+        // in groups, each has its name above it; what is in none comes first
+        if groups.len > 1 or (groups.len == 1 and groups[0] != "") {
+            var parts = list(str);
+            var named = list(str);
+            for g in groups { if g == "" { parts.push(join(grouped(lines, under, g), "\n")); } else { named.push(f"## {g}\n\n{join(grouped(lines, under, g), "\n")}"); } }
+            for n in named { parts.push(n); }
+            return f"# {json_str(body, "title", "")}\n\n{join(parts, "\n\n")}";
         }
         let rest = if lines.len == 0 { "Nothing on it yet." } else { join(lines, "\n") };
         return f"# {json_str(body, "title", "")}\n\n{rest}";
@@ -520,6 +543,7 @@ pub fn cue_mark(kind: str, body: str, today: str) -> str uses Alloc
 pub fn list_change(was: str, now: str) -> str uses Alloc
   example list_change("{\"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\", \"done\": false}]}", "{\"items\": [{\"text\": \"milk\", \"done\": true}, {\"text\": \"tea\"}]}") == "took off eggs; ticked milk; put on tea"
   example list_change("{\"items\": [\"eggs\", \"milk\"]}", "{\"items\": [\"eggs\"]}") == "took off milk"
+  example list_change("{\"items\": [{\"text\": \"eggs\"}]}", "{\"items\": [{\"text\": \"eggs\", \"group\": \"Food\"}]}") == "put eggs under Food"
   example list_change("{\"items\": [\"eggs\"]}", "{\"items\": [\"eggs\"]}") == ""
 {
     var out = list(str);
@@ -531,6 +555,8 @@ pub fn list_change(was: str, now: str) -> str uses Alloc
         let has = json_bool(now, f"items.{at}.done", false);
         if has and not had { out.push(f"ticked {word}"); }
         if had and not has { out.push(f"unticked {word}"); }
+        let group = json_str(now, f"items.{at}.group", "").trim();
+        if group != json_str(was, f"items.{i}.group", "").trim() { out.push(if group == "" { f"took {word} out of its group" } else { f"put {word} under {group}" }); }
     }
     for i in 0..json_len(now, "items") {
         if item_at(was, item_words(now, i)) < 0 { out.push(f"put on {item_words(now, i)}"); }

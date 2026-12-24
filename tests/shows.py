@@ -61,6 +61,25 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} the flock under {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # kin's ink: its own until they give it one, theirs through a change of colour, and always readable (ADR 0078)
+    INK = {
+        "is near white on a dark colour and near black on a light one": ("paint('#1a2a4a'); const d = lum(v('--ink')); paint('#f5f2ea'); return JSON.stringify([d > 0.7, lum(v('--ink')) < 0.05]);", [True, True]),
+        "is the one they gave, and stays through a new colour": ("paint('#f5f2ea', '#8b1a1a'); const a = v('--ink'); paint('#d9d9d9', '#8b1a1a'); return JSON.stringify([a, v('--ink'), v('--bg')]);", ["#8b1a1a", "#8b1a1a", "#d9d9d9"]),
+        "moves only as far as it needs to be read": ("paint('#1a2a4a', '#404040'); const far = reads(); paint('#d9d9d9', '#404040'); return JSON.stringify([far >= 4.4 && far < 5.2, v('--ink')]);", [True, "#404040"]),
+        "goes on the theme's own background, and leaves it": ("paint('default', '#8b1a1a'); return JSON.stringify([root.style.getPropertyValue('--bg'), reads() >= 4.4, v('--ink') !== '']);", ["", True, True]),
+        "goes back to its own": ("paint('default', 'default'); return JSON.stringify([root.style.getPropertyValue('--ink'), localStorage.getItem('kin-paint')]);", ["", ""]),
+    }
+    helps = """const root = document.documentElement, v = (n) => root.style.getPropertyValue(n) || (root.style.transition = "none", getComputedStyle(root).getPropertyValue(n).trim());
+        const rgb = (c) => c[0] === "#" ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : c.match(/[\\d.]+/g).slice(0, 3).map(Number);
+        const lum = (c) => { const l = rgb(c).map((x) => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+        const reads = () => { const [a, b] = [lum(v("--ink")), lum(v("--bg"))].sort((p, q) => q - p); return (a + 0.05) / (b + 0.05); };
+        const paint = (colour, ink = "default") => Paint.to(colour, "", ink);
+        """
+    for name, (js, want) in INK.items():
+        got = json.loads(page.js(helps + js))
+        print(f"{'ok  ' if got == want else 'FAIL'} kin's ink {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            failed.append(name)
 finally:
     page.close()
     kin.close()

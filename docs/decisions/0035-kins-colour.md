@@ -1,5 +1,7 @@
 # 0035 kin's colour is theirs to change
 
+Added to by ADR 0078: the ink can be theirs too, and how kin knows its own look was asked for.
+
 ## Context
 
 kin has a light and a dark theme, picked in the settings. People want more than two: kin in green, in the colour of

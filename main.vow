@@ -2230,7 +2230,7 @@ pub fn voice_session() -> str uses Secret, Alloc, Db {
 
 // the connection a call is held on, opened here with the person's own OpenAI key, which never leaves the keychain, and
 // handed to the page to talk through; -1 when OpenAI cannot be reached
-pub fn voice_open() -> i64 uses Net("api.openai.com"), Secret, Alloc {
+pub fn voice_open() -> i64 uses Ui, Net("api.openai.com"), Secret, Alloc {
     let key = secret("OPENAI_API_KEY", "api.openai.com");
     return ws_to_page(ws_connect_with("wss://api.openai.com/v1/live/sessions", list_of([f"Authorization: Bearer {key}"])));
 }

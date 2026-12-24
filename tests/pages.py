@@ -14,6 +14,7 @@ from journey import Page  # noqa: E402
 TIMER = """<!doctype html><html class="scene"><style>body{{margin:0}}canvas{{position:fixed;inset:0;width:100%;height:100%}}p{{position:fixed;left:40%;top:{top};margin:0}}</style>
 <canvas></canvas><p>Start and reset</p><script>const c = document.querySelector("canvas"), x = c.getContext("2d");
 (function draw() {{ c.width = innerWidth * 2; c.height = innerHeight * 2; x.scale(2, 2); x.fillStyle = "red"; x.font = "60px system-ui"; x.fillText("25:00", innerWidth * .4, innerHeight * .5); requestAnimationFrame(draw); }})();</script></html>"""
+MIDDLE = '<script>addEventListener("load", () => { const r = document.querySelector("#it").getBoundingClientRect(); if (Math.abs(r.left - (innerWidth - r.right)) > 20) console.error("off the middle: " + r.left); });</script></html>'
 # a page, and a part of what it must be told; "" when there is nothing wrong with it
 PAGES = {
     "copying in a trial": ("""<!doctype html><html class="sheet"><button onclick="navigator.clipboard.writeText('hello')">Copy</button></html>""", ""),
@@ -22,6 +23,8 @@ PAGES = {
         const s = getComputedStyle(document.documentElement).colorScheme; if (!/^(light|dark)$/.test(s)) console.error("the scheme is " + s);</script></html>""", ""),
     "words over words on a canvas": (TIMER.format(top="46%"), "lie under the page's own words"),
     "words beside words on a canvas": (TIMER.format(top="70%"), ""),
+    "a narrow body sits in the middle": ("""<!doctype html><html class="sheet"><style>body{margin:0;max-width:420px}</style><body id="it"><p>Bill</p>"""+MIDDLE, ""),
+    "a narrow part sits in the middle": ("""<!doctype html><html class="sheet"><style>main{max-width:420px}</style><body><main id="it"><p>Bill</p></main>"""+MIDDLE, ""),
     "words on words": ("""<!doctype html><html class="sheet"><p style="position:absolute;margin:0">One thing</p><div><p style="margin:0">Another</p></div></html>""", "run into each other"),
 }
 

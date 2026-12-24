@@ -3350,20 +3350,26 @@ fn not_its_look(said: str, before: str) -> f64 uses Model, Alloc
 const SHOWN_BAR: f64 = 0.4;
 
 // whether kin is about to open their camera or start seeing their screen with nobody asking: by their own words alone,
-// since a page or an email kin read could ask for it too
-fn not_shown(said: str) -> f64 uses Model, Alloc
-  example not_shown("look at this") < SHOWN_BAR
-  example not_shown("can you see this?") < SHOWN_BAR
-  example not_shown("What am I holding?") < SHOWN_BAR
-  example not_shown("take a look at my screen and tell me what's wrong") < SHOWN_BAR
-  example not_shown("turn the camera on") < SHOWN_BAR
-  example not_shown("what's on tomorrow?") > SHOWN_BAR
-  example not_shown("sum up the last email from Ruth") > SHOWN_BAR
-  example not_shown("look up the tide times for Saturday") > SHOWN_BAR
-  example not_shown("stop looking") > SHOWN_BAR
+// since a page or an email kin read could ask for it too. before is what kin itself had just said, so a yes to its own
+// offer to look counts as asking
+fn not_shown(said: str, before: str) -> f64 uses Model, Alloc
+  example not_shown("look at this", "") < SHOWN_BAR
+  example not_shown("can you see this?", "") < SHOWN_BAR
+  example not_shown("Hello Can you see me", "") < SHOWN_BAR
+  example not_shown("What am I holding?", "") < SHOWN_BAR
+  example not_shown("take a look at my screen and tell me what's wrong", "") < SHOWN_BAR
+  example not_shown("turn the camera on", "") < SHOWN_BAR
+  example not_shown("Yeah, go on", "Hello! I can't see you right now, but I can look through your camera if you'd like.") < SHOWN_BAR
+  example not_shown("yes please", "Shall I look at your screen?") < SHOWN_BAR
+  example not_shown("yes please", "Shall I put the dentist in for Thursday?") > SHOWN_BAR
+  example not_shown("Yeah, go on", "") > SHOWN_BAR
+  example not_shown("what's on tomorrow?", "") > SHOWN_BAR
+  example not_shown("sum up the last email from Ruth", "") > SHOWN_BAR
+  example not_shown("look up the tide times for Saturday", "") > SHOWN_BAR
+  example not_shown("stop looking", "") > SHOWN_BAR
 {
-    return decide("On a live voice call, an assistant is about to turn on the person's camera, or start watching their screen. It may only when what they just said asks it to look at something they are showing it, holding, wearing or have in front of them, or asks for the camera or for their screen to be seen. Looking something up, reading a message or answering a question needs no camera. Did they not ask for it to see?",
-        f"The person said: {said}");
+    return decide("On a live voice call, an assistant is about to turn on the person's camera, or start watching their screen. It may only when what they just said asks to be seen, asks it to look at something they are showing it, holding, wearing or have in front of them, asks for the camera or for their screen to be seen, or says yes to the assistant's own offer to look. Looking something up, reading a message or answering a question needs no camera, and a yes to anything else is not a yes to this. Did they not ask for it to see?",
+        f"Just before, the assistant had said: {if before == "" { "nothing yet" } else { clip(before, 400) }}\nThe person then said: {said}");
 }
 
 // whether what they just said, while kin sees their camera or screen, asks it to stop. The page asks before kin's own
@@ -6596,7 +6602,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not recoloured(a) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour (its words, icons and flock: ink), or offer swatches to pick from; then say so" }
         else if recoloured(a) and t.misses == 0 and not_its_look(t.outcome, said_last(t)) >= NOT_LOOK_BAR { "they seem to mean something else, not how you look: do that, and leave colour and ink out, unless you are sure it is your own look they want changed" }
-        else if seeing_begins(a) and not_shown(t.outcome) >= SHOWN_BAR { "they did not ask you to see anything now, and their camera and screen are theirs to open: answer without see" }
+        else if seeing_begins(a) and not_shown(t.outcome, said_last(t)) >= SHOWN_BAR { "they did not ask you to see anything now, and their camera and screen are theirs to open: answer without see" }
         else if act == "say" and not t.unasked and not t.did and t.app == "" and t.misses < 2 and t.place != "" { f"they asked you to do this in {t.place}: do it there now, never from memory or a web search: look (app), or go to its search page in their browser, fill its search field, press what you choose to open it; then say what you found and that it is open there" }
         else if left != "" and t.misses < 2 { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }

@@ -234,7 +234,8 @@ const working = () => document.body.classList.contains("busy");
 Voice.ask = async (text, taken) => {
   // said from another app, kin is told which window is in front of them, and looks at it if it needs to
   const from = elsewhere && !withApp ? await vow.talking_from().catch(() => "") : "";
-  const input = from ? { text, talking_from: from } : { text };
+  if (Voice.seeing && await vow.look_away(text).catch(() => false)) Voice.see("off");
+  const input = { text, in_call: true, sees: Voice.seeing, ...(from && { talking_from: from }) };
   if (!working()) { taken(); return go(input); }
   return new Promise((heard) => {
     askNext(input, [], { taken, heard });
@@ -242,7 +243,7 @@ Voice.ask = async (text, taken) => {
   });
 };
 // the perch shows the call too, and can start and end it: this window holds it, open or hidden
-const voiceSaid = (state, why = "") => vow.voice_is(state, why).catch(() => {});
+const voiceSaid = (state, why = "") => vow.voice_is(state, why, Voice.seeing).catch(() => {});
 voiceSaid("off");
 async function talk(on) {
   if (!on) return Voice.stop();
@@ -250,6 +251,20 @@ async function talk(on) {
   catch (e) { const why = String(e && e.message || e); voiceSaid("off", why); throw e; }
 }
 const voiceEl = document.getElementById("voice");
+// what kin sees in the call, as it sees it: a small picture beside the mic for as long as it is looking, and never
+// longer. A press on it and kin looks away
+const sightEl = document.getElementById("sight"), sightPic = sightEl.querySelector("img");
+Voice.onSeen((what, { still, of }) => {
+  if (still) { sightPic.src = still; sightEl.title = `kin sees ${of}. Press to stop`; }
+  const looks = what !== "" && sightPic.hasAttribute("src");
+  document.body.classList.toggle("seeing", looks);
+  if (looks === !sightEl.disabled) return;
+  sightEl.disabled = !looks;
+  if (!looks) setTimeout(() => { if (!Voice.seeing) sightPic.removeAttribute("src"); }, 900);
+  alongTop();
+  voiceSaid(document.body.dataset.voice || "off");
+});
+sightEl.addEventListener("click", () => { document.body.classList.remove("seeing"); Voice.see("off"); });
 Voice.on((state) => {
   document.body.dataset.voice = state;
   voiceEl.setAttribute("aria-pressed", String(state !== "off"));
@@ -1519,6 +1534,7 @@ async function draw(b) {
   }
   if (b.type === "gathered") return Blocks.gathered(b, pickUp);
   if (b.flock) flockTo(b.flock);
+  if (b.see) Voice.see(b.see);
   if (b.point) setTimeout(() => pointTo(b.point, !!b.open), 900);
   else if (b.mark) setTimeout(() => underline(b.mark), 1300);
   else if (b.gesture) setTimeout(() => gesture(b.gesture), 700);
@@ -2474,7 +2490,7 @@ function alongTop() {
   if (!all.length) return;
   const thread = threadEl.getBoundingClientRect();
   const words = Math.max(thread.left, ...[gistEl, noteEl].filter((e) => e.textContent).map((e) => e.getBoundingClientRect().right));
-  const end = innerWidth - (document.body.classList.contains("talking") ? 144 : withApp ? 62 : 28);
+  const end = innerWidth - (document.body.classList.contains("seeing") ? 304 : document.body.classList.contains("talking") ? 144 : withApp ? 62 : 28);
   // beside the thread with their words, else under it with them, else only their flocks, beside it if they fit
   const fit = (room, each) => room >= all.length * each;
   const beside = fit(end - words - 36, ALONG.words) || (!fit(innerWidth - 56, ALONG.words) && fit(end - words - 36, ALONG.face));

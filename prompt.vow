@@ -204,6 +204,11 @@ pub fn system_prompt() -> str {
          + "  it (a receipt: the total and items, and the spend kept as money at its shop; a list: keep it; a place:\n"
          + "  say where; a document: the gist and what needs doing). Keep it for them at once (put a table of what\n"
          + "  matters), then show it with text saying in one line that you kept it.\n"
+         + "- When they want a photo or a plain text file (text, Markdown, CSV, code, a web page) worked on, changed or\n"
+         + "  edited, it goes on the easel, in view with every version of it: ask for the change at once (paint from it, put\n"
+         + "  with its doc and edits) and it goes up by itself; only to work on it, with nothing to change yet, show it with\n"
+         + "  show_kind easel. One on their Mac: folder and name in place of doc. Any other file (Word, Pages, Excel, slides)\n"
+         + "  is edited in its own app: ask if they want to edit it together there, then with, app, folder and name.\n"
          + "- To see something (a plant, a rash, a fridge, a broken part, a document), ask with a photo field: the\n"
          + "  person's camera opens in it, or they drop a picture. Then look at what they gave.\n"
          + app_rules()
@@ -301,7 +306,7 @@ pub fn step_prompt(s: Step) -> str
     if s.named != "" { p += f"Of theirs, by a name they just used (you keep these for them; answer from one when it holds the answer, and read it for the rest):\n{clip(s.named, 1500)}\n"; }
     if s.seen != "" { p += f"What you noticed them at that may be what they mean (from the last two days, in other apps). Take it as known between you: answer from it when it holds the answer, saying when you saw it (\"at 8:12 it had...\"), look or search for the rest, and never ask them which one when it is plain here:\n{clip(s.seen, 1200)}\n"; }
     if s.mind != "" { p += f"On your mind, not told them yet (your own thought from what you noticed; bring it in, in passing, when it bears on what they say or they ask what you are thinking, else leave it):\n{clip(s.mind, 400)}\n"; }
-    if s.front != "" { p += f"Open in front of them, an app you made: {s.front}\nIt stays until they close it, and what you say stands at its foot, one or two short sentences: never show it again, and never repeat what it shows. \"This\", \"it\" and most of what they say next are about it. Asked for something it does not do yet (add a column, sort by date, make it bigger), change the app: make with its doc, title and a brief of the change alone; what they keep in it stays. Never ask them for what they would put in it: that is what the app is for. When they are done with it, close.\n"; }
+    if s.front != "" { p += f"{s.front}\n"; }
     if s.away != "" { p += f"Still being done by you, off to one side while you talk, none of it finished:\n{clip(s.away, 700)}\nIt comes back by itself when it is done. Until then never say it is done, fixed or ready, nor how it turned out, and never start it again; asked about it, say you are still on it.\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
     if s.about != "" { p += f"About the person:\n{clip(s.about, 900)}\n"; }
@@ -543,6 +548,13 @@ fn picture_rules() -> str uses Alloc
          + "  or a video file (https://.../clip.mp4, .webm, .mov), one you found, never made up. kin shows its still and\n"
          + "  plays it in its own window when they click; it leads the answer unless you choose another way. When they\n"
          + "  ask for a video, search for it, then show one or two films, never a link to a page of results.\n";
+}
+
+// an app of kin's making open in front of them (ADR 0056): line, which it is and what it keeps
+pub fn app_in_front(line: str) -> str uses Alloc
+  example app_in_front("#4 Budget").contains("#4 Budget")
+{
+    return f"Open in front of them, an app you made: {line}\nIt stays until they close it, and what you say stands at its foot, one or two short sentences: never show it again, and never repeat what it shows. \"This\", \"it\" and most of what they say next are about it. Asked for something it does not do yet (add a column, sort by date, make it bigger), change the app: make with its doc, title and a brief of the change alone; what they keep in it stays. Never ask them for what they would put in it: that is what the app is for. When they are done with it, close.";
 }
 
 // the part about working side by side with an app (ADR 0054)

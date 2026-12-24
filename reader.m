@@ -403,11 +403,27 @@ static NSDictionary *openedFor(NSURL *place, NSString *app) {
     return wrong ? @{ @"problem": wrong } : @{ @"opened": in.lastPathComponent.stringByDeletingPathExtension };
 }
 
+// a file they handed kin, by its name and size, and the app it is worked on in: {app, folder, name}, or nothing. Only
+// Spotlight is asked, so no folder is opened and macOS asks them nothing
+static NSDictionary *whose(NSString *name, long long size) {
+    if (!name.length || [name rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"\"\\*"]].length) return @{};
+    NSString *home = NSHomeDirectory();
+    NSString *path = matching([NSString stringWithFormat:@"kMDItemFSName == \"%@\" && kMDItemFSSize == %lld", name, size], [NSURL fileURLWithPath:home]).firstObject;
+    UTType *type = [UTType typeWithFilenameExtension:name.pathExtension];
+    if (![path hasPrefix:[home stringByAppendingString:@"/"]] || !type) return @{};
+    for (UTType *no in @[UTTypeArchive, UTTypeDiskImage, UTTypeExecutable, UTTypeApplication, UTTypeAudiovisualContent, UTTypeFont]) if ([type conformsToType:no]) return @{};
+    NSURL *app = [NSWorkspace.sharedWorkspace URLForApplicationToOpenContentType:type];
+    if (!app) return @{};
+    NSString *folder = path.stringByDeletingLastPathComponent;
+    return @{ @"app": app.lastPathComponent.stringByDeletingPathExtension, @"folder": folder.length > home.length ? [folder substringFromIndex:home.length + 1] : @"", @"name": name };
+}
+
 // what kin wished for: something done to the Mac itself, its vitals, or something of a folder of theirs
 static NSDictionary *granted(NSDictionary *wish) {
     if (wish[@"do"]) return handled(wish, theirs);
     if (wish[@"mac"]) return vitals();
     NSString *(^given)(NSString *) = ^(NSString *key) { return [wish[key] isKindOfClass:NSString.class] ? wish[key] : @""; };
+    if (given(@"whose").length) return whose(given(@"whose"), [wish[@"size"] isKindOfClass:NSNumber.class] ? [wish[@"size"] longLongValue] : -1);
     NSString *name = given(@"name");
     NSURL *place = theirs(name.length ? [given(@"folder") stringByAppendingPathComponent:name] : given(@"folder"));
     if (!place) return @{ @"problem": @"only what is in their home, and not hidden, can be read" };

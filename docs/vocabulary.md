@@ -165,7 +165,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **about / fact** | something lasting kin knows about you: told, seen or guessed |
 | **settling** | checking what you just said against what kin knows, so facts stay true |
 | **until** | the last day a fact is so |
-| **what bears** | the few facts, people and places that matter to this request |
+| **what bears** | the few facts, people, places and things kin noticed that matter to this request |
 | **recall** | asking what kin knows |
 | **forget** | telling kin to drop or change something |
 | **forget everything** | the reset in settings; keys and theme stay |
@@ -219,7 +219,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **observation** | one line of what kin noticed you doing; gone after two days |
 | **stretch** | observations that are all part of one thing you were doing |
 | **footprints** | the icon, bottom right, that opens your observations and closes them |
-| **perch** | kin's icon in the menu bar, and what drops down |
+| **perch** | kin's icon in the menu bar, and what drops down; ctrl+option+K opens it from anywhere |
 | **ask from the perch** | a quick question about the window in front of you |
 | **thought** | what kin makes of things it noticed, when two of them meet; most it keeps to itself |
 | **on its mind** | a thought waiting to be told, when you come back to kin or open the perch |

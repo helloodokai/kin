@@ -8,6 +8,7 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"text\": \"About £{= 1000 * 1.5 : 0 =} in all.\"}") == "{\"text\": \"About £1,500 in all.\"}"
   example worked_out("{\"values\": [{= 1000 * 1.5 =}, 2]}") == "{\"values\": [1500, 2]}"
   example worked_out("{\"text\": \"{= 1 / 0 =}\"}") == "{\"text\": \"{= 1 / 0 =}\"}"
+  example worked_out("{\"text\": \"so £{=40*1.54}. A van\"}") == "{\"text\": \"so £61.6. A van\"}"
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
   example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
 {
@@ -21,14 +22,15 @@ fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
     var quoted = in_text;
     for i in 0..parts.len {
         let part = parts[i];
-        let upto = if i == 0 { -1 } else { part.find("=}") };
+        let upto = if i == 0 { -1 } else { part.find("}") };
         if i > 0 and upto < 0 { out.push("{="); }
         if upto >= 0 {
-            let sum = part[0..upto];
+            // a model sometimes closes one with the brace alone
+            let sum = if part[0..upto].ends_with("=") { part[0..upto - 1] } else { part[0..upto] };
             let figure = sum_figure(sum, quoted);
             out.push(if figure == "" { f"{{={sum}=}}" } else { figure });
         }
-        let rest = if upto >= 0 { part[upto + 2..part.len] } else { part };
+        let rest = if upto >= 0 { part[upto + 1..part.len] } else { part };
         out.push(rest);
         if not in_text { quoted = in_words(rest, quoted); }
     }
@@ -72,8 +74,9 @@ pub fn unworked(words: str) -> str uses Alloc
     let at = words.find("{=");
     if at < 0 { return ""; }
     let rest = words[at + 2..words.len];
-    let upto = rest.find("=}");
-    return (if upto < 0 { rest } else { rest[0..upto] }).trim();
+    let upto = rest.find("}");
+    let sum = if upto < 0 { rest } else { rest[0..upto] };
+    return (if sum.ends_with("=") { sum[0..sum.len - 1] } else { sum }).trim();
 }
 
 // one sum's figure ("" when it is not one): "12 / 5 : 1" to one decimal place; without a place, to the penny with no

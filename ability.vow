@@ -28,26 +28,29 @@ pub fn ability_name(name: str) -> bool
     return re_test(name, "^[a-z][a-z0-9_]{1,39}$");
 }
 
-// the comment line just above `pub fn NAME(`: what the ability does
+// the comment line just above `pub fn NAME(`, or else the first in the file: what the ability does
 pub fn about_of(code: str, name: str) -> str uses Alloc
   example about_of("// the events on one day\npub fn day_events(date: str) -> str { return date; }", "day_events") == "the events on one day"
   example about_of("// add them up.\npub fn f() -> i64 { return 1; }", "f") == "add them up"
   example about_of("// Count bank holidays\npub fn f() -> i64 { return 1; }", "f") == "count bank holidays"
   example about_of("// BBC headlines\npub fn f() -> i64 { return 1; }", "f") == "BBC headlines"
   example about_of("pub fn f() -> i64 { return 1; }", "f") == ""
+  example about_of("// Turn text into morse code\nfn g() -> i64 { return 1; }\npub fn f() -> i64 { return g(); }", "f") == "turn text into morse code"
 {
     let lines = code.lines();
-    for i in 1..lines.len {
-        let l = lines[i - 1].trim();
-        if lines[i].trim().starts_with(f"pub fn {name}(") and l.starts_with("//") {
-            var about = l[2..l.len].trim();
-            if about.ends_with(".") { about = about[0..about.len - 1]; }
-            // it follows "I can learn to", so a capital that only starts the sentence goes
-            if about.len > 1 and about[1..2] == about[1..2].to_lower() { about = f"{about[0..1].to_lower()}{about[1..about.len]}"; }
-            return about;
-        }
+    var said = "";
+    for i in 0..lines.len {
+        let l = lines[i].trim();
+        if not l.starts_with("//") { continue; }
+        if said == "" { said = l; }
+        if i + 1 < lines.len and lines[i + 1].trim().starts_with(f"pub fn {name}(") { said = l; }
     }
-    return "";
+    if said == "" { return ""; }
+    var about = said[2..said.len].trim();
+    if about.ends_with(".") { about = about[0..about.len - 1]; }
+    // it follows "I can learn to", so a capital that only starts the sentence goes
+    if about.len > 1 and about[1..2] == about[1..2].to_lower() { about = f"{about[0..1].to_lower()}{about[1..about.len]}"; }
+    return about;
 }
 
 // the compiler's error lines, short enough for the model to act on
@@ -96,6 +99,19 @@ pub fn card_of(review: str, name: str) -> str uses Alloc
         return out;
     }
     return "";
+}
+
+// whether an ability only works things out: it reaches no network and no key, so there is nothing to ask them about
+pub fn only_thinks(card: str) -> bool uses Alloc
+  example only_thinks("sum(a) -> i64 | pure")
+  example only_thinks("sum(a) -> i64 | pure | 2 examples")
+  example only_thinks("turn(text) -> str | allocates; otherwise pure | 2 examples")
+  example not only_thinks("t() -> str | network only to news.bbc.co.uk (reading only)")
+  example not only_thinks("t() -> str | secret FM only to api.fastmail.com")
+  example not only_thinks("")
+{
+    let parts = card.split(" | ");
+    return parts.len > 1 and (parts[1].trim() == "pure" or parts[1].trim() == "allocates; otherwise pure");
 }
 
 // what an ability can reach, as the person reads it in kin's one question: plain words, never hosts or code

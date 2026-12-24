@@ -1,0 +1,9 @@
+{"steps": [
+ {"say": "Turn on dark mode", "limit": 60},
+ {"say": "Put it back", "limit": 60},
+ {"say": "What did I copy last?", "limit": 60},
+ {"say": "Quit Notes and Preview", "limit": 60},
+ {"say": "Turn on do not disturb", "limit": 60},
+ {"say": "Mute the sound and go dark, I'm watching a film", "limit": 60},
+ {"say": "Bin Documents/old plan.pdf", "limit": 60}
+]}

@@ -224,6 +224,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **scroll, press** | kin moving through an app and pressing its parts |
 | **type** | kin putting words into another app, on your yes |
 | **in hand** | an app one piece of work is using, so others wait |
+| **handle** | kin doing something to the Mac itself: dark mode, sound, windows, an app quit, the Trash, a Shortcut |
 | **your Mac** | its Calendar, Contacts and Reminders, if you turn them on |
 | **vitals** | how your Mac itself is: battery, space, memory, what is busy, network, sound |
 | **sign in** | connecting a service through its own page |

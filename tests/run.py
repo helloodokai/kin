@@ -17,7 +17,7 @@ A case is JSON:
    "saves": "PDF",      # the last answer goes to the page to be made a PDF
    "told": ["words the keeper said", ...],   # with keeper turns: each said by the keeper at some minute
    "not_told": ["words"],
-   "folders": {"Desktop": {"plan.txt": "what it says"}},   # what is in their folders; a name with "" has no words to read. "mac" there is how the Mac is
+   "folders": {"Desktop": {"plan.txt": "what it says"}},   # what is in their folders; a name with "" has no words to read. "mac" there is how the Mac is, "does" what each thing done to it comes to
    "search": "model"}   # kin's web search for the case; a case that searches says "model", since a search on
                         # ollama.com brings back whatever the web says that day and would never play the same twice
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
@@ -173,6 +173,8 @@ def kind_of(name, words):
 
 def folder_came(folders, wish):
     """what kin's reader (reader.m) would say of the case's folders for a wish"""
+    if "do" in wish:
+        return folders.get("does", {}).get(wish["do"], {"problem": "nothing came back"})
     if "mac" in wish:
         return folders.get("mac", {"problem": "nothing came back"})
     if wish.get("find"):

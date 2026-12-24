@@ -37,6 +37,7 @@ import "settle";
 import "browser";
 import "spelling";
 import "folders";
+import "handle";
 import "beside";
 import "maker";
 import "lend";
@@ -1393,6 +1394,55 @@ fn how_the_mac_is(mut t: Thread) -> Done uses Clock, Fs(read, "folders"), Fs(wri
     if not json_has(came, "battery") { return Done { line: "their Mac gave no reading of itself", doc: "", ok: false, full: "", }; }
     noted(t, f"How their Mac is now, read from the Mac itself:\n{came}");
     return Done { line: "checked their Mac", doc: "", ok: true, full: "", };
+}
+
+// something done to the Mac itself, as they asked (ADR 0064)
+fn handled(d: i64, mut t: Thread, a: str) -> Done uses Db, Clock, Control, Screen, Open, Model, Fs(read, "folders"), Fs(write, "folders") {
+    let what = handles(a);
+    if what == "copied" and not wants_copied(t.outcome) { return Done { line: "what is on their clipboard is read only when they ask about it", doc: "", ok: false, full: "", }; }
+    if what == "arrange" { return arranged(d, a); }
+    let came = wished(handle_wish(a));
+    let picture = json_str(came, "picture", "");
+    if picture != "" {
+        t.image = kept_photo(d, picture);
+        return Done { line: f"what they copied last is a picture, kept now as photo #{t.image}: you can see it; show it as ![what it shows](photo:{t.image} \"moment\") if they asked to see it", doc: "", ok: true, full: "", };
+    }
+    let told = handle_told(a, came);
+    if told == "" { return Done { line: f"could not: {json_str(came, "problem", "nothing came back")}", doc: "", ok: false, full: "", }; }
+    if what != "copied" and what != "list_shortcuts" {
+        let line = told.split("\n")[0].replace("their ", "your ");
+        record(d, f"{line[0..1].to_upper()}{line[1..line.len]}", 0);
+    }
+    t.did = true;
+    return Done { line: told, doc: "", ok: true, full: "", };
+}
+
+// their windows put where they said, each app opened first when it must be, all on the screen the first one is on. Where
+// each was is told, so kin can put them back
+fn arranged(d: i64, a: str) -> Done uses Db, Clock, Control, Screen, Open {
+    var said = list(str);
+    var wrong = list(str);
+    var room = "";
+    for i in 0..json_len(a, "places") {
+        let named = json_str(a, f"places.{i}.app", "").trim();
+        let meant = app_meant(named, apps_named(windows()));
+        let app = if meant == "" { named } else { meant };
+        if front_frame(app) == "" {
+            if not open_app(app) { wrong.push(f"there is no app called {app} to open"); continue; }
+            for n in 0..20 { if front_frame(app) != "" { break; } sleep_ms(400); }
+        }
+        let was = front_frame(app);
+        if was == "" { wrong.push(f"{app} has no window to move"); continue; }
+        if room == "" { room = screen_room(app); }
+        let to = frame_at(room, json_str(a, f"places.{i}.at", ""));
+        if to == "" or not put_window(app, to) { wrong.push(f"{app} would not move (if their Mac just asked to let Kin control it, they allow that, then quit and reopen you)"); continue; }
+        window_focus(app);
+        said.push(f"{app} is {json_str(a, f"places.{i}.at", "")} (it was at {was})");
+    }
+    if said.len > 0 { record(d, "Arranged your windows", 0); }
+    let all = join(said, "; ");
+    let missed = join(wrong, "; ");
+    return Done { line: if missed == "" { f"placed their windows: {all}" } else if all == "" { f"could not: {missed}" } else { f"placed their windows: {all}. Not done: {missed}" }, doc: "", ok: said.len > 0, full: "", };
 }
 
 // words they put back after kin changed them (a JSON list): theirs from now on
@@ -4526,7 +4576,7 @@ fn asking_words(a: str) -> str uses Model, Alloc
 {
     let said = send_words(a);
     if json_str(a, "action", "") == "with" { return f"Shall I work with {json_str(a, "app", "").trim()}"; }
-    if json_str(a, "action", "") == "type" { return said; }
+    if json_str(a, "action", "") == "type" or json_str(a, "action", "") == "mac" { return said; }
     if untrue(told(told_evidence("", "", "", "(nothing: it waits for their yes)", said), false), "", false, MAX_MISSES) == "" { return said; }
     if json_str(a, "action", "") == "fetch" { return f"Send this to {url_host(json_str(a, "url", ""))}"; }
     return send_words(set_field(a, "text", "\"\""));
@@ -5994,7 +6044,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let act = json_str(a, "action", "");
     if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look" or act == "folder" or act == "mac" or act == "launch" or act == "with" or act == "save") { t.active = false; return "[]"; }
     // keeping a pin fresh, kin only looks: its answer is the pin, and a plain line without one is the pin's figure
-    if t.pin != "" and act != "search" and act != "read" and act != "fetch" and act != "find" and act != "use" and act != "mac" and not (act == "look" and json_str(a, "app", "").trim() != "") {
+    if t.pin != "" and act != "search" and act != "read" and act != "fetch" and act != "find" and act != "use" and not (act == "mac" and handles(a) == "") and not (act == "look" and json_str(a, "app", "").trim() != "") {
         if act == "say" and json_has(a, "pin") and json_len(a, "pin") == 0 { pins_from(d, f"{{\"pin\": [{{\"what\": {json_quote(t.pin)}, \"value\": {json_quote(clip(json_str(a, "text", ""), 60))}}}]}}", t.at); }
         // a look that ends with no pace set is asked for one, once
         if act == "say" and pin_unpaced(d, t.pin) and not came_of(t.talk).contains(pace_wanted()) {
@@ -6139,16 +6189,16 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         return working(f"Learning to {json_str(a, "name", "").replace("_", " ")}", "grow");
     }
     // sending or changing something outside kin is asked first, each time: the yes comes back as its own input
-    if asks_first(d, t.recent, a) and not yes {
+    if (asks_first(d, t.recent, a) or (k == "mac" and handle_waits(a, t.outcome))) and not yes {
         let id = put_doc(d, "asking", a);
         let q = asking_words(a);
         t.screen = f"asking whether to: {q}";
         noted(t, f"asked them first: {q}");
         // what goes, word for word, is shown under the question: the draft typed, the note sent
-        let draft = if k == "type" or k == "fill" { json_str(a, "text", "") } else if k == "fetch" { json_str(a, "body", "") } else { "" };
+        let draft = if k == "type" or k == "fill" { json_str(a, "text", "") } else if k == "fetch" { json_str(a, "body", "") } else if k == "mac" { handle_draft(a) } else { "" };
         return with_level(d, a, f"[{{\"type\": \"ask\", \"title\": {json_quote(as_question(q))}, \"text\": {json_quote(clip(draft, 1200))}, \"fields\": [], \"submit\": \"{if k == "with" { "Yes" } else { "Yes, do it" }}\", \"send\": {id}}}]");
     }
-    if asks_first(d, t.recent, a) and yes { record(d, f"With your yes: {send_words(a)}", 0); }
+    if (asks_first(d, t.recent, a) or (k == "mac" and handle_waits(a, t.outcome))) and yes { record(d, f"With your yes: {send_words(a)}", 0); }
     // a fetch or a search runs in the background: the step waits on it, and worked() goes on when it is back
     if k == "fetch" or k == "search" {
         let out = start_work(d, a, keys, t.pin == "" and wants_pictures(t.outcome));
@@ -6265,7 +6315,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     }
     // folder: what is in a folder of theirs, or one file there, read there and then for this request and never kept (ADR 0052)
     if k == "folder" { return worked(d, t, a, looked_in_folder(d, t, a)); }
-    if k == "mac" { return worked(d, t, a, how_the_mac_is(t)); }
+    if k == "mac" { return worked(d, t, a, if handles(a) == "" { how_the_mac_is(t) } else { handled(d, t, a) }); }
     // with: they said yes to working side by side with an app; the page has the windows moved, then the work goes on in it
     if k == "with" {
         let app = json_str(a, "app", "").trim();
@@ -6478,7 +6528,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     // a put that says what to tell them once it is kept is the whole answer: said at once, with no second model call
     // unless a part of what they asked is left, or the words are not so: then it stays kept and kin goes on
     let words_with = json_str(a, "text", "").trim();
-    if k == "put" and w.ok and words_with != "" and t.unshown == "" and not t.unasked {
+    if ((k == "put" and t.unshown == "") or (k == "mac" and handle_whole(a, w.line))) and w.ok and words_with != "" and not t.unasked {
         let kept_so_far = came_of(t.talk);
         if left_undone(asked_after(t.outcome, said_last(t)), kept_so_far, words_with) >= LEFT_BAR {
             noted(t, "that is done, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");

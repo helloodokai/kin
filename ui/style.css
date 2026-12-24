@@ -314,84 +314,107 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #cog[aria-expanded="true"] { transform: rotate(60deg); color: var(--ink); }
 #cog svg { width: 100%; height: 100%; display: block; }
 #settings {
-  position: fixed; inset: 0; display: grid; background: var(--bg);
+  position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column;
   opacity: 0; pointer-events: none; transition: opacity var(--fade) ease;
 }
 #settings.on { opacity: 1; pointer-events: auto; }
-/* "Built by Odokai": small and quiet in the settings' corner; the mark's arc wears kin's accent */
-#settings .made { position: absolute; right: 18px; bottom: 28px; margin: 0; font-size: 10.5px; letter-spacing: .02em;
-  color: var(--soft); opacity: .6; transition: opacity var(--fade) ease; }
-#settings .made:has(a:hover) { opacity: 1; }
-#settings .made a { color: inherit; text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
-#settings .made svg { width: 10px; height: 10px; overflow: visible; fill: none; stroke-width: 8.57; }
-#settings .made .ink { stroke: currentColor; }
-#settings .made .arc { stroke: var(--accent); }
-/* the settings take the whole window, as an app does: each setting a short group, the groups side by side across
-   the window and one under another when narrow. What you'd change most days comes first; More opens the rest in
-   place, in the same columns. The window scrolls only when they are taller than it */
-#settings dl {
-  margin: 0 auto; width: min(1080px, 100%); padding: clamp(56px, 11vh, 120px) clamp(28px, 6vw, 72px) clamp(64px, 9vh, 112px); box-sizing: border-box; font-size: 15px;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 2.2em clamp(32px, 4vw, 64px); align-content: start; align-items: start;
-}
-#settings .set > dt:first-child { margin-top: 0; }
-#settings .more, #s-more { grid-column: 1 / -1; }
-#settings .more { margin: 0; }
-#s-more { display: none; }
-#settings.more #s-more { display: grid; grid-template-columns: inherit; gap: inherit; animation: more-in var(--fade) ease both; }
-#settings.more .more { display: none; }
-@keyframes more-in { from { opacity: 0; transform: translateY(-4px); } }
-#settings dt { color: var(--soft); font-size: 13px; margin-top: 1.1em; }
-#settings dd { margin: .15em 0 0; overflow-wrap: anywhere; }
-#settings .hint { color: var(--soft); font-size: 13px; margin-top: 2em; }
-.choices { display: flex; flex-wrap: wrap; gap: .3em .9em; margin-top: .3em; }
-#settings button.quiet, .choices button { font: inherit; font-size: 15px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; }
+#settings [hidden] { display: none !important; }
+/* the settings take the whole window: the tabs down the left, and one tab's page beside them. A page has one title, a
+   line on what it is for, and rows: what a thing is on the left, how it is set on the right. Room alone parts them */
+#settings .sheet { display: grid; grid-template-columns: 150px minmax(0, 620px); gap: 0 clamp(32px, 7vw, 96px); justify-content: center; align-content: start;
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: clamp(150px, 20vh, 180px) clamp(28px, 6vw, 72px) 48px; box-sizing: border-box; }
+#settings .tabs { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+#settings .tabs button { position: relative; font: inherit; font-size: 15px; line-height: 20px; color: var(--soft); background: none; border: 0; padding: 6px 0; cursor: pointer; transition: color .3s ease; }
+#settings .tabs button:hover, #settings .tabs button[aria-selected="true"] { color: var(--ink); }
+#settings .tabs button[aria-selected="true"] { font-weight: 600; }
+/* a tab with something kin still needs in it has a small mote beside its name */
+#settings .tabs button.lacks::after { content: ""; position: absolute; right: -12px; top: 14px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+#settings .page { animation: page-in var(--fade) ease both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(4px); } }
+#settings h2 { font-size: 30px; line-height: 36px; font-weight: 300; letter-spacing: -.015em; margin: 0; }
+#settings .lead { font-size: 15px; line-height: 23px; color: var(--soft); margin: 8px 0 0; max-width: 460px; }
+#settings h3 { font-size: 13px; line-height: 18px; font-weight: 400; color: var(--soft); margin: 40px 0 0; }
+#settings .lead + .row { margin-top: 32px; }
+#settings h3 + * { margin-top: 6px; }
+#settings .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 270px); gap: 6px 32px; align-items: center; padding: 13px 0; }
+#settings .what b { display: block; font-size: 16px; line-height: 22px; font-weight: 500; }
+#settings .what span { display: block; font-size: 13px; line-height: 18px; color: var(--soft); margin-top: 1px; overflow-wrap: anywhere; }
+#settings .how { font-size: 15px; justify-self: end; display: flex; justify-content: flex-end; width: 100%; }
+.choices, #settings .acts { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; align-items: baseline; }
+#settings button.quiet, .choices button { font: inherit; font-size: 15px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; transition: color .3s ease; }
 .choices button[aria-pressed="true"] { color: var(--accent); }
-#settings button.do { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 0; margin: .6em 1.2em 0 0; cursor: pointer; }
 #settings button.quiet:hover, .choices button:hover { color: var(--ink); }
-#s-update { margin-left: 1.2em; }
-#s-update.go { color: var(--accent); }
-#settings select, #settings input { font: inherit; font-size: 15px; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--soft); padding: .2em 0; width: 100%; outline: none; }
-/* the model: plain words on the line with a small quiet chevron, no box; the Mac's own menu opens from it */
+#settings button.do, #s-update.go { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+#settings select, #settings input { font: inherit; font-size: 15px; color: var(--ink); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--soft) 45%, transparent);
+  border-radius: 0; padding: 5px 0; width: 100%; box-sizing: border-box; outline: none; transition: border-color var(--fade) ease; }
+/* a menu: plain words on the line with a small quiet chevron, no box; the Mac's own menu opens from it */
 #settings select {
-  -webkit-appearance: none; appearance: none; border-radius: 0; cursor: pointer; padding-right: 1.4em;
-  border-bottom-color: color-mix(in srgb, var(--soft) 45%, transparent); transition: border-color var(--fade) ease;
+  -webkit-appearance: none; appearance: none; cursor: pointer; padding-right: 1.4em; text-overflow: ellipsis;
   background: no-repeat right .1em center / 10px 10px
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.8 5 6.8 8 3.8' fill='none' stroke='%23888' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-#settings select:hover, #settings select:focus-visible { border-bottom-color: var(--ink); }
-/* the providers: each its own mark beside its name, in ink when chosen */
-.providers button { display: inline-flex; align-items: center; gap: .4em; }
-.providers .mark { width: 1.05em; height: 1.05em; flex: none; opacity: .8; }
-.providers button[aria-pressed="true"] .mark { opacity: 1; }
-#s-forget-sure, #settings .note { color: var(--soft); font-size: 13px; }
-#s-keys .row, #s-decide-key .row, #s-provider .row { display: flex; gap: .9em; align-items: baseline; margin-top: .25em; }
-#s-keys .row b, #s-decide-key .row b, #s-provider .row b { font-weight: inherit; min-width: 6.5em; }
-#s-keys .row span, #s-decide-key .row span, #s-provider .row span { color: var(--soft); font-size: 13px; flex: 1; }
-#s-keys input, #s-decide-key input, #s-provider input { margin-top: .2em; }
-#s-provider .row input[type="url"] { flex: 1; margin-top: 0; }
-#s-provider .note:empty { display: none; }
-/* what kin can reach: what it is, then quietly what it may do; Remove sits to the right of its name */
-#s-reach .row { display: grid; grid-template-columns: 1fr auto; column-gap: .9em; margin-top: .55em; }
-#s-reach .row b { font-weight: inherit; }
-#s-reach .row span { grid-column: 1; color: var(--soft); font-size: 13px; }
-#s-reach .row button { grid-column: 2; grid-row: 1; align-self: baseline; }
-#s-forget { display: flex; flex-wrap: wrap; gap: .3em .9em; }
-#settings dl { max-height: 100vh; overflow-y: auto; scrollbar-width: none; }
-.themes { display: flex; gap: .4em; margin-top: .4em; }
+#settings select:hover, #settings select:focus-visible, #settings input:focus { border-bottom-color: var(--ink); }
+#settings button:focus-visible { outline: 1px solid var(--soft); outline-offset: 4px; border-radius: 3px; }
+/* a provider: its mark, its name and what it is for, and on the right how it stands. A press opens it in place, one at
+   a time: its key, and behind that where it answers */
+#settings .provider > button { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 16px; align-items: center; width: 100%; text-align: left;
+  font: inherit; color: var(--ink); background: none; border: 0; padding: 11px 0; cursor: pointer; }
+#settings .provider .mark { width: 18px; height: 18px; opacity: .8; }
+#settings .provider .stands { font-size: 14px; color: var(--soft); transition: color .3s ease; }
+#settings .provider.there .stands { color: var(--accent); }
+#settings .provider.wrong .stands { color: var(--ink); }
+#settings .provider > button:hover .stands { color: var(--ink); }
+#settings .provider .inside { padding: 4px 0 22px 36px; font-size: 15px; animation: page-in var(--fade) ease both; }
+#settings .provider .line { display: flex; gap: 18px; align-items: baseline; }
+#settings .provider .line + .line, #settings .provider .note + .line { margin-top: 12px; }
+#settings .provider .line > :first-child { flex: 1; }
+#settings .provider .ways-in { display: flex; gap: 22px; margin-top: 14px; }
+#settings .note { color: var(--soft); font-size: 13px; line-height: 18px; margin: 8px 0 0; }
+#settings .note:empty { display: none; }
+#settings .note.wrong { color: var(--ink); }
+#s-reach .row { grid-template-columns: minmax(0, 1fr) auto; }
+.themes { display: flex; gap: 6px; }
 .themes button {
-  font: inherit; font-size: 14px; color: var(--soft); background: none; cursor: pointer;
-  border: 0; padding: 4px; width: 30px; height: 30px; opacity: .5; transition: opacity var(--fade) ease, color var(--fade) ease;
+  color: var(--soft); background: none; cursor: pointer; border: 0; padding: 4px; width: 30px; height: 30px; opacity: .5;
+  transition: opacity var(--fade) ease, color var(--fade) ease;
 }
 .themes button svg { width: 100%; height: 100%; display: block; }
 .themes button:hover { opacity: .9; }
 .themes button[aria-pressed="true"] { color: var(--accent); opacity: 1; }
+/* which kin this is, at the top of every tab, and a newer one the moment there is one */
+#settings .pages { position: relative; }
+#settings .version { position: absolute; right: 0; top: -63px; display: flex; gap: 18px; align-items: baseline; font-size: 13px; line-height: 18px; color: var(--soft); }
+#settings .version button { font-size: 13px; }
+/* a newer kin is out: a small mote by the cog until it is here */
+#cog.newer::after { content: ""; position: absolute; right: 0; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+/* "Built by Odokai": small and quiet along the bottom edge; the mark's arc wears kin's accent */
+#settings .made { flex: none; margin: 0; padding: 18px 0 21px; text-align: center; font-size: 13px; line-height: 18px; color: var(--soft); }
+#settings .made a { color: inherit; text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+#settings .made a:hover { color: var(--ink); }
+#settings .made svg { width: 11px; height: 11px; overflow: visible; fill: none; stroke-width: 8.57; }
+#settings .made .ink { stroke: currentColor; }
+#settings .made .arc { stroke: var(--accent); }
+/* narrow: the tabs run along the top, and what a thing is set by goes under it */
+@media (max-width: 760px) {
+  #settings .sheet { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 92px; align-content: start; }
+  #settings .version { position: static; justify-content: space-between; margin-bottom: 24px; }
+  #settings .tabs { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px 22px; }
+  #settings .row { grid-template-columns: minmax(0, 1fr); }
+  #settings .how, .choices, #settings .acts { justify-content: flex-start; justify-self: start; }
+}
 
+/* what kin needs before it can do something, and the way there (setup.vow): on its own it is the answer; under an
+   answer it is quiet */
+.setup p { margin: 0; }
+.setup button { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 0; margin-top: 14px; cursor: pointer; }
+.setup.also { margin-top: 28px; font-size: 15px; line-height: 23px; color: var(--soft); }
+.setup.also button { margin: 0 0 0 .5em; }
+.setup.also p { display: inline; }
 
 /* an ask's way out sits quietly beside its button */
 .ask .foot { display: flex; align-items: baseline; gap: 1.6em; }
 .ask button.later { font: inherit; font-weight: 400; font-size: 14px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; }
 .ask button.later:hover { color: var(--ink); }
-#settings [hidden] { display: none !important; }
 /* while a sign-in waits, the note is how to stop waiting */
 body.signing #note { pointer-events: auto; cursor: pointer; }
 body.signing #note:hover { opacity: 1; }
@@ -940,8 +963,6 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 #stage.caption .say { text-align: center; }
 #stage.behind { opacity: .08; filter: blur(2px); }
 /* a key being pasted: the field takes the room, Save stays on one line beside it */
-#s-provider .paste input, #s-decide-key .paste input, #s-keys .paste input { flex: 1; min-width: 0; }
-#s-provider .paste button, #s-decide-key .paste button, #s-keys .paste button { flex: none; white-space: nowrap; }
 
 /* watching (ADR 0032): while they work elsewhere the room is a little quieter, the thread saying what kin sees them
    doing; it comes back to full as they return */

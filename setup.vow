@@ -1,0 +1,109 @@
+// What kin can do rests on four kinds of model (ADR 0080): the assistant, pictures, quick choices and live. Here is what
+// each still needs, in kin's words, and where in the settings it is put right. Pure: main.vow says which keys there are.
+
+import "model";
+
+// what is missing, in kin's words, and the settings' tab that puts it right; text "" when nothing is
+pub struct Lack { need: str, text: str, tab: str, }
+
+fn nothing(need: str) -> Lack { return Lack { need: need, text: "", tab: "", }; }
+
+// the assistant: a model to think with, whose key is there. chosen is its provider, "" when none was ever chosen
+pub fn assistant_lack(ready: bool, chosen: str) -> Lack uses Alloc
+  example assistant_lack(true, "openai").text == ""
+  example assistant_lack(false, "").text.contains("need a model")
+  example assistant_lack(false, "google").text == "I can't think without my Google key. Add it in Settings, under Providers, or choose another model there."
+  example assistant_lack(false, "").tab == "providers"
+{
+    if ready { return nothing("assistant"); }
+    let text = if chosen == "" { "I need a model to think with before I can help. Add a key in Settings, under Providers, or run a model on this Mac." }
+        else { f"I can't think without my {provider_name(chosen)} key. Add it in Settings, under Providers, or choose another model there." };
+    return Lack { need: "assistant", text: text, tab: "providers", };
+}
+
+// pictures: an image model, Google's or OpenAI's. choice is the settings' (auto, google, openai, off), by who will paint
+pub fn pictures_lack(choice: str, by: str) -> Lack uses Alloc
+  example pictures_lack("auto", "google").text == ""
+  example pictures_lack("off", "").tab == "models"
+  example pictures_lack("auto", "").text.contains("Google or OpenAI key")
+  example pictures_lack("openai", "").text.contains("an OpenAI key")
+{
+    if by != "" { return nothing("pictures"); }
+    if choice == "off" { return Lack { need: "pictures", text: "Making pictures is turned off. Turn it on in Settings, under Models, and ask me again.", tab: "models", }; }
+    let key = if choice == "google" { "a Google key" } else { if choice == "openai" { "an OpenAI key" } else { "a Google or OpenAI key" } };
+    return Lack { need: "pictures", text: f"To make pictures I need {key}. Add one in Settings, under Providers, and ask me again.", tab: "providers", };
+}
+
+// quick choices: a decision model. choice is the one chosen ("main" is the assistant's own model, "" none), ready
+// whether it can be asked
+pub fn quick_lack(choice: str, ready: bool) -> Lack uses Alloc
+  example quick_lack("main", true).text == ""
+  example quick_lack("subq-snap-1.3", true).text == ""
+  example quick_lack("", true).tab == "models"
+  example quick_lack("subq-snap-1.3", false).text.contains("SubQ key")
+  example quick_lack("subq-snap-1.3", false).tab == "providers"
+{
+    if choice != "" and ready { return nothing("quick"); }
+    if choice == "" { return Lack { need: "quick", text: "I have no classification model, so my main one makes the quick choices, more slowly. Choose one in Settings, under Models.", tab: "models", }; }
+    let p = decide_provider(choice);
+    return Lack { need: "quick", text: f"I can't make quick choices without my {provider_name(p)} key, so my main model makes them, more slowly. Add it in Settings, under Providers.", tab: "providers", };
+}
+
+// live: talking out loud, and showing kin things, is OpenAI's alone. elsewhere: OpenAI's address was set to another
+// service, whose key is no use here
+pub fn live_lack(own_key: bool, elsewhere: bool) -> Lack uses Alloc
+  example live_lack(true, false).text == ""
+  example live_lack(false, false).text.contains("OpenAI key")
+  example live_lack(false, true).text.contains("another service")
+{
+    if own_key { return nothing("live"); }
+    let text = if elsewhere { "To talk out loud I need OpenAI itself, and its address is set to another service. Clear the address in Settings, under Providers, and add an OpenAI key." }
+        else { "To talk out loud, or see what you show me, I need an OpenAI key. Add one in Settings, under Providers, then press the mic again." };
+    return Lack { need: "live", text: text, tab: "providers", };
+}
+
+// it as the page shows it: the words, and a way straight to the place that puts it right
+pub fn lack_block(l: Lack) -> str uses Alloc
+  example json_str(lack_block(quick_lack("", true)), "type", "") == "setup"
+  example json_str(lack_block(quick_lack("", true)), "tab", "") == "models"
+{
+    return f"{{\"type\": \"setup\", \"need\": {json_quote(l.need)}, \"text\": {json_quote(l.text)}, \"tab\": {json_quote(l.tab)}}}";
+}
+
+// what kin itself is told it cannot do yet, so it never offers it and can say how to have it
+pub fn lacks_told(lacks: List[Lack]) -> str uses Alloc
+  example lacks_told(list_of([live_lack(true, false)])) == ""
+  example lacks_told(list_of([live_lack(false, false)])).contains("OpenAI key")
+{
+    var lines = list(str);
+    for l in lacks { if l.text != "" { lines.push(f"- {l.need}: {l.text}"); } }
+    if lines.len == 0 { return ""; }
+    return f"What you can't do on this Mac until they set it up. Never offer it. Asked about it, say it in these words:\n{join(lines, "\n")}";
+}
+
+// what an answer ends with: the blocks, and under them whatever it needed and did not have. Work that goes on, a
+// question, or nothing at all is left as it is
+pub fn with_lacks(blocks: str, lacks: List[Lack]) -> str uses Alloc
+  example with_lacks("[]", list_of([quick_lack("", true)])) == "[]"
+  example with_lacks("[{\"type\": \"working\"}]", list_of([quick_lack("", true)])) == "[{\"type\": \"working\"}]"
+  example json_len(with_lacks("[{\"type\": \"say\", \"text\": \"Hi.\"}]", list_of([quick_lack("", true)])), "") == 2
+  example json_len(with_lacks("[{\"type\": \"say\", \"text\": \"Hi.\"}]", list_of([quick_lack("main", true)])), "") == 1
+{
+    if not is_answer(blocks) { return blocks; }
+    var out = blocks[0..blocks.len - 1];
+    for l in lacks { if l.text != "" { out += f", {lack_block(l)}"; } }
+    return f"{out}]";
+}
+
+// whether these blocks are an answer, rather than work going on or something asked of them
+pub fn is_answer(blocks: str) -> bool uses Alloc
+  example is_answer("[{\"type\": \"say\", \"text\": \"Hi.\"}]")
+  example not is_answer("[]")
+  example not is_answer("[{\"type\": \"say\", \"text\": \"One moment.\"}, {\"type\": \"working\"}]")
+  example not is_answer("[{\"type\": \"ask\"}]")
+{
+    let n = json_len(blocks, "");
+    if n == 0 { return false; }
+    let last = json_str(blocks, f"{n - 1}.type", "");
+    return last != "working" and last != "ask" and last != "setup";
+}

@@ -1,4 +1,4 @@
-"""kin's first opening (ADR 0041): on a Mac with no key and no model kin asks for a key; with a good model in Ollama it
+"""kin's first opening (ADR 0041): on a Mac with no key and no model kin says what it needs and where; with a good model in Ollama it
 starts on that. No network and no key: Ollama is a stand-in here, and a HOME of its own hides this Mac's keychain.
 
   python3 tests/first.py
@@ -48,13 +48,11 @@ def check(what, ok, got=""):
 
 d, here, turn = fresh({"models": []})
 b = turn(event="opened")
-check("with nothing here, kin asks for a key", b[0]["type"] == "ask" and b[0].get("key") is True and "I'm kin" in b[0]["title"], b)
+check("with nothing here, kin says it needs a model", b[0]["type"] == "setup" and b[0]["need"] == "assistant" and "I'm kin" in b[0]["text"], b)
 b, _ = whole_turn(d, {"text": "What's the weather tomorrow?", "now": "2026-12-21T09:01", "day": "Monday"})
-check("asked anything first, it asks for the key again", b[-1].get("key") is True, b)
+check("asked anything first, it says so again", b[-1]["type"] == "setup" and b[-1]["need"] == "assistant", b)
 check("and offers nothing it cannot do yet", json.loads(d.call("next", now="2026-12-21T09:01", clear=True)) == [], d.call("next", now="2026-12-21T09:01", clear=True))
-b = json.loads(d.call("start_with", key="hello"))
-check("a key it does not know is asked for again", b[0].get("key") is True and "don't recognise" in b[0]["title"], b)
-check("with no SubQ key, kin's own model decides", json.loads(d.call("settings"))["decide"] == "", d.call("settings"))
+check("with no SubQ key, no decision model is chosen", json.loads(d.call("settings"))["decide"] == "", d.call("settings"))
 
 d, here, turn = fresh(BIG)
 b = turn(event="opened")
@@ -64,7 +62,7 @@ check("the next opening says nothing of it", turn(event="opened") == [], "")
 check("and now has things to offer", len(json.loads(d.call("next", now="2026-12-21T09:01", clear=True))) > 0)
 
 # quick choices go to the decision model chosen for them, whoever's it is
-pick = lambda decide: d.call("set_model", name="ollama:gemma4:12b", thinking="off", decide=decide) in (True, "true")
+pick = lambda decide: d.call("set_decide", decide=decide) in (True, "true")
 chosen = lambda: json.loads(d.call("settings"))["decide"]
 d.call("set_address", provider="ollama", url=here)
 check("a decision model in Ollama can be chosen", pick("ollama:clef-flash") and chosen() == "ollama:clef-flash", chosen())

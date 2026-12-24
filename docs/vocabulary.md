@@ -281,16 +281,18 @@ How each works, where it lives in the code and the words we no longer use for it
 
 | Word | What it is |
 |---|---|
-| **the settings** | the whole window; **More** opens the rest |
-| **first opening** | kin finding or asking for a model |
+| **the settings** | the whole window, one tab at a time: Providers, Models, Appearance, Access, Memory |
+| **provider** | who runs the models kin can use, with a key or on this Mac; Connected once it has answered |
+| **what kin needs** | kin saying it has no model or key for what you asked, and the way straight to where you add one |
+| **first opening** | kin finding a model, or saying it needs one |
 | **switch** | choosing what kin runs on |
 | **This Mac** | running kin on the model up keeps here; no key, and nothing you say leaves |
 | **up** | the program that finds, gets and runs the best model for this Mac, one copy for every app |
-| **decision model** | the model that makes the quick yes-or-no choices |
+| **decision model** | the model that makes the quick yes-or-no choices; Classification in the settings |
 | **what kin can reach** | every ability, sign-in and key, each removable |
 | **kin's colour** | the background you gave it; **swatches** are ones it offers |
 | **ink** | what kin's words, icons and flock are drawn in: near black or near white by itself, or a colour you ask for |
-| **update** | getting the latest kin |
+| **update** | getting the latest kin; kin tells you when there is one |
 | **version** | kin's release number |
 
 ## Building kin

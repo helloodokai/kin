@@ -13,6 +13,8 @@ pub fn model_info(name: str, url: str, extra: str, claude_key: bool) -> ModelInf
   example model_info("glm-4.6", "https://ollama.com/v1/chat/completions", "", false).provider == "Ollama (cloud)"
   example model_info("ollama-cloud:glm-5.3-flash", "", "", false).model == "glm-5.3-flash"
   example model_info("ollama-cloud:glm-5.3-flash", "", "", false).provider == "Ollama (cloud)"
+  example model_info("google:gemini-helium", "", "", false).model == "gemini-helium"
+  example model_info("google:gemini-helium", "", "", false).provider == "Google"
   example model_info("qwen@http://127.0.0.1:1234", "", "", false).endpoint == "http://127.0.0.1:1234"
   example model_info("qwen@http://127.0.0.1:1234", "", "", false).provider == "this Mac"
   example model_info("up/gemma4-26b-q4@http://127.0.0.1:81/v1", "", "", false).model == "gemma4-26b-q4"
@@ -27,6 +29,11 @@ pub fn model_info(name: str, url: str, extra: str, claude_key: bool) -> ModelInf
     }
     if name.starts_with("ollama-cloud:") {
         return ModelInfo { model: name[13..name.len], provider: "Ollama (cloud)", endpoint: ollama_cloud(), thinking: thinking(extra), };
+    }
+    let by = model_provider(name);
+    if by == "google" or by == "subq" {
+        let to = if url == "" { f"{own_address(by)}/chat/completions" } else { url };
+        return ModelInfo { model: name[name.find(":") + 1..name.len], provider: if url == "" { provider_name(by) } else { host_label(url) }, endpoint: to, thinking: thinking(extra), };
     }
     var model = name;
     var claude = false;
@@ -67,10 +74,11 @@ fn thinking(extra: str) -> str
   example thinking("{\"reasoning_effort\":\"none\"}") == "off"
   example thinking("{\"reasoning_effort\":\"high\"}") == "high"
   example thinking("{\"think\":false}") == "off"
+  example thinking("{\"output_config\":{\"effort\":\"high\"}}") == "high"
   example thinking("{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":2000}}") == "on, 2000 tokens"
 {
     if extra == "" { return "model default"; }
-    let effort = json_str(extra, "reasoning_effort", "");
+    let effort = json_str(extra, "reasoning_effort", json_str(extra, "output_config.effort", ""));
     if effort == "none" { return "off"; }
     if effort != "" { return effort; }
     if json_has(extra, "think") { return if json_bool(extra, "think", true) { "on" } else { "off" }; }
@@ -104,13 +112,14 @@ pub fn search_label(choice: str, provider: str, ollama_key: bool, firecrawl_key:
     return "none: add an Ollama key to search the web";
 }
 
-// a model the settings may switch to: up's, whichever it picked for this Mac, or one of four providers' with a name
+// a model the settings may switch to: up's, whichever it picked for this Mac, or one of six providers' with a name
 // after the prefix
 pub fn choosable(name: str) -> bool
   example choosable("openai:gpt-6.2-sol")
   example choosable("anthropic:claude-sonnet-5-5")
   example choosable("ollama:gemma4:12b-mlx")
   example choosable("ollama-cloud:glm-5.3-flash")
+  example choosable("google:gemini-helium")
   example choosable("up:best")
   example not choosable("up:gemma")
   example not choosable("ollama-cloud:")
@@ -120,7 +129,7 @@ pub fn choosable(name: str) -> bool
 {
     if name.contains(" ") or name.contains("\"") or name.contains("'") { return false; }
     if name == "up:best" { return true; }
-    for p in ["openai:", "anthropic:", "ollama:", "ollama-cloud:"] {
+    for p in ["openai:", "anthropic:", "google:", "subq:", "ollama:", "ollama-cloud:"] {
         if name.starts_with(p) and name.len > p.len { return true; }
     }
     return false;
@@ -153,22 +162,26 @@ fn ollama_can(tags: str, i: i64, can: str) -> bool uses Alloc
 }
 
 // what the extra setting becomes for a model and how much it thinks (off, low, medium, high). Anthropic's
-// models are left to their default; a model on this Mac is capped, as a thinking one can run the GPU for minutes.
-// OpenAI's newer models refuse "none" (their least is low, which thinks little or not at all), so off is low there
+// take it as effort, and their older ones not at all; a model on this Mac is capped, as a thinking one can run the GPU for minutes.
+// Some always think (always_thinks): off is low there, which thinks little or not at all
 pub fn thinking_extra(name: str, level: str) -> str uses Alloc
   example thinking_extra("openai:gpt-6.2-sol", "low") == "{\"reasoning_effort\": \"low\"}"
   example thinking_extra("openai:gpt-6.2-sol", "off") == "{\"reasoning_effort\": \"low\"}"
   example thinking_extra("ollama:gemma4:latest", "off") == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
   example thinking_extra("ollama:gemma4:latest", "high") == "{\"reasoning_effort\": \"high\", \"max_tokens\": 6000}"
   example thinking_extra("up:best", "off") == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
-  example thinking_extra("anthropic:claude-sonnet-5-5", "high") == ""
+  example thinking_extra("anthropic:claude-sonnet-5-6", "high") == "{\"output_config\": {\"effort\": \"high\"}}"
+  example thinking_extra("anthropic:claude-sonnet-5-6", "off") == "{\"output_config\": {\"effort\": \"low\"}}"
+  example thinking_extra("anthropic:claude-haiku-4-5-20251001", "high") == ""
   example thinking_extra("ollama-cloud:glm-5.3-flash", "off") == "{\"reasoning_effort\": \"none\"}"
+  example thinking_extra("google:gemini-helium", "off") == "{\"reasoning_effort\": \"low\"}"
   example thinking_extra("openai:gpt-6.2-sol", "lots") == "{\"reasoning_effort\": \"low\"}"
 {
-    if name.starts_with("anthropic:") { return ""; }
+    if thinks_in(name).len == 0 { return ""; }
     var effort = "low";
-    if level == "off" and not name.starts_with("openai:") { effort = "none"; }
+    if level == "off" and not always_thinks(model_provider(name)) { effort = "none"; }
     else if level == "medium" or level == "high" { effort = level; }
+    if model_provider(name) == "anthropic" { return f"{{\"output_config\": {{\"effort\": \"{effort}\"}}}}"; }
     if name.starts_with("ollama:") or name.starts_with("up:") {
         let cap = if effort == "none" { 1500 } else { 6000 };
         return f"{{\"reasoning_effort\": \"{effort}\", \"max_tokens\": {cap}}}";
@@ -176,13 +189,37 @@ pub fn thinking_extra(name: str, level: str) -> str uses Alloc
     return f"{{\"reasoning_effort\": \"{effort}\"}}";
 }
 
+// whether a provider's models refuse to be asked not to think: OpenAI's newer ones, Anthropic's, most of Google's, and SubQ's do
+pub fn always_thinks(provider: str) -> bool
+  example always_thinks("google")
+  example not always_thinks("ollama-cloud")
+{
+    return provider == "openai" or provider == "anthropic" or provider == "google" or provider == "subq";
+}
+
+// how much a model can be asked to think, as the settings offer it: none of these for Anthropic's older models, which
+// take no effort
+pub fn thinks_in(name: str) -> List[str]
+  example thinks_in("anthropic:claude-opus-5-6").len == 3
+  example thinks_in("anthropic:claude-sonnet-4-5-20250929").len == 0
+  example thinks_in("anthropic:claude-opus-4-5-20251101").len == 3
+  example thinks_in("ollama-cloud:glm-5.3")[0] == "off"
+{
+    let p = model_provider(name);
+    if p == "anthropic" {
+        for old in ["claude-3", "haiku-4", "sonnet-4-5", "sonnet-4-2", "sonnet-4-0", "opus-4-1", "opus-4-2", "opus-4-0"] { if name.contains(old) { return list(str); } }
+    }
+    return if always_thinks(p) { list_of(["low", "medium", "high"]) } else { list_of(["off", "low", "medium", "high"]) };
+}
+
 // how much a model thinks, from its extra setting, as the settings' choice (off, low, medium, high)
 pub fn thinking_level(extra: str) -> str
   example thinking_level("{\"reasoning_effort\": \"none\"}") == "off"
   example thinking_level("{\"reasoning_effort\": \"high\"}") == "high"
+  example thinking_level("{\"output_config\": {\"effort\": \"medium\"}}") == "medium"
   example thinking_level("") == "low"
 {
-    let e = json_str(extra, "reasoning_effort", "low");
+    let e = json_str(extra, "reasoning_effort", json_str(extra, "output_config.effort", "low"));
     if e == "none" { return "off"; }
     if e == "medium" or e == "high" { return e; }
     return "low";
@@ -202,7 +239,9 @@ pub fn model_settings(chosen: str, extra: str, at: str) -> ModelSettings uses Al
   example model_settings("openai:gpt-6.2-sol", "", "https://llm.example.org/v1").embed == "ollama:nomic-embed-text"
   example model_settings("openai:gpt-6.2-sol", "", "").embed == ""
   example model_settings("anthropic:claude-sonnet-5-5", "", "https://proxy.example.org/v1").url == "https://proxy.example.org/v1/messages"
-  example model_settings("anthropic:claude-sonnet-5-5", "", "").extra == ""
+  example model_settings("anthropic:claude-sonnet-5-6", "", "").extra == "{\"output_config\": {\"effort\": \"low\"}}"
+  example model_settings("google:gemini-helium", "{\"reasoning_effort\": \"none\"}", "").extra == "{\"reasoning_effort\": \"low\"}"
+  example model_settings("subq:subq-savant-1.4", "", "https://proxy.example.org/v1").url == "https://proxy.example.org/v1/chat/completions"
   example model_settings("up:best", "", "").extra == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
   example model_settings("up:best", "", "").embed == ""
   example model_settings("ollama:gemma4", "", "http://10.0.0.2:11434").ollama_host == "http://10.0.0.2:11434"
@@ -215,11 +254,11 @@ pub fn model_settings(chosen: str, extra: str, at: str) -> ModelSettings uses Al
     let p = model_provider(model);
     var x = extra;
     if x == "" {
-        x = if p == "anthropic" { "" } else if p == "ollama" or p == "up" { "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}" } else { "{\"reasoning_effort\": \"low\"}" };
+        x = thinking_extra(model, if p == "ollama" or p == "up" { "off" } else { "low" });
     }
-    // OpenAI's newer models refuse none: a choice of off saved before kin knew that thinks at low instead
-    if p == "openai" and x.find("\"none\"") >= 0 { x = "{\"reasoning_effort\": \"low\"}"; }
-    let url = if at == "" { "" } else if p == "openai" { f"{at}/chat/completions" } else if p == "anthropic" { f"{at}/messages" } else { "" };
+    // a choice of off saved for another model thinks at low instead
+    if always_thinks(p) and x.find("\"none\"") >= 0 { x = thinking_extra(model, "low"); }
+    let url = if at == "" { "" } else if p == "openai" or p == "google" or p == "subq" { f"{at}/chat/completions" } else if p == "anthropic" { f"{at}/messages" } else { "" };
     let local = p == "ollama" or p == "ollama-cloud" or (p == "openai" and at != "" and not at.starts_with("https://api.openai.com"));
     return ModelSettings { model: model, url: url, extra: x,
         embed: if local { "ollama:nomic-embed-text" } else { "" },
@@ -238,6 +277,35 @@ pub fn openai_models(body: str) -> List[str] uses Alloc
             if id.contains(no) { chat = false; }
         }
         if chat { out.push(json_quote(id)); }
+    }
+    return out;
+}
+
+// Google's chat models from its list, as quoted JSON strings: Gemini and Gemma, by their own names, without those that
+// only draw, listen, speak, embed or decide
+pub fn google_models(body: str) -> List[str] uses Alloc
+  example google_models("{\"data\": [{\"id\": \"models/gemini-helium\"}, {\"id\": \"models/gemini-3.1-flash-image\"}, {\"id\": \"models/gemini-4-live\"}, {\"id\": \"models/lyria-4\"}]}").len == 1
+{
+    var out = list(str);
+    for i in 0..json_len(body, "data") {
+        let id = json_str(body, f"data.{i}.id", "").replace("models/", "");
+        var chat = id.starts_with("gemini-") or id.starts_with("gemma-");
+        for no in ["image", "banana", "live", "tts", "audio", "transcribe", "embedding", "decision", "robotics", "omni", "computer-use", "customtools"] {
+            if id.contains(no) { chat = false; }
+        }
+        if chat { out.push(json_quote(id)); }
+    }
+    return out;
+}
+
+// SubQ's chat models from its list, as quoted JSON strings; its Snap ones only decide
+pub fn subq_models(body: str) -> List[str] uses Alloc
+  example subq_models("{\"data\": [{\"id\": \"subq-savant-1.4\"}, {\"id\": \"subq-snap-1.3\"}]}").len == 1
+{
+    var out = list(str);
+    for i in 0..json_len(body, "data") {
+        let id = json_str(body, f"data.{i}.id", "");
+        if id != "" and not id.contains("snap") { out.push(json_quote(id)); }
     }
     return out;
 }
@@ -270,18 +338,19 @@ pub fn decide_provider(decide: str) -> str
 }
 
 // the models that may make the quick choices: SubQ's, TypeSafe's, a decision model in Ollama here or in its cloud,
-// or "" for kin's own chat model
+// or "main" for the model kin thinks with; "" is none chosen
 pub fn decide_model_ok(name: str) -> bool
   example decide_model_ok("subq-snap-1.3")
   example decide_model_ok("jev-latest")
   example decide_model_ok("ollama:clef-flash")
   example decide_model_ok("ollama-cloud:clef:27b")
   example decide_model_ok("")
+  example decide_model_ok("main")
   example not decide_model_ok("gpt x")
   example not decide_model_ok("openai:gpt-6.2-sol")
   example not decide_model_ok("ollama:x@http://elsewhere")
 {
-    if name == "" or name == "subq-snap-1.3" or name == "jev-latest" { return true; }
+    if name == "" or name == "main" or name == "subq-snap-1.3" or name == "jev-latest" { return true; }
     let p = decide_provider(name);
     return (p == "ollama" or p == "ollama-cloud") and choosable(name) and not name.contains("@");
 }
@@ -296,14 +365,17 @@ pub fn decide_key(provider: str) -> str
     return if provider == "ollama" { "" } else { provider };
 }
 
-// the decision model until the person chooses one: SubQ's with its key, else Ollama's cloud's with that, else kin's own
-pub fn decide_first(subq: bool, cloud: bool) -> str
-  example decide_first(true, true) == "subq-snap-1.3"
-  example decide_first(false, true) == "ollama-cloud:clef:27b"
-  example decide_first(false, false) == ""
+// the decision model until the person chooses one: SubQ's with its key, else Ollama's cloud's with that. A kin that
+// thinks on this Mac alone (here) decides with that model too, as no key is asked of someone who chose none; else ""
+pub fn decide_first(subq: bool, cloud: bool, here: bool) -> str
+  example decide_first(true, true, true) == "subq-snap-1.3"
+  example decide_first(false, true, false) == "ollama-cloud:clef:27b"
+  example decide_first(false, false, true) == "main"
+  example decide_first(false, false, false) == ""
 {
     if subq { return "subq-snap-1.3"; }
-    return if cloud { "ollama-cloud:clef:27b" } else { "" };
+    if cloud { return "ollama-cloud:clef:27b"; }
+    return if here { "main" } else { "" };
 }
 
 // the decision model as the runtime takes it: one in Ollama is asked at that Ollama's address (`at`)
@@ -312,7 +384,9 @@ pub fn decide_setting(decide: str, at: str) -> str uses Alloc
   example decide_setting("ollama:clef-flash", "http://127.0.0.1:11434") == "clef-flash@http://127.0.0.1:11434/v1/systemone"
   example decide_setting("ollama-cloud:clef:27b", "https://ollama.com/v1") == "clef:27b@https://ollama.com/v1/systemone"
   example decide_setting("", "") == ""
+  example decide_setting("main", "") == ""
 {
+    if decide == "main" { return ""; }
     if not decide.starts_with("ollama") { return decide; }
     let base = if at.ends_with("/v1") { at } else { f"{at}/v1" };
     return f"{decide[decide.find(":") + 1..decide.len]}@{base}/systemone";
@@ -320,28 +394,17 @@ pub fn decide_setting(decide: str, at: str) -> str uses Alloc
 
 // ---- the first opening (ADR 0041): kin finds itself a model ----
 
-// whose key this is, by its shape: a model provider, or "" for one kin does not know
-pub fn key_owner(key: str) -> str
-  example key_owner("sk-ant-api03-abc") == "anthropic"
-  example key_owner("sk-proj-abc") == "openai"
-  example key_owner("0123456789abcdef0123456789abcdef.Ab_cdEfGhIjKlMnOpQrStUvW") == "ollama-cloud"
-  example key_owner("hello") == ""
-  example key_owner("") == ""
-{
-    if key.starts_with("sk-ant-") { return "anthropic"; }
-    if key.starts_with("sk-") { return "openai"; }
-    if re_test(key, "^[0-9a-f]{32}\\.[A-Za-z0-9_-]{8,}$") { return "ollama-cloud"; }
-    return "";
-}
-
 // the model kin starts on with a provider's key
 pub fn first_model(provider: str) -> str
-  example first_model("anthropic") == "anthropic:claude-sonnet-5-5"
+  example first_model("anthropic") == "anthropic:claude-sonnet-5-6"
   example first_model("ollama-cloud") == "ollama-cloud:glm-5.3-flash"
+  example first_model("google") == "google:gemini-helium"
   example first_model("openai") == "openai:gpt-6.2-sol"
 {
-    if provider == "anthropic" { return "anthropic:claude-sonnet-5-5"; }
+    if provider == "anthropic" { return "anthropic:claude-sonnet-5-6"; }
     if provider == "ollama-cloud" { return "ollama-cloud:glm-5.3-flash"; }
+    if provider == "google" { return "google:gemini-helium"; }
+    if provider == "subq" { return "subq:subq-savant-1.4"; }
     return "openai:gpt-6.2-sol";
 }
 
@@ -364,31 +427,38 @@ pub fn biggest_local(tags: str) -> str uses Alloc
     return best;
 }
 
-// why a provider would not answer with a key just given, in words to act on, or "" when it answered
-pub fn key_trouble(provider: str, status: i64, body: str) -> str uses Alloc
-  example key_trouble("openai", 200, "{}") == ""
-  example key_trouble("openai", 401, "{}") == "OpenAI didn't take that key. Check it was copied whole."
-  example key_trouble("openai", 429, "{\"error\": {\"code\": \"insufficient_quota\"}}") == "That key is right, but its OpenAI account has no credit. Add some there, then paste it again."
-  example key_trouble("anthropic", 400, "{\"error\": {\"message\": \"Your credit balance is too low\"}}") == "That key is right, but its Anthropic account has no credit. Add some there, then paste it again."
-  example key_trouble("anthropic", 0, "") == "I couldn't reach Anthropic. Check this Mac is online, then try again."
-  example key_trouble("ollama-cloud", 500, "") == "Ollama cloud isn't answering just now (500). Try again in a moment."
+// how a provider stands once its key was tried: in a word or two for the settings' list, and what is wrong in words to act
+// on ("" when it answered). A wrong key is told apart from a right one that can't be used just now: only the wrong one is
+// not kept
+pub struct Standing { word: str, trouble: str, refused: bool, }
+
+pub fn standing(provider: str, status: i64, body: str) -> Standing uses Alloc
+  example standing("openai", 200, "{}").word == "Connected"
+  example standing("openai", 200, "{}").trouble == ""
+  example standing("subq", 422, "").word == "Connected"
+  example standing("openai", 401, "{}").trouble == "OpenAI didn't take the key. Check it was copied whole."
+  example standing("google", 400, "[{\"error\": {\"message\": \"Please pass a valid API key\"}}]").refused
+  example not standing("openai", 429, "{\"error\": {\"code\": \"insufficient_quota\"}}").refused
+  example standing("anthropic", 400, "{\"error\": {\"message\": \"Your credit balance is too low\"}}").word == "No credit"
+  example standing("anthropic", 0, "").trouble == "I couldn't reach Anthropic to try the key."
+  example standing("ollama-cloud", 500, "").word == "Not answering"
 {
     let who = provider_name(provider);
-    if status >= 200 and status < 300 { return ""; }
-    if status <= 0 { return f"I couldn't reach {who}. Check this Mac is online, then try again."; }
-    if status == 402 or body.contains("insufficient_quota") or body.contains("credit balance") { return f"That key is right, but its {who} account has no credit. Add some there, then paste it again."; }
-    if status == 401 or status == 403 { return f"{who} didn't take that key. Check it was copied whole."; }
-    return f"{who} isn't answering just now ({status}). Try again in a moment.";
+    if key_refused(status, body) { return Standing { word: "Key refused", trouble: f"{who} didn't take the key. Check it was copied whole.", refused: true, }; }
+    if status <= 0 { return Standing { word: "Not answering", trouble: f"I couldn't reach {who} to try the key.", refused: false, }; }
+    if status == 402 or body.contains("insufficient_quota") or body.contains("credit balance") { return Standing { word: "No credit", trouble: f"The key is right, but its {who} account has no credit. Add some there.", refused: false, }; }
+    if status == 429 or status >= 500 { return Standing { word: "Not answering", trouble: f"{who} isn't answering just now ({status}).", refused: false, }; }
+    return Standing { word: "Connected", trouble: "", refused: false, };
 }
 
-// kin asking for the one thing it needs to begin: a key, whoever's it is. `said` comes first
-pub fn key_ask(said: str) -> str uses Alloc
-  example json_str(key_ask("Hello."), "type", "") == "ask"
-  example json_str(key_ask("Hello."), "fields.0.kind", "") == "secret"
-  example json_bool(key_ask("Hello."), "key", false)
+// whether a provider said the key itself is wrong
+fn key_refused(status: i64, body: str) -> bool
+  example key_refused(401, "")
+  example key_refused(400, "Please pass a valid API key")
+  example not key_refused(400, "messages: field required")
+  example not key_refused(200, "")
 {
-    let how = "To think, I need a key from [Ollama](https://ollama.com/settings/keys), [OpenAI](https://platform.openai.com/api-keys) or [Anthropic](https://platform.claude.com/settings/keys). Paste one here and I'll work out whose it is. It stays in this Mac's keychain.";
-    return f"{{\"type\": \"ask\", \"key\": true, \"title\": {json_quote(f"{said} {how}".trim())}, \"fields\": [{{\"name\": \"key\", \"label\": \"Key\", \"kind\": \"secret\"}}], \"submit\": \"Begin\"}}";
+    return status == 401 or status == 403 or (status == 400 and body.to_lower().contains("valid api key"));
 }
 
 // the web search choices the settings offer
@@ -511,12 +581,16 @@ pub fn model_provider(name: str) -> str
   example model_provider("ollama:gemma4") == "ollama"
   example model_provider("ollama-cloud:glm-5.3-flash") == "ollama-cloud"
   example model_provider("openai:gpt-6.2-sol") == "openai"
+  example model_provider("google:gemini-helium") == "google"
+  example model_provider("subq:subq-savant-1.4") == "subq"
   example model_provider("up:best") == "up"
   example model_provider("up/gemma4-26b-q4@http://127.0.0.1:81/v1") == "up"
   example model_provider("") == "openai"
 {
     if name.starts_with("up:") or name.starts_with("up/") { return "up"; }
     if name.starts_with("anthropic:") or name.starts_with("claude") { return "anthropic"; }
+    if name.starts_with("google:") { return "google"; }
+    if name.starts_with("subq:") { return "subq"; }
     if name.starts_with("ollama-cloud:") { return "ollama-cloud"; }
     if name.starts_with("ollama:") { return "ollama"; }
     return "openai";
@@ -529,11 +603,16 @@ pub fn provider_name(provider: str) -> str
   example provider_name("anthropic") == "Anthropic"
   example provider_name("up") == "The model on this Mac"
   example provider_name("openai") == "OpenAI"
+  example provider_name("subq") == "SubQ"
 {
     if provider == "up" { return "The model on this Mac"; }
     if provider == "ollama-cloud" { return "Ollama cloud"; }
     if provider == "ollama" { return "Ollama"; }
     if provider == "anthropic" { return "Anthropic"; }
+    if provider == "google" { return "Google"; }
+    if provider == "subq" { return "SubQ"; }
+    if provider == "typesafe" { return "TypeSafe"; }
+    if provider == "firecrawl" { return "Firecrawl"; }
     return "OpenAI";
 }
 
@@ -544,10 +623,14 @@ pub fn own_address(provider: str) -> str
   example own_address("anthropic") == "https://api.anthropic.com/v1"
   example own_address("ollama") == "http://127.0.0.1:11434"
   example own_address("ollama-cloud") == "https://ollama.com/v1"
-  example own_address("subq") == ""
+  example own_address("google") == "https://generativelanguage.googleapis.com/v1beta/openai"
+  example own_address("subq") == "https://api.subq.ai/v1"
+  example own_address("typesafe") == ""
 {
     if provider == "openai" { return "https://api.openai.com/v1"; }
     if provider == "anthropic" { return "https://api.anthropic.com/v1"; }
+    if provider == "google" { return "https://generativelanguage.googleapis.com/v1beta/openai"; }
+    if provider == "subq" { return "https://api.subq.ai/v1"; }
     if provider == "ollama" { return "http://127.0.0.1:11434"; }
     if provider == "ollama-cloud" { return "https://ollama.com/v1"; }
     return "";

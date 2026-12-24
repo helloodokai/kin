@@ -38,6 +38,7 @@ import "watch";
 import "observe";
 import "think";
 import "settle";
+import "setup";
 import "browser";
 import "spelling";
 import "folders";
@@ -1812,6 +1813,15 @@ pub fn check_update() -> str uses Net("api.github.com"), Alloc {
     return f"{{\"current\": {json_quote(version())}, \"latest\": {json_quote(tag)}, \"newer\": {newer}, \"error\": {json_quote(error)}}}";
 }
 
+// a newer kin is out, told by the Mac when they are not looking at kin; never in their quiet hours
+pub fn say_newer(latest: str) -> bool uses Db, Clock, Notify {
+    if not is_newer(version(), latest) { return false; }
+    let d = open();
+    let quiet = quiet_now(d);
+    db_close(d);
+    return not quiet and notify("kin", f"kin {clip(latest, 20)} is out. Open Settings to update.");
+}
+
 // the person chose to update: the wish is left in update/ for grow.sh, beside kin, which runs the installer
 // (kin itself never runs a program). It fetches the latest release, puts it in place of this kin, keeping
 // everything kin knows, and opens it again
@@ -1853,7 +1863,41 @@ fn settings_in(d: i64) -> str uses Model, Secret, Db {
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
     let paints = paint_choice(d);
-    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}, \"google\": {has_secret("GEMINI_API_KEY")}}}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"thinks\": {thinks_json(model_setting("model"))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}, \"google\": {has_secret("GEMINI_API_KEY")}}}, \"needs\": {needs_json(d)}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+}
+
+// what each of the four things kin rests on still needs (setup.vow)
+fn lack_of(d: i64, need: str) -> Lack uses Model, Secret, Db(read), Alloc {
+    if need == "assistant" { return assistant_lack(has_mind() or up_on(d), if latest_doc(d, "model") == "" { "" } else { model_provider(model_setting("model")) }); }
+    if need == "pictures" { return pictures_lack(paint_choice(d), paints_by(d)); }
+    if need == "live" { return live_lack(openai_own(d), has_secret("OPENAI_API_KEY") and not openai_own(d)); }
+    // one given to the runtime by hand (a test, the bench) is one
+    let choice = if model_setting("decide_model") != "" { "main" } else { decide_choice(d) };
+    return quick_lack(choice, decide_ready(decide_provider(choice)));
+}
+
+fn thinks_json(model: str) -> str uses Alloc {
+    var out = list(str);
+    for level in thinks_in(model) { out.push(json_quote(level)); }
+    return f"[{join(out, ", ")}]";
+}
+
+fn needs_json(d: i64) -> str uses Model, Secret, Db(read), Alloc {
+    var out = list(str);
+    for need in ["assistant", "pictures", "quick", "live"] { out.push(f"{json_quote(need)}: {lack_block(lack_of(d, need))}"); }
+    return f"{{{join(out, ", ")}}}";
+}
+
+// an answer, with what it needed and did not have said under it, once
+fn with_unmet(d: i64, out: str) -> str uses Model, Secret, Db, Alloc {
+    if not is_answer(out) { return out; }
+    let state = json_str(latest_doc(d, "state"), "body", "{}");
+    let unmet = lines_at(state, "unmet");
+    if unmet.len == 0 { return out; }
+    put_state(d, set_field(state, "unmet", "[]"));
+    var lacks = list(Lack);
+    for need in unmet { lacks.push(lack_of(d, need)); }
+    return with_lacks(out, lacks);
 }
 
 fn mac_json(d: i64) -> str uses Db(read), Alloc {
@@ -1948,7 +1992,7 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Secret, Alloc {
     let gone = if by == "ollama" and host_label(address_at(d, by)) != "this Mac" { keychain_delete("VOW_DECIDE_KEY") } else { false };
     give("decide_model", "VOW_DECIDE_MODEL", if decide_ready(by) { decide_setting(decide, address_at(d, by)) } else { "" });
     let embed = embed_choice(d);
-    give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, if up_on(d) { up_embed(up) } else { s.embed }));
+    give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, if up_on(d) { up_embed(up) } else if s.embed == "" and not openai_own(d) { "ollama:nomic-embed-text" } else { s.embed }));
     give("ollama_host", "OLLAMA_HOST", s.ollama_host);
     give("ollama_cloud_url", "OLLAMA_CLOUD_URL", address_of(d, "ollama-cloud"));
     // the first call to the model on this Mac reads all of kin's own words, half a minute's work on a busy one
@@ -2046,19 +2090,18 @@ pub fn get_here() -> bool uses Fs(read, "up"), Fs(write, "up"), Db, Env, Model, 
     if not file_exists("up/here") { return false; }
     up_does("install --yes");
     let d = open();
-    let ok = set_model_in(d, "up:best", "off", decide_choice(d));
+    let ok = set_model_in(d, "up:best", "off");
     use_settings(d);
     db_close(d);
     return ok;
 }
 
-// the question a key would answer, for someone who would rather give one
-pub fn key_instead() -> str { return f"[{key_ask("")}]"; }
-
-// what kin asks for when it has no model: one on this Mac when a good one runs here, else a key
-fn mind_ask(said: str) -> str uses Clock, Fs(read, "up"), Fs(write, "up"), Alloc {
+// what kin says when it has no model: it offers one for this Mac when a good one runs here, else says where to add a key
+fn mind_ask(d: i64, said: str) -> str uses Clock, Fs(read, "up"), Fs(write, "up"), Model, Secret, Db(read), Alloc {
     let plan = up_said("plan");
-    return if up_no(plan) == "" { up_ask(said, plan) } else { key_ask(said) };
+    if up_no(plan) == "" { return up_ask(said, plan); }
+    let lack = lack_of(d, "assistant");
+    return set_field(lack_block(lack), "text", json_quote(f"{said} {lack.text}".trim()));
 }
 
 // whether a decision model has the key it needs; without it every quick choice would fail first, so kin's own model
@@ -2070,8 +2113,8 @@ fn decide_ready(provider: str) -> bool uses Secret {
 
 // the decision model the person chose; before they choose, the best one kin has a key for
 fn decide_choice(d: i64) -> str uses Db(read), Secret, Alloc {
-    let chosen = json_str(latest_doc(d, "decide"), "body", "-");
-    return if chosen != "-" and decide_model_ok(chosen) { chosen } else { decide_first(has_secret("SUBQ_API_KEY"), has_secret("VOW_DECIDE_KEY")) };
+    let chosen = json_str(latest_doc(d, "decide"), "body", "");
+    return if chosen != "" and decide_model_ok(chosen) { chosen } else { decide_first(has_secret("SUBQ_API_KEY"), has_secret("VOW_DECIDE_KEY"), latest_doc(d, "model") != "" and model_key(model_provider(json_str(latest_doc(d, "model"), "body", ""))) == "") };
 }
 
 // where a provider answers: the address set for it, else its own
@@ -2119,7 +2162,7 @@ fn has_mind() -> bool uses Model, Secret, Alloc {
 // ever when the person has chosen none. Gives what kin says about it, or "" when there was none to find
 fn find_mind(d: i64) -> str uses Net, Model, Secret, Db, Env, Clock, Fs(read, "up"), Fs(write, "up") {
     if latest_doc(d, "model") != "" { return ""; }
-    for p in ["anthropic", "ollama-cloud"] {
+    for p in ["anthropic", "google", "ollama-cloud", "subq"] {
         if not has_secret(key_name(model_key(p))) { continue; }
         put_doc(d, "model", first_model(p));
         use_settings(d);
@@ -2147,42 +2190,40 @@ fn up_size(status: str) -> i64 uses Net, Alloc {
     return json_i64(http_get(f"{json_str(status, "base_url", "")}/models"), "data.0.meta.size", 0);
 }
 
-// the smallest question there is, to see a key just given works and its account can pay
-fn tried(p: str) -> str uses Net, Secret, Alloc {
+// a key just typed in, tried under a name of its own (n) before it takes the place of the one that works: the smallest
+// question there is of a model, which also shows whether its account can pay, and an empty one of the others, which
+// only look at the key. Gives what is wrong, or ""
+fn tried(p: str, n: str) -> Standing uses Net, Secret, Alloc {
     let model = first_model(p);
     let name = json_quote(model[model.find(":") + 1..model.len]);
     let ask = "\"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]";
-    if p == "anthropic" {
-        let r = http_request("POST", "https://api.anthropic.com/v1/messages", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01", "Content-Type: application/json"]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}");
-        return key_trouble(p, r.status, r.body);
-    }
-    if p == "openai" {
-        let r = http_request("POST", "https://api.openai.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]), f"{{\"model\": {name}, \"max_completion_tokens\": 16, {ask}}}");
-        return key_trouble(p, r.status, r.body);
-    }
-    let r = http_request("POST", "https://ollama.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret("OLLAMA_API_KEY", "ollama.com")}", "Content-Type: application/json"]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}");
-    return key_trouble(p, r.status, r.body);
+    let form = "Content-Type: application/json";
+    let r = if p == "anthropic" { http_request("POST", "https://api.anthropic.com/v1/messages", list_of([f"x-api-key: {secret(n, "api.anthropic.com")}", "anthropic-version: 2023-06-01", form]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}") }
+        else if p == "openai" { http_request("POST", "https://api.openai.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret(n, "api.openai.com")}", form]), f"{{\"model\": {name}, \"max_completion_tokens\": 16, {ask}}}") }
+        else if p == "google" { http_request("POST", f"{own_address(p)}/chat/completions", list_of([f"Authorization: Bearer {secret(n, "generativelanguage.googleapis.com")}", form]), f"{{\"model\": {name}, \"max_tokens\": 16, {ask}}}") }
+        else if p == "ollama-cloud" { http_request("POST", "https://ollama.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret(n, "ollama.com")}", form]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}") }
+        else if p == "subq" { http_request("POST", "https://api.subq.ai/v1/systemone", list_of([f"Authorization: Bearer {secret(n, "api.subq.ai")}", form]), "{}") }
+        else if p == "typesafe" { http_request("POST", "https://api.typesafe.ai/v1/systemone", list_of([f"Authorization: Bearer {secret(n, "api.typesafe.ai")}", form]), "{}") }
+        else { http_request("GET", "https://api.firecrawl.dev/v1/team/credit-usage", list_of([f"Authorization: Bearer {secret(n, "api.firecrawl.dev")}"]), "") };
+    return standing(p, r.status, r.body);
 }
 
-// the key kin asked for (key_ask): kept once its provider has answered with it, and kin starts on that provider's
-// model. Gives the blocks to show: ready, or the same question again with what went wrong
-pub fn start_with(key: str) -> str uses Net, Secret, Db, Env, Model {
-    let k = key.trim();
-    let p = key_owner(k);
-    if p == "" { return f"[{key_ask("I don't recognise that one.")}]"; }
-    let n = key_name(model_key(p));
-    if not keychain_set(n, k) { return f"[{key_ask("I couldn't put that in the keychain.")}]"; }
-    let trouble = tried(p);
-    if trouble != "" {
-        let gone = keychain_delete(n);
-        return f"[{key_ask(trouble)}]";
-    }
-    if p == "ollama-cloud" { let ok = keychain_set("VOW_DECIDE_KEY", k); }
+fn standing_json(kept: bool, s: Standing) -> str uses Alloc {
+    return f"{{\"kept\": {if kept { "true" } else { "false" }}, \"short\": {json_quote(s.word)}, \"said\": {json_quote(s.trouble)}}}";
+}
+
+// a provider's key at an address of their own is that service's, and only its own calls can tell
+fn untried() -> Standing { return Standing { word: "Key saved", trouble: "", refused: false, }; }
+
+// whether a provider whose key is kept answers with it now, for the settings: asked as they open
+pub fn check_key(provider: str) -> str uses Net, Secret, Db {
+    let n = key_name(provider);
+    if n == "" or not has_secret(n) { return standing_json(false, Standing { word: "", trouble: "", refused: false, }); }
+    let p = if provider == "ollama" { "ollama-cloud" } else { provider };
     let d = open();
-    put_doc(d, "model", first_model(p));
-    use_settings(d);
+    let elsewhere = address_of(d, p) != "";
     db_close(d);
-    return f"[{say_block(f"Thank you. I'm thinking with {provider_name(p)} now; the cog changes it. What can I do for you?")}]";
+    return standing_json(true, if elsewhere { untried() } else { tried(p, n) });
 }
 
 // what kin says when its model gave no answer, from what the settings chose
@@ -2203,7 +2244,7 @@ fn address_of(d: i64, provider: str) -> str uses Db(read), Alloc {
 // each model provider's address for the settings: the one set ("" for none) and its own
 fn addresses_json(d: i64) -> str uses Db(read), Alloc {
     var out = list(str);
-    for p in ["openai", "anthropic", "ollama", "ollama-cloud"] {
+    for p in ["openai", "anthropic", "google", "subq", "ollama", "ollama-cloud"] {
         out.push(f"{json_quote(p)}: {{\"url\": {json_quote(address_of(d, p))}, \"own\": {json_quote(own_address(p))}}}");
     }
     return f"{{{join(out, ", ")}}}";
@@ -2244,15 +2285,17 @@ pub fn their_screen() -> str uses Screen, Alloc {
     return f"{{\"app\": {json_quote(app)}, \"picture\": {json_quote(base64_encode(screen_shot(app, 1440)))}}}";
 }
 
-// the models each provider offers: Ollama's from this Mac, its cloud's from ollama.com's public list, OpenAI's and
-// Anthropic's from their own lists when their key is kept (each key goes only to its own host)
-pub fn models() -> str uses Net, Secret, Db {
-    let tags = http_get("http://127.0.0.1:11434/api/tags");
-    let cloud = http_get("https://ollama.com/api/tags");
+// the models each provider that is there offers: Ollama's from this Mac, its cloud's, OpenAI's, Anthropic's,
+// Google's and SubQ's when their key is kept (each key goes only to its own host)
+pub fn models() -> str uses Net, Model, Secret, Db {
+    let cloud = if has_secret("OLLAMA_API_KEY") { http_get("https://ollama.com/api/tags") } else { "" };
     var oa = list(str);
     let d = open();
     let own = openai_own(d);
+    let at = address_of(d, "ollama");
     db_close(d);
+    let host = if at != "" { at } else if model_setting("ollama_host") != "" { model_setting("ollama_host") } else { own_address("ollama") };
+    let tags = http_get(f"{host}/api/tags");
     if own {
         let r = http_request("GET", "https://api.openai.com/v1/models", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}"]), "");
         oa = openai_models(r.body);
@@ -2262,14 +2305,23 @@ pub fn models() -> str uses Net, Secret, Db {
         let r = http_request("GET", "https://api.anthropic.com/v1/models?limit=100", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01"]), "");
         an = anthropic_models(r.body);
     }
-    return f"{{\"ollama\": [{join(ollama_models(tags, "completion"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "completion"), ", ")}], \"openai\": [{join(oa, ", ")}], \"anthropic\": [{join(an, ", ")}], \"decide\": {{\"ollama\": [{join(ollama_models(tags, "decision"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "decision"), ", ")}]}}}}";
+    var go = list(str);
+    if has_secret("GEMINI_API_KEY") {
+        let r = http_request("GET", "https://generativelanguage.googleapis.com/v1beta/openai/models", list_of([f"Authorization: Bearer {secret("GEMINI_API_KEY", "generativelanguage.googleapis.com")}"]), "");
+        go = google_models(r.body);
+    }
+    var sq = list(str);
+    if has_secret("SUBQ_API_KEY") {
+        let r = http_request("GET", "https://api.subq.ai/v1/models", list_of([f"Authorization: Bearer {secret("SUBQ_API_KEY", "api.subq.ai")}"]), "");
+        sq = subq_models(r.body);
+    }
+    return f"{{\"google\": [{join(go, ", ")}], \"subq\": [{join(sq, ", ")}], \"ollama\": [{join(ollama_models(tags, "completion"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "completion"), ", ")}], \"openai\": [{join(oa, ", ")}], \"anthropic\": [{join(an, ", ")}], \"decide\": {{\"ollama\": [{join(ollama_models(tags, "decision"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "decision"), ", ")}]}}}}";
 }
 
-// the model, how much it thinks, and the model for classify and decide, used from the next call on; false if any
-// is not one the settings offer
-pub fn set_model(name: str, thinking: str, decide: str) -> bool uses Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
+// the model and how much it thinks, used from the next call on; false if it is not one the settings offer
+pub fn set_model(name: str, thinking: str) -> bool uses Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
     let d = open();
-    let r = set_model_in(d, name, thinking, decide);
+    let r = set_model_in(d, name, thinking);
     if r { use_settings(d); }
     // the one there may be asleep, stopped, or have been started by an older up with less room than kin needs
     if r and up_on(d) { up_does("start"); }
@@ -2278,11 +2330,20 @@ pub fn set_model(name: str, thinking: str, decide: str) -> bool uses Fs(read, "u
 }
 
 // set_model, with the store already open
-fn set_model_in(d: i64, name: str, thinking: str, decide: str) -> bool uses Db {
-    if not choosable(name) or not decide_model_ok(decide) { return false; }
+fn set_model_in(d: i64, name: str, thinking: str) -> bool uses Db {
+    if not choosable(name) { return false; }
     put_doc(d, "model", name);
     put_doc(d, "extra", thinking_extra(name, thinking));
+    return true;
+}
+
+// the model for quick choices, used from the next one on
+pub fn set_decide(decide: str) -> bool uses Db, Env, Model, Secret {
+    if decide == "" or not decide_model_ok(decide) { return false; }
+    let d = open();
     put_doc(d, "decide", decide);
+    use_settings(d);
+    db_close(d);
     return true;
 }
 
@@ -2400,13 +2461,35 @@ fn mac_sync_in(d: i64) -> str uses Db, Clock, Calendar(read), Contacts(read), Re
     return f"{{\"changed\": {changed}, \"refused\": [{join(refused, ", ")}]}}";
 }
 
-// a provider's key, typed into the settings: into the keychain, never the store
-pub fn set_model_key(provider: str, value: str) -> bool uses Secret, Db, Env, Model {
+// a provider's key, typed into the settings: into the keychain, never the store. It is tried first, and a wrong one is
+// not kept, so the one there before stays. The first for a model gives kin a mind, when it has none. Gives {kept, said}:
+// said is what to know about it, "" when all is well
+pub fn set_model_key(provider: str, value: str) -> str uses Net, Secret, Db, Env, Model {
     let n = key_name(provider);
-    if n == "" or value.trim() == "" or not keychain_set(n, value.trim()) { return false; }
-    if provider == "ollama" { let ok = keychain_set("VOW_DECIDE_KEY", value.trim()); }
-    settle();
-    return true;
+    let v = value.trim();
+    if n == "" or v == "" { return standing_json(false, Standing { word: "", trouble: "", refused: false, }); }
+    let p = if provider == "ollama" { "ollama-cloud" } else { provider };
+    let d = open();
+    var t = untried();
+    if address_of(d, p) == "" {
+        let trial = f"{n}_NEW";
+        if keychain_set(trial, v) {
+            t = tried(p, trial);
+            let gone = keychain_delete(trial);
+        }
+    }
+    let kept = not t.refused and keychain_set(n, v);
+    if kept {
+        if provider == "ollama" { let ok = keychain_set("VOW_DECIDE_KEY", v); }
+        if own_address(p) != "" and not has_mind() and not up_on(d) {
+            put_doc(d, "model", first_model(p));
+            put_doc(d, "extra", "");
+        }
+        use_settings(d);
+    }
+    db_close(d);
+    if not kept and not t.refused { t = Standing { word: "", trouble: "I couldn't put that in the keychain.", refused: true, }; }
+    return standing_json(kept, t);
 }
 
 // the settings used again, as a key that came or went changes what kin can use
@@ -3078,6 +3161,7 @@ struct Thread {
     app: str,        // the app kin worked in this ask, "" when none: it is looked at again before kin says it is done
     waited: i64,     // how many times running it has found that app in other hands
     front: i64,      // the app of kin's making they have open, in front of everything (ADR 0056), 0 when none
+    unmet: List[str], // what this ask needed and kin does not have (setup.vow), said under its answer
     drawing: bool,   // they only ask to see a thing itself, which the flock becomes (ADR 0074)
 }
 
@@ -6004,7 +6088,7 @@ example "a lane's step cut short gives the person their thread back" {
 fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let out = turn_itself(d, input);
     begin_settling(d);
-    return out;
+    return with_unmet(d, out);
 }
 
 // the turn, but for settling what they said: that begins once the answer is asked for, as some models take one call at a time
@@ -6038,13 +6122,13 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
             let now = up_look(d);
             // on its way since before kin closed; one that stopped, or that an older up started, is started
             if up_getting(now) { return "[{\"type\": \"say\", \"text\": \"I'm still getting my model. I'll say when I'm ready.\", \"getting\": true}]"; }
-            if not up_has(now) { return f"[{mind_ask("My model isn't on this Mac any more.")}]"; }
+            if not up_has(now) { return f"[{mind_ask(d, "My model isn't on this Mac any more.")}]"; }
             up_does("start");
             if not up_ready(now) { return "[]"; }
         }
         if not has_mind() {
             let found = find_mind(d);
-            return if found == "" { f"[{mind_ask("Hello, I'm kin.")}]" } else { f"[{say_block(found)}]" };
+            return if found == "" { f"[{mind_ask(d, "Hello, I'm kin.")}]" } else { f"[{say_block(found)}]" };
         }
         warm_embeddings();
         // a reminder that came while kin was closed is said first, so nothing passed unseen
@@ -6057,6 +6141,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
             let line = pin_offer_line(offer);
             heard(t, f"(kin offered, unasked) {line}");
             t.screen = f"said: {line}";
+            t.unmet = list(str);
             put_state(d, thread_json(t));
             return f"[{say_block(line)}]";
         }
@@ -6064,6 +6149,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
         if habit == "" { return "[]"; }
         begin(d, t, f"{{\"text\": {json_quote(habit)}, \"blank\": true, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}", 0);
         t.unasked = true;
+        t.unmet = list(str);
         // what they usually want at this hour, made again from fresh data with no model, is simply there,
         // but only when it changed since they last saw it: otherwise the screen stays empty
         if t.ready > 0 {
@@ -6079,6 +6165,8 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
             return out;
         }
     } else if not (json_has(input, "next") and t.active) {
+        // with no model there is nothing to do it with: said at once, every time, before anything is asked of one
+        if not has_mind() and not up_on(d) { return f"[{mind_ask(d, "")}]"; }
         let typed = json_str(input, "text", "").trim();
         warm_embeddings();
         let heard_as = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks(typed) } else { Ask.Task };
@@ -6140,6 +6228,12 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
     if not t.active { let_hand_go(d, t.outcome); }
     put_state(d, thread_json(t));
     return out;
+}
+
+// something this ask needed and kin does not have: said under the answer, once
+fn needed(mut t: Thread, need: str) uses Alloc {
+    for n in t.unmet { if n == need { return; } }
+    t.unmet.push(need);
 }
 
 // a new message or form starts work: the conversation and the screen carry over
@@ -6208,6 +6302,9 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
     t.data = 0;
     t.ready = 0;
     t.active = t.outcome != "";
+    // everything they ask takes a few quick choices: with no model of their own for those, the answer says so
+    let theirs = t.pin == "" and not typed.starts_with("(");
+    t.unmet = if theirs and lack_of(d, "quick").text != "" { list_of(["quick"]) } else { list(str) };
     if given.len > 0 {
         t.image = first_photo(d, given);
         t.docs = given_lines(d, given, t.image);
@@ -6317,7 +6414,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: paint_rules(paints_by(d)), });
+    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: called_by_name(d, t.outcome), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: f"{paint_rules(paints_by(d))}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -6511,7 +6608,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
             if not up_ready(up_look(d)) or model_setting("model") != was { return working("Waking my model", "wait"); }
         }
         t.active = false;
-        if not has_mind() { return f"[{mind_ask("")}]"; }
+        if not has_mind() { return f"[{mind_ask(d, "")}]"; }
         return f"[{say_block(unanswered_now())}]";
     }
     // a look for a pin that was taken down, or swapped for another, while it ran: it brings nothing back
@@ -6710,6 +6807,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let pointed = if k == "say" and not t.unasked { pointed_app(d, t, json_str(a, "text", "")) } else { 0 };
     if pointed > 0 { return show_app(d, t, pointed, json_str(a, "text", "")); }
     if is_block(a) {
+        if json_str(a, "scene", "").trim() != "" and paints_by(d) == "" { needed(t, "pictures"); }
         let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(part_drawn(a, paints_by(d) != "")), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), json_str(a, "scene", "")), a), a), a), a);
         t.screen = block_line(b);
         t.active = false;
@@ -6756,7 +6854,10 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     // paint: an image model makes the picture in the background; painted() shows it when it is there (ADR 0068)
     if k == "paint" {
         let by = paints_by(d);
-        if by == "" { return worked(d, t, a, Done { line: "there is no image model to paint with: one works once they add a Google or OpenAI key in the settings", doc: "", ok: false, full: "", }); }
+        if by == "" {
+            needed(t, "pictures");
+            return worked(d, t, a, Done { line: "there is no image model, so the picture was not made. The screen says why and how to turn it on, under your words: say in one short sentence that you can't make it yet, and nothing of how", doc: "", ok: false, full: "", });
+        }
         let from = json_i64(a, "doc", 0);
         let photo = if from > 0 { get_doc(d, from) } else { "" };
         if from > 0 and json_str(photo, "kind", "") != "photo" { return worked(d, t, a, Done { line: f"#{from} is not a picture: paint takes the number of a photo, or none for a new one", doc: "", ok: false, full: "", }); }
@@ -7890,7 +7991,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"drawing\": {if t.drawing { "true" } else { "false" }}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"unmet\": {lines_json(t.unmet)}, \"drawing\": {if t.drawing { "true" } else { "false" }}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -7920,7 +8021,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), drawing: json_bool(s, "drawing", false), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), unmet: lines_at(s, "unmet"), drawing: json_bool(s, "drawing", false), };
 }
 
 // the state is one document, replaced each step
@@ -9089,11 +9190,11 @@ fn with_rhythm(block: str, a: str) -> str uses Alloc
 
 // a scene with nothing to make it is only the thing it is of, and kin says so itself: a model says it drew the lot
 fn part_drawn(a: str, makes: bool) -> str uses Alloc
-  example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}", false), "text", "") == "Only the fox, I'm afraid. The rest takes a Google or OpenAI key, in the settings."
+  example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}", false), "text", "") == "Only the fox, I'm afraid."
   example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}", true), "text", "") == "Reading the news."
 {
     if makes or json_str(a, "scene", "").trim() == "" { return a; }
-    return set_field(a, "text", json_quote(f"Only the {json_str(a, "thing", "").trim()}, I'm afraid. The rest takes a Google or OpenAI key, in the settings."));
+    return set_field(a, "text", json_quote(f"Only the {json_str(a, "thing", "").trim()}, I'm afraid."));
 }
 
 // and what is going on in it, when they asked to see something no photo shows

@@ -93,8 +93,8 @@ pub fn up_ask(said: str, plan: str) -> str uses Alloc
 {
     let name = up_name(json_str(plan, "choice.name", ""));
     let size = gigabytes(json_i64(plan, "choice.download_bytes", 0));
-    let title = f"{said} To think, I need a model. The best one this Mac can run is {name}, and it's free: what you tell me stays here. Or I can use a key from Ollama, OpenAI or Anthropic.".trim();
-    return f"{{\"type\": \"ask\", \"begin\": \"here\", \"title\": {json_quote(title)}, \"submit\": {json_quote(f"Get it, {size}")}, \"later\": \"Use a key\"}}";
+    let title = f"{said} To think, I need a model. The best one this Mac can run is {name}, and it's free: what you tell me stays here. Or add a key for OpenAI, Anthropic, Google or Ollama in Settings.".trim();
+    return f"{{\"type\": \"ask\", \"begin\": \"here\", \"title\": {json_quote(title)}, \"submit\": {json_quote(f"Get it, {size}")}, \"later\": \"Open Settings\"}}";
 }
 
 // how far it has got, in a few words for the thread

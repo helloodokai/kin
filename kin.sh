@@ -11,6 +11,8 @@ kin="$1"
 bundled_vowc="${kin%/MacOS/*}/Resources/vow/bin/vowc"
 [ -z "$VOWC" ] && [ -x "$bundled_vowc" ] && export VOWC="$bundled_vowc"
 export PYTHONDONTWRITEBYTECODE=1   # nothing is written inside the signed app
+# every key comes from kin's own settings: one lying in the environment kin was started from is never used
+for name in $(env | sed -n 's/^\([A-Z0-9_]*_API_KEY\)=.*/\1/p') VOW_DECIDE_KEY; do unset "$name"; done
 # files kin gives the person go to their Downloads, which kin reaches through this link beside it
 [ -e Downloads ] || ln -s "$HOME/Downloads" Downloads
 # the compiler for abilities kin grows runs beside it, outside its sandbox (grow.sh says why); it stops with kin

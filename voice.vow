@@ -20,13 +20,17 @@ pub fn voice_instructions() -> str uses Alloc
          + "thank-you may you answer yourself.";
 }
 
-// the voices kin can speak in: kin's own name for each, and OpenAI's voice it is. kin's own comes first
-fn voices() -> str uses Alloc { return "kin:marin mist:alloy moss:sage fern:shimmer wren:coral heath:ballad brook:verse fell:echo flint:ash rook:cedar"; }
+// the voices kin can speak in: kin's own name for each, OpenAI's voice it is, and where its English is from when it
+// has an accent of its own, those from one place together. kin's own comes first
+fn voices() -> str uses Alloc { return "kin:marin mist:alloy moss:sage fern:shimmer wren:coral heath:ballad brook:verse fell:echo flint:ash rook:cedar"
+    + " dune:pearl:Australian reef:quartz:Australian surf:ripple:Australian lark:halo:British dusk:vesper:British"
+    + " palm:beacon:Filipino saffron:aabha:Indian clover:willow:Irish peat:stone:Irish aspen:gleam:North_American"
+    + " ridge:meridian:North_American peach:delta:Southern_US cypress:cinder:Southern_US"; }
 
 // kin's names for its voices, in the order the settings offer them
 pub fn voice_names() -> List[str] uses Alloc
   example voice_names()[0] == "kin"
-  example voice_names().len == 10
+  example voice_names().len == 23
 {
     var out = list(str);
     for w in voices().words() { out.push(w.split(":")[0]); }
@@ -38,6 +42,7 @@ pub fn voice_of(name: str) -> str uses Alloc
   example voice_of("kin") == "marin"
   example voice_of("mist") == "alloy"
   example voice_of("rook") == "cedar"
+  example voice_of("lark") == "halo"
   example voice_of("nobody") == "marin"
 {
     for w in voices().words() { if w.split(":")[0] == name { return w.split(":")[1]; } }
@@ -53,12 +58,16 @@ pub fn is_voice(name: str) -> bool uses Alloc
     return false;
 }
 
-// kin's voice names as a JSON array, for the settings
+// kin's voices for the settings: [{name, from}], from "" when it has no accent of its own
 pub fn voices_json() -> str uses Alloc
-  example voices_json().starts_with("[\"kin\", \"mist\"")
+  example voices_json().starts_with("[{\"name\": \"kin\", \"from\": \"\"}")
+  example voices_json().contains("{\"name\": \"aspen\", \"from\": \"North American\"}")
 {
     var out = list(str);
-    for n in voice_names() { out.push(json_quote(n)); }
+    for w in voices().words() {
+        let v = w.split(":");
+        out.push(f"{{\"name\": {json_quote(v[0])}, \"from\": {json_quote(if v.len > 2 { v[2].replace("_", " ") } else { "" })}}}");
+    }
     return f"[{join(out, ", ")}]";
 }
 

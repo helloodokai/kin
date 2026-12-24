@@ -77,6 +77,13 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # the settings offer every voice, those with an accent under where it is from
+    got = json.loads(page.js("""await new Promise((r) => setTimeout(r, 300)); const s = document.getElementById("s-voice"); s.value = "lark";
+        return JSON.stringify([s.options.length, s.value, [...s.querySelectorAll("optgroup")].map((g) => g.label)]);"""))
+    want = [23, "lark", ["Australian", "British", "Filipino", "Indian", "Irish", "North American", "Southern US"]]
+    print(f"{'ok  ' if got == want else 'FAIL'} the settings offer every voice, by accent" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("voices")
 finally:
     page.close()
     kin.close()

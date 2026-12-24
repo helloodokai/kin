@@ -308,7 +308,7 @@ pub fn when_words(at: str, year: str) -> str uses Alloc
     let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     let month = months[parse_i64(day[5..7], 1) - 1];
     let shown_year = if day[0..4] == year { "" } else { f" {day[0..4]}" };   // the year only when it is not this one
-    let words = f"{days[date_weekday(day)]} {parse_i64(day[8..10], 1)} {month}{shown_year}";
+    let words = f"{days[day_of_week(day)]} {parse_i64(day[8..10], 1)} {month}{shown_year}";
     if at.len == 10 { return words; }
     let h = parse_i64(at[11..13], 0);
     let m = at[14..16];
@@ -449,7 +449,7 @@ pub fn fact_over(body: str, today: str) -> bool
   example not fact_over("{\"fact\": \"Lives in Bath\"}", "2030-01-01")
 {
     let until = json_str(body, "until", "");
-    return full_date(until) and full_date(today) and date_days(until) < date_days(today);
+    return full_date(until) and full_date(today) and days_since_1970(until) < days_since_1970(today);
 }
 
 // how kin knows a fact, in the person's words: for "how do you know?"
@@ -499,7 +499,7 @@ pub fn cue_mark(kind: str, body: str, today: str) -> str uses Alloc
         let day = at[0..10];
         if day == today { return if at.len >= 16 { at[11..16] } else { "today" }; }
         let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        for k in 1..7 { if date_add_days(today, k) == day { return days[date_weekday(day)]; } }
+        for k in 1..7 { if days_after(today, k) == day { return days[day_of_week(day)]; } }
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         return f"{parse_i64(day[8..10], 1)} {months[parse_i64(day[5..7], 1) - 1]}";
     }

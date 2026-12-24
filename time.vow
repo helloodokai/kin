@@ -68,9 +68,9 @@ pub fn on_its_day(at: str, every: str, now: str) -> str uses Alloc
 
 // the k-th repeat after `start`
 fn nth_day(start: str, every: str, k: i64) -> str uses Alloc {
-    if every == "day" or every == "weekday" { return date_add_days(start, k); }
-    if every == "week" { return date_add_days(start, 7 * k); }
-    if every == "2 weeks" { return date_add_days(start, 14 * k); }
+    if every == "day" or every == "weekday" { return days_after(start, k); }
+    if every == "week" { return days_after(start, 7 * k); }
+    if every == "2 weeks" { return days_after(start, 14 * k); }
     if every == "month" { return month_day(add_months(start, k), parse_i64(start[8..10], 1)); }
     if every == "year" { return month_day(add_months(start, 12 * k), parse_i64(start[8..10], 1)); }
     let w = every.words();
@@ -97,7 +97,7 @@ fn month_day(first: str, d: i64) -> str uses Alloc
 }
 
 fn days_in_month(first: str) -> i64 uses Alloc {
-    return date_days(add_months(first, 1)) - date_days(first);
+    return days_since_1970(add_months(first, 1)) - days_since_1970(first);
 }
 
 // the n-th (1..4, or -1 for the last) weekday `w` (0 = Sunday) of the month starting `first`
@@ -107,11 +107,11 @@ fn weekday_in_month(first: str, n: i64, w: i64) -> str uses Alloc
   example weekday_in_month("2027-02-01", 2, 2) == "2027-02-09"
 {
     if n > 0 {
-        let lead = (w - date_weekday(first) + 7) % 7;
-        return date_add_days(first, lead + 7 * (n - 1));
+        let lead = (w - day_of_week(first) + 7) % 7;
+        return days_after(first, lead + 7 * (n - 1));
     }
-    let last = date_add_days(first, days_in_month(first) - 1);
-    return date_add_days(last, 0 - (date_weekday(last) - w + 7) % 7);
+    let last = days_after(first, days_in_month(first) - 1);
+    return days_after(last, 0 - (day_of_week(last) - w + 7) % 7);
 }
 
 fn nth(word: str) -> i64 {
@@ -121,6 +121,34 @@ fn nth(word: str) -> i64 {
     if word == "fourth" { return 4; }
     if word == "last" { return -1; }
     return 0;
+}
+
+// The days a model or a feed writes can be ones no month has, and Vow's own date functions stop the program on those:
+// kin reads every day through these three, which never do.
+
+// the days since 1970 of a day; 0 for one that does not exist
+pub fn days_since_1970(day: str) -> i64
+  example days_since_1970("1970-01-02") == 1
+  example days_since_1970("2026-02-30") == 0
+  example days_since_1970("soon") == 0
+{
+    return if date_valid(day) { date_days(day) } else { 0 };
+}
+
+// which day of the week, 0 for Sunday
+pub fn day_of_week(day: str) -> i64
+  example day_of_week("2026-12-24") == 4
+  example day_of_week("2026-13-01") == 4
+{
+    return date_weekday(date_from_days(days_since_1970(day)));
+}
+
+// the day some days after another; one that does not exist stays as it was written
+pub fn days_after(day: str, days: i64) -> str uses Alloc
+  example days_after("2026-02-28", 1) == "2026-03-01"
+  example days_after("2026-02-30", 1) == "2026-02-30"
+{
+    return if date_valid(day) { date_add_days(day, days) } else { day };
 }
 
 fn weekday_of(word: str) -> i64 {
@@ -135,7 +163,7 @@ fn weekend(day: str) -> bool
   example weekend("2026-12-19")
   example not weekend("2026-12-18")
 {
-    let w = date_weekday(day);
+    let w = day_of_week(day);
     return w == 0 or w == 6;
 }
 
@@ -150,7 +178,7 @@ pub fn full_date(s: str) -> bool
   example not full_date("26-02-28")
   example not full_date("2026-MM-DD")
 {
-    return s.len == 10 and s[4] == 45u8 and s[7] == 45u8 and is_i64(s[0..4]) and is_i64(s[5..7]) and is_i64(s[8..10]) and date_from_days(date_days(s)) == s;
+    return s.len == 10 and s[4] == 45u8 and s[7] == 45u8 and is_i64(s[0..4]) and is_i64(s[5..7]) and is_i64(s[8..10]) and date_valid(s);
 }
 
 // a time `minutes` before `at` ("YYYY-MM-DDTHH:MM"); a day alone counts as 9am
@@ -161,7 +189,7 @@ pub fn minus_minutes(at: str, minutes: i64) -> str uses Alloc
   example minus_minutes("2026-12-18T13:00", 1440) == "2026-12-17T13:00"
 {
     let full = if at.len == 10 { f"{at}T09:00" } else { at };
-    let total = date_days(full[0..10]) * 1440 + parse_i64(full[11..13], 0) * 60 + parse_i64(full[14..16], 0) - minutes;
+    let total = days_since_1970(full[0..10]) * 1440 + parse_i64(full[11..13], 0) * 60 + parse_i64(full[14..16], 0) - minutes;
     let day = date_from_days(total / 1440);
     let m = total % 1440;
     return f"{day}T{two(m / 60)}:{two(m % 60)}";
@@ -218,7 +246,7 @@ pub fn event_due(body: str, now: str, quiet: bool) -> str uses Alloc
 pub fn minutes_between(a: str, b: str) -> i64 uses Alloc {
     let x = minus_minutes(a, 0);
     let y = minus_minutes(b, 0);
-    return (date_days(y[0..10]) - date_days(x[0..10])) * 1440 + (parse_i64(y[11..13], 0) - parse_i64(x[11..13], 0)) * 60 + parse_i64(y[14..16], 0) - parse_i64(x[14..16], 0);
+    return (days_since_1970(y[0..10]) - days_since_1970(x[0..10])) * 1440 + (parse_i64(y[11..13], 0) - parse_i64(x[11..13], 0)) * 60 + parse_i64(y[14..16], 0) - parse_i64(x[14..16], 0);
 }
 
 // the event once it has been told: it remembers which time it was told for, so it is told once
@@ -462,14 +490,14 @@ pub fn back_when(said: str, at: str) -> str uses Alloc
     if text.contains(" just said ") or text.contains(" just say ") or ((text.contains(" say ") or text.contains(" repeat ")) and text.contains(" again ")) or text.contains(" a moment ago ") or text.contains(" a minute ago ") { return "just"; }
     let today = at[0..10];
     var day = "";
-    if text.contains(" yesterday ") or text.contains(" last night ") { day = date_add_days(today, -1); }
-    if text.contains(" last week ") { return f"{date_add_days(today, -7)}T00:00 {date_add_days(today, -1)}T23:59"; }
+    if text.contains(" yesterday ") or text.contains(" last night ") { day = days_after(today, -1); }
+    if text.contains(" last week ") { return f"{days_after(today, -7)}T00:00 {days_after(today, -1)}T23:59"; }
     for x in w {
         let k = weekday_of(x);
         if k >= 0 {
-            var back = (date_weekday(today) - k + 7) % 7;
+            var back = (day_of_week(today) - k + 7) % 7;
             if back == 0 { back = 7; }
-            day = date_add_days(today, 0 - back);
+            day = days_after(today, 0 - back);
         }
     }
     var from = "00:00";
@@ -512,14 +540,14 @@ pub fn diary_line(at: str, title: str, today: str) -> str uses Alloc
 {
     if at.len < 10 or today.len < 10 { return ""; }
     let day = at[0..10];
-    if day < today[0..10] or day > date_add_days(today[0..10], 7) { return ""; }
+    if day < today[0..10] or day > days_after(today[0..10], 7) { return ""; }
     let time = if at.len >= 16 { f" {at[11..16]}" } else { "" };
     if day == today[0..10] { return f"today{time} {title}"; }
-    if day == date_add_days(today[0..10], 1) { return f"tomorrow{time} {title}"; }
+    if day == days_after(today[0..10], 1) { return f"tomorrow{time} {title}"; }
     let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let n = parse_i64(day[8..10], 0);
-    return f"{days[date_weekday(day)]} {n} {months[parse_i64(day[5..7], 1) - 1]}{time} {title}";
+    return f"{days[day_of_week(day)]} {n} {months[parse_i64(day[5..7], 1) - 1]}{time} {title}";
 }
 
 // when something was, as someone who was there would say it: "earlier today", "yesterday", "on Friday", "on 3 December"
@@ -532,7 +560,7 @@ pub fn day_said(at: str, now: str) -> str uses Alloc
   example day_said("", "2026-12-17T08:00") == "before"
 {
     if at.len < 10 or now.len < 10 { return "before"; }
-    let days = date_days(now[0..10]) - date_days(at[0..10]);
+    let days = days_since_1970(now[0..10]) - days_since_1970(at[0..10]);
     if days <= 0 { return "earlier today"; }
     if days == 1 { return "yesterday"; }
     let words = when_words(at[0..10], now[0..4]);
@@ -573,8 +601,8 @@ pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
         let given = if i + 1 < w.len and w[i + 1].len == 4 { parse_i64(w[i + 1], 0) } else { 0 };
         let next = if on_date(this_year, m, n) < day { this_year + 1 } else { this_year };
         let year = if given > 1800 { given } else { next };
-        let right = date_weekday(on_date(year, m, n));
-        if said == right or (given <= 1800 and said == date_weekday(on_date(year - 1, m, n))) { continue; }
+        let right = day_of_week(on_date(year, m, n));
+        if said == right or (given <= 1800 and said == day_of_week(on_date(year - 1, m, n))) { continue; }
         let name = months[m - 1];
         return f"{n} {name[0..1].to_upper()}{name[1..name.len]} {year} is a {days[right]}, not a {days[said]}";
     }
@@ -620,7 +648,7 @@ pub fn dates_named(text: str, day: str) -> str uses Alloc
             let given = if i + 1 < w.len and w[i + 1].len == 4 { parse_i64(w[i + 1], 0) } else { 0 };
             let this_year = parse_i64(day[0..4], 0);
             let year = if given > 1800 { given } else if on_date(this_year, k + 1, n) < day { this_year + 1 } else { this_year };
-            out.push(f"{n} {months[k][0..1].to_upper()}{months[k][1..months[k].len]} {year} is a {days[date_weekday(on_date(year, k + 1, n))]}");
+            out.push(f"{n} {months[k][0..1].to_upper()}{months[k][1..months[k].len]} {year} is a {days[day_of_week(on_date(year, k + 1, n))]}");
         }
     }
     return join(out, ", ");

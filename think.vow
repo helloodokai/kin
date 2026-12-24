@@ -145,13 +145,21 @@ pub fn thought_waiting(d: i64, now: str) -> str uses Db(read), Alloc {
     return f"{{\"id\": {json_i64(rows, "0.id", 0)}, \"say\": {json_quote(json_str(b, "say", ""))}, \"ask\": {json_quote(json_str(b, "ask", ""))}, \"meets\": {json_raw(b, "meets")}, \"seen\": {if json_bool(b, "seen", false) { "true" } else { "false" }}}}";
 }
 
+// whether one waits that they have not read, which kin's icon in the menu bar shows
+pub fn unread_thought(d: i64, now: str) -> bool uses Db(read), Alloc {
+    let it = thought_waiting(d, now);
+    return it != "" and not json_bool(it, "seen", false);
+}
+
 example "a thought waits until it is told, or no longer holds" {
     let d = store_open(":memory:");
     let one = keep_thought(d, thought_of("{\"thought\": \"t\", \"when\": \"soon\", \"say\": \"Lunch runs into the dentist.\", \"ask\": \"Move lunch\"}", "2026-05-14 14:05"), "2026-05-14 14:05:00");
     check json_str(thought_waiting(d, "2026-05-14 14:30:00"), "say", "") == "Lunch runs into the dentist.";
     check thought_waiting(d, "2026-05-14 20:30:00") == "";    // too long ago to bring up
     check thought_lines(d, 5).contains("not told yet");
+    check unread_thought(d, "2026-05-14 14:30:00");
     mark_thought(d, one, "seen");
+    check not unread_thought(d, "2026-05-14 14:30:00");
     check json_bool(thought_waiting(d, "2026-05-14 14:30:00"), "seen", false);
     mark_thought(d, one, "told");
     check thought_waiting(d, "2026-05-14 14:30:00") == "" and thought_lines(d, 5).contains("(told them)");

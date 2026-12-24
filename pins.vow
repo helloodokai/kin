@@ -469,7 +469,7 @@ pub fn pin_words_stand(worded: str, now: str) -> bool uses Alloc
 fn minutes_of(t: str) -> i64 uses Alloc
   example minutes_of("2026-12-18T00:05") - minutes_of("2026-12-17T23:55") == 10
 {
-    let days = date_days(t[0..10]);
+    let days = days_since_1970(t[0..10]);
     return days * 1440 + parse_i64(t[11..13], 0) * 60 + parse_i64(t[14..16], 0);
 }
 

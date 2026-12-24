@@ -74,7 +74,7 @@ pub fn when_line(body: str) -> str uses Alloc
     let at = json_str(body, "at", "");
     let every = json_str(body, "every", "");
     let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    let day = f"{names[date_weekday(at[0..10])]} {short_time(at[0..10])}";
+    let day = f"{names[day_of_week(at[0..10])]} {short_time(at[0..10])}";
     let ask = json_str(body, "ask", "").trim();
     if every == "" { return f"Set: {ask}, on {day} at {at[11..16]}."; }
     return f"Set: {ask}, every {every} at {at[11..16]}, first on {day}.";
@@ -813,7 +813,7 @@ pub fn habit_score(recipe: str, at: str) -> i64
 {
     if json_i64(recipe, "uses", 1) < 2 or at.len != 16 { return 0; }
     let last = json_str(recipe, "last", "");
-    if last.len == 10 and date_days(at[0..10]) - date_days(last) > 14 { return 0; }
+    if last.len == 10 and days_since_1970(at[0..10]) - days_since_1970(last) > 14 { return 0; }
     return json_i64(recipe, "uses", 1) + 5 * near_hour(recipe, at);
 }
 

@@ -100,6 +100,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     stop_events();
     // kin looks at nothing, and macOS asks for nothing, until it has a model to think about it with
     var minded = has_mind();
+    var marked = false;   // whether the menu bar shows a thought waiting
     while true {
         arena {
             let e = next_event();
@@ -127,6 +128,11 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
             // pressed anywhere on the Mac: it stops kin's work if kin has an app in hand, else it was not meant for kin
             else if e.kind == "stop" { if acting(d) { tell("{\"stopped\": true}"); } else { control_resume(); } }
             else if e.kind == "shutdown" { return; }
+            // a thought came, was read, told or let go: the menu bar shows it at once
+            if e.kind != "model" {
+                let waits = unread_thought(d, now_local());
+                if waits != marked { marked = waits; menubar_icon(if waits { "perch-thought.png" } else { "perch.png" }); }
+            }
         }
     }
 }
@@ -2334,8 +2340,8 @@ fn mac_sync_in(d: i64) -> str uses Db, Clock, Calendar(read), Contacts(read), Re
     var refused = list(str);
     if parts[0] {
         let today = now_local()[0..10];
-        let from = date_add_days(today, -90);
-        let to = date_add_days(today, 365);
+        let from = days_after(today, -90);
+        let to = days_after(today, 365);
         let evs = calendar_events(from, to);
         if not evs.trim().starts_with("[") { refused.push("\"calendar\""); }
         else {
@@ -3387,7 +3393,7 @@ fn kept(d: i64) -> List[str] uses Db(read), Alloc {
             }
         }
     }
-    let recipes = docs_of_kind(d, "recipe", 200);
+    let recipes = recipes_kept(d);
     for i in 0..json_len(recipes, "") {
         let id = json_i64(recipes, f"{i}.id", 0);
         let r = json_str(get_doc(d, id), "body", "{}");
@@ -4693,7 +4699,7 @@ pub fn let_go_of_all() -> bool uses Db {
 
 // a habit kin got wrong: the second time it is corrected it is dropped
 fn doubt(d: i64, outcome: str) uses Db {
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let r = json_str(get_doc(d, id), "body", "{}");
@@ -4706,7 +4712,7 @@ fn doubt(d: i64, outcome: str) uses Db {
 
 // a habit kin spoke about unasked and the person moved on from: after twice, kin stops raising it by itself
 fn passed_over(d: i64, outcome: str) uses Db {
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let r = json_str(get_doc(d, id), "body", "{}");
@@ -5070,7 +5076,7 @@ fn move_on(d: i64, w: str, now: str) uses Db {
 // recipes worth offering at `at`, best first: used twice or more, lately, and most of all at this hour
 fn habits(d: i64, at: str) -> List[str] uses Db(read) {
     var scored = list(str);
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let r = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
         if habit_score(r, at) > 0 { scored.push(r); }
@@ -5113,7 +5119,7 @@ fn pin_offer(d: i64, at: str) -> str uses Db {
     for i in 0..json_len(pins, "") {
         if same_outcome(json_str(json_str(get_doc(d, json_i64(pins, f"{i}.id", 0)), "body", "{}"), "ask", ""), o) { return ""; }
     }
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let b = json_str(get_doc(d, id), "body", "{}");
@@ -5850,7 +5856,7 @@ fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "fold
         // whatever they type is settled while kin answers: "remember I'm vegetarian" can sound like a question of memory
         if typed != "" { t.settling = settle_begin(d, t, typed, changes(ask)); }
         if told != "" { t.talk = said_by(t.talk, "user", told); }
-        if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{talks_told(d, "", if t.at == "" { as_local(today_utc()) } else { t.at })}\nWhat you did for them this past week, newest first (the record):\n{record_lines(d, date_add_days(day_of(t.now, now_local()), -7))}"; }
+        if recalls(ask) { t.docs = f"Everything you keep about them, all of it (answer from this alone, in their terms; no ids):\n{kept_lines(d, false)}\nWhat you have talked about lately, newest first:\n{talks_told(d, "", if t.at == "" { as_local(today_utc()) } else { t.at })}\nWhat you did for them this past week, newest first (the record):\n{record_lines(d, days_after(day_of(t.now, now_local()), -7))}"; }
         if changes(ask) { t.docs = f"Everything you keep about them, with ids:\n{kept_lines(d, true)}"; }
         if looks_back(ask) { t.docs = looked_back_docs(d, typed, back_when(typed, t.at), if t.at == "" { as_local(today_utc()) } else { t.at }); }
         // thinking back is a step of its own on screen, so kin is seen to remember before it answers
@@ -7321,7 +7327,7 @@ pub fn app_reads(app: i64, what: str, from: str, to: str) -> str uses Db, Clipbo
         return if here.ok { f"{{\"lat\": {here.lat}, \"lon\": {here.lon}, \"meters\": {here.meters}}}" } else { "{\"problem\": \"this Mac could not say where it is, or it is not allowed to in its settings\"}" };
     }
     if what == "calendar" and (not is_day(from) or not is_day(to)) { return "{\"problem\": \"days are written 2026-12-24\"}"; }
-    let got = if what == "calendar" { calendar_events(from, date_add_days(to, 1)) } else if what == "contacts" { contacts_find(from) } else if what == "reminders" { reminders(false) } else { "" };
+    let got = if what == "calendar" { calendar_events(from, days_after(to, 1)) } else if what == "contacts" { contacts_find(from) } else if what == "reminders" { reminders(false) } else { "" };
     return if got.trim().starts_with("[") { got } else { f"{{\"problem\": {json_quote(f"the Mac has not let me read {lent_words(what)}")}}}" };
 }
 
@@ -8168,7 +8174,7 @@ fn ended_lines(d: i64) -> str uses Db(read) {
     var out = "";
     for i in 0..json_len(rows, "") {
         let b = json_str(rows, f"{i}.body", "{}");
-        if fact_over(b, today) and not fact_over(b, date_add_days(today, -ENDED_DAYS)) { out = f"{out}\nOver since {json_str(b, "until", "")}, no longer so: {json_str(b, "fact", "")}"; }
+        if fact_over(b, today) and not fact_over(b, days_after(today, -ENDED_DAYS)) { out = f"{out}\nOver since {json_str(b, "until", "")}, no longer so: {json_str(b, "fact", "")}"; }
     }
     return out;
 }
@@ -8333,7 +8339,7 @@ fn remember(d: i64, outcome: str, steps: List[str], shape: str, at: str, seen: s
     var kept = "[]";
     var form = shape;
     var before = "{}";
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let r = json_str(get_doc(d, id), "body", "{}");
@@ -8354,7 +8360,7 @@ fn remember(d: i64, outcome: str, steps: List[str], shape: str, at: str, seen: s
 
 // a habit's table, shown a new way the person asked for, keeps that way when it can be made again from the data
 fn reshape(d: i64, outcome: str, data: i64, table: i64, seen: str) uses Db, Model {
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let r = json_str(get_doc(d, id), "body", "{}");
@@ -8369,7 +8375,7 @@ fn reshape(d: i64, outcome: str, data: i64, table: i64, seen: str) uses Db, Mode
 // a habit now shown in a form that is not a table made from its data: the model shows it again that way,
 // with fresh data, and no table is made for it without a model
 fn restyle_habit(d: i64, outcome: str, seen: str) uses Db {
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let r = json_str(get_doc(d, id), "body", "{}");
@@ -8379,7 +8385,7 @@ fn restyle_habit(d: i64, outcome: str, seen: str) uses Db {
 
 // what the person last saw for an outcome, kept with its recipe, so kin can tell what is new since
 fn note_seen(d: i64, outcome: str, seen: str) uses Db {
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let id = json_i64(rows, f"{i}.id", 0);
         let r = json_str(get_doc(d, id), "body", "{}");
@@ -8419,7 +8425,7 @@ fn learn_shape(d: i64, data_id: i64, table_id: i64) -> str uses Db(read), Model 
 
 // a recipe for this same outcome (kept only after it worked), or ""; its fetches run again without a model
 fn proven_recipe(d: i64, outcome: str) -> str uses Db(read) {
-    let rows = docs_of_kind(d, "recipe", 200);
+    let rows = recipes_kept(d);
     for i in 0..json_len(rows, "") {
         let r = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
         if same_outcome(json_str(r, "outcome", ""), outcome) { return r; }
@@ -8612,7 +8618,7 @@ fn trail_for(d: i64, t: Thread) -> str uses Db, Model, Alloc {
 fn known_for(d: i64, outcome: str) -> str uses Db(read) {
     var best = "";
     var best_score = 0;
-    let recipes = docs_of_kind(d, "recipe", 200);
+    let recipes = recipes_kept(d);
     for i in 0..json_len(recipes, "") {
         let r = json_str(get_doc(d, json_i64(recipes, f"{i}.id", 0)), "body", "{}");
         let score = overlap(json_str(r, "outcome", ""), outcome) * 10 + json_i64(r, "uses", 1);

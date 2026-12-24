@@ -11,7 +11,7 @@ const CUES_SHOWN: i64 = 8000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, profiles: str, front: str, paints: str, }
+pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, mind: str, profiles: str, front: str, paints: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -82,7 +82,9 @@ pub fn system_prompt() -> str {
          + with_rules()
          + files_rules()
          + layout_rules()
-         + "- say: a short paragraph. ask: a form, only for what only the person knows and has not told you\n"
+         + "- say: as few words as truly answer it. One sentence when one will do, seldom more than three; longer only when they\n"
+         + "  ask for it: an explanation, a list, a piece of writing. Straight to it: no remark on the question, no summing up,\n"
+         + "  no extra tip, no aside. Between clauses a full stop or a comma, never a dash. ask: a form, only for what only the person knows and has not told you\n"
          + "  Answer as the answer, never as a report of looking (not \"I found that...\").\n"
          + "  (check the conversation and About the person first; a reasonable guess beats a question). show: draw a stored document,\n"
          + "  with text: one short line said above it when there is something to say (that you kept it).\n"
@@ -262,11 +264,11 @@ pub fn system_prompt() -> str {
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).contains("Keys:")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", profiles: "", front: "", paints: "", }).contains("Watched lately")
+  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys:")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", mind: "", profiles: "", front: "", paints: "", }).contains("What you noticed and are keeping")
 {
     var p = "";
     if s.today != "" { p += f"Now: {s.today}\n"; }
@@ -278,7 +280,8 @@ pub fn step_prompt(s: Step) -> str
     if s.cues != "" { p += f"Cues (on their screen; what they asked you to hold on to):\n{clip(s.cues, CUES_SHOWN)}\n"; }
     if s.diary != "" { p += f"In their diary, today and the next week (what is on, when they are free; mostly what they told you to keep, so asked how you know one, say they told you, unless it came from their calendar):\n{clip(s.diary, 1200)}\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 2400)}\n"; }
-    if s.watched != "" { p += f"Watched lately (what they had in front of them in other apps, newest first; \"this\" may mean the first, and look sees it now):\n{clip(s.watched, 600)}\n"; }
+    if s.watched != "" { p += f"What you noticed and are keeping (what they had in front of them in other apps, newest first; \"this\" may mean the first, and look sees it now). When they ask you to forget one, or say it was nothing, that is kept, so put its number in forget:\n{clip(s.watched, 600)}\n"; }
+    if s.mind != "" { p += f"On your mind, not told them yet (your own thought from what you noticed; bring it in, in passing, when it bears on what they say or they ask what you are thinking, else leave it):\n{clip(s.mind, 400)}\n"; }
     if s.front != "" { p += f"Open in front of them, an app you made: {s.front}\nIt stays until they close it, and what you say stands at its foot, one or two short sentences: never show it again, and never repeat what it shows. \"This\", \"it\" and most of what they say next are about it. Asked for something it does not do yet (add a column, sort by date, make it bigger), change the app: make with its doc, title and a brief of the change alone; what they keep in it stays. Never ask them for what they would put in it: that is what the app is for. When they are done with it, close.\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
     if s.about != "" { p += f"About the person:\n{clip(s.about, 900)}\n"; }

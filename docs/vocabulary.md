@@ -23,7 +23,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | These | The difference |
 |---|---|
 | **fact**, **cue**, **focus**, **pin** | what kin knows about you; what you asked kin to hold on to; what this conversation is about; a reading kin keeps up to date for you |
-| **fact**, **observation** | something lasting kin knows about you; something it noticed you doing in the last two days |
+| **fact**, **observation**, **thought** | something lasting kin knows about you; something it noticed you doing in the last two days; what it makes of those |
 | **clear**, **let go**, **forget** | the answer leaves the screen; a cue goes; kin drops what it knew |
 | **thread**, **conversation**, **turn** | the line in the top left; what kin has in mind while you stay on a subject, never shown; one exchange in it |
 | **gist**, **note** | what this is about; what kin is doing right now |
@@ -84,6 +84,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **notice / attending** | the flock drawing your eye to something |
 | **pointing** | the flock flying to where something is |
 | **formation** | a picture the flock makes for a moment |
+| **meeting** | the flock parting into the two things a thought is about and flying together |
 | **feeling** | how a moment feels to kin; shown, never said |
 | **temper** | how you asked the flock to move: calmer, livelier, hidden |
 | **temperament** | the feeling kin has had most with you |
@@ -220,7 +221,9 @@ How each works, where it lives in the code and the words we no longer use for it
 | **footprints** | the icon, bottom right, that opens your observations and closes them |
 | **perch** | kin's icon in the menu bar, and what drops down |
 | **ask from the perch** | a quick question about the window in front of you |
-| **offer** | help kin brings without being asked |
+| **thought** | what kin makes of things it noticed, when two of them meet; most it keeps to itself |
+| **on its mind** | a thought waiting to be told, when you come back to kin or open the perch |
+| **away / back** | whether you are at the Mac; kin neither looks nor thinks while you are away |
 | **look** | kin reading the window you are in |
 | **work with** | kin and one app side by side, kin a third of the screen, until you are done with it |
 | **the app's mark** | its logo, formed by the flock from its own icon while kin works with it |

@@ -936,16 +936,62 @@ keepPins();
 // an event pin reads its time from the clock: drawn again each minute
 setInterval(() => { if (!document.hidden) keepPins(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) keepPins(); });
-// an offer taken in the perch (ADR 0032) is asked as if they had typed it; otherwise a fresh offer joins the guesses
-async function offered() {
-  if (document.hidden) return;
+// what kin's thought could do, said yes to in the perch, is asked as if they had typed it (ADR 0072)
+async function taken() {
+  if (document.hidden) return false;
   let ask = "";
-  try { ask = await vow.taken_offer(); } catch (_) { ask = ""; }
+  try { ask = await vow.taken_thought(); } catch (_) { ask = ""; }
   if (ask) { composing.value = ask; composing.dispatchEvent(new Event("input")); composerEl.requestSubmit(); }
-  else if (!composing.value) suggest();
+  return Boolean(ask);
 }
-document.addEventListener("visibilitychange", offered);
-addEventListener("focus", offered);
+// they have come to kin, and something is on its mind: told once, only on a clear screen with nothing under way
+let telling = false;
+async function tellMind() {
+  if (telling || document.hidden || !document.hasFocus() || withApp) return;
+  telling = true;
+  try {
+    if (await taken()) return;
+    if (!free() || stage.childElementCount || settingsOpen() || Observed.open || inFront()) return;
+    const it = JSON.parse((await vow.on_my_mind()) || "null");
+    if (!it) { if (!composing.value) suggest(); return; }
+    forget();
+    await meet(it.meets || []);
+    if (!free() || stage.childElementCount) return;
+    const said = await draw({ type: "say", text: it.say });
+    said.classList.add("thought");
+    stage.replaceChildren(said);
+    aside(); wake();
+    if (it.ask) { guesses = [it.ask]; which = 0; clearTimeout(musing); musing = setTimeout(muse, 1600); }
+  } catch (_) { /* kin is starting */ } finally { telling = false; }
+}
+// the two things that met: the flock parts, half to each with its few words under it, then they fly together, and what kin
+// makes of them is said where they met. A key or a press goes straight to it
+const APART = 420, MEET = { part: 1500, hold: 1500, join: 1300 };
+async function meet([one, other]) {
+  if (!one || !other || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const x = innerWidth / 2, y = innerHeight * 0.4, wide = Math.min(APART, innerWidth * 0.5);
+  const over = new AbortController();
+  for (const e of ["keydown", "pointerdown"]) addEventListener(e, () => over.abort(), { capture: true, signal: over.signal });
+  const until = (ms) => new Promise((go) => { if (over.signal.aborted) return go(); const t = setTimeout(go, ms); over.signal.addEventListener("abort", () => { clearTimeout(t); go(); }, { once: true }); });
+  const names = [one, other].map((words, i) => {
+    const n = Blocks.el("div", "met", words);
+    Object.assign(n.style, { left: `${x + (i ? 1 : -1) * wide / 2}px`, top: `${y + 74}px` });
+    document.body.append(n);
+    return n;
+  });
+  kin.attend(null); kin.tend(null);
+  kin.form(Formations.pair(x, y, wide));
+  await until(MEET.part);
+  for (const n of names) n.classList.add("on");
+  await until(MEET.hold);
+  kin.form(Formations.pair(x, y, 24));
+  for (const [i, n] of names.entries()) { n.style.left = `${x + (i ? 1 : -1) * wide / 10}px`; n.classList.remove("on"); }
+  await until(MEET.join);
+  kin.form(null); kin.beat(0.35);
+  setTimeout(() => names.forEach((n) => n.remove()), 900);
+}
+document.addEventListener("visibilitychange", tellMind);
+addEventListener("focus", tellMind);
 
 // work with (ADR 0054): kin and one app side by side, kin a third of the screen. The flock goes to the seam, the edge they
 // share, in the frame it is asked; the windows follow (they wait until the hands are still), and if they can't, it
@@ -1105,6 +1151,13 @@ function looked(m) {
   if (m.pin) keepPins();
 }
 
+// something has just come together for kin: the flock feels it from within, and it waits for them, or is told now if they are here
+function thought() {
+  const [x, y] = kin.at();
+  kin.stir(x, y, 1);
+  tellMind();
+}
+
 // a click on a cue brings it to mind beside it, the way it would come back to you: the picture with soft edges, a
 // person's details, a list's first lines, a subject's words, and when they kept it. No box: it forms out of blur on
 // the page's own colour, with close and let go beneath; it stays until closed, Esc, or a click elsewhere
@@ -1237,6 +1290,7 @@ vow.on((text) => {
   let m;
   try { m = JSON.parse(text); } catch (_) { return; }
   if (m.watched !== undefined) return looked(m);
+  if (m.thought) return thought();
   if (m.stopped) return void stopWork();
   if (m.voice !== undefined) return void talk(m.voice).catch(() => {});   // from the perch, which says why it did not start
   if (m.job === undefined) return;
@@ -2007,7 +2061,7 @@ if (typeof vow !== "undefined") {
   // the Mac's calendar, contacts and reminders the person turned on: read now and every quarter hour (ADR 0019)
   const keepUp = () => vow.mac_sync().catch(() => {});
   keepUp(); setInterval(keepUp, 15 * 60 * 1000);
-  unasked("opened").then(() => { if (!stage.childElementCount) suggest(); });
+  unasked("opened").then(() => { if (!stage.childElementCount) { suggest(); setTimeout(tellMind, 6000); } });
   setInterval(() => { if (free()) unasked("tick"); keepCues(); }, 60000);
 }
 

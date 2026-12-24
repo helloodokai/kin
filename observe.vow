@@ -50,7 +50,27 @@ pub fn unobserve(d: i64, ids: str) -> str uses Db, Alloc {
     if json_len(ids, "") == 0 { return "[]"; }
     let were = db_query(d, "SELECT body FROM docs WHERE kind = 'noticed' AND id IN (SELECT value FROM json_each(?)) ORDER BY id", list_of([ids]));
     db_exec(d, "DELETE FROM docs WHERE kind = 'noticed' AND id IN (SELECT value FROM json_each(?))", list_of([ids]));
+    // what kin made of them goes too, for good
+    db_exec(d, "DELETE FROM docs WHERE kind = 'thought' AND EXISTS (SELECT 1 FROM json_each(docs.body, '$.from') f WHERE f.value IN (SELECT value FROM json_each(?)))", list_of([ids]));
     return were;
+}
+
+// the ids of the lines of the same stretch as this one, as JSON, itself among them: asked to forget something kin noticed,
+// they mean all of it
+pub fn whole_stretch(d: i64, id: i64) -> str uses Db(read), Alloc {
+    return json_str(db_query(d, "SELECT json_group_array(id) AS ids FROM docs WHERE kind = 'noticed' AND (id = CAST(?1 AS INTEGER) OR nullif(lower(json_extract(body, '$.stretch')), '') = (SELECT lower(json_extract(body, '$.stretch')) FROM docs WHERE id = CAST(?1 AS INTEGER)))", list_of([f"{id}"])), "0.ids", "[]");
+}
+
+example "forgetting something noticed takes the whole of it, and what kin made of it" {
+    let d = store_open(":memory:");
+    let one = put_doc(d, "noticed", "{\"at\": \"2026-05-14 14:00\", \"app\": \"Pages\", \"doing\": \"starting a quote\", \"stretch\": \"Pricing the table\"}");
+    let two = put_doc(d, "noticed", "{\"at\": \"2026-05-14 14:10\", \"app\": \"Mail\", \"doing\": \"reading about oak\", \"stretch\": \"pricing the table\"}");
+    let other = put_doc(d, "noticed", "{\"at\": \"2026-05-14 14:20\", \"app\": \"Safari\", \"doing\": \"reading the news\", \"stretch\": \"\"}");
+    let made = put_doc(d, "thought", f"{{\"at\": \"2026-05-14 14:12\", \"say\": \"The oak is 640.\", \"from\": [{two}]}}");
+    let were = unobserve(d, whole_stretch(d, one));
+    check json_len(were, "") == 2 and observed(d, "reading the news");
+    check get_doc(d, made) == "" or json_str(get_doc(d, made), "kind", "") == "";
+    check whole_stretch(d, other) == f"[{other}]";
 }
 
 // the lines a moment ago forgotten, back as they were

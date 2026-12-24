@@ -140,7 +140,7 @@ answers for the place its words will land.
 Words form out of blur and dissolve back; nothing pops in. When the answer recedes the thread
 goes with it. Later, sight and video join the same places (what kin sees is context in the
 thread, what it shows is the answer). kin is always watching while it runs, sitting in the menu bar so the person
-knows, and offers help when it can (ADR 0032). Asked to do something, it uses the person's apps as they would: it
+knows, puts together what it notices, and says what is worth saying when they come back to it (ADR 0032, 0072). Asked to do something, it uses the person's apps as they would: it
 searches, opens and finds freely, and sends, posts, deletes, pays or changes anything only on a yes to that one
 thing (ADR 0037); side by side with an app, one yes covers working in it, and only what sends, spends or deletes is
 asked again (ADR 0054). In their browser it works in tabs of its own, never over one of theirs (ADR 0048).

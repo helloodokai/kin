@@ -14,6 +14,8 @@ V="${VOWC:-vowc}"
 mkdir -p abilities print film update browser spelling folders making seeing up
 rm -f seeing/*   # what was asked before kin last closed waits for nobody
 { "${KIN_SEE:-kin-see}" --ready; "${KIN_READ:-kin-read}" --ready; } > /dev/null 2>&1 &
+# whether they are at the Mac (ADR 0072), kept in folders/here.json while kin runs; it ends by itself when this does
+rm -f folders/here.json; "${KIN_READ:-kin-read}" --here folders/here.json > /dev/null 2>&1 & there=$!
 # whether up is here to ask (ADR 0057)
 rm -f up/here; [ -x "${KIN_UP:-}" ] && : > up/here
 # their Chrome profiles, for the page to be opened in the right one (ADR 0048): only each one's folder, name and account.
@@ -33,7 +35,7 @@ JS
 # read again as kin opens only once they are allowed: the first asking waits until kin has worked in Chrome for them
 [ -f browser/profiles ] && chrome_profiles
 film=
-trap 'kill $film 2>/dev/null; exit 0' INT TERM
+trap 'kill $film $there 2>/dev/null; exit 0' INT TERM
 while :; do
   for w in abilities/*/want; do
     [ -f "$w" ] || continue

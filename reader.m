@@ -416,10 +416,13 @@ static NSDictionary *granted(NSDictionary *wish) {
     return name.length ? readWhole(place, name) : everythingIn(place, [wish[@"words"] isKindOfClass:NSNumber.class] && [wish[@"words"] boolValue]);
 }
 
+int here(NSString *file);   // here.m
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc > 1 && strcmp(argv[1], "--ready") == 0) return ready();
         if (argc > 1 && strcmp(argv[1], "--mac") == 0) return say(vitals());
+        if (argc > 2 && strcmp(argv[1], "--here") == 0) return here(@(argv[2]));
         if (argc > 2 && strcmp(argv[1], "--icon") == 0) return icon(@(argv[2]));
         if (argc > 2 && strcmp(argv[1], "--file") == 0) {
             NSString *said = wordsIn([NSURL fileURLWithPath:@(argv[2])], WHOLE);

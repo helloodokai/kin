@@ -360,7 +360,7 @@ pub fn pin_source(a: str, saw: str) -> str uses Alloc
     if k == "look" { return if json_str(a, "app", "").trim() == "" or is_browser(json_str(a, "app", "")) { "" } else { f"{{\"action\": \"look\", \"app\": {json_quote(json_str(a, "app", "").trim())}, \"saw\": {json_quote(saw)}}}" }; }
     if k == "mac" { return "{\"action\": \"mac\"}"; }
     if k == "use" { return f"{{\"action\": \"use\", \"name\": {json_quote(json_str(a, "name", ""))}, \"input\": {json_quote(json_str(a, "input", "{}"))}, \"saw\": {json_quote(saw)}}}"; }
-    if k != "fetch" or json_str(a, "method", "GET").to_upper() != "GET" or json_bool(a, "scraped", false) { return ""; }
+    if k != "fetch" or json_str(a, "method", "GET").to_upper() != "GET" or json_bool(a, "scraped", false) or web_way(a) != "" { return ""; }
     return f"{{\"action\": \"fetch\", \"method\": \"GET\", \"url\": {json_quote(json_str(a, "url", ""))}, \"headers\": {if json_len(a, "headers") > 0 { json_raw(a, "headers") } else { "[]" }}, \"saw\": {json_quote(saw)}}}";
 }
 

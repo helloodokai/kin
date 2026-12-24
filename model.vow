@@ -515,6 +515,28 @@ pub fn key_name(provider: str) -> str
     return "";
 }
 
+// the one service a provider's key goes to, "" for a provider the settings keep no key for
+pub fn key_host(provider: str) -> str
+  example key_host("google") == "generativelanguage.googleapis.com"
+  example key_host("x") == ""
+{
+    if provider == "openai" { return "api.openai.com"; }
+    if provider == "anthropic" { return "api.anthropic.com"; }
+    if provider == "google" { return "generativelanguage.googleapis.com"; }
+    if provider == "ollama" { return "ollama.com"; }
+    if provider == "subq" { return "api.subq.ai"; }
+    if provider == "typesafe" { return "api.typesafe.ai"; }
+    if provider == "firecrawl" { return "api.firecrawl.dev"; }
+    return "";
+}
+
+// every provider whose key the settings keep
+pub fn keyed_providers() -> List[str] uses Alloc
+  example keyed_providers().len == 7
+{
+    return list_of(["openai", "anthropic", "google", "ollama", "subq", "typesafe", "firecrawl"]);
+}
+
 // what kind of picture these bytes are, by their first bytes: "image/png" and so on, or "" for none kin shows
 pub fn image_type(b: str) -> str
   example image_type("\x89PNG\r\n") == "image/png"

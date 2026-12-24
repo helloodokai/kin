@@ -310,7 +310,7 @@ pub fn step_prompt(s: Step) -> str
     if s.profiles != "" { p += f"Their Chrome profiles: {clip(s.profiles, 600)}\n"; }
     if s.look != "" { p += f"How you look now: {s.look}\n"; }
     if s.paints != "" { p += f"{s.paints}\n"; }
-    if s.keys != "" { p += f"Keys: {clip(s.keys, 400)}\n"; }
+    if s.keys != "" { p += f"Keys: {clip(s.keys, 900)}\nEach is there to use, for its own service alone: never ask for one of these.\n"; }
     if s.known != "" { p += f"Known (learned before):\n{clip(s.known, 1200)}\n"; }
     if s.before != "" { p += f"Said before, earlier in this conversation or on other days (what you and they said then. When one of these bears on this, use it, and say so in passing as a friend who was there would, with when: you were leaning towards the train on Monday. Never bring one up for its own sake):\n{clip(s.before, 2000)}\n"; }
     // what they say goes last and always whole: a full life never pushes their own words out. Then what they gave or asked

@@ -97,6 +97,7 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
   example json_i64(pin_merged("{\"what\": \"w\", \"every\": 300}", "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "every", 0) == 300
   example json_str(pin_merged("{\"what\": \"w\", \"ask\": \"rain\", \"source\": {\"action\": \"look\", \"app\": \"Notes\"}, \"worded\": \"08:00\"}", "{\"what\": \"w\", \"every\": 60}", "09:00"), "source.app", "") == "Notes"
   example json_i64(pin_merged("{\"what\": \"w\", \"held\": true, \"place\": 2}", "{\"what\": \"w\", \"place\": 9}", "09:00"), "place", 0) == 2
+  example json_i64(pin_merged("{\"what\": \"w\", \"spot\": 3}", "{\"what\": \"w\", \"value\": \"9°\"}", "09:00"), "spot", 0) == 3
 {
     let moved_on = json_str(given, "value", "").trim() != "" and json_str(given, "value", "").trim() != json_str(kept, "value", "").trim();
     let fresh = json_str(given, "value", "").trim() != "" or json_str(kept, "at", "") == "";
@@ -123,7 +124,7 @@ pub fn pin_merged(kept: str, given: str, at: str) -> str uses Alloc
     let first = pin_first(lines);
     let shown = if first == "" { with_lines } else { set_field(set_field(with_lines, "value", json_quote(first)), "line", "\"\"") };
     let with_held = with_field(shown, "held", if json_bool(kept, "held", false) { "true" } else { "false" });
-    let with_place = with_field(with_held, "place", f"{json_i64(kept, "place", 0)}");
+    let with_place = with_field(with_field(with_held, "place", f"{json_i64(kept, "place", 0)}"), "spot", f"{json_i64(kept, "spot", 0)}");
     let every = pin_pace(json_i64(given, "every", 0));
     // a picture is of the reading it came with: another reading without one waits for its own
     let picture = json_str(given, "picture", "").trim();

@@ -394,8 +394,9 @@ async function keepCues(answered = false) {
   for (const k of [...cueAt.keys()]) if (!keys.has(k)) cueAt.delete(k);
   // each in its place; what moved glides from where it was
   const order = items.map((it) => live().find((el) => el.dataset.key === String(it.key)));
-  if (order.some((el, n) => el !== live()[n])) for (const el of order) cuesEl.append(el);
+  if (!dragging && order.some((el, n) => el !== live()[n])) for (const el of order) cuesEl.append(el);
   for (const el of order) {
+    if (el === dragging) continue;   // it is under the hand
     const from = was.get(el.dataset.key);
     const by = from === undefined ? 0 : from - el.getBoundingClientRect().top;
     if (!by) continue;
@@ -537,10 +538,11 @@ async function pinFormation(el, svg) {
 }
 // the column changes (one taken down, one arriving, one stepping out of view): the rest glide to their new places
 // rather than jumping there
-function pinsGlide(change) {
-  const was = new Map([...pinsEl.querySelectorAll(".pin")].map((el) => [el, el.getBoundingClientRect().top]));
+const pinsGlide = (change) => glides(pinsEl, change);
+function glides(edge, change) {
+  const was = new Map([...edge.children].map((el) => [el, el.getBoundingClientRect().top]));
   change();
-  for (const el of pinsEl.querySelectorAll(".pin")) {
+  for (const el of edge.children) {
     if (!was.has(el)) continue;
     const dy = was.get(el) - el.getBoundingClientRect().top;
     if (Math.abs(dy) < 1) continue;
@@ -576,69 +578,78 @@ async function keepPins() {
   pinsFit();
 }
 // held open, a pin sits at the top of the edge with its words showing; put back, it returns to its own place among
-// the others. The order is the store's (oldest first), with what is held above it
+// the others. Until they are arranged the order is the store's (oldest first), with what is held above it
 let pinsOrder = [];
 function pinsInOrder() {
   const els = [...pinsEl.querySelectorAll(".pin:not(.going)")];
-  // held first, by where they were arranged (one just held, at 0, on top), then the rest in the store's order
-  const at = (el) => (el.classList.contains("held") ? (el.p.place || 0) * 1000 : 1e6) + Math.max(0, pinsOrder.indexOf(el.dataset.id));
+  // held first, by where they were arranged (one just held, at 0, on top), then the rest by where they were, a new one last
+  const at = (el) => (el.classList.contains("held") ? (el.p.place || 0) * 1000 : 1e6 + (el.p.spot || 900) * 1000) + Math.max(0, pinsOrder.indexOf(el.dataset.id));
+  if (dragging) return;   // put in order when it is let go
   const want = [...els].sort((a, b) => at(a) - at(b));
   if (want.every((el, i) => el === els[i])) return;
   pinsGlide(() => pinsEl.prepend(...want));
 }
-// pins held open can be arranged by hand: pressed and moved, one lifts off the edge and follows the pointer up or
-// down among the others held, which glide aside as it passes; let go, it settles into its new place at once and the
-// order is kept after. A press that does not move is a click, and opens it as ever
+// cues and pins are arranged by hand, open or not: pressed and moved, one lifts off the edge and follows the pointer up or
+// down among the others of its kind, which glide aside as it passes; let go, it settles into its new place at once and the
+// order is kept after. A press that does not move is a click, and opens it as ever. Pins held open stay above the rest, so
+// each goes among its own
 let dragging = null;
-pinsEl.addEventListener("pointerdown", (ev) => {
-  const el = ev.target.closest(".pin.held.on");
-  if (!el || ev.button !== 0) return;
-  const startY = ev.clientY;
-  // where on the pin it was taken hold of, so it stays under the hand
-  const grip = startY - el.getBoundingClientRect().top;
-  let moved = false, dy = 0;
-  const follow = (y) => {
-    const natural = el.getBoundingClientRect().top - dy;
-    dy = y - grip - natural;
-    el.style.transform = `translateY(${dy}px)`;
-  };
-  const move = (e) => {
-    if (!moved && Math.abs(e.clientY - startY) < 5) return;
-    if (!moved) { moved = true; dragging = el; outOfMind(); el.classList.add("lifted"); el.style.transition = "none"; }
-    const others = [...pinsEl.querySelectorAll(".pin.held:not(.going)")].filter((o) => o !== el);
-    // it goes before the first other held pin whose middle is below the hand, or after the last of them
-    const before = others.find((o) => { const r = o.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
-    const next = before || (others.length ? others[others.length - 1].nextElementSibling : el.nextElementSibling);
-    if (next !== el && el.nextElementSibling !== next) {
+function arranges(edge, one, among, kept) {
+  edge.addEventListener("pointerdown", (ev) => {
+    const el = ev.target.closest(one);
+    if (!el || ev.button !== 0 || ev.target.closest(".drop")) return;
+    const startY = ev.clientY;
+    // where on it it was taken hold of, so it stays under the hand
+    const grip = startY - el.getBoundingClientRect().top;
+    let moved = false, dy = 0;
+    const group = () => [...edge.querySelectorAll(among(el))];
+    const follow = (y) => {
+      const natural = el.getBoundingClientRect().top - dy;
+      dy = y - grip - natural;
+      el.style.transform = `translateY(${dy}px)`;
+    };
+    const move = (e) => {
+      if (!moved && Math.abs(e.clientY - startY) < 5) return;
+      if (!moved) { moved = true; dragging = el; outOfMind(); el.classList.add("lifted"); el.style.transition = "none"; }
+      const others = group().filter((o) => o !== el && !o.classList.contains("spill"));
+      // it goes before the first other whose middle is below the hand, or after the last of them
+      const before = others.find((o) => { const r = o.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      const next = before || (others.length ? others[others.length - 1].nextElementSibling : el.nextElementSibling);
+      if (next !== el && el.nextElementSibling !== next) {
+        el.style.transform = "";
+        dy = 0;
+        glides(edge, () => edge.insertBefore(el, next));
+        el.style.transition = "none";
+      }
+      follow(e.clientY);
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
+      if (!moved) return;
+      // the click that ends a drag only ends it; it comes at once or not at all
+      const swallow = (e) => e.stopPropagation();
+      addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => removeEventListener("click", swallow, { capture: true }), 0);
+      el.classList.remove("lifted");
+      el.style.transition = "";
       el.style.transform = "";
-      dy = 0;
-      pinsGlide(() => pinsEl.insertBefore(el, next));
-      el.style.transition = "none";
-    }
-    follow(e.clientY);
-  };
-  const up = () => {
-    removeEventListener("pointermove", move);
-    removeEventListener("pointerup", up);
-    removeEventListener("pointercancel", up);
-    if (!moved) return;
-    // the click that ends a drag only ends it; it comes at once or not at all
-    const swallow = (e) => e.stopPropagation();
-    addEventListener("click", swallow, { capture: true, once: true });
-    setTimeout(() => removeEventListener("click", swallow, { capture: true }), 0);
-    el.classList.remove("lifted");
-    el.style.transition = "";
-    el.style.transform = "";
-    const ids = [...pinsEl.querySelectorAll(".pin.held:not(.going)")].map((o, i) => { o.p.place = i + 1; return Number(o.dataset.id); });
-    dragging = null;
-    vow.pins_arranged(JSON.stringify(ids));
-  };
-  addEventListener("pointermove", move);
-  addEventListener("pointerup", up);
-  addEventListener("pointercancel", up);
+      dragging = null;
+      kept(group());
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+  });
+  // the page's own picture dragging would take the pointer away from the one being arranged
+  edge.addEventListener("dragstart", (ev) => ev.preventDefault());
+}
+arranges(pinsEl, ".pin.on", (el) => (el.classList.contains("held") ? ".pin.held:not(.going)" : ".pin:not(.held):not(.going)"), (els) => {
+  els.forEach((o, i) => { o.p[o.p.held ? "place" : "spot"] = i + 1; });
+  vow.pins_arranged(JSON.stringify(els.map((o) => Number(o.dataset.id)))).then(keepPins);   // looked at again: a look asked for before it was let go has the old order
 });
-// the page's own picture dragging would take the pointer away from a pin being arranged
-pinsEl.addEventListener("dragstart", (ev) => ev.preventDefault());
+arranges(cuesEl, ".at.on", () => ".at:not(.going)", (els) => vow.cues_arranged(JSON.stringify(els.map((o) => o.dataset.key))).then(() => keepCues()));
 // a pin held: it takes a breath and rises to the top, its words forming as it arrives, and the flock meets it there
 // with its picture. Put back: its words go first, then it sinks to its own place and the flock sees it settle. Both
 // start in the frame they are asked for; the store keeps it after
@@ -867,7 +878,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reInk);
 // a pin as it is now: what changed dissolves and forms again in place
 function pinNow(el, p) {
   if (!!el.p.held !== !!p.held) { el.p.held = p.held; el.classList.toggle("held", !!p.held); pinMoves(el, el.matches(":hover")); }
-  if (!dragging) el.p.place = p.place;
+  if (!dragging) { el.p.place = p.place; el.p.spot = p.spot; }
   el.p.every = p.every;
   const v = el.querySelector(".v");
   const same = p.clock ? el.dataset.clock === p.clock

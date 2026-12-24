@@ -19,6 +19,8 @@
 NSDictionary *vitals(void);   // vitals.m
 
 static const NSUInteger FILES = 60, FOUND = 25, SEARCHED = 400, OPENING = 1500, OPENINGS = 24000, WHOLE = 40000;
+// how long a walk through their folders goes on, in seconds
+static const NSTimeInterval WALKED = 1;
 static const long long HEAVY = 40 * 1024 * 1024;
 static const NSTimeInterval COUNTING = 1.5;   // for all the folders in one together
 
@@ -287,20 +289,34 @@ static NSArray<NSString *> *matching(NSString *how, NSURL *place) {
 
 // the files there and below whose names hold every word, the nearest folders first, for a second at most: Spotlight can be
 // minutes behind on what was only just saved
-static NSArray<NSString *> *walked(NSURL *place, NSArray<NSString *> *words) {
-    NSMutableArray<NSURL *> *next = [NSMutableArray arrayWithObject:place];
+// Looked through beside the rest: macOS may stop it at a folder to ask the person, and what is known by then still comes.
+// The folder it was stopped at goes in waiting
+static NSArray<NSString *> *walked(NSURL *place, NSArray<NSString *> *words, NSString **waiting) {
     NSMutableArray<NSString *> *got = [NSMutableArray array];
-    NSDate *by = [NSDate dateWithTimeIntervalSinceNow:1];
-    for (NSUInteger i = 0; i < next.count && by.timeIntervalSinceNow > 0; i++) {
-        for (NSURL *u in [NSFileManager.defaultManager contentsOfDirectoryAtURL:next[i] includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsPackageKey] options:NSDirectoryEnumerationSkipsHiddenFiles error:nil]) {
-            NSDictionary *is = [u resourceValuesForKeys:@[NSURLIsDirectoryKey, NSURLIsPackageKey] error:nil];
-            BOOL all = theirs(u.path) != nil;
-            for (NSString *word in words) all = all && [u.lastPathComponent rangeOfString:word options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].length;
-            if (all) [got addObject:u.path];
-            if ([is[NSURLIsDirectoryKey] boolValue] && ![is[NSURLIsPackageKey] boolValue] && ![@[@"node_modules", @"Library"] containsObject:u.lastPathComponent]) [next addObject:u];
+    __block NSString *at = @"";
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableArray<NSURL *> *next = [NSMutableArray arrayWithObject:place];
+        NSDate *by = [NSDate dateWithTimeIntervalSinceNow:WALKED];
+        for (NSUInteger i = 0; i < next.count && by.timeIntervalSinceNow > 0; i++) {
+            @synchronized (got) { at = next[i].path; }
+            NSArray *there = [NSFileManager.defaultManager contentsOfDirectoryAtURL:next[i] includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsPackageKey] options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
+            @synchronized (got) { at = @""; }
+            for (NSURL *u in there) {
+                NSDictionary *is = [u resourceValuesForKeys:@[NSURLIsDirectoryKey, NSURLIsPackageKey] error:nil];
+                BOOL all = theirs(u.path) != nil;
+                for (NSString *word in words) all = all && [u.lastPathComponent rangeOfString:word options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].length;
+                if (all) @synchronized (got) { [got addObject:u.path]; }
+                if ([is[NSURLIsDirectoryKey] boolValue] && ![is[NSURLIsPackageKey] boolValue] && ![@[@"node_modules", @"Library"] containsObject:u.lastPathComponent]) [next addObject:u];
+            }
         }
+        dispatch_semaphore_signal(done);
+    });
+    BOOL stopped = dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)((WALKED + 0.5) * NSEC_PER_SEC))) != 0;
+    @synchronized (got) {
+        *waiting = stopped ? at : @"";
+        return [got copy];
     }
-    return got;
 }
 
 // files anywhere in a place of theirs by the words in their names or in them, as the Mac's own Spotlight has them: those
@@ -318,8 +334,9 @@ static NSDictionary *foundIn(NSURL *place, NSString *asked) {
     // named so, all the words; then in the name or in it, all the words; and only when neither is there, any of them in a name
     NSArray *ways = @[[named componentsJoinedByString:@" && "], [either componentsJoinedByString:@" && "], [named componentsJoinedByString:@" || "]];
     NSMutableDictionary<NSNumber *, NSArray *> *came = [NSMutableDictionary dictionary];
+    __block NSString *waiting = @"";
     dispatch_apply(ways.count + 1, DISPATCH_APPLY_AUTO, ^(size_t i) {
-        NSArray *got = i < ways.count ? matching(ways[i], place) : walked(place, words);
+        NSArray *got = i < ways.count ? matching(ways[i], place) : walked(place, words, &waiting);
         @synchronized (came) { came[@(i)] = got; }
     });
     NSMutableOrderedSet<NSString *> *paths = [NSMutableOrderedSet orderedSetWithArray:came[@0]];
@@ -331,7 +348,7 @@ static NSDictionary *foundIn(NSURL *place, NSString *asked) {
         if (files.count == FOUND) break;
         [files addObject:listed([NSURL fileURLWithPath:path], @"", nil, YES)];
     }
-    return @{ @"path": place.path, @"found": @YES, @"files": files, @"more": @(paths.count - files.count) };
+    return @{ @"path": place.path, @"found": @YES, @"files": files, @"more": @(paths.count - files.count), @"waiting": waiting.lastPathComponent };
 }
 
 // a picture of theirs, no larger than the screen needs, as a JPEG; nil when it is not one

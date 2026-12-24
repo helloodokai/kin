@@ -1,5 +1,5 @@
-"""Talk to kin's doors the way the app page does: `vowc run main.vow --mcp` on stdio, one call at a time."""
-import json, os, queue, shutil, sqlite3, subprocess, tempfile, threading, time
+"""Talk to kin's doors the way the app page does: kin built with `vowc build main.vow --mcp`, on stdio, one call at a time."""
+import fcntl, hashlib, json, os, queue, shutil, sqlite3, subprocess, tempfile, threading, time
 import spend
 from pathlib import Path
 
@@ -46,6 +46,25 @@ def copy_store(store, to):
     one.close(); two.close()
 
 
+def built():
+    """kin's program for the code as it is now, compiled once and shared by every test that runs on it"""
+    vowc = os.environ.get("VOWC", "vowc")
+    parts = sorted(f for f in KIN.glob("*.vow") if f.is_file()) + [KIN / "vow.policy"] + sorted(f for f in (KIN / "keeper").rglob("*") if f.is_file())
+    code = hashlib.sha256(vowc.encode())
+    for f in parts:
+        code.update(str(f.relative_to(KIN)).encode() + b"\0" + f.read_bytes())
+    home = Path(tempfile.gettempdir()) / f"kin-built-{code.hexdigest()[:16]}"
+    home.mkdir(exist_ok=True)
+    with open(home / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)     # tests started together wait for the one build
+        if not (home / "kin").exists():
+            done = subprocess.run([vowc, "build", str(KIN / "main.vow"), "--mcp", "-o", str(home / "building")], cwd=KIN, capture_output=True, text=True)
+            if done.returncode or not (home / "building").exists():
+                raise RuntimeError(f"kin did not build: {(done.stdout + done.stderr)[-1500:]}")
+            (home / "building").rename(home / "kin")
+    return str(home / "kin")
+
+
 # a kin under test never opens, reads or controls the apps on this Mac: macOS itself refuses it, whatever the model asks
 BOXED = ["sandbox-exec", "-p", '(version 1)(allow default)(deny lsopen)(deny appleevent-send)(deny mach-lookup'
          ' (global-name "com.apple.tccd") (global-name "com.apple.tccd.system") (global-name-regex #"^com\\.apple\\.axserver"))']
@@ -84,7 +103,7 @@ class Doors:
         e = dict(os.environ, **{**unpaid, **(env or {})}, **kin_model(), KIN_WATCH="off")
         e = {k: v for k, v in e.items() if v is not None}     # a None in env takes that variable away
         # mac: a journey that is meant to work in this Mac's real apps
-        self.proc = subprocess.Popen([*([] if mac else BOXED), os.environ.get("VOWC", "vowc"), "run", "main.vow", "--mcp"], cwd=self.dir, env=e,
+        self.proc = subprocess.Popen([*([] if mac else BOXED), built()], cwd=self.dir, env=e,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.dir / "stderr.txt", "w"),
                                      text=True, bufsize=1, start_new_session=True)
         self.lock, self.next = threading.Lock(), 0

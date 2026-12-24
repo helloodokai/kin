@@ -61,6 +61,25 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} the flock under {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # the flock never leaves the window: what is out of sight is not gone to, however kin was asked to
+    STAYS = {
+        "all of it, whatever shape it is in": ("""kin.attend(null); kin.tend(null); const past = [];
+            for (const [state, x, y] of [["gear", innerWidth - 40, innerHeight - 40], ["mic", 640, innerHeight - 40], ["voice", innerWidth - 60, 400], ["resting", 640, innerHeight - 40]]) {
+                kin.set(state); kin.to(x, y); await after(2600); const b = kin.body(); past.push(b.y + b.tall > innerHeight + 4 || b.x + b.wide > innerWidth + 4 ? [state, Math.round(b.y + b.tall - innerHeight), Math.round(b.x + b.wide - innerWidth)] : ""); }
+            kin.set("resting"); return JSON.stringify(past);""", ["", "", "", ""]),
+        "nothing past an edge takes it there": ("""kin.tend(null); const far = (top) => ({ left: 300, top, width: 200, height: 40 }), worst = [];
+            for (const go of [() => kin.attend(far(innerHeight + 200)), () => kin.tend([far(innerHeight - 200), far(innerHeight + 300)], 1), () => kin.to(innerWidth / 2, innerHeight + 300), () => kin.dash(innerWidth + 200, -200)]) {
+                go(); await after(1500); const b = kin.body(); worst.push([b.x, b.y].every((v, k) => v > 0 && v < [innerWidth, innerHeight][k]) || [b.x, b.y].map(Math.round)); kin.attend(null); kin.tend(null); }
+            return JSON.stringify(worst);""", [True, True, True, True]),
+        "however it changes its mind on the way": ("""let out = 0; for (const [a, b, ms] of [[[640, 120], [640, 760], 250], [[1000, 100], [960, 770], 300], [[240, 740], [300, 740], 260], [[1200, 700], [60, 760], 330]]) {
+                kin.to(...a); await after(ms); kin.to(...b); for (let n = 0; n < 16; n++) { await after(60); const m = kin.body(); if (m.y < 0 || m.low > innerHeight + 14 || m.x < 0 || m.x > innerWidth) out++; } }
+            return JSON.stringify(out);""", 0),
+    }
+    for name, (js, want) in STAYS.items():
+        got = json.loads(page.js("const after = (ms) => new Promise((r) => setTimeout(r, ms)); " + js))
+        print(f"{'ok  ' if got == want else 'FAIL'} the flock stays on screen: {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            failed.append(name)
     # kin's ink: its own until they give it one, theirs through a change of colour, and always readable (ADR 0078)
     INK = {
         "is near white on a dark colour and near black on a light one": ("paint('#1a2a4a'); const d = lum(v('--ink')); paint('#f5f2ea'); return JSON.stringify([d > 0.7, lum(v('--ink')) < 0.05]);", [True, True]),

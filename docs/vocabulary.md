@@ -155,6 +155,9 @@ How each works, where it lives in the code and the words we no longer use for it
 | **app** | what it made; it can keep its own data |
 | **the shelf** | where the apps kin made are kept, each a picture of itself; opens from **the nine**, the motes in the middle of the top edge |
 | **in front** | an open app: everything but your line goes behind it until you close it |
+| **easel** | where a photo or text file of yours stays in view while you ask for changes to it |
+| **version** (of a photo or file) | one change on the easel, kept beside the others; press it to go back |
+| **offer to edit together** | kin asking, as you hand it a Word file, whether to work on it together in Word |
 | **shared things** | an app reading and keeping your things through kin |
 | **lend / lent** | kin letting one app use what kin can use (the microphone, where you are, your calendar, a site), on your yes |
 | **parts** | what kin can draw: words, list, table, chart, form, map... |
@@ -293,7 +296,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **kin's colour** | the background you gave it; **swatches** are ones it offers |
 | **ink** | what kin's words, icons and flock are drawn in: near black or near white by itself, or a colour you ask for |
 | **update** | getting the latest kin; kin tells you when there is one |
-| **version** | kin's release number |
+| **version** (of kin) | kin's release number |
 
 ## Building kin
 

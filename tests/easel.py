@@ -69,8 +69,8 @@ try:
     street["versions"].append({"photo": b, "ask": "put a chair in the square", "says": "One chair."})
     street["at"] = 1
     keep("easel", street, doc)
-    check("its new version", f"await present([{block(doc, street, 'One chair, as if it had always been there.')}]); await after(1500); return JSON.stringify([document.querySelectorAll('#easel .sheet img').length, row().map((b) => b.getAttribute('aria-current')), line(), document.body.classList.contains('busy')]);",
-          [1, ["false", "true"], "One chair, as if it had always been there.", False])
+    check("its new version", f"await present([{block(doc, street, 'One chair, as if it had always been there.')}], 'put a chair in', ['data:,']); await after(1500); return JSON.stringify([document.querySelectorAll('#easel .sheet img').length, row().map((b) => b.getAttribute('aria-current')), line(), document.body.classList.contains('busy'), document.getElementById('stage').childElementCount]);",
+          [1, ["false", "true"], "One chair, as if it had always been there.", False, 0])
     check("a line said about it", "await present([{ type: 'say', text: 'About noon, by the shadows.' }]); await after(1200); return JSON.stringify([up(), line(), document.getElementById('stage').childElementCount]);", [True, "About noon, by the shadows.", 0], False)
     check("held, the one before", "const s = document.querySelector('#easel .sheet'); s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await after(500); const on = document.querySelectorAll('#easel img.before.on').length, said = line(); dispatchEvent(new Event('pointerup')); await after(500); return JSON.stringify([on, said, document.querySelectorAll('#easel .sheet img').length]);", [1, "The one before", 1], False)
     check("back to the first", "row()[0].click(); await after(900); return JSON.stringify([row().map((b) => b.getAttribute('aria-current')), line()]);", [["true", "false"], "The one you gave me."], False)

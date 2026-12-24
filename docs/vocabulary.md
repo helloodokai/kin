@@ -240,6 +240,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **offshoot** | longer work gone off with its own small flock while you talk |
 | **comes home / joins** | an offshoot returning done, or returning because you changed it |
 | **stop** | Escape ends whatever kin is doing, an offshoot's cross ends that one; kin stays, and knows it was not done |
+| **sum** | a figure kin writes as the sum itself, worked out exactly before you see it |
 | **told** | whether kin's words are true to what it did |
 | **evidence** | what a reply is checked against: what you asked, and what kin did and kept |
 | **left undone** | part of your request kin has not done yet, so it carries on |

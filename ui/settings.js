@@ -315,7 +315,7 @@ const Settings = (() => {
   for (const b of panel.querySelectorAll(".themes button")) {
     b.addEventListener("click", () => {
       // choosing a theme gives kin's colour back to it (ADR 0035)
-      applyTheme(b.dataset.theme); Paint.to("default");
+      applyTheme(b.dataset.theme); inkNow = "default"; Paint.to("default");
       if (typeof vow !== "undefined") { vow.set_theme(b.dataset.theme); vow.set_colour("default"); }
     });
   }

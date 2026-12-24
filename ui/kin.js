@@ -1527,10 +1527,12 @@ function setup(b, under = false) {
   box.append(words, to);
   return box;
 }
-// what was needed is there now: its words go, and a kin that has just been given a model says so
-addEventListener("settings", () => {
+// what was needed is there now: its words go, and a kin that has just been given a model says so. Looked at as the
+// settings close, and again when a choice lands after that
+for (const when of ["settings", "needs"]) addEventListener(when, () => {
   if (settingsOpen()) return;
-  const met = [...stage.querySelectorAll("[data-need]")].filter((e) => !Settings.lack(e.dataset.need));
+  const met = [...stage.querySelectorAll("[data-need]:not([data-had])")].filter((e) => !Settings.lack(e.dataset.need));
+  for (const e of met) e.dataset.had = "";
   if (met.some((e) => e.dataset.need === "assistant")) { instead([{ type: "say", text: `Thank you. I'm thinking with ${Settings.model} now. What can I do for you?` }]).then(() => suggest()); return; }
   for (const e of met) { if (e.classList.contains("also")) e.remove(); else clearAnswer(); }
 });
@@ -1963,10 +1965,11 @@ function takeKey(i) {
   s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 12h14"/><path d="m12 7 5 5-5 5"/><path d="M21 6v12"/></svg>';
   return s;
 }
-function spell(text) {
+function spell(text, quick = !!composing.value) {
   guessEl.classList.remove("echo");
-  // one that finishes what they are typing is there at once; one kin offers by itself takes its time
-  guessEl.classList.toggle("quick", !!composing.value);
+  // one that finishes what they are typing, or that they asked for with an arrow, is there at once; one kin offers by
+  // itself takes its time
+  guessEl.classList.toggle("quick", quick);
   spelledFrom = composing.value.length;
   const rest = text.slice(spelledFrom);
   guessEl.classList.remove("go");
@@ -1975,14 +1978,30 @@ function spell(text) {
   guessing = text;
   centre();
 }
+// with something in hand the next words are about that, which no guess made before it can know
+function canGuess() { return !composing.value && guesses.length > 0 && !holding.length && !document.body.classList.contains("busy") && !document.body.classList.contains("asking"); }
 async function muse() {
   clearTimeout(musing);
-  // with something in hand the next words are about that, which no guess made before it can know
-  if (composing.value || !guesses.length || holding.length || document.body.classList.contains("busy") || document.body.classList.contains("asking")) return;
+  if (!canGuess()) return;
+  const turn = turns;
   if (guessEl.childElementCount) { guessEl.classList.add("go"); await wait(700); }
-  if (composing.value || !guesses.length) return;
+  if (composing.value || !guesses.length || turn !== turns) return;
   spell(guesses[which++ % guesses.length]);
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
+}
+// Up and Down in an empty line go round the guesses, each there at once. The one they stop at stays: kin turns them no
+// further by itself. With no other guess to go to, the arrows are left to say again
+let turns = 0;
+function turnGuess(step) {
+  if (!canGuess() || inFront() || settingsOpen()) return false;
+  const at = guesses.indexOf(guessing), n = guesses.length;
+  if (at >= 0 && n === 1) return false;
+  clearTimeout(musing);
+  turns++;
+  which = at < 0 ? (step > 0 ? 0 : n - 1) : (at + step + n) % n;
+  spell(guesses[which++], true);
+  beat();
+  return true;
 }
 addEventListener("pointermove", (e) => { if (!inFront() && !document.body.classList.contains("busy")) kin.hand(e.clientX, e.clientY, HAND[mood]); }, { passive: true });
 // it feels a press too, wherever it is
@@ -2007,10 +2026,12 @@ composing.addEventListener("keydown", (ev) => {
     guessEl.replaceChildren(); guessing = "";
     composing.dispatchEvent(new Event("input"));
   }
-  if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && sayAgain(ev.key === "ArrowUp" ? -1 : 1)) ev.preventDefault();
+  const step = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (step && ((!ev.shiftKey && turnGuess(step)) || sayAgain(step))) ev.preventDefault();
 });
-// what they said since kin opened, brought back into an empty line to say again or put right: Up goes further back, Down
-// comes forward and ends at an empty line. The arrows are the caret's own the moment the words are changed
+// what they said since kin opened, brought back into an empty line to say again or put right (with Shift while there are
+// guesses to go round): Up goes further back, Down comes forward and ends at an empty line. The arrows are the caret's
+// own the moment the words are changed
 const spoken = [];
 let brought = 0;
 function sayAgain(step) {

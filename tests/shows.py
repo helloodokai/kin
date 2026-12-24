@@ -61,6 +61,33 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} the flock under {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # Up and Down go round the guesses in an empty line, and with Shift, or none to go round, bring back what they said
+    page.js("""kin.tend(null); stage.replaceChildren(); suggesting++; clearTimeout(musing);
+        window.press = (key, shiftKey = false) => { composing.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })); return composing.value || guessing; };
+        window.fresh = (...all) => { clearTimeout(musing); composing.value = ""; guessEl.replaceChildren(); guessEl.className = ""; guessing = ""; guesses = all; which = 0; };
+        spoken.splice(0, 9, "what's on today", "add tea to the list"); return ''""")
+    ARROWS = {
+        "Down goes round the guesses": ("""fresh("one", "two", "three"); return JSON.stringify([1, 2, 3, 4].map(() => press("ArrowDown")));""", ["one", "two", "three", "one"]),
+        "Up goes round the other way": ("""fresh("one", "two", "three"); return JSON.stringify([1, 2, 3, 4].map(() => press("ArrowUp")));""", ["three", "two", "one", "three"]),
+        "from the one kin is showing": ("""fresh("one", "two", "three"); await muse(); const was = guessing; return JSON.stringify([was, press("ArrowDown"), press("ArrowUp"), press("ArrowUp")]);""", ["one", "two", "one", "three"]),
+        "it is there at once, and stays": ("""fresh("one", "two", "three"); await muse(); muse(); await after(200); press("ArrowDown"); const now = guessEl.textContent; await after(5800);
+            return JSON.stringify([now, guessEl.textContent, guessEl.classList.contains("go")]);""", ["two", "two", False]),
+        "Tab takes the one they stopped at": ("""fresh("one", "two", "three"); press("ArrowDown"); press("ArrowDown"); press("Tab"); return JSON.stringify([composing.value, guessing]);""", ["two", ""]),
+        "Shift and Up is what they said": ("""fresh("one", "two", "three"); return JSON.stringify([press("ArrowUp", true), press("ArrowUp"), press("ArrowDown")]);""", ["add tea to the list", "what's on today", "add tea to the list"]),
+        "with no guesses Up is what they said": ("""fresh(); return JSON.stringify([press("ArrowUp"), press("ArrowUp")]);""", ["add tea to the list", "what's on today"]),
+        "nor with only the one showing": ("""fresh("one"); await muse(); return JSON.stringify([press("ArrowUp")]);""", ["add tea to the list"]),
+        "words of their own keep the arrows": ("""fresh("one", "two"); composing.value = "hello"; return JSON.stringify([press("ArrowUp"), press("ArrowDown")]);""", ["hello", "hello"]),
+    }
+    page.js("window.after = (ms) => new Promise((r) => setTimeout(r, ms)); return ''")
+    for name, (js, want) in ARROWS.items():
+        got = json.loads(page.js(js))
+        print(f"{'ok  ' if got == want else 'FAIL'} the arrows: {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            failed.append(name)
+    if pictures:
+        page.js("fresh('Plan a walk for Saturday', 'What needs doing first?', 'Add milk to the list'); composing.focus(); press('ArrowDown'); press('ArrowDown'); await after(900); return ''")
+        page.shot(pictures / "a-guess-by-arrow.png")
+    page.js("fresh(); composing.dispatchEvent(new Event('input')); clearTimeout(musing); return ''")
     # the flock never leaves the window: what is out of sight is not gone to, however kin was asked to
     STAYS = {
         "all of it, whatever shape it is in": ("""kin.attend(null); kin.tend(null); const past = [];

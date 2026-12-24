@@ -522,6 +522,9 @@ body.watching main, body.watching #strip { opacity: 0; transition: opacity var(-
 .offshoot-word .stop { flex: none; padding: 7px; color: var(--soft); cursor: pointer; transition: color .3s ease; }
 .offshoot-word .stop svg { display: block; width: 13px; height: 13px; }
 .offshoot-word .stop:hover, .offshoot-word .stop:focus-visible { color: var(--ink); }
+/* beside the cross that closes an app, its own shows only while they are at it, so one cross is never taken for the other */
+body:is(.app, .with) .offshoot-word:not(.face) .stop { opacity: 0; transition: opacity .3s ease, color .3s ease; }
+body:is(.app, .with) .offshoot-word:not(.face):is(:hover, :focus-within) .stop { opacity: 1; }
 /* too tight for words: only its flock, and its words under it while the pointer or the keys are there */
 .offshoot-word.face { height: 52px; padding: 0; }
 .offshoot-word.face > * { position: absolute; opacity: 0; transition: opacity .3s ease; }
@@ -1001,6 +1004,8 @@ body.talking #shut { right: 112px; }
 body.seeing #part, body.seeing #shut { right: 352px; }
 @media (max-width: 700px) { #sight { width: 120px; } body.seeing #part, body.seeing #shut { right: 264px; } }
 body.app.with #shut { right: 60px; }
+body.app.with.talking #shut { right: 148px; }
+body.app.with.seeing #shut { right: 388px; }
 body.app #shut { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
 body:has(#settings.on) #shut { opacity: 0; pointer-events: none; }
 body.with #part { visibility: visible; opacity: .7; filter: none;

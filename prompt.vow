@@ -15,7 +15,7 @@ const CUES_SHOWN: i64 = 8000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { look: str, outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, seen: str, named: str, changed: str, mind: str, profiles: str, front: str, paints: str, }
+pub struct Step { look: str, outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, seen: str, named: str, changed: str, mind: str, profiles: str, front: str, away: str, paints: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -178,7 +178,7 @@ pub fn system_prompt() -> str {
          + "  sound, diagram or visual is made here, at once, with no searching first.\n"
          + "- When a picture, motion or sound would explain better than words, make it, and give text, before the brief:\n"
          + "  the whole explanation, in one or two short paragraphs that stand alone: never a word about the picture or model, which is still to be made.\n"
-         + "  They read it as you write it, and the picture opens when it is ready. The brief is then for the picture alone: the thing\n"
+         + "  They read it as you write it, and the picture opens when it is ready. A change to an app you made has no text: nothing is changed until that work is done. The brief is then for the picture alone: the thing\n"
          + "  itself, its true parts and what happens in it, in order; never colours, sparkle or a style.\n"
          + "  Asked to be shown how or why something works, or for a picture or diagram of it, that make is the answer, never a\n"
          + "  say: a formation is a mark, not a picture that explains. Asked only to show, draw or be a thing\n"
@@ -279,11 +279,11 @@ fn least(a: i64, b: i64) -> i64
 { return if a < b { a } else { b }; }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { look: "", outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", paints: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys:")
-  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", paints: "", }).contains("What you noticed and are keeping")
+  example step_prompt(Step { look: "", outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Keys:")
+  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("What you noticed and are keeping")
 {
     // when it is now
     var now = "";
@@ -302,6 +302,7 @@ pub fn step_prompt(s: Step) -> str
     if s.seen != "" { p += f"What you noticed them at that may be what they mean (from the last two days, in other apps). Take it as known between you: answer from it when it holds the answer, saying when you saw it (\"at 8:12 it had...\"), look or search for the rest, and never ask them which one when it is plain here:\n{clip(s.seen, 1200)}\n"; }
     if s.mind != "" { p += f"On your mind, not told them yet (your own thought from what you noticed; bring it in, in passing, when it bears on what they say or they ask what you are thinking, else leave it):\n{clip(s.mind, 400)}\n"; }
     if s.front != "" { p += f"Open in front of them, an app you made: {s.front}\nIt stays until they close it, and what you say stands at its foot, one or two short sentences: never show it again, and never repeat what it shows. \"This\", \"it\" and most of what they say next are about it. Asked for something it does not do yet (add a column, sort by date, make it bigger), change the app: make with its doc, title and a brief of the change alone; what they keep in it stays. Never ask them for what they would put in it: that is what the app is for. When they are done with it, close.\n"; }
+    if s.away != "" { p += f"Still being done by you, off to one side while you talk, none of it finished:\n{clip(s.away, 700)}\nIt comes back by itself when it is done. Until then never say it is done, fixed or ready, nor how it turned out, and never start it again; asked about it, say you are still on it.\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
     if s.about != "" { p += f"About the person:\n{clip(s.about, 900)}\n"; }
     if s.apps != "" { p += f"Apps made before:\n{clip(s.apps, 1500)}\n"; }
@@ -603,7 +604,7 @@ fn layout_rules() -> str uses Alloc
 example "a full life never pushes out what they say" {
     let x = "word ".repeat(9000);
     let said = f"{"please ".repeat(200)}find the zebra";
-    let p = step_prompt(Step { look: "", outcome: said, screen: x, docs: x, keys: x, known: x, today: "2026-12-16", about: x, apps: x, abilities: x, before: x, cues: x, focus: x, diary: x, pins: x, watched: x, seen: x, named: x, changed: x, mind: x, profiles: x, front: "", paints: "", });
+    let p = step_prompt(Step { look: "", outcome: said, screen: x, docs: x, keys: x, known: x, today: "2026-12-16", about: x, apps: x, abilities: x, before: x, cues: x, focus: x, diary: x, pins: x, watched: x, seen: x, named: x, changed: x, mind: x, profiles: x, front: "", away: "", paints: "", });
     check p.ends_with(f"They say: {said}");
     check p.contains("Documents:\n") and p.contains("In focus") and p.contains("Cues (") and p.contains("About the person:");
     check p.len <= PROMPT_MAX + ROOM_LEAST;

@@ -1039,6 +1039,7 @@ const partEl = document.getElementById("part");
 function besideShows(app) {
   withApp = app;
   document.body.classList.toggle("with", !!app);
+  alongTop();
   document.body.classList.toggle("seam-left", !!app && kinSide === "right");
   if (!app) emblemGoes();
   partEl.setAttribute("aria-label", app ? `Done with ${app}` : "Done");
@@ -2056,7 +2057,7 @@ Shelf.on(openApp, async (id) => {
 });
 addEventListener("shelved", () => { if (Shelf.open) { Observed.close(); outOfMind(); aside(); } });
 // an app opened may be a new one; closed, it goes back among the others
-addEventListener("front", () => { Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
+addEventListener("front", () => { alongTop(); Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
 addEventListener("observing", () => { if (Observed.open) Shelf.close(); outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
 
 let pointer = { x: -999, y: -999, at: 0 };
@@ -2497,7 +2498,7 @@ function sprout(id, word, state) {
   return s;
 }
 // the offshoots stand in a row along the top edge, the newest nearest the corner, from the end of the thread's words to
-// the corner's cross or mic. Where the thread leaves them no room they stand in a row under it, and where that is too
+// the corner's cross or mic, well clear of a cross that closes what they have open, and then theirs shows only under the pointer. Where the thread leaves them no room they stand in a row under it, and where that is too
 // tight for words as well each is only its flock, its words showing while the pointer is on it
 const ALONG = { most: 250, words: 180, face: 60 };
 function alongTop() {
@@ -2506,7 +2507,9 @@ function alongTop() {
   if (!all.length) return;
   const thread = threadEl.getBoundingClientRect();
   const words = Math.max(thread.left, ...[gistEl, noteEl].filter((e) => e.textContent).map((e) => e.getBoundingClientRect().right));
-  const end = innerWidth - (document.body.classList.contains("seeing") ? 360 : document.body.classList.contains("talking") ? 144 : withApp ? 62 : 28);
+  const is = (c) => document.body.classList.contains(c), closes = inFront() || !!withApp;
+  const mic = is("seeing") ? 352 : is("talking") ? 112 : 0, crosses = closes ? (inFront() && withApp ? 64 : 28) : 0;
+  const end = innerWidth - (closes ? (mic || 24) + crosses + 28 : mic ? mic + (is("seeing") ? 8 : 32) : 28);
   // beside the thread with their words, else under it with them, else only their flocks, beside it if they fit
   const fit = (room, each) => room >= all.length * each;
   const beside = fit(end - words - 36, ALONG.words) || (!fit(innerWidth - 56, ALONG.words) && fit(end - words - 36, ALONG.face));

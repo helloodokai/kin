@@ -50,7 +50,7 @@ function rejoin(s) {
 }
 
 // while kin listens by voice, a mic splits from it into the top right; it breathes a little quicker while it hears
-// them, and goes home into kin when voice ends
+// them, dozes before the call ends for want of a word, and goes home into kin when voice ends
 let micPart = null;
 const micAt = () => [innerWidth - 64, 74];
 function micShows(state) {
@@ -58,7 +58,11 @@ function micShows(state) {
   alongTop();
   if (state === "off") { if (micPart) rejoin(micPart); micPart = null; return; }
   if (!micPart) micPart = split("mic", ...micAt(), { scale: 0.8 });
-  micPart.p.set(state === "hearing" ? "micHearing" : "mic");
+  // nobody has spoken for a while: it dozes, thinner and fainter, and a word wakes it
+  const dozes = state === "dozing";
+  micPart.p.set(dozes ? "micDozing" : state === "hearing" || state === "both" ? "micHearing" : "mic");
+  micPart.p.lend(dozes ? 0.45 : 0);
+  micPart.c.classList.toggle("dozing", dozes);
 }
 
 // Nothing moves while kin works. The middle is centred in the window, so anything that changes its height (the
@@ -179,7 +183,9 @@ async function go(input, pictures = [], before = []) {
   if (upNext) {
     const next = upNext;
     upNext = null;
-    go(next.input, next.pictures, shown.filter((b) => b.type !== "ask"));
+    if (next.spoken) next.spoken.taken();
+    const then = go(next.input, next.pictures, shown.filter((b) => b.type !== "ask"));
+    if (next.spoken) then.then(next.spoken.heard, () => next.spoken.heard([]));
   } else await present(shown, input.text || input.title, pictures);
   showLevel(blocks);
   return blocks;
@@ -214,16 +220,26 @@ function stopWork() {
 }
 // asked while kin was still working: the work goes off as an offshoot, and this is taken up at once
 let upNext = null;
+// said twice before kin could turn to it: both go
+function askNext(input, pictures, spoken = null) {
+  const was = upNext;
+  if (was && was.spoken) was.spoken.heard([]);
+  upNext = was ? { input: { ...was.input, ...input, text: `${was.input.text}\n${input.text}`, given: [...(was.input.given || []), ...(input.given || [])] }, pictures: [...was.pictures || [], ...pictures], spoken } : { input, pictures, spoken };
+}
 const giveWay = () => !!upNext && !perchBusy;
 const working = () => document.body.classList.contains("busy");
 
-// the voice asks kin as the composer does, and hears back what was shown
-Voice.ask = (text) => {
-  if (document.body.classList.contains("busy")) throw new Error("I am in the middle of something; ask again when I have answered");
+// the voice asks kin as the composer does, and hears back what was shown. Said while kin is still working, it is next,
+// as words typed then are
+Voice.ask = async (text, taken) => {
   // said from another app, kin is told which window is in front of them, and looks at it if it needs to
-  return elsewhere && !withApp
-    ? vow.talking_from().catch(() => "").then((from) => go({ text, talking_from: from }))
-    : go({ text });
+  const from = elsewhere && !withApp ? await vow.talking_from().catch(() => "") : "";
+  const input = from ? { text, talking_from: from } : { text };
+  if (!working()) { taken(); return go(input); }
+  return new Promise((heard) => {
+    askNext(input, [], { taken, heard });
+    for (const look of [...waiters]) look(null);
+  });
 };
 // the perch shows the call too, and can start and end it: this window holds it, open or hidden
 const voiceSaid = (state, why = "") => vow.voice_is(state, why).catch(() => {});
@@ -240,7 +256,7 @@ Voice.on((state) => {
   micShows(state);
   voiceSaid(state);
   if (document.body.classList.contains("busy")) return;     // kin's own turn moves the cloud meanwhile
-  kin.set({ starting: "stirring", listening: "idle", hearing: "stirring", speaking: "speaking", off: "resting" }[state] || "resting");
+  kin.set({ starting: "stirring", listening: "idle", dozing: "resting", hearing: "stirring", speaking: "speaking", both: "speaking", off: "resting" }[state] || "resting");
 });
 voiceEl.addEventListener("click", async () => {
   if (Voice.live) { talk(false); composing.focus({ preventScroll: true }); return; }
@@ -2236,8 +2252,7 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
   const pictures = holding.map((h) => h.picture).filter(Boolean);
   if (working()) {
     if (composerEl.classList.contains("sent")) return;   // sent already
-    // said twice before kin could turn to it: both go
-    upNext = upNext ? { input: { ...upNext.input, ...input, text: `${upNext.input.text}\n${text}`, given: [...(upNext.input.given || []), ...(input.given || [])] }, pictures: [...upNext.pictures, ...pictures] } : { input, pictures };
+    askNext(input, pictures);
     sent = composing.value;
     handOver(text);
     release();
@@ -2573,6 +2588,7 @@ async function home(id) {
   leaves(id);
   const opens = still(s) && s.blocks.every((b) => b.type === "show" && b.kind === "html");
   await Promise.all([vow.come_home(id), wait(700)]);
+  Voice.news(s.blocks.filter((b) => b.type === "say").map((b) => String(b.text || "")).join("\n\n"));
   if (!opens) return present(s.blocks);
   // what was made is tried and put right behind the words, and they give way as it forms; closed, they are there again
   Made.next(async () => {

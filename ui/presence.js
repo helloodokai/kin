@@ -57,7 +57,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     waiting: way({ size: 0.9, hawk: 0, round: 1 }),
     remembering: way({ size: 1.25, speed: -0.9, turns: 1.6, long: 3.4, broad: 0.95, tall: 0.7, follow: 3, hawk: 0 }),
     watching: way({ speed: 0.5, mist: 0.45, broad: 1.15, thin: 0.25, hawk: 0.4 }),
-    gear: way({ shape: "gear" }), mic: way({ shape: "mic" }), micHearing: way({ shape: "mic" }),
+    gear: way({ shape: "gear" }), mic: way({ shape: "mic" }), micHearing: way({ shape: "mic" }), micDozing: way({ shape: "mic", speed: 0.3 }),
   };
   const SHOWS = Object.keys(REST);
   const now_ = { ...REST };    // how much of each it shows now, eased
@@ -197,7 +197,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // ---- the shape it is drawn to now ----
   // the one that matters most: which it is (a new one gives each mote a new place), its middle, how it is turned, how firmly it
   // is held and how clearly its motes show
-  let shown = "", points = null;
+  let shown = "", points = null, breath = 0, nod = 0;
   function shaped(now, t, sway) {
     const turn = (s, a = 0, y = 0) => { const c = Math.cos(a) * s, n = Math.sin(a) * s, cy = Math.cos(y), sy = Math.sin(y); return [c * cy, n * cy, -sy * s, -n, c, 0, c * sy, n * sy, s * cy]; };
     const home = [here[0], here[1], 0], S = sizeNow;
@@ -206,7 +206,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (figure) return { key: figure, points: (i) => { const [x, y] = figure[i % figure.length]; return [x - homeX, y - homeY, 0, 0.1]; }, mid: [here[0] + across, here[1] + down, 0], turn: turn(inTime ? inTime(now) : 1, turned), firm: inTime || sways ? 7 : 5, clear: tight() ? 0.7 : 1, few: tight() };
     if (fields) return { key: fields, points: fieldOf, mid: home, turn: turn(1), firm: 6, clear: 0.5, few: fields.reduce((sum, b) => sum + b.width, 0) < 480 };
     if (want.shape === "gear") return { key: "gear", points: SHAPES.gear, mid: home, turn: turn(S, t * 0.12), firm: 7, clear: 0.8 };
-    if (want.shape === "mic") return { key: "mic", points: SHAPES.mic, mid: home, turn: turn(S * (1 + 0.035 * Math.sin(t * 0.9))), firm: 7, clear: 0.8 };
+    if (want.shape === "mic") return { key: "mic", points: SHAPES.mic, mid: home, turn: turn(S * (1 + (0.035 + 0.025 * nod) * Math.sin(breath)), nod * (0.34 + 0.07 * Math.sin(breath))), firm: 7 - 3 * nod, clear: 0.8 };
     if (signal && !ring && !seam) return { key: signal, points: signalOf, mid: home, turn: turn(S * (1 + 0.025 * Math.sin(t * 2.2)), 0.05 * Math.sin(t * 1.3), 0.32 * Math.sin(t * 0.7)), firm: 5.5, clear: 0.35, light: 1 };
     if (want.shape && !ring && !seam) return { key: want.shape, points: SHAPES[want.shape], mid: home, turn: want.shape === "voice" ? turn(S) : turn(S, 0.1 * Math.sin(t * 0.3), t * 0.35), firm: want.shape === "voice" ? 5 : 3, clear: 0.2, voice: want.shape === "voice" };
     if (mark && now - born < MARK_MS && wantName === "resting" && !ring) return { key: "bank", points: bank, mid: home, turn: turn(0.35 + 0.65 * (1 - (1 - Math.min(1, (now - born) / 1600)) ** 3)), firm: 6, clear: 0.55, young: true };
@@ -282,6 +282,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
 
     sweeping_(ms);
     travel(now, dt);
+    // the mic breathes with the talk: quicker while it hears them, slow as it dozes off, its head sinking
+    breath += dt * (wantName === "micHearing" ? 3.4 : wantName === "micDozing" ? 0.55 : 0.9);
+    nod = glide("nod", wantName === "micDozing" ? 1 : 0, wantName === "micDozing" ? 2.2 : 0.25, dt);
     const S = wing || landed(now) > LANDS ? shaped(now, t) : null, on = S && !(S.key === "bank" && !S.young);
     if (S) {
       if (S.key !== shown) { shown = S.key; flock.shape(S.points); }
@@ -497,7 +500,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       to(x, y); rush();
     },
     sweeping() { return !!wing; },
-    set(state) { const next = WAYS[state] || WAYS.resting; if (next !== want && next !== WAYS.resting && next !== WAYS.idle) rush(); want = next; wantName = WAYS[state] ? state : "resting"; },
+    set(state) { const next = WAYS[state] || WAYS.resting; if (next !== want && next !== WAYS.resting && next !== WAYS.idle && next !== WAYS.micDozing) rush(); want = next; wantName = WAYS[state] ? state : "resting"; },
     // the words of a question, hashed: the same question always thinks the same way, others differently
     hear(words) {
       let h = 2166136261; const s = String(words || "");

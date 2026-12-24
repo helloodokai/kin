@@ -60,7 +60,7 @@ def play(case, record):
                 "VOW_MODEL": "ollama-cloud:glm-5.3-flash", "VOW_DECIDE_MODEL": f"subq-snap-1.3@{stand_in.url}/v1/systemone", "OLLAMA_CLOUD_URL": stand_in.url,
                 "OLLAMA_API_KEY": "stand-in",
                 "VOW_CONFIRM": "1"})   # nothing opens on this Mac: Vow asks at a terminal first, and there is none
-    d = Doors(env)
+    d = Doors(env, files=True)
     d.answered = stand_in.answered
     (d.dir / "Downloads").mkdir()
     # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
@@ -68,7 +68,6 @@ def play(case, record):
     d.call("set_search", choice=case.get("search", "model"))
     problems = []
     over = threading.Event()
-    (d.dir / "folders").mkdir()
     threading.Thread(target=read_folders, args=(d, case.get("folders", {}), over), daemon=True).start()
     try:
         blocks = []

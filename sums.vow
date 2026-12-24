@@ -9,6 +9,7 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"values\": [{= 1000 * 1.5 =}, 2]}") == "{\"values\": [1500, 2]}"
   example worked_out("{\"text\": \"{= 1 / 0 =}\"}") == "{\"text\": \"{= 1 / 0 =}\"}"
   example worked_out("{\"text\": \"so £{=40*1.54}. A van\"}") == "{\"text\": \"so £61.6. A van\"}"
+  example worked_out("{\"text\": \"About {= 2 * 1.8 * 3 / 0.5 =} : 0} sheets\"}") == "{\"text\": \"About 22 sheets\"}"
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
   example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
 {
@@ -24,13 +25,19 @@ fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
         let part = parts[i];
         let upto = if i == 0 { -1 } else { part.find("}") };
         if i > 0 and upto < 0 { out.push("{="); }
+        var late = 0;
         if upto >= 0 {
             // a model sometimes closes one with the brace alone
-            let sum = if part[0..upto].ends_with("=") { part[0..upto - 1] } else { part[0..upto] };
+            var sum = if part[0..upto].ends_with("=") { part[0..upto - 1] } else { part[0..upto] };
+            // or writes how many places after it has closed it: {= 12 / 5 =} : 0}
+            let after = part[upto + 1..part.len];
+            let end = after.find("}");
+            let places = if end > 0 and end < 9 { after[0..end].replace("=", "").trim() } else { "" };
+            if places.starts_with(":") and is_i64(places[1..places.len].trim()) { sum = f"{sum}{places}"; late = end + 1; }
             let figure = sum_figure(sum, quoted);
             out.push(if figure == "" { f"{{={sum}=}}" } else { figure });
         }
-        let rest = if upto >= 0 { part[upto + 1..part.len] } else { part };
+        let rest = if upto >= 0 { part[upto + 1 + late..part.len] } else { part };
         out.push(rest);
         if not in_text { quoted = in_words(rest, quoted); }
     }

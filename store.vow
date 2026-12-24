@@ -201,6 +201,25 @@ fn keep_earlier(db: i64, id: i64) uses Db(read), Db(write) {
     db_exec(db, "DELETE FROM versions WHERE doc = ? AND id NOT IN (SELECT id FROM versions WHERE doc = ? ORDER BY id DESC LIMIT ?)", list_of([f"{id}", f"{id}", f"{EARLIER_KEPT}"]));
 }
 
+// what changed in the last while and how each was before, newest first: [{"id", "was", "kind", "now"}], now "" when it went
+pub fn changed_lately(db: i64, minutes: i64, n: i64) -> str uses Db(read), Alloc {
+    return db_query(db, f"SELECT v.doc AS id, v.kind AS kind, v.body AS was, coalesce(d.body, '') AS now FROM versions v LEFT JOIN docs d ON d.id = v.doc WHERE v.id IN (SELECT max(id) FROM versions GROUP BY doc) AND v.at > datetime('now', '-{minutes} minutes') ORDER BY v.id DESC LIMIT {n}", list(str));
+}
+
+example "what changed is told as it was" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-26T11:30\"}");
+    check json_len(changed_lately(d, 60, 3), "") == 0;
+    replace_doc(d, id, "{\"title\": \"Dentist\", \"at\": \"2026-12-28T09:00\"}");
+    let c = changed_lately(d, 60, 3);
+    check json_i64(c, "0.id", 0) == id;
+    check json_str(json_str(c, "0.was", ""), "at", "") == "2026-12-26T11:30";
+    check json_str(json_str(c, "0.now", ""), "at", "") == "2026-12-28T09:00";
+    drop_doc(d, id);
+    check json_str(changed_lately(d, 60, 3), "0.now", "") == "";
+    db_close(d);
+}
+
 // a document back as it was before its last change, or back at all after it was dropped (its links stay gone);
 // false when there is nothing to go back to
 pub fn undo_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {
@@ -428,8 +447,9 @@ pub fn drop_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {
 pub fn set_links(db: i64, from: i64, links: str) uses Db(write) {
     db_exec(db, "DELETE FROM links WHERE from_id = ?", list_of([f"{from}"]));
     for i in 0..json_len(links, "") {
-        db_exec(db, "INSERT OR IGNORE INTO links(from_id, to_id, how) VALUES (?, ?, ?)",
-            list_of([f"{from}", f"{json_i64(links, f"{i}.to", 0)}", json_str(links, f"{i}.how", "")]));
+        let to = json_i64(links, f"{i}.to", 0);
+        if to == from { continue; }   // nothing goes with itself
+        db_exec(db, "INSERT OR IGNORE INTO links(from_id, to_id, how) VALUES (?, ?, ?)", list_of([f"{from}", f"{to}", json_str(links, f"{i}.how", "")]));
     }
 }
 

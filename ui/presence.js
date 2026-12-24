@@ -201,7 +201,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     const turn = (s, a = 0, y = 0) => { const c = Math.cos(a) * s, n = Math.sin(a) * s, cy = Math.cos(y), sy = Math.sin(y); return [c * cy, n * cy, -sy * s, -n, c, 0, c * sy, n * sy, s * cy]; };
     const home = [homeX, homeY, 0], S = sizeNow;
     if (wing) return { key: "wing", points: wingOf, mid: [wing.x, wing.y, 0], turn: turn(1), firm: 9, clear: 0.2 };
-    if (figure) return { key: figure, points: (i) => { const [x, y] = figure[i % figure.length]; return [x - homeX, y - homeY, 0, 0.1]; }, mid: home, turn: turn(inTime ? inTime(now) : 1), firm: inTime ? 7 : 5, clear: 1 };
+    if (figure) return { key: figure, points: (i) => { const [x, y] = figure[i % figure.length]; return [x - homeX, y - homeY, 0, 0.1]; }, mid: home, turn: turn(inTime ? inTime(now) : 1), firm: inTime ? 7 : 5, clear: tight() ? 0.7 : 1, few: tight() };
     if (fields) return { key: fields, points: fieldOf, mid: home, turn: turn(1), firm: 4, clear: 0.5 };
     if (want.shape === "gear") return { key: "gear", points: SHAPES.gear, mid: home, turn: turn(S, t * 0.12), firm: 7, clear: 0.8 };
     if (want.shape === "mic") return { key: "mic", points: SHAPES.mic, mid: home, turn: turn(S * (1 + 0.035 * Math.sin(t * 0.9))), firm: 7, clear: 0.8 };
@@ -210,6 +210,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (mark && now - born < MARK_MS && wantName === "resting" && !ring) return { key: "bank", points: bank, mid: home, turn: turn(0.35 + 0.65 * (1 - (1 - Math.min(1, (now - born) / 1600)) ** 3)), firm: 6, clear: 0.55, young: true };
     return null;
   }
+  // a small figure would be a blot with every mote dark in it: most of them go faint there
+  const tight = () => { const [l, t, r, b] = bounds(figure); return Math.max(r - l, b - t) < 240 && count_ > 2000; };
   // the wing: as tall as the words, bowed like a crescent, its middle leading
   const wingOf = () => { const u = Math.sign(Math.random() - 0.5) * Math.random() ** 0.85; return [-wing.way * (80 * u * u + 80 * Math.random() ** 2), u * wing.tall / 2, gauss() * 12, 3]; };
   // a form's fields: motes lie along the foot of each, the one being filled a little fuller
@@ -322,7 +324,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     const green = ink[1] < 128 ? LIME_DEEP : LIME, fine = Math.sqrt(FULL / n), small = Math.sqrt(clamp(scale * sizeNow, 0.25, 1.4));
     const lit = Math.max(now_.light, glide("lit", S && S.light ? 0.8 : 0, 0.8, dt)), sweep = ((t * 0.3) % 1) * 3 - 1;
     flock.draw(n, {
-      uMid: mid, uHalf: half, uEven: wants.uEven, uR: R, uWindow: [W, H], uDpr: dpr, uSpeed: wants.uSpeed, uMist: now_.mist, uClear: Math.max(clear, 0.6 * edge, 0.5 * round), uLime: lime, uHush: 1.12, uFew: glide("few", S && (S.key === "gear" || S.key === "mic") ? 1 : 0, 0.5, dt), uBirds: 1 - 0.13 * fine * fine,
+      uMid: mid, uHalf: half, uEven: wants.uEven, uR: R, uWindow: [W, H], uDpr: dpr, uSpeed: wants.uSpeed, uMist: now_.mist, uClear: Math.max(clear, 0.6 * edge, 0.5 * round), uLime: lime, uHush: 1.12, uFew: glide("few", S && (S.key === "gear" || S.key === "mic" || S.few) ? 1 : 0, 0.5, dt), uBirds: 1 - 0.13 * fine * fine,
       uSize: 1.35 * fine * (0.7 + 0.3 * small) * (1 + 0.35 * clear), uLight: [0.94, 0.34, sweep * R * 1.4, lit],
       uInk: ink.map((v) => v / 255), uGreen: green.map((v) => v / 255), uSoft: (38 + 20 * now_.mist) * small * dpr * (1 - 0.45 * clear), uBody: 0.13 * (1 - 0.6 * clear) * (1 - 0.35 * now_.mist), uThick: 0.012 * (5760 / n) * clamp(scale * sizeNow, 0.3, 1.2) ** 2,
     });

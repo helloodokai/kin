@@ -1782,14 +1782,21 @@ const guessEl = document.getElementById("guess"), caretEl = document.getElementB
 let guesses = [], which = 0, guessing = "", musing = 0;
 // how much was typed when the guess on screen was spelled: its letters start after that
 let spelledFrom = 0;
+let suggesting = 0;
 async function suggest(after = 0) {
+  const mine = ++suggesting;
   let got = [];
-  try { got = JSON.parse((await vow.next(clock().now)) || "[]"); } catch (_) { got = []; }
+  try {
+    got = JSON.parse((await vow.next(clock().now)) || "[]");
+    // guesses still to be thought of come behind whatever is asked meanwhile, which lets them go
+    if (got.job) { await hear([got.job], () => {}, () => mine !== suggesting, 20000); got = JSON.parse(await vow.guessed(got.job)); }
+  } catch (_) { got = []; }
+  if (mine !== suggesting) return;
   guesses = got; which = 0;
   if (!composing.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
 }
 // guesses go; words being handed over stay until the answer takes them
-function forget() { guesses = []; clearTimeout(musing); if (!guessEl.classList.contains("sent")) guessEl.replaceChildren(); guessing = ""; centre(); }
+function forget() { suggesting++; guesses = []; clearTimeout(musing); if (!guessEl.classList.contains("sent")) guessEl.replaceChildren(); guessing = ""; centre(); }
 function width(text, size) {
   if (!lineFont) { const cs = getComputedStyle(composing); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
   measure.font = lineFont.replace("SIZE", size || getComputedStyle(composing).fontSize);
@@ -1992,6 +1999,16 @@ function readable() {
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
 const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));
+// whether a straight flight from (x, y) to (u, v) passes over it
+function crosses(x, y, u, v, r) {
+  let from = 0, to = 1;
+  for (const [at, by, low, high] of [[x, u - x, r.left, r.right], [y, v - y, r.top, r.bottom]]) {
+    if (!by) { if (at < low || at > high) return false; continue; }
+    const a = (low - at) / by, b = (high - at) / by;
+    from = Math.max(from, Math.min(a, b)); to = Math.min(to, Math.max(a, b));
+  }
+  return from < to;
+}
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
 function aside(drift = false) {
@@ -2021,7 +2038,9 @@ function aside(drift = false) {
       if (rects.some((r) => clearOf(x, y, wide, tall, r) < 6)) continue;   // no part of it on words
       const travel = Math.hypot(x - nx, y - ny);
       // open space counts most; a drift wants somewhere new, a nudge somewhere close
-      const score = Math.min(near, 260) + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
+      // and one it can reach without flying over what they are reading comes first
+      const over = rects.some((r) => crosses(nx, ny, x, y, r)) ? 220 : 0;
+      const score = Math.min(near, 260) - over + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
       if (score > bestScore) { bestScore = score; best = [x, y]; }
     }
     if (best) { kin.size(flockSize * small); break; }
@@ -2768,7 +2787,9 @@ let noticing = 0;
 // in a full column it never crosses the things above and below
 function beside(el) {
   const a = el.getBoundingClientRect();
-  const names = Math.max(...[...cuesEl.querySelectorAll(".at.on .name")].map((n) => n.getBoundingClientRect().right), a.right);
+  // clear of the names that are showing; one at rest shows none, and kin stays by the edge, off the answer
+  const showing = [...cuesEl.querySelectorAll(".at.on .words")].filter((w) => Number(getComputedStyle(w).opacity) > 0.05);
+  const names = Math.max(...showing.map((w) => w.querySelector(".name").getBoundingClientRect().right), a.right);
   const box = { left: names + 52, top: a.top, width: 34, height: a.height, right: names + 86, bottom: a.bottom };
   return { getBoundingClientRect: () => box };
 }

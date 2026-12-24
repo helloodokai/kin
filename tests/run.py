@@ -163,18 +163,35 @@ def play(case, record):
     return problems
 
 
+# one grey dot, as any picture of theirs in a case
+PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+
+def kind_of(name, words):
+    return "Plain Text Document" if words else "PNG image" if name.endswith(".png") else "Document"
+
+
 def folder_came(folders, wish):
     """what kin's reader (reader.m) would say of the case's folders for a wish"""
     if "mac" in wish:
         return folders.get("mac", {"problem": "nothing came back"})
+    if wish.get("find"):
+        words = wish["find"].lower().split()
+        got = [(place, n, w) for place, files in folders.items() for n, w in files.items() if all(x in f"{n} {w}".lower() for x in words)]
+        return {"path": "~", "found": True, "more": 0, "files": [{"name": n, "in": place, "kind": kind_of(n, w), "size": 1024,
+                "changed": "2026-12-20T10:00", "words": ""} for place, n, w in got]}
     files = folders.get(wish["folder"].replace("~/", "").strip("/"))
     name = wish["name"]
     if files is None:
         return {"problem": "there is no such folder"}
+    if "open" in wish:
+        return {"opened": wish["app"] or "Preview"} if not name or name in files else {"problem": "there is no such file"}
+    if name in files and name.endswith(".png"):
+        return {"path": name, "picture": PICTURE}
     if name:
         return {"path": name, "words": files[name]} if files.get(name) else {"problem": f"{name} has no words to read (a picture, a film, or still in iCloud)"}
     return {"path": wish["folder"], "more": 0, "files": [
-        {"name": n, "kind": "Plain Text Document" if w else "PNG image", "size": 1024, "changed": "2026-12-20T10:00",
+        {"name": n, "kind": kind_of(n, w), "size": 1024, "changed": "2026-12-20T10:00",
          "words": w[:1500] if wish["words"] else ""} for n, w in files.items()]}
 
 

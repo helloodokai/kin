@@ -180,7 +180,8 @@ How each works, where it lives in the code and the words we no longer use for it
 | **thing** | something of yours: list, note, person, place, event, money, saved |
 | **link** | how two things belong together: an event with a person |
 | **photo** | a picture you gave kin |
-| **folder** | kin reading what is in a folder on your Mac, when you ask; it only reads, and keeps none of it |
+| **folder** | kin reading what is in a folder on your Mac, when you ask; it changes nothing there |
+| **find a file** | kin looking for one across your Mac by the words in its name or in it, to read, show or open |
 | **message** | an email dropped on kin |
 | **earlier copy** | a thing as it was before a change |
 | **undo** | putting it back |

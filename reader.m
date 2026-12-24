@@ -1,9 +1,13 @@
-// kin's reader: what is in a folder of the person's, or in one file there, when they ask kin about it. It only lists and
-// reads, only inside their home folder, and never what is hidden, in Library, or not on this Mac. kin cannot read outside
+// kin's reader: what is in a folder of the person's, or in one file there, when they ask kin about it. It lists,
+// finds, reads and opens, and changes nothing, only inside their home folder, and never what is hidden, in Library, or not on this Mac. kin cannot read outside
 // its own folders, so grow.sh, beside it, runs this when kin leaves a wish in folders/. macOS asks the person itself before
 // their Desktop, Documents or Downloads is read.
-//   kin-read WISH      WISH is {folder, name, words}: prints {path, files: [{name, kind, size, changed, words}], more}, for one
-//                      name {path, words}, or {problem}
+//   kin-read WISH      WISH is one of these, and what it cannot do comes back as {problem}:
+//                        {folder, words}      what is in it: {path, files: [{name, kind, size, changed, words}], more}
+//                        {folder, name}       one file: {path, words}, or a picture's {path, picture}
+//                        {folder, find}       files by the words in their names or in them: as a list, each with where it is, in
+//                        {folder, name, open, app}   opened in its own app or that one: {opened}
+//                        {mac}                how the Mac itself is (vitals.m)
 //   kin-read --file FILE   the words in a copy of a file they dropped on kin: {words}, or {problem}
 //   kin-read --ready   reads nothing, so macOS gets its models ready: a new kin's first scan can take it most of a minute
 //   kin-read --mac     how the Mac itself is (vitals.m)
@@ -14,7 +18,7 @@
 
 NSDictionary *vitals(void);   // vitals.m
 
-static const NSUInteger FILES = 60, OPENING = 1500, OPENINGS = 24000, WHOLE = 40000;
+static const NSUInteger FILES = 60, FOUND = 25, SEARCHED = 400, OPENING = 1500, OPENINGS = 24000, WHOLE = 40000;
 static const long long HEAVY = 40 * 1024 * 1024;
 static const NSTimeInterval COUNTING = 1.5;   // for all the folders in one together
 
@@ -222,6 +226,177 @@ static int icon(NSString *name) {
     return say(@{ @"n": @(n), @"px": px });
 }
 
+// one thing in a list: what it is, how big, when it last changed; and where it is, when they come from all over
+static NSDictionary *listed(NSURL *u, NSString *words, NSDate *by, BOOL where) {
+    static NSDateFormatter *day;
+    if (!day) { day = [NSDateFormatter new]; day.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; day.dateFormat = @"yyyy-MM-dd'T'HH:mm"; }
+    NSDictionary *is = [u resourceValuesForKeys:@[NSURLIsDirectoryKey, NSURLIsPackageKey, NSURLFileSizeKey, NSURLContentModificationDateKey, NSURLLocalizedTypeDescriptionKey] error:nil];
+    BOOL folder = [is[NSURLIsDirectoryKey] boolValue] && ![is[NSURLIsPackageKey] boolValue];
+    NSURL *real = theirs(u.path);
+    NSMutableDictionary *out = [@{ @"name": u.lastPathComponent, @"kind": folder ? @"folder" : is[NSURLLocalizedTypeDescriptionKey] ?: @"file",
+        @"size": folder && real && by ? @(held(real, by)) : is[NSURLFileSizeKey] ?: @0, @"changed": [day stringFromDate:is[NSURLContentModificationDateKey] ?: NSDate.distantPast], @"words": words } mutableCopy];
+    if (where) out[@"in"] = [[real.path stringByDeletingLastPathComponent] stringByReplacingOccurrencesOfString:[NSHomeDirectory().stringByResolvingSymlinksInPath stringByAppendingString:@"/"] withString:@""] ?: @"";
+    return out;
+}
+
+static NSDictionary *everythingIn(NSURL *place, BOOL words) {
+    NSError *error = nil;
+    NSArray<NSURL *> *all = [NSFileManager.defaultManager contentsOfDirectoryAtURL:place includingPropertiesForKeys:@[NSURLContentModificationDateKey]
+                                                                         options:NSDirectoryEnumerationSkipsHiddenFiles error:&error];
+    if (!all) return @{ @"problem": error.code == NSFileReadNoPermissionError
+        ? @"macOS does not let kin read that folder. They can allow it in System Settings, Privacy & Security, Files & Folders, under Kin"
+        : @"there is no such folder" };
+    NSDate *(^changed)(NSURL *) = ^(NSURL *u) { NSDate *d = nil; [u getResourceValue:&d forKey:NSURLContentModificationDateKey error:nil]; return d ?: NSDate.distantPast; };
+    all = [all sortedArrayUsingComparator:^(NSURL *a, NSURL *b) { return [changed(b) compare:changed(a)]; }];
+    NSMutableArray *files = [NSMutableArray array];
+    NSUInteger said = 0;
+    NSDate *by = [NSDate dateWithTimeIntervalSinceNow:COUNTING];
+    for (NSURL *u in all) {
+        if (files.count == FILES) break;
+        // a link that leads out of what is theirs to be asked about is listed, never read
+        NSURL *real = theirs(u.path);
+        NSString *opening = words && real && said < OPENINGS ? wordsIn(real, OPENING) : @"";
+        said += opening.length;
+        [files addObject:listed(u, opening, by, NO)];
+    }
+    return @{ @"path": place.path, @"files": files, @"more": @(all.count - files.count) };
+}
+
+// what Spotlight has in a place for a query, the ones they opened or changed last first. Nothing hidden, in Library, or
+// inside an app or a code library
+static NSArray<NSString *> *matching(NSString *how, NSURL *place) {
+    MDQueryRef q = MDQueryCreate(NULL, (__bridge CFStringRef)how, NULL, NULL);
+    if (!q) return @[];
+    MDQuerySetSearchScope(q, (__bridge CFArrayRef)@[place.path], 0);
+    MDQuerySetMaxCount(q, SEARCHED);
+    NSMutableArray<NSArray *> *got = [NSMutableArray array];
+    MDQueryExecute(q, kMDQuerySynchronous);
+    for (CFIndex i = 0; i < MDQueryGetResultCount(q); i++) {
+        MDItemRef item = (MDItemRef)MDQueryGetResultAtIndex(q, i);
+        NSString *path = CFBridgingRelease(MDItemCopyAttribute(item, kMDItemPath)), *above = path.stringByDeletingLastPathComponent;
+        NSDate *used = CFBridgingRelease(MDItemCopyAttribute(item, kMDItemLastUsedDate)), *changed = CFBridgingRelease(MDItemCopyAttribute(item, kMDItemContentModificationDate));
+        if (path && theirs(path) && ![above containsString:@".app/"] && ![above.pathExtension isEqual:@"app"] && ![path containsString:@"/node_modules/"])
+            [got addObject:@[[used ?: NSDate.distantPast laterDate:changed ?: NSDate.distantPast], path]];
+    }
+    CFRelease(q);
+    [got sortUsingComparator:^(NSArray *a, NSArray *b) { return [b[0] compare:a[0]]; }];
+    NSMutableArray *paths = [NSMutableArray array];
+    for (NSArray *one in got) [paths addObject:one[1]];
+    return paths;
+}
+
+// the files there and below whose names hold every word, the nearest folders first, for a second at most: Spotlight can be
+// minutes behind on what was only just saved
+static NSArray<NSString *> *walked(NSURL *place, NSArray<NSString *> *words) {
+    NSMutableArray<NSURL *> *next = [NSMutableArray arrayWithObject:place];
+    NSMutableArray<NSString *> *got = [NSMutableArray array];
+    NSDate *by = [NSDate dateWithTimeIntervalSinceNow:1];
+    for (NSUInteger i = 0; i < next.count && by.timeIntervalSinceNow > 0; i++) {
+        for (NSURL *u in [NSFileManager.defaultManager contentsOfDirectoryAtURL:next[i] includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsPackageKey] options:NSDirectoryEnumerationSkipsHiddenFiles error:nil]) {
+            NSDictionary *is = [u resourceValuesForKeys:@[NSURLIsDirectoryKey, NSURLIsPackageKey] error:nil];
+            BOOL all = theirs(u.path) != nil;
+            for (NSString *word in words) all = all && [u.lastPathComponent rangeOfString:word options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].length;
+            if (all) [got addObject:u.path];
+            if ([is[NSURLIsDirectoryKey] boolValue] && ![is[NSURLIsPackageKey] boolValue] && ![@[@"node_modules", @"Library"] containsObject:u.lastPathComponent]) [next addObject:u];
+        }
+    }
+    return got;
+}
+
+// files anywhere in a place of theirs by the words in their names or in them, as the Mac's own Spotlight has them: those
+// named so first
+static NSDictionary *foundIn(NSURL *place, NSString *asked) {
+    NSMutableArray *words = [NSMutableArray array], *named = [NSMutableArray array], *either = [NSMutableArray array];
+    for (NSString *one in [asked componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) {
+        NSString *word = [[one componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\"'\\*(),?"]] componentsJoinedByString:@""];
+        if (word.length < 2) continue;
+        [words addObject:word];
+        [named addObject:[NSString stringWithFormat:@"kMDItemFSName == \"%@*\"cdw", word]];
+        [either addObject:[NSString stringWithFormat:@"(kMDItemFSName == \"%@*\"cdw || kMDItemTextContent == \"%@*\"cdw)", word, word]];
+    }
+    if (!named.count) return @{ @"problem": @"no words were given to look for" };
+    // named so, all the words; then in the name or in it, all the words; and only when neither is there, any of them in a name
+    NSArray *ways = @[[named componentsJoinedByString:@" && "], [either componentsJoinedByString:@" && "], [named componentsJoinedByString:@" || "]];
+    NSMutableDictionary<NSNumber *, NSArray *> *came = [NSMutableDictionary dictionary];
+    dispatch_apply(ways.count + 1, DISPATCH_APPLY_AUTO, ^(size_t i) {
+        NSArray *got = i < ways.count ? matching(ways[i], place) : walked(place, words);
+        @synchronized (came) { came[@(i)] = got; }
+    });
+    NSMutableOrderedSet<NSString *> *paths = [NSMutableOrderedSet orderedSetWithArray:came[@0]];
+    [paths addObjectsFromArray:came[@(ways.count)]];
+    [paths addObjectsFromArray:came[@1]];
+    if (!paths.count) [paths addObjectsFromArray:came[@2]];
+    NSMutableArray *files = [NSMutableArray array];
+    for (NSString *path in paths) {
+        if (files.count == FOUND) break;
+        [files addObject:listed([NSURL fileURLWithPath:path], @"", nil, YES)];
+    }
+    return @{ @"path": place.path, @"found": @YES, @"files": files, @"more": @(paths.count - files.count) };
+}
+
+// a picture of theirs, no larger than the screen needs, as a JPEG; nil when it is not one
+static NSString *pictureIn(NSURL *file) {
+    CGImageSourceRef from = CGImageSourceCreateWithURL((__bridge CFURLRef)file, NULL);
+    if (!from) return nil;
+    CGImageRef small = CGImageSourceCreateThumbnailAtIndex(from, 0, (__bridge CFDictionaryRef)@{ (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+        (id)kCGImageSourceCreateThumbnailWithTransform: @YES, (id)kCGImageSourceThumbnailMaxPixelSize: @1600 });
+    CFRelease(from);
+    if (!small) return nil;
+    NSData *jpeg = [[[NSBitmapImageRep alloc] initWithCGImage:small] representationUsingType:NSBitmapImageFileTypeJPEG properties:@{ NSImageCompressionFactor: @0.8 }];
+    CGImageRelease(small);
+    return [jpeg base64EncodedStringWithOptions:0];
+}
+
+static NSDictionary *readWhole(NSURL *file, NSString *name) {
+    if (![file checkResourceIsReachableAndReturnError:nil]) return @{ @"problem": [NSString stringWithFormat:@"there is no %@ there", name] };
+    NSString *said = wordsIn(file, WHOLE);
+    if (said.length) return @{ @"path": file.path, @"words": said };
+    UTType *type = nil;
+    [file getResourceValue:&type forKey:NSURLContentTypeKey error:nil];
+    NSString *picture = [type conformsToType:UTTypeImage] ? pictureIn(file) : nil;
+    return picture ? @{ @"path": file.path, @"picture": picture } : @{ @"problem": [NSString stringWithFormat:@"%@ has no words to read (a film, a sound, or still in iCloud)", name] };
+}
+
+// a file or folder of theirs opened as a double click would, in the app named or its own. Only what is looked at, heard or
+// read: anything that would run or install is shown to them in Finder, for them to open
+static NSDictionary *openedFor(NSURL *place, NSString *app) {
+    if (![place checkResourceIsReachableAndReturnError:nil]) return @{ @"problem": @"there is no such file" };
+    UTType *type = nil;
+    [place getResourceValue:&type forKey:NSURLContentTypeKey error:nil];
+    BOOL safe = [type isEqual:UTTypeFolder];
+    for (UTType *kind in @[UTTypeImage, UTTypeAudiovisualContent, UTTypeCompositeContent, UTTypeText, UTTypeSpreadsheet, UTTypePresentation, UTTypeEPUB, UTType3DContent]) safe |= [type conformsToType:kind];
+    if ([type conformsToType:UTTypeScript] || [type conformsToType:UTTypeExecutable] || [@[@"command", @"tool", @"terminal"] containsObject:place.pathExtension.lowercaseString]) safe = NO;
+    NSWorkspace *mac = NSWorkspace.sharedWorkspace;
+    if (!safe) { [mac activateFileViewerSelectingURLs:@[place]]; return @{ @"opened": @"Finder", @"shown": @YES }; }
+    NSURL *in = nil;
+    if (app.length) {
+        for (NSString *at in @[@"/Applications", @"/System/Applications", @"/System/Applications/Utilities", [NSHomeDirectory() stringByAppendingPathComponent:@"Applications"]]) {
+            NSURL *u = [NSURL fileURLWithPath:[NSString stringWithFormat:@"%@/%@.app", at, app.lastPathComponent]];
+            if (!in && [u checkResourceIsReachableAndReturnError:nil]) in = u;
+        }
+        if (!in) return @{ @"problem": [NSString stringWithFormat:@"there is no app called %@ on this Mac", app] };
+    }
+    in = in ?: [mac URLForApplicationToOpenURL:place];
+    if (!in) return @{ @"problem": @"no app on this Mac opens it" };
+    __block NSString *wrong = nil;
+    __block BOOL over = NO;
+    [mac openURLs:@[place] withApplicationAtURL:in configuration:NSWorkspaceOpenConfiguration.configuration completionHandler:^(NSRunningApplication *_, NSError *e) { wrong = e.localizedDescription; over = YES; }];
+    for (NSDate *until = [NSDate dateWithTimeIntervalSinceNow:8]; !over && until.timeIntervalSinceNow > 0;) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    return wrong ? @{ @"problem": wrong } : @{ @"opened": in.lastPathComponent.stringByDeletingPathExtension };
+}
+
+// what kin wished for: the Mac's vitals, or something of a folder of theirs
+static NSDictionary *granted(NSDictionary *wish) {
+    if (wish[@"mac"]) return vitals();
+    NSString *(^given)(NSString *) = ^(NSString *key) { return [wish[key] isKindOfClass:NSString.class] ? wish[key] : @""; };
+    NSString *name = given(@"name");
+    NSURL *place = theirs(name.length ? [given(@"folder") stringByAppendingPathComponent:name] : given(@"folder"));
+    if (!place) return @{ @"problem": @"only what is in their home, and not hidden, can be read" };
+    if (wish[@"open"]) return openedFor(place, given(@"app"));
+    if (given(@"find").length) return foundIn(place, given(@"find"));
+    return name.length ? readWhole(place, name) : everythingIn(place, [wish[@"words"] isKindOfClass:NSNumber.class] && [wish[@"words"] boolValue]);
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc > 1 && strcmp(argv[1], "--ready") == 0) return ready();
@@ -233,42 +408,6 @@ int main(int argc, const char **argv) {
         }
         NSData *given = argc > 1 ? [NSData dataWithContentsOfFile:@(argv[1])] : nil;
         NSDictionary *wish = given ? [NSJSONSerialization JSONObjectWithData:given options:0 error:nil] : nil;
-        if ([wish isKindOfClass:NSDictionary.class] && wish[@"mac"]) return say(vitals());
-        if (![wish isKindOfClass:NSDictionary.class] || ![wish[@"folder"] isKindOfClass:NSString.class]) return say(@{ @"problem": @"no folder was named" });
-        NSString *name = [wish[@"name"] isKindOfClass:NSString.class] ? wish[@"name"] : @"";
-        BOOL words = [wish[@"words"] isKindOfClass:NSNumber.class] && [wish[@"words"] boolValue];
-        NSURL *place = theirs(name.length ? [wish[@"folder"] stringByAppendingPathComponent:name] : wish[@"folder"]);
-        if (!place) return say(@{ @"problem": @"only folders in their home that are not hidden can be read" });
-        NSError *error = nil;
-        if (name.length) {
-            if (![place checkResourceIsReachableAndReturnError:&error]) return say(@{ @"problem": [NSString stringWithFormat:@"there is no %@ there", name] });
-            NSString *said = wordsIn(place, WHOLE);
-            return say(said.length ? @{ @"path": place.path, @"words": said } : @{ @"problem": [NSString stringWithFormat:@"%@ has no words to read (a picture, a film, or still in iCloud)", name] });
-        }
-        NSArray *keys = @[NSURLNameKey, NSURLIsDirectoryKey, NSURLIsPackageKey, NSURLFileSizeKey, NSURLContentModificationDateKey, NSURLLocalizedTypeDescriptionKey];
-        NSArray<NSURL *> *all = [NSFileManager.defaultManager contentsOfDirectoryAtURL:place includingPropertiesForKeys:keys
-                                                                             options:NSDirectoryEnumerationSkipsHiddenFiles error:&error];
-        if (!all) return say(@{ @"problem": error.code == NSFileReadNoPermissionError
-            ? @"macOS does not let kin read that folder. They can allow it in System Settings, Privacy & Security, Files & Folders, under Kin"
-            : @"there is no such folder" });
-        NSDate *(^changed)(NSURL *) = ^(NSURL *u) { NSDate *d = nil; [u getResourceValue:&d forKey:NSURLContentModificationDateKey error:nil]; return d ?: NSDate.distantPast; };
-        all = [all sortedArrayUsingComparator:^(NSURL *a, NSURL *b) { return [changed(b) compare:changed(a)]; }];
-        NSDateFormatter *day = [NSDateFormatter new];
-        day.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; day.dateFormat = @"yyyy-MM-dd'T'HH:mm";
-        NSMutableArray *files = [NSMutableArray array];
-        NSUInteger said = 0;
-        NSDate *by = [NSDate dateWithTimeIntervalSinceNow:COUNTING];
-        for (NSURL *u in all) {
-            if (files.count == FILES) break;
-            NSDictionary *is = [u resourceValuesForKeys:keys error:nil];
-            BOOL folder = [is[NSURLIsDirectoryKey] boolValue] && ![is[NSURLIsPackageKey] boolValue];
-            // a link that leads out of what is theirs to be asked about is listed, never read
-            NSURL *real = theirs(u.path);
-            NSString *opening = words && !folder && real && said < OPENINGS ? wordsIn(real, OPENING) : @"";
-            said += opening.length;
-            [files addObject:@{ @"name": u.lastPathComponent, @"kind": folder ? @"folder" : is[NSURLLocalizedTypeDescriptionKey] ?: @"file",
-                                @"size": folder && real ? @(held(real, by)) : is[NSURLFileSizeKey] ?: @0, @"changed": [day stringFromDate:changed(u)], @"words": opening }];
-        }
-        return say(@{ @"path": place.path, @"files": files, @"more": @(all.count - files.count) });
+        return say([wish isKindOfClass:NSDictionary.class] ? granted(wish) : @{ @"problem": @"nothing was asked for" });
     }
 }

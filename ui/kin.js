@@ -1422,7 +1422,8 @@ async function draw(b) {
     // an app gets back what it kept last time
     if (doc && b.kind === "html") doc.kept = await vow.app_data(b.doc);
     const shown = Blocks.show(b, doc);
-    if (!b.text || !shown) return b.text ? Blocks.say({ type: "say", text: b.text }) : null;
+    if (!b.text) return shown;
+    if (!shown) return Blocks.say({ type: "say", text: b.text });
     // a line said above what is shown, in kin's own voice
     const both = document.createElement("div");
     both.append(Blocks.say({ type: "say", text: b.text }), shown);

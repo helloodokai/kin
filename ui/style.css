@@ -1,16 +1,19 @@
 /* themes: system follows the Mac; light and dark are fixed (data-theme on <html>) */
 :root {
   --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a;
+  --series-1: #2a9270; --series-2: #b5602b; --series-3: #5b78c9; --series-4: #b55d86;   /* a chart's series, told apart by every eye */
   --fade: 420ms;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
   --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad;
+  --series-1: #4faa8a; --series-2: #cf7f45; --series-3: #6f8ade; --series-4: #cc6d98;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad;
+  --series-1: #4faa8a; --series-2: #cf7f45; --series-3: #6f8ade; --series-4: #cc6d98;
     color-scheme: dark;
   }
 }
@@ -178,13 +181,21 @@ table:hover tr + tr td { opacity: .55; }
 table:hover tr:hover td { opacity: 1; }
 th.num, td.num { text-align: right; }
 th:last-child, td:last-child { padding-right: 0; }
-svg.chart { width: 100%; height: 240px; overflow: visible; }
-svg.chart .axis { stroke: var(--line); }
-svg.chart text { fill: var(--soft); font-size: 12px; }
-svg.chart path { fill: none; stroke-width: 2; stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: trace 1.4s ease-out forwards; }
-svg.chart .bar { fill: var(--accent); opacity: .85; transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); animation: rise .7s cubic-bezier(.2,.7,.2,1) forwards; }
+svg.chart { width: 100%; height: auto; overflow: visible; outline: none; }
+svg.chart .axis { stroke: var(--line); opacity: .55; }
+svg.chart .axis.floor { opacity: 1; }
+svg.chart text { fill: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+svg.chart .value { fill: var(--ink); font-weight: 600; font-size: 13px; }
+svg.chart .line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: trace 1.4s ease-out forwards; }
+svg.chart .bar { fill: var(--c); transform-box: fill-box; transform-origin: var(--from); transform: scaleY(0); transition: opacity .25s ease; animation: stand .7s cubic-bezier(.2,.7,.2,1) calc(var(--i) * 45ms) forwards; }
+svg.chart.bars.reading .bar:not(.here) { opacity: .4; }
+svg.chart .key { stroke: var(--c); stroke-width: 3; stroke-linecap: round; }
+svg.chart .hair { stroke: var(--soft); opacity: 0; transition: opacity .2s ease; }
+svg.chart.reading:not(.bars) .hair { opacity: .5; }
+svg.chart circle { fill: var(--c); stroke: var(--bg); stroke-width: 2; }
 @keyframes trace { to { stroke-dashoffset: 0; } }
-@keyframes rise { to { transform: scaleY(1); } }
+@keyframes stand { to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { svg.chart .line, svg.chart .bar { animation-duration: 1ms; animation-delay: 0s; } }
 iframe.app { display: block; width: 100%; height: 320px; border: 0; background: transparent; transition: height var(--fade) ease; }
 /* what kin makes runs unseen until it runs well, then forms (made.js) */
 iframe.app { opacity: 1; transition: height var(--fade) ease, opacity 1.2s ease; }

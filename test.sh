@@ -23,7 +23,7 @@ part up python3 tests/up.py
 part shows sh -c "python3 tests/shows.py && python3 tests/voice.py && python3 tests/pages.py"
 wait
 bad=0
-for name in examples keeper store first up shows; do
+for name in examples keeper store first setup up shows; do
   echo "$name"; cat "$T/$name.said"
   [ "$(cat "$T/$name.came")" = 0 ] || { echo "$name: failed"; bad=1; }
 done

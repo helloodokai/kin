@@ -39,7 +39,7 @@ and any step may check, once it is done:
     "proves": "SPEC 9: ..."          what in the spec this step stands for, in the report
     "see": "what a person should see"    not checked by the runner: a note for whoever reads the pictures
 """
-import hashlib, json, os, re, shutil, sqlite3, subprocess, sys, threading, time
+import base64, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -76,7 +76,6 @@ def bridge():
     js = BUILD / f"bridge-{h}.js"
     if not js.exists():
         BUILD.mkdir(exist_ok=True)
-        import tempfile
         t = Path(tempfile.mkdtemp(prefix="kin-bridge-"))   # an app is signed, which a synced folder can refuse
         c = t / "kin.c"
         subprocess.run([VOWC, "build", str(KIN / "main.vow"), "--app", "-o", str(t / "kin"), "--emit-c", str(c)],
@@ -126,6 +125,8 @@ class Page:
         if m["name"] == "eyes":     # never this Mac's own camera: the host's stand-in is always there
             self.logs.append(f"eyes: {m['args']}")
             return self.send({"reply": m["call"], "ok": True, "text": json.dumps(json.loads(m["args"])["on"])})
+        if m["name"] == "seen_now":
+            return self.send({"reply": m["call"], "ok": True, "text": json.dumps(self.seen(json.loads(m["args"])["wide"]))})
         try:
             text, ok = self.kin.call(m["name"], **json.loads(m["args"] or "{}")), True
         except Exception as e:     # the page hears the door failed, as in the app
@@ -156,6 +157,15 @@ class Page:
             except RuntimeError:
                 time.sleep(1)
         return None
+
+    def seen(self, wide):
+        """the window as it looks now, a JPEG that wide, as kin's own app gives it (seen_now)"""
+        with tempfile.TemporaryDirectory() as t:
+            png, jpg = Path(t) / "seen.png", Path(t) / "seen.jpg"
+            if not self.shot(png):
+                return ""
+            subprocess.run(["sips", "-s", "format", "jpeg", "--resampleWidth", str(wide), str(png), "--out", str(jpg)], check=True, capture_output=True)
+            return base64.b64encode(jpg.read_bytes()).decode()
 
     def close(self):
         self.proc.terminate()

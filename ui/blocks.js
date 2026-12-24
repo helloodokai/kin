@@ -658,7 +658,7 @@ const Blocks = (() => {
     const css = getComputedStyle(document.documentElement);
     const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}!important`).join(";");
     sealed(f, `<!doctype html><html><head><meta charset="utf-8">`
-      + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
+      + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}!important}html,body{margin:0;background:transparent;color:var(--ink);`
       + `font:300 17px/1.55 system-ui,-apple-system,sans-serif}button{font:inherit;color:var(--accent);background:none;border:0;cursor:pointer}canvas{display:block;max-width:100%}html.sheet,html.sheet body{background:transparent!important}</style><script>${Page.probe}${trial ? Page.hush : ""}${Page.open}<\/script>${libs}`
       + `<script>new ResizeObserver(()=>parent.postMessage({height:document.documentElement.scrollHeight},"*")).observe(document.documentElement);`
       + `(()=>{let n=0;const waits={};addEventListener("message",(e)=>{if(e.source!==parent||!e.data||!waits[e.data.answer])return;`

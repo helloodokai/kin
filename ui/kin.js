@@ -1467,7 +1467,7 @@ function swatchesOf(colours) {
 // how big they asked the flock to be; small while an app is in front (ADR 0056)
 let flockSize = 1;
 const inFront = () => document.body.classList.contains("app");
-const sized = () => kin.size(inFront() ? flockSize * 0.4 : flockSize);
+const sized = () => kin.size(inFront() ? flockSize * 0.28 : flockSize);
 const SIZES = { small: 0.55, medium: 0.78, standard: 1, large: 1.35 };
 const kinCanvas = document.getElementById("kin");
 let flockNow = {}, flockKnown = false, feltNow = null;
@@ -1918,9 +1918,18 @@ addEventListener("shelved", () => { if (Shelf.open) { Observed.close(); outOfMin
 addEventListener("front", () => { Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
 addEventListener("observing", () => { if (Observed.open) Shelf.close(); outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
 
+let pointer = { x: -999, y: -999, at: 0 };
+// where there is something to read or press, as it is seen now
+function readable() {
+  // of a long answer, only what is seen: the rest is out of sight under the composer
+  const foot = document.getElementById("composer").getBoundingClientRect().top;
+  const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
+  return [...seen, ...document.querySelectorAll("#strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
+}
+// how far the flock's nearest mote, resting at x, y, is from there
+const clearOf = (x, y, r) => { const [wide, tall] = kin.reach(); return Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom)); };
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
-let pointer = { x: -999, y: -999, at: 0 };
 function aside(drift = false) {
   sized();
   if (kin.leaning()) return;     // it is at the seam, beside the app kin is working with
@@ -1930,8 +1939,8 @@ function aside(drift = false) {
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
-  if (inFront()) return kin.to(innerWidth * 0.74, innerHeight - 52);   // in the strip an app leaves free, off what it shows
-  const rects = [...document.querySelectorAll("#stage > *, #strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+  if (inFront()) return kin.to(innerWidth * 0.74, innerHeight - 46);   // in the strip an app leaves free, off what it shows
+  const rects = readable();
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
@@ -1942,13 +1951,17 @@ function aside(drift = false) {
     const x = m + (innerWidth - 2 * m) * i / 14, y = m + (innerHeight - 2 * m) * j / 10;
     const near = rects.length ? Math.min(...rects.map((r) => gap(x, y, r))) : 400;
     if (near > room) { room = near; roomiest = [x, y]; }
-    if (near < 90) continue;   // never on or beside words
+    if (near < 90 || rects.some((r) => clearOf(x, y, r) < 12)) continue;   // no part of it on words
     const travel = Math.hypot(x - nx, y - ny);
     // open space counts most; a drift wants somewhere new, a nudge somewhere close
     const score = Math.min(near, 260) + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
     if (score > bestScore) { bestScore = score; best = [x, y]; }
   }
-  if (bestScore === -1e9) best = roomiest;
+  if (bestScore === -1e9) {   // words fill the window: it draws in small, in the strip beside the composer
+    const strip = [innerWidth * 0.8, innerHeight - 46], free = rects.every((r) => gap(...strip, r) > 40);
+    if (free) kin.size(flockSize * 0.28);
+    best = free ? strip : roomiest;
+  }
   kin.to(best[0], best[1]);
 }
 // an answer that grows or shrinks (a list filling in, a picture loading) moves kin off it once it settles
@@ -1957,6 +1970,12 @@ new ResizeObserver(() => {
   clearTimeout(reflow);
   reflow = setTimeout(() => { if (!document.body.classList.contains("busy")) aside(); }, 300);
 }).observe(stage);
+// words settle after the flock has: it looks again, and moves off any it lies over
+setInterval(() => {
+  if (document.body.classList.contains("busy") || document.hidden || inFront()) return;
+  const [x, y] = kin.at();
+  if (readable().some((r) => clearOf(x, y, r) < 4)) aside();
+}, 1500);
 // now and then, while kin is not working and the pointer is still, it drifts somewhere else that is open
 setInterval(() => {
   if (!document.body.classList.contains("busy") && performance.now() - pointer.at > 4000) aside(true);

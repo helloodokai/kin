@@ -18,6 +18,7 @@ SHOWN = {
     "lines": ("chart", {"type": "line", "labels": YEAR, "series": [{"name": "Lisbon", "values": [11, 12, 14, 16, 18, 21, 23, 24, 22, 18, 14, 12]}, {"name": "Oslo", "values": [-4, -3, 1, 6, 12, 16, 18, 17, 12, 7, 1, -3]}]}, "Oslo", ".chart .line"),
     "two bars": ("chart", {"type": "bar", "labels": ["2023", "2024", "2025"], "series": [{"name": "In", "values": [310, 420, 505]}, {"name": "Out", "values": [280, 390, 410]}]}, "Out", ".chart .bar"),
     "a table's figures": ("chart", {"columns": ["Month", "Lisbon", "Oslo"], "rows": [[m, str(i + 10), i - 3] for i, m in enumerate(YEAR)]}, "Oslo", ".chart .line"),
+    "both ways at once": ("chart", {"type": "bar", "columns": [], "rows": [], "labels": ["Lunch", "Cab", "Coat"], "series": [{"name": "Spend", "values": [23.5, 8, 60]}]}, "Coat", ".chart .bar"),
     "a month": ("chart", {"type": "line", "labels": [f"{d} December" for d in range(1, 32)], "series": [{"name": "Rain, mm", "values": [(d * 7) % 13 for d in range(31)]}]}, "Rain, mm", ".chart .line"),
 }
 

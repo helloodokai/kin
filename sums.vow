@@ -11,9 +11,14 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
   example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
 {
+    return with_figures(reply, not reply.trim().starts_with("{"));
+}
+
+// the same, told whether it begins inside words
+fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
     let parts = reply.split("{=");
     var out = list(str);
-    var quoted = not reply.trim().starts_with("{");
+    var quoted = in_text;
     for i in 0..parts.len {
         let part = parts[i];
         let upto = if i == 0 { -1 } else { part.find("=}") };
@@ -25,9 +30,21 @@ pub fn worked_out(reply: str) -> str uses Alloc
         }
         let rest = if upto >= 0 { part[upto + 2..part.len] } else { part };
         out.push(rest);
-        quoted = in_words(rest, quoted);
+        if not in_text { quoted = in_words(rest, quoted); }
     }
     return join(out, "");
+}
+
+// words still being written: their finished sums worked out, and one half written not shown yet
+pub fn worked_so_far(words: str) -> str uses Alloc
+  example worked_so_far("It comes to £{= 2 * 3 =}, so {= 4 *") == "It comes to £6, so "
+  example worked_so_far("It comes to {") == "It comes to "
+  example worked_so_far("Hello") == "Hello"
+{
+    let done = with_figures(words, true);
+    let open = done.find("{=");
+    if open >= 0 { return done[0..open]; }
+    return if done.ends_with("{") { done[0..done.len - 1] } else { done };
 }
 
 // whether, after these characters of JSON, what comes next is inside a text

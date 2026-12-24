@@ -6208,7 +6208,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         let whole = with_given(d, own_app(d, t.outcome, a), if t.image > 0 { t.image } else { held_photo(d, t.focus) });
         t.jobs = list_of([start_making(d, t.outcome, t.now, whole)]);
         t.held = whole;
-        return waiting_on(doing(a), k, t.jobs);
+        return meanwhile(waiting_on(doing(a), k, t.jobs), if t.unasked { "" } else { json_str(a, "text", "") });
     }
     if is_block(a) and k != "ask" {
         let shown = if k == "show" and json_str(a, "show_kind", "") == "table" { json_i64(a, "doc", 0) } else { 0 };
@@ -7329,6 +7329,16 @@ fn show_block(d: i64, mut t: Thread, kind: str, id: i64, line: str) -> str {
 // working, and waiting on jobs in the background: the page takes the next step once they are all done
 fn waiting_on(text: str, kind: str, jobs: List[i64]) -> str uses Alloc {
     return f"[{{\"type\": \"working\", \"text\": {json_quote(text)}, \"doing\": {json_quote(kind)}, \"jobs\": [{ids_json(jobs)}]}}]";
+}
+
+// an explanation said with something to make is the answer, there to read while it is made; a line on what kin is doing
+// is not, and the thread says that already
+fn meanwhile(waits: str, text: str) -> str uses Alloc
+  example meanwhile("[{\"type\": \"working\", \"jobs\": [4]}]", "Making your quiz now.") == "[{\"type\": \"working\", \"jobs\": [4]}]"
+  example json_str(meanwhile("[{\"type\": \"working\", \"jobs\": [4]}]", "A tide is the sea following the moon. The moon pulls hardest on the side of the Earth that faces it, and the water there rises toward it. A second rise stands on the far side."), "0.words", "").starts_with("A tide is")
+{
+    if not explains(text) { return waits; }
+    return f"[{set_field(json_raw(waits, "0"), "words", json_quote(text.trim()))}]";
 }
 
 // kin's own words said again: the page lets kin remember them before they form

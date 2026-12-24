@@ -137,6 +137,13 @@
    "probe": [
     "JSON.stringify(window.crowds)"
    ]
+  },
+  {
+   "js": "spoken.push(\"first thing\", \"second thing\"); const k = (key) => composing.dispatchEvent(new KeyboardEvent(\"keydown\", { key, bubbles: true, cancelable: true })); const seen = []; composing.value = \"\"; for (const key of [\"ArrowUp\", \"ArrowUp\", \"ArrowUp\", \"ArrowDown\", \"ArrowDown\", \"ArrowDown\", \"ArrowUp\"]) { k(key); seen.push(composing.value); } composing.value = \"second thing, changed\"; k(\"ArrowUp\"); seen.push(composing.value); composing.value = \"\"; window.seenAgain = seen.join(\"|\");",
+   "proves": "Up in an empty composer brings back what was said, Down comes forward, and changed words are left alone",
+   "page": [
+    "window.seenAgain === 'second thing|first thing|first thing|second thing|||second thing|second thing, changed'"
+   ]
   }
  ]
 }

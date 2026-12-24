@@ -1,0 +1,11 @@
+{
+ "about": "asks about the Mac itself, as anyone would put them to the thing that runs it",
+ "steps": [
+  {"say": "How much battery have I got left?", "limit": 90},
+  {"say": "How much free space is left on this Mac?", "limit": 90},
+  {"say": "What's slowing my Mac down right now?", "limit": 90},
+  {"say": "Which wifi network am I on?", "limit": 90},
+  {"say": "What version of macOS is this, and how long has it been on?", "limit": 90},
+  {"say": "What's the biggest thing in my Downloads folder?", "limit": 90}
+ ]
+}

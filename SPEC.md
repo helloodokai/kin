@@ -40,7 +40,7 @@ Show kinds for v0: `text`, `image`, `table`, `chart`, `file`, `link`. Later: `vi
 
 `show` points at a document in the store, never at a URL or raw bytes, so what is shown was
 first fetched through a door. The page cannot reach the network or the disk itself. An app kin made uses what kin
-can use (the microphone, a site...) only through kin, on the person's yes (ADR 0059).
+can use (the microphone, a site, their calendar, the screen...) only through kin, on the person's yes (ADR 0059, 0061).
 
 The model produces blocks with `ask_json` and a fixed shape, so a small model cannot produce a
 block the page cannot draw. The page never renders HTML written by a model (ADR 0002).
@@ -151,8 +151,9 @@ remember, it tells you in its own words, and it brings up what was said before w
 
 Nothing past stays on screen, but nothing is lost: every answer leaves a trail line kin can be asked back for by when
 as well as what ("what did you just say?", "back to what we were saying at lunchtime"; ADR 0024). Anything
-dropped on kin is understood and in focus, and a small presence of kin's own stays within reach outside its
-window (ADR 0026).
+dropped on kin is understood and in focus (a picture, a mail, a PDF or Word file), and stays in mind for as long as
+they talk about it. A small presence of kin's own stays within reach outside its window, a click or a key away from any
+app (ADR 0026).
 
 ## 10. The foundation (v1)
 

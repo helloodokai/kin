@@ -239,6 +239,22 @@ pub fn docs_of_kind(db: i64, kind: str, limit: i64) -> str
     return if rows == "" { "[]" } else { rows };
 }
 
+// the saved steps kin knows: every habit first, then the newest of those used once, which must never push a habit out
+pub fn recipes_kept(db: i64) -> str uses Db(read) {
+    let rows = db_query(db, "SELECT id, kind, substr(body, 1, ?) AS preview FROM docs WHERE kind = 'recipe' ORDER BY COALESCE(json_extract(CASE WHEN json_valid(body) THEN body END, '$.uses'), 1) > 1 DESC, id DESC LIMIT 200",
+                        list_of([f"{PREVIEW}"]));
+    return if rows == "" { "[]" } else { rows };
+}
+
+example "a habit is never pushed out by what was asked once" {
+    let db = store_open(":memory:");
+    let habit = put_doc(db, "recipe", "{\"outcome\": \"the weather\", \"uses\": 3}");
+    for i in 0..200 { put_doc(db, "recipe", f"{{\"outcome\": \"a question {i}\", \"uses\": 1}}"); }
+    check json_i64(recipes_kept(db), "0.id", 0) == habit;
+    check json_len(recipes_kept(db), "") == 200;
+    db_close(db);
+}
+
 // one line in the record (ADR 0021): what kin, or an ability, did, in plain words, and the document it touched
 // It is written in the person's time: the page's clock from the last turn, while that is fresh (ten minutes), else
 // this Mac's clock, as for the keeper's lines when kin is closed

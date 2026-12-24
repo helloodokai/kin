@@ -24,7 +24,8 @@ and went on when nobody was there.
   they spend their time.
 - **Coming back is the moment.** A thought waits until they come to kin, on a clear screen: where they had got to, what
   comes next, what kin could do. Coming back to nothing in particular, kin says nothing.
-- **Elsewhere kin keeps quiet.** While they are in another app the thought waits in the perch, the first thing
+- **Elsewhere kin keeps quiet.** While they are in another app its icon in the menu bar gains one mote, with no colour,
+  sound or motion, and the thought waits in the perch, the first thing
   there; read there, it is not said again in kin. Only what would be costly
   to miss within the hour is a notification, never in quiet hours.
 - **It is shown before it is said.** The flock parts into the two things that met, their few words under each, and flies

@@ -58,7 +58,7 @@ pub fn clock_secs(clock: str) -> i64
   example clock_secs("2026-12-19 00:01:05") - clock_secs("2026-12-18 23:59:00") == 125
 {
     if clock.len < 19 { return 0; }
-    return date_days(clock[0..10]) * 86400 + parse_i64(clock[11..13], 0) * 3600 + parse_i64(clock[14..16], 0) * 60 + parse_i64(clock[17..19], 0);
+    return days_since_1970(clock[0..10]) * 86400 + parse_i64(clock[11..13], 0) * 3600 + parse_i64(clock[14..16], 0) * 60 + parse_i64(clock[17..19], 0);
 }
 
 // a local time `minutes` from now, as now_local writes it; 0 means until they resume

@@ -281,5 +281,17 @@ const Formations = (() => {
     });
   }
 
-  return { fit, matrix, mark, face, arrow, ring, signal, signalMark, FACES };
+  // two soft bodies, `apart` from middle to middle, each leaning toward the other: two things kin has noticed (ADR 0072).
+  // A dot keeps its side whatever the distance, so brought close they fly into one
+  const PAIR_R = 96, strewn = (i, k) => { const s = Math.sin(i * k) * 43758.5453; return s - Math.floor(s); };
+  function pair(x, y, apart) {
+    return Array.from({ length: RING_DOTS }, (_, i) => {
+      // a wing: full toward the other, thinning and falling away behind, strewn and never in rows
+      const side = i % 2 ? 1 : -1, back = Math.pow(strewn(i, 78.233), 1.5) * 1.6 - 0.45, across = strewn(i, 12.9898) + strewn(i, 39.425) - 1;
+      const u = PAIR_R * back, v = PAIR_R * across * 0.5 * (1 - 0.42 * Math.max(0, back));
+      return [x + side * (apart / 2 + u), y + v - 0.32 * u + 0.004 * u * u];
+    });
+  }
+
+  return { fit, matrix, mark, face, arrow, ring, pair, signal, signalMark, FACES };
 })();

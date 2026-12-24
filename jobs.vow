@@ -596,6 +596,7 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("action: put\nkind: list") == ""
   example json_str(plain_say("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", \"feel\": \"warm\"}"), "text", "") == "Ruth is visiting on Tuesday."
   example json_str(plain_say("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", \"feel\": \"warm\"}"), "gist", "") == "Ruth"
+  example json_str(plain_say("Rest a while.{\"feel\":\"tender\",\"gist\":\"a tired morning\"}"), "text", "") == "Rest a while."
   example plain_say("Words.\n{\"action\": \"fetch\", \"url\": \"https://a.b\"}") == ""
   example plain_say("Event {\"title\": \"Mum's birthday\", \"at\": \"2027-01-02\"}\n\nsay: It's in.") == ""
   example json_str(plain_say("Here's Tom.\n(cue: [{what: \"#42\"}])"), "text", "") == "Here's Tom."
@@ -651,9 +652,9 @@ pub fn plain_say(text: str) -> str uses Alloc
         }
     }
     // words, then the rest of the action as an object after them (gist, feel, cue...): the words are its text
-    let tail = t.find("\n{");
-    if tail > 0 and t.ends_with("}") {
-        let o = t[tail + 1..t.len];
+    let tail = fields_after(t);
+    if tail > 0 {
+        let o = t[tail..t.len];
         let words = t[0..tail].trim();
         if json_valid(o) and words != "" and not words.contains("\"action\"") {
             let k = json_str(o, "action", "say");
@@ -673,6 +674,26 @@ pub fn plain_say(text: str) -> str uses Alloc
     // fields of an action left inside the words: asked for again, never shown
     if t.contains("cue: [") or t.contains("gist: \"") or t.contains("feel: \"") or t.contains("formation: '") { return ""; }
     return trailing_fields(t);
+}
+
+// where the rest of the action begins, written as an object straight after the words, on a line of its own or not; -1 when
+// they end as words
+fn fields_after(t: str) -> i64 uses Alloc
+  example fields_after("Rest a while.{\"feel\": \"tender\"}") == 13
+  example fields_after("Rest a while.\n\n{\"feel\": \"tender\"}") == 15
+  example fields_after("Send it {\"wifi\": \"on\"}") == -1
+  example fields_after("I'll put it on {a list} for you") == -1
+{
+    if not t.ends_with("}") { return -1; }
+    let fields = json_schema(action_shape());
+    for i in 1..t.len {
+        if t[i] != 123u8 { continue; }
+        let o = t[i..t.len];
+        if not json_valid(o) { continue; }
+        let keys = json_keys(o, "");
+        return if t[i - 1] == 10u8 or (keys.len > 0 and json_has(fields, f"properties.{keys[0]}")) { i } else { -1 };
+    }
+    return -1;
 }
 
 // words with the action's fields written as lines after them ("It's 36.\n\nfeel: bright\ngist: ..."): a say with

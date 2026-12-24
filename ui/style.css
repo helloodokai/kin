@@ -1038,3 +1038,8 @@ button:not(:disabled):active { opacity: .6; transition-duration: 0s; }
 .beat-word { position: fixed; transform: translate(-50%, -50%); font-size: 22px; letter-spacing: -.01em; text-align: center; max-width: 170px;
   opacity: 0; filter: blur(6px); transition: opacity .5s ease, filter .5s ease; pointer-events: none; z-index: 3; }
 .beat-word.on { opacity: .9; filter: none; }
+
+/* the few words under each half of the flock as two things meet, and what kin makes of them (ADR 0072) */
+.met { position: fixed; transform: translate(-50%, 0); font-size: 17px; color: var(--soft); white-space: nowrap; opacity: 0; filter: blur(6px);
+  transition: opacity .7s ease, filter .7s ease, left 1.3s cubic-bezier(.5, 0, .2, 1); pointer-events: none; z-index: 3; }
+.met.on { opacity: 1; filter: none; }

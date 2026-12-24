@@ -1,6 +1,6 @@
 # 0032 kin is always watching, and helps in other apps on a yes
 
-Status: accepted, 2026-12-19; revises ADR 0015; revised by ADR 0045 (looks are kept as observations, two days, and no longer cue)
+Status: accepted, 2026-12-19; revises ADR 0015; revised by ADR 0045 (looks are kept as observations, two days, and no longer cue) and by ADR 0072 (looks run in the background and offer nothing; a thought takes the offer's place)
 
 ## Context
 

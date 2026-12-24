@@ -139,7 +139,7 @@ fn id_at(o: str, path: str) -> i64 uses Alloc {
 }
 
 // the JSON object in a reply, "" when there is none
-fn object_in(reply: str) -> str uses Alloc {
+pub fn object_in(reply: str) -> str uses Alloc {
     let a = reply.find("{");
     var b = reply.len - 1;
     while b > a and reply[b] != 125u8 { b -= 1; }

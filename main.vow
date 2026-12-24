@@ -34,6 +34,7 @@ import "pins";
 import "talk";
 import "watch";
 import "observe";
+import "think";
 import "settle";
 import "browser";
 import "spelling";
@@ -106,10 +107,12 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
             else if e.kind == "timer" {
                 let_go_of_lost(d);
                 if not minded { minded = has_mind(); }
-                let due = if minded and watching { watch_due(d) } else { "" };
-                // a model on this Mac that has given its memory back is never woken only to look round
-                let w = if due != "" and up_on(d) and json_bool(up_look(d), "asleep", false) { "" } else { due };
-                if w != "" { came_of_look(d, watch_look(d, w, watch_known(d))); }
+                let due = if minded and watching { watch_due(d, try_read_file("folders/here.json", "")) } else { "" };
+                let mull = minded and watching and may_think(d);
+                // a model on this Mac that has given its memory back is never woken only to look round, or to think
+                let asleep = (due != "" or mull) and up_on(d) and json_bool(up_look(d), "asleep", false);
+                if due != "" and not asleep { begin_glance(d, due, watch_known(d)); }
+                if mull and not asleep { begin_thought(d); }
             }
             else if e.kind == "model" { tell(job_piece(d, stream_job(d, e.id), e.text)); }
             else if e.kind == "model_end" or e.kind == "http" {
@@ -118,6 +121,8 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 let what = json_str(job_body(d, j), "for", "");
                 if what == "settle" { take_settling(d, j); }
                 if what == "stir" { let let_go = take_job(d, j); }
+                if what == "glance" { let came = take_job(d, j); came_of_look(d, end_glance(d, json_str(came, "about", ""), json_str(came, "text", ""))); }
+                if what == "thought" { end_thought(d, take_job(d, j)); }
             }
             // pressed anywhere on the Mac: it stops kin's work if kin has an app in hand, else it was not meant for kin
             else if e.kind == "stop" { if acting(d) { tell("{\"stopped\": true}"); } else { control_resume(); } }
@@ -142,8 +147,9 @@ fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
 pub fn perch() -> str uses Db, Clock {
     let d = open();
     let st = watch_state(d);
+    let it = thought_waiting(d, now_local());
     db_close(d);
-    return perch_state(st, now_local());
+    return perch_state(st, now_local(), it);
 }
 
 // voice turned on or off from the perch: kin's window holds the call, open or hidden, and says back how it goes
@@ -215,32 +221,61 @@ pub fn put_back_observations(were: str) -> bool uses Db {
     return true;
 }
 
-// an offer taken from the perch: kin's window opens and asks it, as if they had typed it
-pub fn take_offer() -> str uses Db, Clock {
+// yes to what kin's waiting thought could do: kin's window asks for it as they would, once
+pub fn take_thought() -> str uses Db, Clock {
     let d = open();
-    let st = watch_state(d);
-    if offer_standing(st, clock_secs(now_local())) != "" { save_watch(d, set_field(set_field(st, "offer_taken", "true"), "offer_asked", "false")); }
+    let it = thought_waiting(d, now_local());
+    if it != "" {
+        mark_thought(d, json_i64(it, "id", 0), "told");
+        save_watch(d, set_field(watch_state(d), "asked", json_quote(json_str(it, "ask", ""))));
+    }
     db_close(d);
     return perch();
 }
 
-// the offer they just took, once, for kin's window to ask ("" when there is none)
-pub fn taken_offer() -> str uses Db {
+// what they just said yes to, once, for kin's window to ask ("" when there is nothing)
+pub fn taken_thought() -> str uses Db {
     let d = open();
     let st = watch_state(d);
-    if not json_bool(st, "offer_taken", false) or json_bool(st, "offer_asked", true) { db_close(d); return ""; }
-    save_watch(d, set_field(st, "offer_asked", "true"));
+    let ask = json_str(st, "asked", "");
+    if ask != "" { save_watch(d, set_field(st, "asked", "\"\"")); }
     db_close(d);
-    return json_str(st, "offer_ask", "");
+    return ask;
 }
 
-// not now: the offer goes, and kin tells the next look it was turned down
-pub fn decline_offer() -> str uses Db, Clock {
+// they have read it in the perch: it stays there, and is not said again in kin
+pub fn saw_thought() -> bool uses Db, Clock {
     let d = open();
-    let st = watch_state(d);
-    save_watch(d, set_field(set_field(st, "offer_taken", "true"), "offer_asked", "true"));
+    let it = thought_waiting(d, now_local());
+    if it != "" { mark_thought(d, json_i64(it, "id", 0), "seen"); }
+    db_close(d);
+    return it != "";
+}
+
+// they need no more of it
+pub fn leave_thought() -> str uses Db, Clock {
+    let d = open();
+    let it = thought_waiting(d, now_local());
+    if it != "" { mark_thought(d, json_i64(it, "id", 0), "told"); }
     db_close(d);
     return perch();
+}
+
+// what is on kin's mind to tell them as they come to it: {id, say, ask, meets}, once; "" when nothing is, or they have
+// read it in the perch
+pub fn on_my_mind() -> str uses Db, Clock, Model {
+    let d = open();
+    let waiting = thought_waiting(d, now_local());
+    let it = if json_bool(waiting, "seen", false) { "" } else { waiting };
+    if it != "" {
+        mark_thought(d, json_i64(it, "id", 0), "told");
+        var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+        heard(t, f"(kin said, unasked, as they came back) {json_str(it, "say", "")}");
+        t.screen = f"said: {json_str(it, "say", "")}";
+        put_state(d, thread_json(t));
+    }
+    db_close(d);
+    return it;
 }
 
 // ---- asking from the perch (ADR 0033): a few words about the window they are in, answered in the perch or in kin ----
@@ -365,9 +400,11 @@ fn apps_named(ws: str) -> str uses Alloc {
 
 // an app's window as kin can work it: its own text and the parts in it that can be pressed, noted for the rest of
 // the turn; false when the app gives no text
-fn read_window(mut t: Thread, app: str, what: str) -> bool uses Screen, Alloc {
+fn read_window(d: i64, mut t: Thread, app: str, what: str) -> bool uses Screen, Db, Alloc {
     let read = clip(ui_text(app), WINDOW_TEXT_MAX);
     if read == "" { return false; }
+    // macOS lets kin read windows, so watching may go by their words too
+    if not json_bool(watch_state(d), "reads", false) { save_watch(d, set_field(watch_state(d), "reads", "true")); }
     let found = front_window(ui_find(app, ""));
     let parts = pressable(found);
     let fields = fillable(found);
@@ -1203,14 +1240,43 @@ fn type_into(app: str, text: str) -> bool uses Control {
     return type_text(text);
 }
 
-// what came of a look: a fact they will want is pinned, a rare offer is told
-// as Kin (in quiet hours it only waits in the perch: an offer can always wait for the morning), and kin's own
-// screen hears it all, so it is ready when they come back
-fn came_of_look(d: i64, got: str) uses Db, Clock, Notify, Ui, Model {
+// what came of a look: a fact they will want is pinned, and kin's own screen hears it, so it is ready when they come back
+fn came_of_look(d: i64, got: str) uses Db, Clock, Ui, Model {
     if json_len(got, "pin") > 0 { pins_from(d, set_field(pins_told(d, got), "unpin", "[]"), now_local()); }
-    let offer = json_str(got, "offer", "");
-    if offer != "" and not quiet_now(d) { notify("kin", offer); }
     if json_has(got, "doing") { page_send(f"{{\"watched\": {json_quote(json_str(got, "doing", ""))}, \"app\": {json_quote(json_str(got, "app", ""))}, \"fresh\": {if json_bool(got, "fresh", false) { "true" } else { "false" }}, \"pin\": {json_len(got, "pin")}}}"); }
+}
+
+// ---- thinking (ADR 0072) ----
+
+// whether kin has something to think about now: never while they are away or have paused it
+fn may_think(d: i64) -> bool uses Db(read), Clock, Alloc {
+    let st = watch_state(d);
+    let now = now_local();
+    return not paused(st, now) and json_i64(st, "away_since", 0) == 0 and think_due(st, clock_secs(now));
+}
+
+// kin begins to put together what it noticed, in the background
+fn begin_thought(d: i64) uses Db, Clock, Model, Alloc {
+    let now = now_local();
+    let st = watch_state(d);
+    let lines = noticed_lines(d);
+    save_watch(d, set_field(set_field(set_field(st, "thought_at", f"{clock_secs(now)}"), "unthought", "0"), "back", "0"));
+    if lines == "" { return; }
+    let p = think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", json_i64(st, "back", 0), about_lines(d), lines, diary_lines(d, now[0..10]), cue_lines(d), thought_lines(d, 8));
+    let job = put_stream(d, chat_stream(chat_add(chat_new(think_system()), "user", p)), "thought", noticed_ids(d));
+}
+
+// what came of it: thoughts that no longer hold are let go, and one worth telling is kept. One that cannot wait is told
+// as Kin there and then, except in quiet hours; any other waits until they come to kin
+fn end_thought(d: i64, came: str) uses Db, Clock, Notify, Ui, Alloc {
+    let o = object_in(json_str(came, "text", ""));
+    for i in 0..json_len(o, "settled") { mark_thought(d, json_i64(o, f"settled.{i}", 0), "settled"); }
+    let now = now_local();
+    let thought = thought_of(o, now[0..16]);
+    let id = keep_thought(d, if thought == "" { "" } else { set_field(thought, "from", json_str(came, "about", "[]")) }, now);
+    if id == 0 { return; }
+    if json_str(thought, "when", "") == "now" and not quiet_now(d) { notify("kin", json_str(thought, "say", "")); }
+    page_send("{\"thought\": true}");
 }
 
 // whether it is the person's quiet hours now, when kin tells nothing that can wait
@@ -4782,6 +4848,7 @@ fn thing_label(doc: str) -> str uses Alloc
     let k = json_str(doc, "kind", "");
     let b = json_str(doc, "body", "");
     let name = json_str(b, "name", json_str(b, "fact", json_str(b, "title", json_str(b, "what", ""))));
+    if k == "noticed" { return clip(json_str(b, "doing", ""), 80); }
     if k == "person" or k == "about" { return clip(if name == "" { k } else { name }, 80); }
     return clip(if name == "" { f"a {k}" } else { f"the {k} {name}" }, 80);
 }
@@ -4793,6 +4860,13 @@ fn forget_ids(d: i64, mut t: Thread, a: str) uses Db {
         let k = json_str(doc, "kind", "");
         // a pin named to forget is taken down, with its timer's reminder
         if k == "pin" { pin_gone(d, id); noted(t, f"took down pin #{id}"); t.did = true; continue; }
+        // something kin noticed them doing: all of it, and what kin made of it, with no earlier copy kept
+        if k == "noticed" {
+            let were = unobserve(d, whole_stretch(d, id));
+            unwatch_forgotten(d);
+            noted(t, f"forgot what I noticed: {json_str(json_str(doc, "body", "{}"), "doing", "")}"); t.did = true;
+            continue;
+        }
         if k != "" and (k == "recipe" or k == "learned" or not internal_kind(k)) and drop_doc(d, id) {
             let b = json_str(doc, "body", "");
             record(d, if k == "about" { f"Forgot that {json_str(b, "fact", b)}" } else { record_words("Removed", k, b) }, id);
@@ -5143,18 +5217,13 @@ fn worth_a_title(active: bool, steps: i64, turns: i64, summary: str) -> bool
     return (active and steps >= 2) or turns >= 2 or summary != "";
 }
 
-pub fn next(now: str) -> str uses Secret, Db, Model, Clock {
+pub fn next(now: str) -> str uses Secret, Db, Model {
     if not has_mind() { return "[]"; }   // nothing kin could do yet
     let d = open();
     trail_meant(d);
     let r = next_in(d, now);
-    // an offer kin made while watching comes first, for one tap
-    let offer = offer_standing(watch_state(d), clock_secs(now_local()));
     db_close(d);
-    if offer == "" or r == "" or not r.trim().starts_with("[") { return r; }
-    let rest = r.trim()[1..r.trim().len];
-    if rest.trim() == "]" { return f"[{json_quote(offer)}]"; }
-    return f"[{json_quote(offer)}, {rest}";
+    return r;
 }
 
 // a guess worth forming in their line: a few words of their own, never an action's bare name ("put") or a goodbye
@@ -5897,7 +5966,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     if from != "" { noted(t, f"they said this aloud, with {from} in front of them. When it is about what is there (this page, this email, it, here), look first; most things they say are not about it. Your answer is heard, not read: keep it short"); }
     // side by side with an app (ADR 0054), what they ask is most likely about it, so its window is read with every ask
     let with = if typed != "" and read == "" and seen == 0 and not typed.starts_with("(") and t.pin == "" and not json_bool(input, "blank", false) { with_now(d) } else { "" };
-    if with != "" and not read_window(t, with, f"you and they are working side by side with {with}: this, it and here mean what is in its window. What they ask that is about it, or that it does, you do there, with app {with}, going straight on step by step until it is done: they said yes to that, and only what sends, posts, buys or deletes is asked first (that happens by itself); anything plainly about something else you answer as you would") {
+    if with != "" and not read_window(d, t, with, f"you and they are working side by side with {with}: this, it and here mean what is in its window. What they ask that is about it, or that it does, you do there, with app {with}, going straight on step by step until it is done: they said yes to that, and only what sends, posts, buys or deletes is asked first (that happens by itself); anything plainly about something else you answer as you would") {
         noted(t, f"you and they are working side by side with {with}, which gives no text to read: look with app {with} to see it when what they ask is about it");
     }
     if t.place == "" and wants_it_beside(t.outcome, with) { t.place = with; }
@@ -5977,7 +6046,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: paint_rules(paints_by(d)), });
+    let ask = step_prompt(Step { outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), paints: paint_rules(paints_by(d)), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -6295,6 +6364,11 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         put_state(d, thread_json(t));
         return "[]";
     }
+    // a thought kin has brought up in talk is told, so it is not said again
+    if is_block(a) and k != "ask" {
+        let mind = thought_waiting(d, now_local());
+        if mind != "" and brought_up(json_str(mind, "say", ""), json_str(a, "text", "")) { mark_thought(d, json_i64(mind, "id", 0), "told"); }
+    }
     // an answer, however it is given, counts toward a habit (one kin offered unasked does not);
     // the steps that fetched it are what replays
     // the page is written by the maker, in the background; made() has it when it is back (ADR 0056)
@@ -6429,7 +6503,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         // some apps open only a floating panel or a menu bar item, which the window list leaves out: it is open all the same
         if i < 0 { return worked(d, t, a, Done { line: f"opened {app}: it is running now, but shows no ordinary window to read (a floating panel or a menu bar item, or still starting). Tell them it is open; never say it is not running", doc: "", ok: true, full: "", }); }
         let name = json_str(windows(), f"{i}.app", app);
-        if read_window(t, name, f"opened {name}") { return worked(d, t, a, Done { line: f"opened {name}; its window is above. Go on with what they asked in it", doc: "", ok: true, full: "", }); }
+        if read_window(d, t, name, f"opened {name}") { return worked(d, t, a, Done { line: f"opened {name}; its window is above. Go on with what they asked in it", doc: "", ok: true, full: "", }); }
         return worked(d, t, a, Done { line: f"opened {name}; it gives no text to read, look to see it", doc: "", ok: true, full: "", });
     }
     // go, fill and keys work an app as they would (ADR 0037): it comes forward, kin goes to an address in their
@@ -6452,7 +6526,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         if went != "" { return worked(d, t, a, Done { line: f"{went}. If their Mac asked to let kin control the computer, say that once they allow it they quit and reopen kin", doc: "", ok: false, full: "", }); }
         if asks_first(d, t.recent, a) { record(d, f"{send_words(a)} with your yes", 0); }
         let what = if k == "go" { f"went to {json_str(a, "url", "")} in {app}" } else if k == "fill" { f"filled {json_str(a, "name", "")} in {app}{if json_bool(a, "enter", false) { " and pressed Return" } else { "" }}" } else { f"pressed {json_str(a, "keys", "")} in {app}" };
-        if read_window(t, app, what) { return worked(d, t, a, Done { line: f"{what}; its window now is above. Go on until it is done, then tell them what you found and that it is open in {app}", doc: "", ok: true, full: "", }); }
+        if read_window(d, t, app, what) { return worked(d, t, a, Done { line: f"{what}; its window now is above. Go on until it is done, then tell them what you found and that it is open in {app}", doc: "", ok: true, full: "", }); }
         return worked(d, t, a, Done { line: f"{what}, but it gives no text to read now; look to see it", doc: "", ok: true, full: "", });
     }
     // scroll and press work the app they are in, behind kin, then read it again (ADR 0034); a press that sends or
@@ -6478,7 +6552,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
             sleep_ms(1200);
             let went = go_there(d, app, f"{{\"url\": {json_quote(with_scheme(led))}}}");
             let what = if went == "" { f"pressed {name} in {app}; it leads to {led}, which is open in a tab of your own, their tab as it was" } else { f"pressed {name} in {app}; it leads to {led}. Their tab is back as it was, but {went}" };
-            let seen = read_window(t, app, what);
+            let seen = read_window(d, t, app, what);
             return worked(d, t, a, Done { line: if seen { f"{what}; its window now is above" } else { what }, doc: "", ok: went == "", full: "", });
         }
         if done and k == "press" and asks_first(d, t.recent, a) { record(d, f"Pressed {name} in {app} with your yes", 0); }
@@ -6486,7 +6560,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
             return worked(d, t, a, Done { line: if k == "scroll" { f"could not scroll {app}" } else { f"could not press {name} in {app}: it is not there or would not press. Parts there with like names: {names_like(ui_find(app, clip(first_part(name), 60)))}" }, doc: "", ok: false, full: "", });
         }
         let what = if k == "scroll" { f"scrolled {app}" } else { f"pressed {name} in {app}" };
-        if read_window(t, app, what) { return with_level(d, a, worked(d, t, a, Done { line: f"{what}; its window now is above", doc: "", ok: true, full: "", })); }
+        if read_window(d, t, app, what) { return with_level(d, a, worked(d, t, a, Done { line: f"{what}; its window now is above", doc: "", ok: true, full: "", })); }
         return worked(d, t, a, Done { line: f"{what}, but it gives no text to read now; look to see it", doc: "", ok: true, full: "", });
     }
     // folder: what is in a folder of theirs, or one file there, read there and then for this request and never kept (ADR 0052)
@@ -6509,7 +6583,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         let i = window_for(ws, named);
         if i < 0 and named != "" { return worked(d, t, a, Done { line: no_such_window(ws, named), doc: "", ok: false, full: "", }); }
         let app = if i < 0 { "" } else { json_str(ws, f"{i}.app", "") };
-        if app != "" and read_window(t, app, f"read their window: {app}, {clip(json_str(ws, f"{i}.title", ""), 80)}") {
+        if app != "" and read_window(d, t, app, f"read their window: {app}, {clip(json_str(ws, f"{i}.title", ""), 80)}") {
             return worked(d, t, a, Done { line: f"read their window, {app}. Say what matters, or scroll and press to find more", doc: "", ok: true, full: "", });
         }
         let l = look(d);

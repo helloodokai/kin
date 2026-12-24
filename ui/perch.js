@@ -19,8 +19,19 @@ function show(p) {
   $("pause").hidden = !p.watching;
   $("stop").hidden = !p.watching;
   $("resume").hidden = p.watching;
-  $("offer").hidden = !p.offer;
-  $("offered").textContent = p.offer || "";
+  // what is on kin's mind to tell them, and what it could do about it (ADR 0072)
+  thinks(p.thought || "", p.could || "");
+}
+let thought = "";
+async function thinks(say, could) {
+  if (say === thought) return;
+  thought = say;
+  if (!say) { await form($("thought"), false); if (!thought) $("thought").hidden = true; return; }
+  $("thinks").textContent = say;
+  $("yes").textContent = could; $("yes").hidden = !could;
+  $("thought").hidden = false;
+  requestAnimationFrame(() => form($("thought"), true));
+  if (open) vow.saw_thought();
 }
 
 // the flocks, made as the perch opens and let go as it closes, so a closed perch moves nothing
@@ -135,7 +146,7 @@ $("type").onclick = async () => { label($("type"), "Typing"); const ok = await v
 $("clear").onclick = clear;
 
 // a press shows its outcome at once; kin's own answer follows and has the last word
-const shown = () => ({ watching: $("resume").hidden, offer: $("offered").textContent });
+const shown = () => ({ watching: $("resume").hidden, thought, could: $("yes").textContent });
 // kin's window holds the call, so it goes on with the perch closed and kin's window hidden (ADR 0055)
 $("voice").onclick = () => {
   const on = $("voice").getAttribute("aria-pressed") !== "true";
@@ -145,8 +156,8 @@ $("voice").onclick = () => {
 $("pause").onclick = async () => { show({ ...shown(), watching: false }); show(JSON.parse(await vow.pause_watching(60))); };
 $("stop").onclick = async () => { show({ ...shown(), watching: false }); show(JSON.parse(await vow.pause_watching(0))); };
 $("resume").onclick = async () => { show({ ...shown(), watching: true }); show(JSON.parse(await vow.resume_watching())); };
-$("yes").onclick = async () => { show({ ...shown(), offer: "" }); vowWindow.show(); show(JSON.parse(await vow.take_offer())); };
-$("no").onclick = async () => { show({ ...shown(), offer: "" }); show(JSON.parse(await vow.decline_offer())); };
+$("yes").onclick = async () => { show({ ...shown(), thought: "" }); vowWindow.show(); show(JSON.parse(await vow.take_thought())); };
+$("no").onclick = async () => { show({ ...shown(), thought: "" }); show(JSON.parse(await vow.leave_thought())); };
 $("open").onclick = () => vowWindow.show();
 $("with").onclick = async () => { vowWindow.show(); await vow.perch_with(app); };
 
@@ -156,6 +167,7 @@ async function refresh() {
 // the line takes the focus first, before anything is asked of kin, so what they type at once lands there
 function opened() {
   open = true;
+  if (thought) vow.saw_thought();
   if (!$("ask").disabled) $("ask").focus();
   flocks(true);
   refresh(); listen();

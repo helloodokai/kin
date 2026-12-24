@@ -42,7 +42,7 @@
   /* every choice is a thin icon in grey, ink on hover; its words form above it as a tooltip, never pop */
   /* icons line up with the words' edge: their hit area reaches past it, the drawing does not */
   nav { display: flex; gap: 6px; align-items: center; flex: none; margin: 0 calc((var(--icon) - var(--hit)) / 2); }
-  #ask, #where, #state, #offer { flex: none; }
+  #ask, #where, #state, #thought { flex: none; }
   button { all: unset; position: relative; width: var(--hit); height: var(--hit); display: grid; place-items: center; border-radius: 8px;
     cursor: default; color: var(--soft); transition: color var(--fade) ease, background-color var(--fade) ease; }
   button svg { width: var(--icon); height: var(--icon); }
@@ -63,8 +63,13 @@
   /* its hairline keeps to the words' edge, as the one above the line does, though its icons reach past it */
   #watch { margin-top: auto; padding-top: 10px; position: relative; }
   #watch::before { content: ""; position: absolute; top: 0; left: calc((var(--hit) - var(--icon)) / 2); right: calc((var(--hit) - var(--icon)) / 2); border-top: 1px solid var(--line); }
-  #offer { border-top: 1px solid var(--line); padding-top: 12px; display: flex; align-items: center; gap: 12px; }
-  #offered { margin: 0; flex: 1; font-weight: 400; }
+  /* what is on kin's mind comes first: its line, what it could do about it in their own words, and a cross */
+  #thought { position: relative; padding-right: calc(var(--hit) + 6px); }
+  #thinks { margin: 0; font-size: 20px; font-weight: 400; line-height: 1.4; }
+  #yes { display: block; width: auto; height: auto; margin-top: 6px; border-radius: 0; font-size: 15px; line-height: 1.5; color: var(--soft); }
+  #yes:hover, #yes:focus-visible { background: none; }
+  #yes::after { content: none; }
+  #no { position: absolute; top: -3px; right: calc((var(--icon) - var(--hit)) / 2); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -72,6 +77,7 @@
 <canvas id="looking" class="flock" aria-hidden="true"></canvas>
 <canvas id="busy" class="flock" aria-hidden="true"></canvas>
 <div id="state"></div>
+<div id="thought" class="forms gone" hidden><p id="thinks"></p><button id="yes"></button><button id="no" class="end" aria-label="Let it go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
 <div id="shot"><img id="seen" class="forms gone" alt=""></div>
 <div id="where" class="forms gone"></div>
 <textarea id="ask" rows="4" autofocus placeholder="Ask kin about this…"></textarea>
@@ -83,7 +89,6 @@
   <span class="gap"></span>
   <button id="clear" class="end" aria-label="Done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
 </nav>
-<div id="offer" hidden><p id="offered"></p><nav><button id="yes" class="lead" aria-label="Yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button><button id="no" class="end" aria-label="Not now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></nav></div>
 <nav id="watch">
   <button id="pause" class="start" aria-label="Pause for an hour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg></button>
   <button id="stop" aria-label="Pause until I say"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg></button>

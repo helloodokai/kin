@@ -1805,11 +1805,11 @@ fn without_timing(error: str) -> str uses Alloc
 }
 
 // the latest release on GitHub, and whether it is newer than this kin: {"current", "latest", "newer", "error"}
-pub fn check_update() -> str uses Net("api.github.com"), Alloc {
-    let r = http_request("GET", releases_url(), list_of([f"User-Agent: kin/{version()} (https://github.com/helloodokai/kin)", "Accept: application/vnd.github+json"]), "");
+pub fn check_update() -> str uses Net("github.com"), Alloc timeout 15 {
+    let r = http_request("GET", releases_url(), list_of([f"User-Agent: kin/{version()} (https://github.com/helloodokai/kin)"]), "");
     let tag = release_tag(r.body);
     let newer = if r.ok and tag != "" and is_newer(version(), tag) { "true" } else { "false" };
-    let error = if r.ok and tag != "" { "" } else { "I couldn't reach GitHub" };
+    let error = if r.ok and tag != "" { "" } else if r.status > 0 { "GitHub isn't answering just now" } else { "I couldn't reach GitHub" };
     return f"{{\"current\": {json_quote(version())}, \"latest\": {json_quote(tag)}, \"newer\": {newer}, \"error\": {json_quote(error)}}}";
 }
 
@@ -2193,14 +2193,14 @@ fn up_size(status: str) -> i64 uses Net, Alloc {
 // a key just typed in, tried under a name of its own (n) before it takes the place of the one that works: the smallest
 // question there is of a model, which also shows whether its account can pay, and an empty one of the others, which
 // only look at the key. Gives what is wrong, or ""
-fn tried(p: str, n: str) -> Standing uses Net, Secret, Alloc {
+fn tried(p: str, n: str) -> Standing uses Net, Secret, Alloc timeout 15 {
     let model = first_model(p);
     let name = json_quote(model[model.find(":") + 1..model.len]);
     let ask = "\"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]";
     let form = "Content-Type: application/json";
     let r = if p == "anthropic" { http_request("POST", "https://api.anthropic.com/v1/messages", list_of([f"x-api-key: {secret(n, "api.anthropic.com")}", "anthropic-version: 2023-06-01", form]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}") }
         else if p == "openai" { http_request("POST", "https://api.openai.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret(n, "api.openai.com")}", form]), f"{{\"model\": {name}, \"max_completion_tokens\": 16, {ask}}}") }
-        else if p == "google" { http_request("POST", f"{own_address(p)}/chat/completions", list_of([f"Authorization: Bearer {secret(n, "generativelanguage.googleapis.com")}", form]), f"{{\"model\": {name}, \"max_tokens\": 16, {ask}}}") }
+        else if p == "google" { http_request("GET", f"{own_address(p)}/models", list_of([f"Authorization: Bearer {secret(n, "generativelanguage.googleapis.com")}"]), "") }    // its list: its models are often busy, and that says nothing of the key
         else if p == "ollama-cloud" { http_request("POST", "https://ollama.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret(n, "ollama.com")}", form]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}") }
         else if p == "subq" { http_request("POST", "https://api.subq.ai/v1/systemone", list_of([f"Authorization: Bearer {secret(n, "api.subq.ai")}", form]), "{}") }
         else if p == "typesafe" { http_request("POST", "https://api.typesafe.ai/v1/systemone", list_of([f"Authorization: Bearer {secret(n, "api.typesafe.ai")}", form]), "{}") }
@@ -2224,6 +2224,14 @@ pub fn check_key(provider: str) -> str uses Net, Secret, Db {
     let elsewhere = address_of(d, p) != "";
     db_close(d);
     return standing_json(true, if elsewhere { untried() } else { tried(p, n) });
+}
+
+// why its model gave no answer, found by trying its key; nothing to say of one with no key or at an address of their own
+fn why_unanswered(d: i64) -> Standing uses Model, Net, Secret, Db {
+    let p = model_provider(model_setting("model"));
+    let k = model_key(p);
+    if k == "" or not has_secret(key_name(k)) or address_of(d, p) != "" { return untried(); }
+    return tried(p, key_name(k));
 }
 
 // what kin says when its model gave no answer, from what the settings chose
@@ -6607,9 +6615,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
             let was = model_setting("model");
             if not up_ready(up_look(d)) or model_setting("model") != was { return working("Waking my model", "wait"); }
         }
+        if not has_mind() { t.active = false; return f"[{mind_ask(d, "")}]"; }
+        // one that was only busy is asked once more; a key it won't take, or no credit, is said at once
+        let why = why_unanswered(d);
+        if t.misses == 0 and not why.refused and why.word != "No credit" { t.misses = 1; return working("Asking my model again", "wait"); }
         t.active = false;
-        if not has_mind() { return f"[{mind_ask(d, "")}]"; }
-        return f"[{say_block(unanswered_now())}]";
+        return f"[{say_block(unanswered_for(why, unanswered_now()))}]";
     }
     // a look for a pin that was taken down, or swapped for another, while it ran: it brings nothing back
     if t.pin != "" and pin_id(d, t.pin) == 0 { t.active = false; return "[]"; }

@@ -23,6 +23,7 @@ class StandIn:
     kin's next; every small question gets "Hello." """
     def __init__(self, models=()):
         self.says = says = []
+        self.busy = busy = []     # one taken for each of kin's steps that finds the model too busy
         class Asked(BaseHTTPRequestHandler):
             def send(self, o):
                 self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(o).encode())
@@ -33,6 +34,7 @@ class StandIn:
             def do_POST(self):
                 q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if not q.get("stream"): return self.send({"choices": [{"message": {"role": "assistant", "content": "Hello."}, "finish_reason": "stop"}]})
+                if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
                 for o in ({"choices": [{"delta": {"content": says.pop(0) if says else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
                     self.wfile.write(f"data: {json.dumps(o)}\n\n".encode())
@@ -100,6 +102,11 @@ class Kin:
         self.js(f"await go({{ text: {json.dumps(text)} }}); await new Promise((r) => setTimeout(r, 900)); return ''")
         return self.stage()
 
+    def said(self):
+        """what it says of itself as it opens, once it is there"""
+        self.wait("return String(!!document.getElementById('stage').textContent)", "true")
+        return self.stage()
+
     def stage(self):
         return json.loads(self.js("""const s = document.getElementById("stage"); return JSON.stringify({ text: s.textContent,
             setup: [...s.querySelectorAll(".setup")].map((e) => ({ need: e.dataset.need, text: e.querySelector("p").textContent, under: e.classList.contains("also") && e.getBoundingClientRect().height > 10, press: e.querySelector("button").textContent })) });"""))
@@ -109,7 +116,7 @@ class Kin:
             return document.getElementById("settings").classList.contains("on") ? document.querySelector("#settings [aria-selected=true]").textContent : "closed";""")
 
     def options(self, id):
-        return json.loads(self.js(f"return JSON.stringify([...document.getElementById('{id}').options].map((o) => o.value))"))
+        return json.loads(self.js(f"const e = document.getElementById('{id}'); if (e.options) return JSON.stringify([...e.options].map((o) => o.value)); e.click(); const all = [...document.querySelectorAll('#{id}-list [role=option]')].map((o) => o.dataset.v); e.dispatchEvent(new Event('blur')); return JSON.stringify(all)"))
 
     def shot(self, name):
         if pictures: self.page.shot(pictures / f"{name}.png")
@@ -122,20 +129,20 @@ class Kin:
 def no_model():
     # ---- 1. no model at all ----
     kin = Kin().open()
-    got = kin.stage()
+    got = kin.said()
     check("opened with no model, kin says what it needs", [s["need"] for s in got["setup"]] == ["assistant"] and "I'm kin" in got["text"] and "Settings, under Providers" in got["text"], got)
     kin.shot("1-no-model")
     for said in ("What's the weather tomorrow?", "and in Lisbon?", "ok"):
         got = kin.ask(said)
         check(f"asked “{said}”, it says so again", len(got["setup"]) == 1 and got["setup"][0]["need"] == "assistant" and not got["setup"][0]["under"], got)
     check("its button opens the providers", kin.press_setup() == "Providers")
-    check("the models page has none to offer", kin.options("s-main") == [""] and kin.js("return String(document.getElementById('s-main').hidden)") == "true", kin.options("s-main"))
+    check("the models page has none to offer", kin.options("s-main") == [] and kin.js("return String(document.querySelector('#r-main .pick').hidden)") == "true", kin.options("s-main"))
     check("nor a voice, or an image model", kin.js("return String(document.getElementById('s-voice').hidden && document.getElementById('s-paint').hidden)") == "true")
     check("and the tabs that need something are marked", kin.js("return [...document.querySelectorAll('#settings .lacks')].map((t) => t.textContent).join()") == "Models")
     kin.js("Settings.open('models'); return ''"); time.sleep(0.6); kin.shot("2-models-with-none")
     # ---- 4. the mic with no key ----
     kin.js("document.getElementById('cog').click(); await new Promise((r) => setTimeout(r, 600)); document.getElementById('voice').click(); await new Promise((r) => setTimeout(r, 900)); return ''")
-    got = kin.stage()
+    got = kin.said()
     check("the mic with no OpenAI key says what it needs", [s["need"] for s in got["setup"]] == ["live"] and "OpenAI key" in got["text"], got)
     check("and no call was begun, so the microphone is never asked for", kin.js("return String(dials) + Voice.live") == "0false")
     check("its button opens the providers too", kin.press_setup() == "Providers")
@@ -149,7 +156,7 @@ def on_this_mac():
     got = kin.ask("hello there")
     check("and it makes its own quick choices, with nothing to set up", "Hello from here." in got["text"] and not got["setup"], got)
     kin.js("Settings.open('models'); return ''")
-    kin.wait("return document.getElementById('s-main').value + document.querySelectorAll('#s-decide option').length", "ollama:gemma4:12b2")
+    kin.wait("return document.getElementById('s-main').value + document.querySelectorAll('#s-decide option').length", "gemma4:12b2")
     check("the menus hold only what is on this Mac", kin.options("s-main") == ["ollama:gemma4:12b"] and kin.options("s-decide") == ["ollama:clef-flash", "main"], [kin.options("s-main"), kin.options("s-decide")])
 
 
@@ -177,7 +184,7 @@ def with_a_key():
     kin.door("set_decide", decide="main")
     # ---- 4 again: OpenAI's address is another service's, so its key is no use for a call ----
     kin.js("await Settings.load(); document.getElementById('voice').click(); await new Promise((r) => setTimeout(r, 900)); return ''")
-    got = kin.stage()
+    got = kin.said()
     check("the mic says when OpenAI's address is another service's", got["setup"] and "another service" in got["setup"][0]["text"] and kin.js("return String(dials)") == "0", got)
 
     # ---- 2. no image model, then one turned off ----
@@ -237,6 +244,33 @@ def all_there():
         kin.js("document.querySelector('[data-tab=providers]').click(); document.querySelector('[data-p=typesafe]').closest('.provider button').click(); await new Promise((r) => setTimeout(r, 700)); return ''"); kin.shot("6-provider-open")
 
 
+def a_long_list():
+    """the main model is a box to type in: words narrow the list, the arrows and Enter choose, leaving it changes nothing"""
+    kin = Kin(models=[{"name": n, "size": 8_100_000_000, "capabilities": ["completion"]} for n in ["gemma4:12b", *[f"model-{i}:{i}b" for i in range(10, 60)], "glm-5.3-flash:20b"]]).open()
+    kin.js("Settings.open('models'); return ''")
+    kin.wait("return document.getElementById('s-main').value", "glm-5.3-flash:20b")
+    def keys(*all): return json.loads(kin.js("const i = document.getElementById('s-main'); i.focus(); if (i.getAttribute('aria-expanded') !== 'true') i.click(); " + " ".join(
+        f"i.dispatchEvent(new KeyboardEvent('keydown', {{ key: {json.dumps(k[1:])}, bubbles: true }}));" if k[0] == "^" else f"i.value = {json.dumps(k)}; i.dispatchEvent(new Event('input', {{ bubbles: true }}));" for k in all)
+        + " const l = document.getElementById('s-main-list'); return JSON.stringify({ open: !l.hidden, value: i.value, settings: document.getElementById('settings').classList.contains('on'), some: [...l.querySelectorAll('[role=option]')].map((o) => o.textContent), at: (l.querySelector('.at') || {}).textContent || '', says: l.textContent })"))
+    keys("^x"); kin.wait("return String(document.querySelectorAll('#s-main-list [role=option]').length)", "52")    # opened before the lists are here, they come into it
+    r = keys("^x"); check("it opens on the whole list, at the one in use", r["open"] and len(r["some"]) == 52 and r["at"] == "glm-5.3-flash:20b", r)
+    kin.shot("10-long-list")
+    r = keys("flash mac"); check("words narrow it, by name and whose it is", r["some"] == ["glm-5.3-flash:20b"] and r["at"] == r["some"][0], r)
+    kin.shot("10-narrowed")
+    kin.js("Settings.load(); await new Promise((r) => setTimeout(r, 900)); return ''")
+    r = json.loads(kin.js("const i = document.getElementById('s-main'); return JSON.stringify([i.value, i.getAttribute('aria-expanded')])")); check("news from the providers leaves their typing alone", r == ["flash mac", "true"], r)
+    r = keys("nothing like it"); check("it says when nothing fits", r["some"] == [] and "No model by that name" in r["says"], r)
+    r = keys("^Escape"); check("Escape puts back what was there and leaves the settings open", not r["open"] and r["value"] == "glm-5.3-flash:20b" and r["settings"], r)
+    r = keys("model-1", "^ArrowDown", "^Enter"); check("the arrows and Enter choose one", not r["open"] and r["value"] == "model-18:18b", r)
+    got = kin.wait("return JSON.parse(await vow.settings()).name", "ollama:model-18:18b"); check("and kin thinks with it", got == "ollama:model-18:18b", got)
+    kin.js("const i = document.getElementById('s-main'); i.focus(); i.click(); [...document.querySelectorAll('#s-main-list [role=option]')].find((o) => o.textContent === 'gemma4:12b').click(); return ''")
+    got = kin.wait("return JSON.parse(await vow.settings()).name", "ollama:gemma4:12b"); check("a press chooses one too", got == "ollama:gemma4:12b", got)
+    kin.js("Settings.open('models'); document.getElementById('cog').click(); await new Promise((r) => setTimeout(r, 900)); return ''")
+    busy = kin.model.busy
+    busy.append(1); got = kin.ask("are you there?"); check("a model that was only busy is asked once more", "Hello." in got["text"] and not busy, got)
+    busy.extend([1] * 9); got = kin.ask("and now?"); check("one that stays busy is said, not asked for ever", "did not answer" in got["text"] and len(busy) >= 2, [got, len(busy)])
+
+
 def keys_saved():
     """a wrong key is refused and the one before it stays; one at an address of their own is kept, and gives kin a model"""
     k = Kin(OPENAI_API_KEY="the-old-key")
@@ -267,6 +301,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(6) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, keys_saved, no_environment_keys]))
+with ThreadPoolExecutor(7) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, keys_saved, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

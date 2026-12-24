@@ -671,6 +671,17 @@ pub fn model_key(provider: str) -> str
     return provider;
 }
 
+// what kin says of a model that did not answer, once its key was tried: what is wrong, or that it was only busy
+pub fn unanswered_for(why: Standing, otherwise: str) -> str uses Alloc
+  example unanswered_for(standing("google", 503, ""), "x") == "Google isn't answering just now (503). Say go on when you want me to try again."
+  example unanswered_for(standing("google", 200, "{}"), "x") == "My model is too busy to answer just now. Say go on and I'll try again, or choose another in Settings, under Models."
+  example unanswered_for(Standing { word: "Key saved", trouble: "", refused: false, }, "Ask me.") == "Ask me."
+{
+    if why.trouble != "" { return f"{why.trouble} Say go on when you want me to try again."; }
+    if why.word == "Connected" { return "My model is too busy to answer just now. Say go on and I'll try again, or choose another in Settings, under Models."; }
+    return otherwise;
+}
+
 // what kin says when its model did not answer: the key that is missing, or where it asked and what to check
 pub fn unanswered(provider: str, key_missing: bool, address: str) -> str
   example unanswered("ollama-cloud", true, "") == "Ollama cloud needs its key. Add it in the settings, under the provider, then say go on."

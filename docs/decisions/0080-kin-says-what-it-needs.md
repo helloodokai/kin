@@ -25,6 +25,10 @@ form or from three places in one long settings page, and a provider with a bad k
 - **The settings are five tabs:** Providers, Models, Appearance, Access, Memory. The menus under Models hold only what the
   connected providers have, and thinking only the levels that model takes.
 - **Google and SubQuadratic are providers of main models** (`google:`, `subq:`, Vow 0.87). Claude's thinking is its effort.
+- **A model that was only busy is asked once more.** Then kin tries its key and says what is wrong: busy, refused, or no credit.
+  Google's key is tried on its list of models, since the models themselves are often busy.
+- **The main model is a line to type in**, since the lists get long.
+- **Releases are read from GitHub's feed**, not its API, which answers 60 times an hour for everyone behind one address.
 - **A newer kin is told once**, and offered at the top of every tab until it is here.
 
 ## Left out

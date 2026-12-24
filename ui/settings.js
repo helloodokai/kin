@@ -40,7 +40,7 @@ const Settings = (() => {
     if (!panel.classList.contains("on")) return;
     reach();
     lookHere();
-    lookNewer();
+    if (performance.now() - looked > 3600000) lookNewer();
     checkKeys();
     lists = JSON.parse(await vow.models());
     show();
@@ -201,9 +201,56 @@ const Settings = (() => {
     if (!has) sel.prepend(option(value || "", value ? value.slice(value.indexOf(":") + 1) : none, !value));
     sel.value = value || "";
   }
+  // a menu they can type in, for a list that gets long: it opens in place, every word typed narrows it (by a model's name
+  // or whose it is), and leaving it without choosing puts back what was there
+  function pick(id, choose) {
+    const box = $(id), list = $(`${id}-list`);
+    let all = [], value = "", none = "", at = 0;
+    const isOpen = () => !list.hidden, shown = () => [...list.querySelectorAll("[role=option]")];
+    const rest = () => { const o = all.flatMap(([, some]) => some).find(([v]) => v === value); box.value = o ? o[1] : value.slice(value.indexOf(":") + 1); box.placeholder = none; };
+    function point(i) {
+      const some = shown();
+      at = Math.max(0, Math.min(i, some.length - 1));
+      some.forEach((o, k) => o.classList.toggle("at", k === at));
+      if (some[at]) { box.setAttribute("aria-activedescendant", some[at].id); if (at) some[at].scrollIntoView({ block: "nearest" }); else list.scrollTop = 0; } else box.removeAttribute("aria-activedescendant");
+    }
+    function draw(typed) {
+      const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+      let n = 0;
+      const parts = all.map(([label, some]) => [label, some.filter(([, t]) => words.every((w) => `${label} ${t}`.toLowerCase().includes(w)))]).filter(([, some]) => some.length).map(([label, some]) => {
+        const g = make("div"), name = make("i", "", label);
+        g.setAttribute("role", "group"); g.setAttribute("aria-label", label); name.setAttribute("aria-hidden", "true");
+        g.append(name, ...some.map(([v, t]) => { const o = make("div", "", t); o.id = `${id}-${n++}`; o.dataset.v = v; o.setAttribute("role", "option"); o.setAttribute("aria-selected", String(v === value)); return o; }));
+        return g;
+      });
+      list.replaceChildren(...(parts.length ? parts : [make("p", "note", all.length ? "No model by that name." : "Looking")]));
+      point(typed ? 0 : shown().findIndex((o) => o.dataset.v === value));
+    }
+    const typed = () => (box.dataset.typed ? box.value : "");
+    function close() { list.hidden = true; delete box.dataset.typed; box.setAttribute("aria-expanded", "false"); box.removeAttribute("aria-activedescendant"); rest(); }
+    function open() { if (isOpen()) return; list.hidden = false; box.setAttribute("aria-expanded", "true"); box.select(); draw(""); }
+    function take(o) { if (!o) return; const v = o.dataset.v, other = v !== value; value = v; close(); if (other) choose(v); }
+    box.addEventListener("click", open);
+    box.addEventListener("input", () => { box.dataset.typed = "yes"; open(); draw(box.value); });
+    box.addEventListener("blur", close);
+    box.addEventListener("keydown", (ev) => {
+      if (ev.isComposing) return;
+      const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+      if (step) { ev.preventDefault(); if (isOpen()) point(at + step); else open(); }
+      else if (ev.key === "Enter") { ev.preventDefault(); if (isOpen()) take(shown()[at]); else open(); }
+      else if (ev.key === "Escape" && isOpen()) { ev.stopPropagation(); close(); }
+    });
+    list.addEventListener("mousedown", (ev) => ev.preventDefault());    // the box keeps the keys while they press in the list
+    list.addEventListener("click", (ev) => take(ev.target.closest("[role=option]")));
+    return (parts, chosen, empty) => {
+      const same = JSON.stringify([parts, chosen]) === JSON.stringify([all, value]);
+      all = parts; value = chosen; none = empty;
+      if (!isOpen()) rest(); else if (!same) { const i = at, o = shown()[i]; draw(typed()); if (o && shown()[i] && shown()[i].dataset.v === o.dataset.v) point(i); }    // never under their typing
+    };
+  }
   // a row whose thing can't be done yet says what it needs, and goes there
   function lacking(row, need, empty) {
-    const l = needs[need], sel = $(row).querySelector("select"), old = $(row).querySelector(".needs");
+    const l = needs[need], sel = $(row).querySelector("select, .pick"), old = $(row).querySelector(".needs");
     if (old) old.remove();
     sel.hidden = !!l.text && empty;
     $(row).querySelector(".what span").textContent = l.text && !(need === "assistant" && !empty) ? l.text.replace(/ in Settings, under \w+/, "") : $(row).dataset.what;
@@ -214,9 +261,9 @@ const Settings = (() => {
   function models() {
     const k = now.keys, l = lists || { decide: {} };
     const from = (id) => tidy(l[id] || []).map((n) => [`${id}:${n}`, n]);
-    const main = groups([["On this Mac", [...(here && here.has ? [["up:best", here.name]] : []), ...from("ollama")]], ...["openai", "anthropic", "google", "ollama-cloud", "subq"].map((id) => [named(id), from(id)])]);
+    const main = [["On this Mac", [...(here && here.has ? [["up:best", here.name]] : []), ...from("ollama")]], ...["openai", "anthropic", "google", "ollama-cloud", "subq"].map((id) => [named(id), from(id)])].filter(([, some]) => some.length);
     const mine = needs.assistant.text ? "" : providerOf(now.name) === "up" ? "up:best" : now.name;
-    menu($("s-main"), main, mine, main.length ? "Choose one" : "None yet");
+    mainIs(main, mine, "Choose one");
     lacking("r-main", "assistant", !main.length);
     const by = providerOf(now.name);
     // only what this model can be asked for: some never stop thinking, a few old ones can't be told how much
@@ -253,8 +300,8 @@ const Settings = (() => {
     now = { ...now, ...more }; models();
     if (await keep().catch(() => false)) load(); else { now = was; models(); }
   }
-  $("s-main").addEventListener("change", (ev) => {
-    const name = ev.target.value, p = providerOf(name), from = providerOf(now.name);
+  const mainIs = pick("s-main", (name) => {
+    const p = providerOf(name), from = providerOf(now.name);
     // a model on this Mac answers in seconds without thinking, in a minute with it
     const thinking = p === "up" && from !== "up" ? "off" : now.thinking;
     needs = { ...needs, assistant: { ...needs.assistant, text: "" } };
@@ -342,8 +389,10 @@ const Settings = (() => {
   // settings open, and on a press. One that is out is told once (kin.js), and offered here and by a mote on the cog
   // until it is here; a press installs it in the background (kin closes and opens again, knowing all it knew) ----
   let latest = "";
+  let looked = -Infinity;
   async function lookNewer() {
     let u;
+    looked = performance.now();
     try { u = JSON.parse(await vow.check_update()); } catch (_) { u = { error: "I couldn't reach GitHub" }; }
     if (!u.newer) return u;
     const fresh = latest !== u.latest;

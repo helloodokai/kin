@@ -9,7 +9,7 @@ pub const GRACE_DAYS: i64 = 30;
 // The store knows its version (SQLite's user_version) and moves itself forward when it is opened, one step per
 // version, all in one transaction (ADR 0017). A store that already holds documents is first copied whole beside
 // it, as kin-before-vN.db, so a move can never lose what was kept.
-pub const STORE_VERSION: i64 = 9;
+pub const STORE_VERSION: i64 = 10;
 
 pub fn store_open(path: str) -> i64 uses Db {
     let db = db_open(path);
@@ -20,6 +20,8 @@ pub fn store_open(path: str) -> i64 uses Db {
     if v < STORE_VERSION { move_store(db, path, v); }
     // a dropped thing can be brought back for 30 days, then it is gone
     db_exec(db, "DELETE FROM versions WHERE doc NOT IN (SELECT id FROM docs) AND at < datetime('now', ?)", list_of([f"-{GRACE_DAYS} days"]));
+    // so is a page or a search kin looked up then, unless an app it made is standing on it: it would be looked up afresh
+    db_exec(db, "DELETE FROM docs WHERE kind IN ('fetched', 'search') AND at < datetime('now', ?) AND id NOT IN (SELECT e.value FROM docs a, json_each(CASE WHEN json_valid(a.body) THEN coalesce(json_extract(a.body, '$.data'), '[]') ELSE '[]' END) e WHERE a.kind = 'app')", list_of([f"-{GRACE_DAYS} days"]));
     return db;
 }
 
@@ -102,7 +104,37 @@ fn store_step(db: i64, v: i64) -> bool uses Db {
         // a pin with a web page of its own is no clock: kin had made clocks of some it looked up, which emptied them
         return db_exec(db, "UPDATE docs SET body = json_set(body, '$.clock', '', '$.ask', json_extract(body, '$.what')) WHERE kind = 'pin' AND json_valid(body) AND coalesce(json_extract(body, '$.clock'), '') != '' AND coalesce(json_extract(body, '$.link'), '') != ''", list(str));
     }
+    if v == 10 {
+        // every look at the store is for a kind, newest first; and an app shown was remembered as the page it is written
+        // as: now by its name
+        return db_exec(db, "CREATE INDEX IF NOT EXISTS docs_kind ON docs(kind, id)", list(str))
+            and name_shown(db, "trail", "said") and name_shown(db, "trail", "words") and name_shown(db, "recipe", "seen");
+    }
     return false;
+}
+
+// a remembered line that is the start of an app's page, {"title": "...", "html": ..., becomes the app's title
+fn name_shown(db: i64, kind: str, field: str) -> bool uses Db {
+    let line = f"json_extract(body, '$.{field}')";
+    let rows = db_query(db, f"SELECT id, {line} AS line FROM docs WHERE kind = ? AND json_valid(body) AND {line} LIKE '{{%\"title\"%\"html\"%'", list_of([kind]));
+    for i in 0..json_len(rows, "") {
+        let title = title_at_head(json_str(rows, f"{i}.line", ""));
+        if title != "" and not db_exec(db, f"UPDATE docs SET body = json_set(body, '$.{field}', ?) WHERE id = CAST(? AS INTEGER)", list_of([title, f"{json_i64(rows, f"{i}.id", 0)}"])) { return false; }
+    }
+    return true;
+}
+
+// the title at the head of an app's body, which may be cut short anywhere after it; "" when there is none
+fn title_at_head(body: str) -> str uses Alloc
+  example title_at_head("{\"title\": \"Pulse\", \"html\": \"<main>\\n<sty") == "Pulse"
+  example title_at_head("{\"title\": \"A \\\"loud\\\" bell\", \"html\": \"<") == "A \"loud\" bell"
+  example title_at_head("{\"name\": \"x\"}") == ""
+{
+    let at = body.split("\"html\"");
+    if at.len < 2 { return ""; }
+    let head = at[0].trim();
+    if not head.ends_with(",") { return ""; }
+    return json_str(f"{head[0..head.len - 1]}}}", "title", "");
 }
 
 fn has_table(db: i64, name: str) -> bool uses Db {

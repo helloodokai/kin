@@ -1,6 +1,6 @@
 # 0026: Beyond the window: anything dropped on kin, kin within reach, pointing and speaking together
 
-Status: accepted (drops built; point and speak to come; kin within reach, the presence outside the window and its key, set aside for now, 2026-12-18)
+Status: accepted (drops built; point and speak to come; kin within reach, the presence outside the window set aside for now, 2026-12-18; its key opens the perch, 2026-12-24)
 Scope: drops in ui/kin.js and `request`; a small window of kin's own outside the main one; the presence;
 docs/foundation.md F7.3
 
@@ -14,7 +14,8 @@ years on, with the person's own life as its objects instead of files.
 
 ## Decision
 
-- **Anything dropped is understood.** Dropped on kin: an image or a file, as now; a Mail message (it arrives as
+- **Anything dropped is understood.** Dropped on kin: an image or a file of words, a PDF or a Word file among them (its
+  words are lifted out on this Mac by the reader); a Mail message (it arrives as
   a message file: from, to, date, subject, words); a contact (a vCard: it becomes a person); a link or some
   text. What was dropped is in focus (ADR 0046) and the request can follow by voice or line ("who is this?",
   "reply to her saying yes"). Dropped with no words, kin says in a line what it is holding and waits.

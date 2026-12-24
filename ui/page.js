@@ -164,7 +164,8 @@ const Page = (() => {
   }
 
   // what any web page can use, which here is lent by kin on the person's yes (lend.js): the microphone and the camera by
-  // getUserMedia, any site by fetch, a notification, the clipboard, the model kin thinks with, and kin itself
+  // getUserMedia, the screen by getDisplayMedia, any site by fetch, where they are, the clipboard, a notification, their
+  // calendar, contacts and reminders, the Mac's eye for a picture, the model kin thinks with, and kin itself
   function borrow() {
     const waits = new Map();
     let last = 0;
@@ -205,14 +206,14 @@ const Page = (() => {
         return track(to.stream.getAudioTracks()[0], r.n, () => { clearInterval(tone); ctx.close(); });
       } catch (e) { ctx.close(); throw e; }
     };
-    const sight = async () => {
+    const sight = async (lend) => {
       const c = document.createElement("canvas"), x = c.getContext("2d");
       c.width = 1280; c.height = 960;
       let shown, first = new Promise((r) => { shown = r; }), turn = 0;
       const draw = (f) => { if (c.width !== f.width || c.height !== f.height) { c.width = f.width; c.height = f.height; } x.drawImage(f, 0, 0); f.close(); shown(); };
-      const r = await ask({ lend: "camera" }, (p) => draw(p.frame));
+      const r = await ask({ lend }, (p) => draw(p.frame));
       if (r.pretend) { turn = setInterval(() => { x.fillStyle = `hsl(${Date.now() / 20 % 360} 40% 50%)`; x.fillRect(0, 0, c.width, c.height); }, 50); shown(); }
-      // a camera that never gives a picture is not waited for for ever
+      // one that never gives a picture is not waited for for ever
       await Promise.race([first, new Promise((r) => setTimeout(r, 6000))]);
       return track(c.captureStream(30).getVideoTracks()[0], r.n, () => clearInterval(turn));
     };
@@ -222,10 +223,11 @@ const Page = (() => {
         const got = [];
         try {
           if (c.audio) got.push(await sound(c.audio));
-          if (c.video) got.push(await sight());
+          if (c.video) got.push(await sight("camera"));
         } catch (e) { for (const t of got) t.stop(); throw e; }
         return new MediaStream(got);
       },
+      getDisplayMedia: async () => new MediaStream([await sight("screen")]),
       enumerateDevices: async () => [["audioinput", "Microphone"], ["videoinput", "Camera"]].map(([kind, label]) => ({ kind, label, deviceId: "default", groupId: "" })),
       getSupportedConstraints: () => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }),
       addEventListener() {}, removeEventListener() {},
@@ -243,8 +245,24 @@ const Page = (() => {
       return new Response([101, 204, 205, 304].includes(r.status) ? null : bytes, { status: Math.min(599, Math.max(200, r.status)), headers: r.type ? { "content-type": r.type } : {} });
     };
 
-    // copying, on a press, as the frame can do for itself
+    const value = (lend, more) => ask({ lend, ...more }).then((r) => r.value);
+    const here = (ok, no) => value("location").then(
+      ({ lat, lon, meters }) => ok({ coords: { latitude: lat, longitude: lon, accuracy: meters, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }),
+      (e) => no && no({ code: 1, message: e.message, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }));
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+      getCurrentPosition: here, watchPosition: (ok, no) => { here(ok, no); return setInterval(here, 60000, ok, no); }, clearWatch: clearInterval,
+    } });
+
+    // a link to a site, pressed, opens in their browser
+    window.open = (to) => { value("open", { url: new URL(to, "https://x.invalid").href }).catch((e) => console.error(e)); return null; };
+    addEventListener("click", (e) => {
+      const a = e.isTrusted && !e.defaultPrevented && e.target.closest && e.target.closest("a[href]");
+      if (a && /^https?:/.test(a.href)) { e.preventDefault(); window.open(a.href); }
+    });
+
+    // reading what they copied is lent; copying, on a press, the frame can do for itself
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      readText: () => value("clipboard"),
       writeText: async (words) => {
         const put = (e) => { e.clipboardData.setData("text/plain", String(words)); e.preventDefault(); };
         document.addEventListener("copy", put, { once: true });
@@ -254,8 +272,24 @@ const Page = (() => {
       },
     } });
 
-    const said = (lend) => (words) => ask({ lend, words: String(words) }).then((r) => r.value);
-    Object.assign(window.kin, { notify: said("notices"), think: said("model"), ask: said("kin") });
+    // any picture as a JPEG, no larger than the Mac's eye has use for: a file, an image, a canvas, a video as it plays
+    const jpeg = async (p) => {
+      if (typeof p === "string") p = await (await own(p)).blob();
+      if (p instanceof HTMLImageElement) await p.decode();
+      const from = p instanceof HTMLElement ? p : await createImageBitmap(p);
+      const w = from.videoWidth || from.naturalWidth || from.width, h = from.videoHeight || from.naturalHeight || from.height, k = Math.min(1, 2000 / Math.max(w, h));
+      if (!w) throw new Error("kin.see: there is no picture there yet");
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      c.getContext("2d").drawImage(from, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", .9).split(",")[1];
+    };
+    const said = (lend) => (words) => value(lend, { words: String(words) });
+    Object.assign(window.kin, {
+      notify: said("notices"), think: said("model"), ask: said("kin"),
+      see: async (picture) => value("see", { picture: await jpeg(picture) }),
+      calendar: (from, to) => value("calendar", { from, to: to || from }), contacts: (name = "") => value("contacts", { from: name }), reminders: () => value("reminders"),
+    });
   }
 
   // the page's own scripts, each opened as a file of the frame's own: a sealed frame hears only "Script error." of what

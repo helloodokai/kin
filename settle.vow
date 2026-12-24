@@ -159,11 +159,20 @@ pub fn told_so(now: str, before: str, said: str, fact: str) -> f64 uses Model, A
     return decide("Did this person, in these words, tell the fact, of themselves or of someone in their life? No when they only ask for something, wonder, or the fact is supposed from what they ask.", f"Today: {now}\n{last}They say: {clip(said, 2000)}\nFact: {fact}");
 }
 
+// their words with what kin took them to tell: "it's the 9th, not the 8th" says nothing on its own of what it is about
+pub fn with_meaning(said: str, told: List[str]) -> str uses Alloc
+  example with_meaning("Hi", list(str)) == "Hi"
+{
+    return if told.len == 0 { said } else { f"{clip(said, 1500)}\nThey mean: {join(told, "; ")}" };
+}
+
 // the probability that what they said makes this line about them untrue
 pub fn stale_now(said: str, kept: str) -> f64 uses Model, Alloc
   example stale_now("Had an amazing steak last night, so glad I eat meat again", "Vegetarian and dislikes coriander") > 0.7
   example stale_now("Find me a steak recipe for my brother's birthday dinner", "Vegetarian and dislikes coriander") < 0.7
   example stale_now("I'm in Porto until Friday for a conference", "Home (place; Leeds)") < 0.7
+  example stale_now(with_meaning("Sorry, it's the 9th of June, not the 8th", list_of(["Brother Sam's birthday is 9 June"])), "Has a brother Sam, whose birthday is 8 June") > 0.7
+  example stale_now(with_meaning("Sorry, it's the 9th of June, not the 8th", list_of(["Brother Sam's birthday is 9 June"])), "Sam's wife is Ruth, born 8 June 1990") < 0.7
 {
     return decide("Does what this person says make what is kept about them untrue now, in whole or in part? No when they only ask, wonder, or speak of someone else, and no when the kept line can still be so.", f"They say: {clip(said, 2000)}\nKept about them: {kept}");
 }

@@ -4,24 +4,26 @@
 const Lend = (() => {
   const wants = {
     microphone: "use the microphone", camera: "use the camera", notices: "send you notifications", model: "ask the model I think with",
+    clipboard: "read what you copy", location: "know where you are", screen: "see your screen", calendar: "read your Calendar",
+    contacts: "read your Contacts", reminders: "read your Reminders",
   };
   const PIECE_MOST = 30000000, WORDS_MOST = 600;
   let allow = async () => false, hear = async () => {}, act = async () => "", line = Promise.resolve(), open = 0, using = 0;
   const asked = new Map();     // app and thing: the answer, or the question still on screen. A no holds while the app is open
 
-  // one question at a time, and one for each thing however often it is asked for
-  function question(title, submit) {
+  // one question at a time, and one for each thing however often it is asked for. It goes with the app that asked it: nobody is asked for one they have closed
+  function question(app, title, submit) {
     open++;
     // never over kin's own work or a question of its own
     const free = async () => { while (["busy", "asking"].some((c) => document.body.classList.contains(c))) await new Promise((r) => setTimeout(r, 120)); };
-    const answer = line.then(free).then(() => allow({ title, submit }));
+    const answer = line.then(free).then(() => !app.gone() && allow({ title, submit, gone: app.gone }));
     line = answer.catch(() => {}).finally(() => { open--; });
     return answer;
   }
   async function may(app, what) {
     if (await vow.lent(app.id, what)) return true;
     const key = `${app.id} ${what}`;
-    if (!asked.has(key)) asked.set(key, question(`${app.title} wants to ${wants[what] || `reach ${what}, and could send there what you put in it`}. Shall I let it?`, "Yes, let it")
+    if (!asked.has(key)) asked.set(key, question(app, `${app.title} wants to ${wants[what] || `reach ${what}, and could send there what you put in it`}. Shall I let it?`, "Yes, let it")
       .then(async (yes) => { if (yes) { await vow.lend(app.id, what); asked.delete(key); } return yes; }));
     return asked.get(key);
   }
@@ -58,6 +60,41 @@ const Lend = (() => {
     return over;
   }
 
+  // the screen, a picture at a time for as long as it is wanted, each once the last has been drawn
+  async function screen(app, send) {
+    let on = true;
+    const picture = async () => {
+      const shot = await vow.app_screen(app.id);
+      return shot && createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))]));
+    };
+    const first = await picture();
+    if (!first) throw new Error("This Mac does not let me see the screen: it is allowed in its settings, under Screen Recording");
+    const over = () => { on = false; };
+    (async () => {
+      for (let frame = first; on; frame = await picture()) {
+        if (frame && !send({ frame }, [frame])) over();
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    })();
+    return over;
+  }
+
+  // the Mac's times are kept as "2026-12-24 09:30" in UTC, which a page would read as its own time
+  const timed = (thing) => Object.fromEntries(Object.entries(thing).map(([k, v]) => [k, /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(v) ? `${v.replace(" ", "T")}:00Z` : v]));
+
+  // a picture read by the Mac's own eye (kin-see). It never leaves the Mac, so nobody is asked
+  async function see(picture) {
+    const n = await vow.see(picture);
+    if (!n) return { no: "There is no picture to look at" };
+    // the first ever on a Mac takes most of a minute, as macOS gets ready
+    for (const until = Date.now() + 90000; Date.now() < until;) {
+      const came = await vow.see_came(n);
+      if (came) { const value = JSON.parse(came); return value.problem ? { no: value.problem } : { value }; }
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    return { no: "This Mac took too long to look" };
+  }
+
   async function web(app, m, asks = true) {
     const url = new URL(m.url).href, headers = (Array.isArray(m.headers) ? m.headers : []).map(([k, v]) => `${k}: ${v}`);
     for (let again = false; ; again = true) {
@@ -74,11 +111,17 @@ const Lend = (() => {
 
   // what a copy only being tried gets: nothing is used, sent or asked, but reading a site, as the page cannot be known to
   // work without what is there
-  const pretend = { model: "Some words.", notices: true, kin: "Done." };
+  const pretend = {
+    model: "Some words.", notices: true, kin: "Done.", clipboard: "Some words they copied", location: { lat: 38.7223, lon: -9.1393, meters: 40 },
+    calendar: [{ id: "1", title: "Lunch with Sam", start: "2026-05-14T12:30:00Z", end: "2026-05-14T13:30:00Z", all_day: false, location: "", notes: "", calendar: "Home", repeats: false }],
+    contacts: [{ id: "1", name: "Sam Winter", emails: ["sam@example.com"], phones: ["555 0100"], org: "" }],
+    reminders: [{ id: "1", title: "Water the plants", due: "2026-05-14T18:00:00Z", done: false, notes: "", list: "Home" }], open: true,
+  };
 
   // one page's asks, answered by number. m.lend is what it wants
   function serve(f, app, trial) {
     const held = new Map();
+    app.gone = () => !f.isConnected || !!f.closest(".going");
     const send = (n, body, moved = []) => {
       if (!f.isConnected || !f.contentWindow) return false;
       f.contentWindow.postMessage({ lent: n, ...body }, "*", moved);
@@ -87,11 +130,12 @@ const Lend = (() => {
     async function give(m) {
       const what = m.lend;
       if (what === "web") return trial && m.method !== "GET" ? { status: 200, body: btoa("{}") } : web(app, m, trial !== "still");   // one only sitting for its picture never asks
+      if (what === "see") return see(String(m.picture || ""));
       if (trial) return what in pretend ? { value: pretend[what] } : { value: true, pretend: true };
-      if (what === "microphone" || what === "camera") {
+      if (what === "microphone" || what === "camera" || what === "screen") {
         if (!await may(app, what)) return refused(what);
         held.set(m.n, () => {});
-        const over = await (what === "camera" ? sight : sound)(m.how, (piece, moved) => held.has(m.n) && send(m.n, piece, moved));
+        const over = await ({ camera: sight, microphone: sound, screen: (_, to) => screen(app, to) })[what](m.how, (piece, moved) => held.has(m.n) && send(m.n, piece, moved));
         // let go of while it was being got
         if (!held.has(m.n)) { over(); return { no: "It was let go" }; }
         using++;
@@ -99,6 +143,19 @@ const Lend = (() => {
         return { value: true };
       }
       const words = String(m.words || "").trim();
+      if (["clipboard", "location", "calendar", "contacts", "reminders"].includes(what)) {
+        if (!await may(app, what)) return refused(what);
+        const value = JSON.parse(await vow.app_reads(app.id, what, String(m.from || ""), String(m.to || "")));
+        return value && value.problem ? { no: value.problem } : { value: Array.isArray(value) ? value.map(timed) : value };
+      }
+      // a link they pressed, in their browser: the address goes to that site, so it is the same yes as reaching it
+      if (what === "open") {
+        const to = new URL(m.url);
+        if (!/^https?:$/.test(to.protocol)) return { no: "Only a site can be opened" };
+        if (!await may(app, to.hostname)) return refused(to.hostname);
+        window.open(to.href, "_blank");
+        return { value: true };
+      }
       if (what === "model") {
         if (!await may(app, what)) return refused(what);
         const job = await vow.app_think(app.id, words);
@@ -110,14 +167,14 @@ const Lend = (() => {
       if (what === "kin") {
         // kin doing something is asked each time, with the very words, and those words are all it is given
         if (!words || words.length > WORDS_MOST) return { no: `Ask kin in 1 to ${WORDS_MOST} characters` };
-        if (!await question(`${app.title} asks me to: “${words}” Shall I?`, "Yes, do it")) return { no: "The person did not want kin to do that" };
+        if (!await question(app, `${app.title} asks me to: “${words}” Shall I?`, "Yes, do it")) return { no: "The person did not want kin to do that" };
         return { value: await act(words) };
       }
       return { no: `There is no ${what} to use` };
     }
     return (m) => {
       if (typeof m.unlend === "number") { const over = held.get(m.unlend); held.delete(m.unlend); return over && over(); }
-      if (typeof m.lend !== "string" || typeof m.n !== "number" || String(m.body || "").length > PIECE_MOST) return;
+      if (typeof m.lend !== "string" || typeof m.n !== "number" || String(m.body || m.picture || "").length > PIECE_MOST) return;
       give(m).catch((e) => ({ no: e && e.message ? e.message : String(e) })).then((r) => send(m.n, r));
     };
   }

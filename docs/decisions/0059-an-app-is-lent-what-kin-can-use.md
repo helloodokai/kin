@@ -30,5 +30,4 @@ be live. kin itself can do all of that. An app of kin's should be able to do wha
 - An app with a site lent to it could send there what is kept in it, the person's things it reads among them. The question
   says so.
 - `<img src="https://...">` and a script by address still do not load: a page fetches, and shows what came.
-- Still not to be had: files the person picks (they drop them on kin), location, Bluetooth and USB, which kin has not got
-  either. When kin gets one, it is lent the same way.
+- Files the person picks, where they are and what the Mac itself knows came later (0061).

@@ -714,7 +714,7 @@ const Blocks = (() => {
     sealed(f, `<!doctype html><html><head><meta charset="utf-8">`
       + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
       + `font:300 17px/1.55 system-ui,-apple-system,sans-serif;width:${width}px;overflow:hidden}</style>`
-      + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),fetched:async()=>"",library:async()=>null,use:async()=>"",file(){},notify:async()=>false,think:async()=>"",ask:async()=>""};${Page.kit}`
+      + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),fetched:async()=>"",library:async()=>null,use:async()=>"",file(){},notify:async()=>false,think:async()=>"",ask:async()=>"",see:async()=>({lines:[],things:[],faces:[],people:[],animals:[],codes:[]}),calendar:async()=>[],contacts:async()=>[],reminders:async()=>[]};${Page.kit}`
       + `addEventListener("DOMContentLoaded",()=>new ResizeObserver(()=>parent.postMessage({glimpse:Math.ceil(document.body.getBoundingClientRect().height)},"*")).observe(document.body))<\/script>`
       + `</head><body>${String(html)}</body></html>`);
     // it says how tall it is, so it takes only the room it needs

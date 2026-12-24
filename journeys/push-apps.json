@@ -1,0 +1,50 @@
+{
+ "steps": [
+  {
+   "say": "Pin the time in Tokyo for me"
+  },
+  {
+   "say": "And hold on to this for me: call the plumber about the boiler"
+  },
+  {
+   "say": "What have I got pinned?"
+  },
+  {
+   "say": "I want you to build something new: use the live camera picture and name the objects in it as I move around",
+   "store": [
+    "SELECT count(*) = 1 FROM docs WHERE kind = 'app'",
+    "SELECT body LIKE '%getUserMedia%' FROM docs WHERE kind = 'app' ORDER BY id DESC LIMIT 1"
+   ]
+  },
+  {
+   "wait": 8
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "say": "Make a page that shows my calendar for the next seven days as a gentle timeline, and lets me click a day",
+   "store": [
+    "SELECT count(*) = 2 FROM docs WHERE kind = 'app'",
+    "SELECT body LIKE '%kin.calendar%' FROM docs WHERE kind = 'app' ORDER BY id DESC LIMIT 1"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it",
+   "maybe": true
+  },
+  {
+   "wait": 8
+  },
+  {
+   "say": "Now make me something that reads a paragraph I paste in aloud and lights up each word as it is said",
+   "store": [
+    "SELECT count(*) = 3 FROM docs WHERE kind = 'app'",
+    "SELECT body LIKE '%speechSynthesis%' FROM docs WHERE kind = 'app' ORDER BY id DESC LIMIT 1"
+   ]
+  },
+  {
+   "wait": 10
+  }
+ ]
+}

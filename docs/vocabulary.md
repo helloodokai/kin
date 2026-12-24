@@ -74,7 +74,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **the bank** | kin's mark, the curve of a flock banking: the icon, and how kin opens |
 | **the hint** | the lime at the front of kin's mark, and in the flock as kin opens |
 | **the cog** | the flock while settings are open |
-| **the mic** | the part of the flock that listens |
+| **the mic** | the part of the flock that listens; it **dozes** when nobody has spoken for a while |
 | **split** | part of the flock going off on its own |
 | **dash** | the flock going somewhere fast |
 | **moving with the work** | the flock's shape showing what kin is doing |

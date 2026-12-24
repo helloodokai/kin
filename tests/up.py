@@ -57,7 +57,7 @@ def did(): return (at / "done").read_text() if (at / "done").exists() else ""
 def fresh(now, plan=PLAN):
     for f in ("done", "then.json"): (at / f).unlink(missing_ok=True)
     says("now", now); says("plan", plan)
-    env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
+    env = {k: None for k in [*os.environ, "OPENAI_API_KEY", "GEMINI_API_KEY"] if k.endswith("_API_KEY") or k.startswith("VOW_")}   # no key at all, not even the stand-in for one
     d = Doors({**env, "HOME": tempfile.mkdtemp(prefix="kin-home-"), "OLLAMA_HOST": "http://127.0.0.1:1"}, grow=True)
     for _ in range(100):
         if (d.dir / "up" / "here").exists(): break

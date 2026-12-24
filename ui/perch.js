@@ -9,7 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const fitLine = () => { $("ask").style.height = "0px"; $("ask").style.height = `${$("ask").scrollHeight}px`; };
 
 // what the first line says while they talk with kin
-const VOICE = { starting: "kin is getting ready to listen", listening: "kin is listening", hearing: "kin hears you", speaking: "kin is speaking" };
+const VOICE = { starting: "kin is getting ready to listen", listening: "kin is listening", dozing: "kin is about to stop listening", hearing: "kin hears you", speaking: "kin is speaking", both: "kin is speaking, and hears you" };
 function show(p) {
   const voice = p.voice || "off";
   $("voice").setAttribute("aria-pressed", String(voice !== "off"));

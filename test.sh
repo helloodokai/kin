@@ -19,7 +19,7 @@ part keeper keeper
 part store python3 tests/store.py
 part first python3 tests/first.py
 part up python3 tests/up.py
-part shows sh -c "python3 tests/shows.py && python3 tests/pages.py"
+part shows sh -c "python3 tests/shows.py && python3 tests/voice.py && python3 tests/pages.py"
 wait
 bad=0
 for name in examples keeper store first up shows; do

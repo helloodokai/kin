@@ -1,0 +1,49 @@
+{
+ "about": "several things handed over at once, of every kind kin reads",
+ "steps": [
+  {
+   "drop": [
+    "media/budget.xlsx",
+    "media/flat-scan.pdf",
+    "media/receipt.png",
+    "media/cafe.png"
+   ],
+   "proves": "SPEC 9: anything dropped is understood",
+   "screen": [
+    "budget.xlsx and 3 more"
+   ],
+   "limit": 5
+  },
+  {
+   "say": "Which costs here aren't in my budget yet?",
+   "answer": [
+    "630"
+   ],
+   "not_answer": [
+    "I can't see",
+    "cannot see"
+   ]
+  },
+  {
+   "say": "And what did the cafe come to?",
+   "answer": [
+    "11.60|11,60"
+   ]
+  },
+  {
+   "say": "When is the train to Porto, and is it paid?",
+   "answer": [
+    "64|not paid|unpaid|isn't|no date|not marked"
+   ]
+  },
+  {
+   "drop": "media/talk.pptx"
+  },
+  {
+   "say": "Give me a better title for this",
+   "answer": [
+    "Lisbon"
+   ]
+  }
+ ]
+}

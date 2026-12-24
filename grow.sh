@@ -13,7 +13,7 @@ cd "$(dirname "$0")"
 V="${VOWC:-vowc}"
 mkdir -p abilities print film update browser spelling folders making seeing up
 rm -f seeing/*   # what was asked before kin last closed waits for nobody
-"${KIN_SEE:-kin-see}" --ready > /dev/null 2>&1 &
+{ "${KIN_SEE:-kin-see}" --ready; "${KIN_READ:-kin-read}" --ready; } > /dev/null 2>&1 &
 # whether up is here to ask (ADR 0057)
 rm -f up/here; [ -x "${KIN_UP:-}" ] && : > up/here
 # their Chrome profiles, for the page to be opened in the right one (ADR 0048): only each one's folder, name and account.

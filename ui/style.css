@@ -106,8 +106,12 @@ main { --fades: linear-gradient(to bottom, transparent calc(var(--head) - 46px),
 .eye .hint { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: var(--soft); transition: opacity var(--fade) ease; }
 .eye.seen .hint { opacity: 0; }
 .say.glance { color: var(--soft); font-size: 17px; }
-img.given { display: block; width: 44px; height: 44px; object-fit: cover; border-radius: 9px; margin: 0 auto 14px; opacity: .8; }
+.given { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; opacity: .8; }
+.given img { width: 44px; height: 44px; object-fit: cover; border-radius: 9px; }
 #held img { width: 36px; height: 36px; object-fit: cover; border-radius: 8px; }
+#held > :not(.name) { transition: opacity var(--fade) ease; }
+#held > :not(.name) + :not(.name) { margin-left: -4px; }
+#held > .arriving { opacity: 0; }
 #held .doc { width: 22px; height: 28px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--soft); opacity: .6; }
 body.dragging #composer { opacity: 1; }
 

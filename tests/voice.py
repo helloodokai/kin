@@ -39,9 +39,11 @@ CHECKS = {
     "work that went off by itself is told when it is home": ("T.says('Look into it'); T.sends('e'); await T.after(600); T.asks[4].done([]); await T.after(50); const wait = T.told('e')[0][1].includes('goes on by itself'); Voice.news('It is done.'); return JSON.stringify([wait, T.sent.at(-1).type === 'session.input_audio.append' ? T.sent.filter((m) => m.content === 'It is done.').length : 1]);", [True, 1]),
     "a kin that fails says so": ("Voice.ask = async () => { throw new Error('no model'); }; T.says('Hello'); T.sends('f'); await T.after(600); return JSON.stringify(T.told('f'));", [["commentary", "That did not work: no model"]]),
     "a long answer goes in pieces": ("Voice.news('Word here. '.repeat(400)); const p = T.sent.filter((m) => (m.content || '').startsWith('Word here.')); return JSON.stringify([p.length > 2, p.every((m) => m.content.length <= 1500)]);", [True, True]),
+    # (a covered window's timers are slowed to a second, so this waits for what is seen, not for the clock)
     "both can speak at once": ("""T.states.length = 0; const loud = btoa(String.fromCharCode(...Array.from({ length: 24000 }, (_, i) => i % 2 ? 32 : 0)));
-        T.gives({ type: "session.output_audio.delta", delta: loud }); await T.after(200); T.says("wait"); await T.after(200); const both = T.states.includes("speaking") && T.states.at(-1) === "both";
-        await T.after(1800); return JSON.stringify([both, T.states.at(-1)]);""", [True, "listening"]),
+        const until = async (state, meanwhile = () => {}) => { for (let n = 0; n < 60 && T.states.at(-1) !== state; n++) { meanwhile(); await T.after(100); } return T.states.at(-1) === state; };
+        for (let n = 0; n < 6; n++) T.gives({ type: "session.output_audio.delta", delta: loud });
+        return JSON.stringify([await until("speaking"), await until("both", () => T.says("wait ")), await until("listening")]);""", [True, True, True]),
     "silence is not speaking": ("""T.gives({ type: "session.output_audio.delta", delta: btoa("\\0".repeat(9600)) }); await T.after(200); return JSON.stringify(T.states.at(-1));""", "listening"),
     "a minute with no word, it dozes and then ends": ("""const real = Date.now, on = async (ms) => { const at = real() + ms; Date.now = () => at + 1; await T.after(300); return T.states.at(-1); };
         const seen = [await on(30000), await on(50000)]; T.says("still here"); seen.push(await (T.after(200)).then(() => T.states.at(-1))); seen.push(await on(100000), await on(120000)); Date.now = real; return JSON.stringify([...seen, T.sent.at(-1).type]);""",

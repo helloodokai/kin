@@ -35,7 +35,7 @@ def ollama(tags):
 
 
 def fresh(tags):
-    env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
+    env = {k: None for k in [*os.environ, "OPENAI_API_KEY", "GEMINI_API_KEY"] if k.endswith("_API_KEY") or k.startswith("VOW_")}   # no key at all, not even the stand-in for one
     here = ollama(tags)
     d = Doors({**env, "HOME": tempfile.mkdtemp(prefix="kin-home-"), "OLLAMA_HOST": here})
     return d, here, (lambda **turn: json.loads(d.call("turn", input=json.dumps({"now": "2026-12-21T09:00", "day": "Monday", **turn}))))

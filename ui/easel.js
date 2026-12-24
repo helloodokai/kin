@@ -1,13 +1,14 @@
 // The easel (ADR 0082): one photo or plain text file of theirs, kept in view while they ask for changes to it. Every change
-// is a version, small in the row at its foot; one pressed comes back, and what they ask next carries on from there. While
-// kin works the one in view stays, dimmed, and the new one comes in over it from where the flock is.
+// is a version, small in the row at its foot; one pressed comes back, and what they ask next carries on from there. Save
+// (or Cmd S) writes the one in view to their Downloads. While kin works the one in view stays, dimmed, and the new one comes in over it from where the flock is.
 "use strict";
 
 const Easel = (() => {
   const el = Blocks.el, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const room = document.getElementById("easel"), sheet = room.querySelector(".sheet"), foot = room.querySelector(".foot");
-  const says = foot.querySelector(".says"), row = foot.querySelector(".versions");
+  const says = foot.querySelector(".says"), row = foot.querySelector(".versions"), save = foot.querySelector(".save");
   const LINE = 200;          // the longest thing kin says that stands in the foot; more is an answer over it
+  const HOLD = 220;          // pressed this long, it is held
   const TOP = 92, UNDER = 116, FOOT = 74;
   let id = 0, it = null, ratio = 1.5;
   const pictures = new Map();   // photo id: its data address
@@ -77,9 +78,34 @@ const Easel = (() => {
   }
   const marks = () => [...row.children].forEach((b, i) => b.setAttribute("aria-current", String(i === it.at)));
 
+  // the version in view, to their Downloads. The one they gave, alone, is theirs already
+  function saving(state) {
+    save.dataset.state = state;
+    save.firstChild.innerHTML = Icons.svg(state === "saved" ? "check" : "download");   // a fixed icon
+    save.lastChild.textContent = { saving: "Saving", saved: "Saved" }[state] || "Save";
+    save.hidden = !it || it.versions.length < 2;
+  }
+  async function keep() {
+    if (!it || save.hidden || save.dataset.state) return;
+    const mine = it, at = it.at;
+    saving("saving");
+    let called = "";
+    try { called = await vow.easel_save(id, at); } catch (_) { called = ""; }
+    if (it !== mine || it.at !== at) return;   // another is in view by now
+    saving(called ? "saved" : "");
+    say(called ? `In your Downloads as ${called}.` : "I couldn't write that to your Downloads.");
+  }
+  save.addEventListener("click", keep);
+  addEventListener("keydown", (ev) => {
+    if (!it || ev.key.toLowerCase() !== "s" || !ev.metaKey || ev.shiftKey || ev.altKey || ev.ctrlKey) return;
+    ev.preventDefault();
+    keep();
+  });
+
   async function pick(i) {
     if (room.classList.contains("busy") || i === it.at) return;
     it.at = i;
+    saving("");
     marks();
     vow.easel_pick(id, i);
     say(i ? now().says || now().ask : "The one you gave me.");
@@ -117,6 +143,7 @@ const Easel = (() => {
     if (added || first) await comes(first ? it.versions[0] : was);
     else if (same && JSON.stringify(now()) !== JSON.stringify(was)) sheet.replaceChildren(...(isPhoto() ? [await img(now())] : pages()));
     rest();
+    if (added || !same || JSON.stringify(now()) !== JSON.stringify(was)) saving("");
     if (b.text) say(b.text);
     thumbs();
   }
@@ -178,12 +205,15 @@ const Easel = (() => {
   addEventListener("front", () => { if (it && Made.front()) close(); });
   addEventListener("resize", fit);
 
-  // held, the photo shows the one before for as long as it is held
-  sheet.addEventListener("pointerdown", async () => {
-    if (!it || !isPhoto() || !it.at || room.classList.contains("busy")) return;
+  // held, the photo shows the one before for as long as it is held: a click, or the other button, is not holding it
+  const ENDS = ["pointerup", "pointercancel", "blur"];
+  sheet.addEventListener("pointerdown", async (ev) => {
+    if (!it || !isPhoto() || !it.at || ev.button !== 0 || ev.ctrlKey || room.classList.contains("busy")) return;
     let held = true;
-    const up = () => { held = false; removeEventListener("pointerup", up); removeEventListener("pointercancel", up); room.dispatchEvent(new Event("letgo")); };
-    addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    const up = () => { held = false; ENDS.forEach((e) => removeEventListener(e, up)); room.dispatchEvent(new Event("letgo")); };
+    ENDS.forEach((e) => addEventListener(e, up));
+    await wait(HOLD);
+    if (!held || !it) return;
     const m = await img(it.versions[it.at - 1], "over before");
     if (!held) return;
     sheet.append(m); m.getBoundingClientRect(); m.classList.add("on");
@@ -191,6 +221,9 @@ const Easel = (() => {
     says.textContent = "The one before";
     room.addEventListener("letgo", () => { m.classList.remove("on"); if (says.textContent === "The one before") says.replaceChildren(...said); setTimeout(() => m.remove(), 200); }, { once: true });
   });
+
+  // the window's own menu offers to download a picture and cannot: Save is brought to them instead
+  sheet.addEventListener("contextmenu", (ev) => { if (!isPhoto()) return; ev.preventDefault(); if (!save.hidden) save.focus({ focusVisible: true }); });
 
   return { show, working, rest, hears, close, on: () => id };
 })();

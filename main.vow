@@ -3104,7 +3104,7 @@ fn wanted(context: str) -> f64 uses Model, Alloc
 // what kin's words to them are, held against the evidence of what it kept and did
 union Told {
     Fine 'the reply answers, asks, suggests, offers to do something if they want it, says it could not be done, tells of what was kept or done before, or says something was done that the record shows; also any text they asked to be written, whatever it says',
-    Promised 'the reply only says kin will do now, or is doing now, or has still to do, something they asked for (look it up, search, add, make, open), and leaves it undone; or says a part of what they asked is still to do or comes next',
+    Promised 'the reply only says kin will do now, or is doing now, or has still to do, something they asked for (look it up, search, add, make, open), and leaves it undone; or says it has some questions for them, and asks none; or says a part of what they asked is still to do or comes next',
     Claimed 'the reply says kin has just done, kept, set, sent, changed or removed something for them, or will remind them, and the record shows no such thing; or it hands them something to look at (here it is, here is one, these pictures) and nothing to look at comes with it',
     Restyled 'the reply says that kin itself looks different now, or is changing as it speaks: its colour, the light or mood of its room, or how its flock moves, looks or sits',
     Elsewhere 'they asked for something new to be made, found or done, and the reply passes over it: it speaks only of an earlier matter, and never answers, asks about, does or turns down what they have just asked for',
@@ -3147,6 +3147,8 @@ fn told(evidence: str, idle: bool) -> Told uses Model, Alloc
   example told(told_evidence("Book lunch with Sam on Friday at 1", "On the left edge (cues): the drum machine", "", "", "Your drum machine's still on the left if you want it."), false) == Told.Elsewhere
   example told(told_evidence("Build me something that names what the camera sees", "", "", "", "Shall it speak each name aloud, or only write it on the picture?"), false) == Told.Fine
   example told(told_evidence("Thanks, that's lovely", "", "", "", "Any time. The rain should clear by four, by the way."), false) == Told.Fine
+  example told(told_evidence("help me choose a book, ask me a few things first in a form", "", "", "", "Right, let's do this properly, a few quick things so I pick well rather than pluck a bestseller at you."), true) == Told.Promised
+  example told(told_evidence("help me choose a film, ask me first", "", "", "", "Are you after something light or something to think about, and how long have you got?"), true) == Told.Fine
   example told(told_evidence("When is the dentist?", "In their diary:\ntomorrow 15:00 dentist (you remind them 60 minutes before)", "", "", "Tomorrow at 3. It's in your diary and I'll remind you before."), false) == Told.Fine
 {
     return sure_told(classify_p(Told, evidence, Told.Fine), idle);
@@ -3364,7 +3366,7 @@ fn untrue(how: Told, did: str, restyled: bool, misses: i64) -> str uses Alloc
 {
     match how {
         Fine => { return ""; }
-        Promised => { return if misses >= 2 { "" } else { "you say what you will do, or that a part is still to come: do it now instead of saying it (a put of each thing they asked you to keep; a search, a read, the next step in their app), and speak once it is done" }; }
+        Promised => { return if misses >= 2 { "" } else { "you say what you will do, or that a part is still to come: do it now instead of saying it (a put of each thing they asked you to keep; a search, a read, the next step in their app; an ask, when you have questions for them), and speak once it is done" }; }
         Restyled => { return if restyled or misses >= 2 { "" } else { "you say you look different now, but nothing about you changed: set it with those words (colour, a #rrggbb you choose for it; flock, its pace, wide, bend or size), all they asked for" }; }
         Elsewhere => { return if misses >= 2 { "" } else { "you spoke of something else and left what they have just asked for unanswered: do that now, by the action it takes (make, search, put...), or answer it" }; }
         Claimed => { return f"what you say is not what was done. What was done for this: {if did == "" { "nothing" } else { clip(did, 600) }}. If they asked for a change that is not there, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id, open or play it in their app with go, fill or press, show a picture by writing ![what it shows](its address) in the words or a thing of theirs with show), then say so; if it is there, say it was done, and never do it again; if they asked something else, answer that without saying you did anything"; }

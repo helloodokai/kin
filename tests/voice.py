@@ -47,9 +47,9 @@ CHECKS = {
         return JSON.stringify([await until("speaking"), await until("both", () => T.says("wait ")), await until("listening")]);""", [True, True, True]),
     "it sees only once asked, shows it, and a press stops it": ("""const pic = document.getElementById("sight"), seen = [Voice.seeing, getComputedStyle(pic).opacity];
         Voice.see("camera"); const asked = T.told_page.at(-1); T.tells({ seeing: "camera", why: "" }); T.tells({ still: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", of: "your camera" }); await T.after(1000);
-        seen.push(asked, Voice.seeing, +getComputedStyle(pic).opacity > 0.9, pic.title); pic.click(); seen.push(T.told_page.at(-1)); T.tells({ seeing: "", why: "" }); await T.after(1000);
+        seen.push(asked, Voice.seeing, +getComputedStyle(pic).opacity > 0.9, pic.querySelector("span").textContent); pic.click(); seen.push(T.told_page.at(-1)); T.tells({ seeing: "", why: "" }); await T.after(1000);
         seen.push(Voice.seeing, getComputedStyle(pic).opacity, pic.querySelector("img").hasAttribute("src")); return JSON.stringify(seen);""",
-        ["", "0", {"see": "camera"}, "camera", True, "kin sees your camera. Press to stop", {"see": ""}, "", "0", False]),
+        ["", "0", {"see": "camera"}, "camera", True, "kin sees your camera", {"see": ""}, "", "0", False]),
     "the call over, it sees nothing": ("""T.tells({ seeing: "screen", why: "" }); const was = Voice.seeing; Voice.stop(); const after = [was, Voice.seeing, T.told_page.at(-1)]; Voice.see("camera"); after.push(T.told_page.at(-1)); await Voice.start(); return JSON.stringify(after);""",
         ["screen", "", {"end": True}, {"end": True}]),
     "a minute with no word, it dozes and then ends": ("""const real = Date.now, on = async (ms) => { const at = real() + ms; Date.now = () => at + 1; await T.after(300); return T.states.at(-1); };

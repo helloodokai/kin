@@ -220,7 +220,7 @@ body.app #thinking { display: none; }
 /* the app has its own name; kin's words up there are only what it is doing */
 body.app #gist { display: none; }
 body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
-body.app #guess:not(.echo) { display: none; }
+body.app #guess:not(.echo), body:has(#settings.on) #guess { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
 body.app:not(.busy) #kin { opacity: .45; }
 a { color: var(--accent); }

@@ -1349,7 +1349,7 @@ fn given_lines(d: i64, given: List[Handed], seen: i64) -> str uses Db(read), All
         let doc = get_doc(d, h.id);
         let show = f"show it as ![what it shows](photo:{h.id})";
         out.push(if json_str(doc, "kind", "") != "photo" { doc_line(h.id, "file", json_str(doc, "body", ""), room) }
-            else { if h.id == seen { f"#{h.id} photo: the picture the person just gave you; you can see it, and {show}" }
+            else { if h.id == seen { f"#{h.id} photo: the picture the person just gave you; you can see it, and {show}. To change it, paint with from [\"#{h.id}\"]" }
             else { f"#{h.id} photo: another picture they gave you with it, which you cannot see yourself. What this Mac read in it: {if h.made_of == "" { "nothing yet" } else { clip(h.made_of, room) }}. You can {show}" } });
     }
     return join(out, "\n");
@@ -6939,6 +6939,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
             needed(t, "pictures");
             return worked(d, t, a, Done { line: "there is no image model, so the picture was not made. The screen says why and how to turn it on, under your words: say in one short sentence that you can't make it yet, and nothing of how", doc: "", ok: false, full: "", });
         }
+        let missed = left_out(a, if t.image > 0 { t.image } else { held_photo(d, t.focus) }, last_lines(t.recent, 1));
+        if missed != "" { return worked(d, t, a, Done { line: missed, doc: "", ok: false, full: "", }); }
         let used = painted_from(d, a);
         if used.problem != "" { return worked(d, t, a, Done { line: used.problem, doc: "", ok: false, full: "", }); }
         t.jobs = list_of([paint_start(d, a, by, used.pictures)]);

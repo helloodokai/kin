@@ -116,6 +116,27 @@
    "probe": [
     "JSON.stringify(window.tried)"
    ]
+  },
+  {
+   "js": "const f = Blocks.app({ title: \"Days\", html: \"<!doctype html><html class=\\\"sheet\\\"><body><h2 id=\\\"t\\\"></h2><script>\\nconst d = new Date(); document.getElementById(\\\"t\\\").textContent = d.getFullYear() + \\\"-\\\" + String(d.getDate).padStart(2, \\\"0\\\");\\nconst own = () => 1, made = `(${own})()`;\\n<\\/script></body></html>\" }, 0, \"{}\", \"\", true);\ndocument.body.append(f); await f.ready;\nwindow.uncalled = await new Promise((r) => { addEventListener(\"message\", (e) => { if (e.source === f.contentWindow && e.data && e.data.looked === 8) r(e.data.wrong); }); f.contentWindow.postMessage({ look: 8 }, \"*\"); });\nf.remove();",
+   "proves": "a method named and never called is found, where the browser says nothing",
+   "page": [
+    "window.uncalled.length === 1 && window.uncalled[0].startsWith('getDate is used as a value')"
+   ],
+   "probe": [
+    "JSON.stringify(window.uncalled)"
+   ]
+  },
+  {
+   "js": "const tried = async (html) => { const f = Blocks.app({ title: \"Days\", html }, 0, \"{}\", \"\", true);\n  document.body.append(f); await f.ready;\n  const wrong = await new Promise((r) => { addEventListener(\"message\", (e) => { if (e.source === f.contentWindow && e.data && e.data.looked === 9) r(e.data.wrong); }); f.contentWindow.postMessage({ look: 9, picture: true }, \"*\"); });\n  f.remove(); return wrong; };\nwindow.crowds = [await tried(\"<!doctype html><html class=\\\"sheet\\\"><body><div style=\\\"display:flex\\\"><div style=\\\"width:40px;white-space:nowrap\\\">21 Dec</div><div style=\\\"white-space:nowrap\\\">22 Dec</div></div></body></html>\"), await tried(\"<!doctype html><html class=\\\"sheet\\\"><body><table style=\\\"width:300px\\\"><tr><td>21 Dec</td><td>22 Dec</td></tr></table><p>Some <b>bold</b><i>slanted</i> words</p><button>One</button> <button>Two</button></body></html>\")];",
+   "proves": "words that run into each other are seen, and a page set well is left alone",
+   "page": [
+    "window.crowds[0].length === 1 && window.crowds[0][0].includes('run into each other')",
+    "window.crowds[1].length === 0"
+   ],
+   "probe": [
+    "JSON.stringify(window.crowds)"
+   ]
   }
  ]
 }

@@ -1,0 +1,59 @@
+{
+ "steps": [
+  {
+   "say": "Dinner with Sam on Friday at 7, at the Olive Tree"
+  },
+  {
+   "say": "Actually make it 8, and Ruth is coming too",
+   "store": [
+    "SELECT count(*) = 1 FROM docs WHERE kind='event'"
+   ]
+  },
+  {
+   "say": "Hmm no, Saturday. Same time.",
+   "store": [
+    "SELECT count(*) = 1 FROM docs WHERE kind='event'"
+   ]
+  },
+  {
+   "say": "What do I need to bring?"
+  },
+  {
+   "say": "Sam can't eat nuts, remember that",
+   "store": [
+    "SELECT count(*) > 0 FROM docs WHERE body LIKE '%nut%'"
+   ]
+  },
+  {
+   "say": "Suggest a pudding I could take that everyone can eat, just one",
+   "not_answer": [
+    "almond",
+    "pistachio",
+    "hazelnut",
+    "walnut"
+   ]
+  },
+  {
+   "say": "Shopping list for it, for four people",
+   "answer": [
+    "g|ml"
+   ]
+  },
+  {
+   "say": "I've already got the eggs and sugar",
+   "not_answer": [
+    "I can't"
+   ]
+  },
+  {
+   "say": "Right, when and where am I going, and who with?",
+   "answer": [
+    "Saturday"
+   ],
+   "screen": [
+    "Olive Tree",
+    "Ruth"
+   ]
+  }
+ ]
+}

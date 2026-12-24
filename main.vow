@@ -86,10 +86,12 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     recard(d);
     // watching (ADR 0032): a look round every few seconds. Never under test (KIN_WATCH=off, or replaying or recording
     // a cassette): a look sees this Mac's real screen, which a test must never send, keep or depend on
+    var watching = false;
     if watch_on(env("KIN_WATCH", ""), env("VOW_MODEL_CASSETTE", "")) {
         watch_begin(d);
-        timer_every(5000);
+        watching = true;
     }
+    timer_every(5000);
     // Escape stops what kin is doing, never kin (Vow would end the program otherwise)
     stop_events();
     // kin looks at nothing, and macOS asks for nothing, until it has a model to think about it with
@@ -99,8 +101,9 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
             let e = next_event();
             if e.kind == "call" { run_call(e.id); }
             else if e.kind == "timer" {
+                let_go_of_lost(d);
                 if not minded { minded = has_mind(); }
-                let due = if minded { watch_due(d) } else { "" };
+                let due = if minded and watching { watch_due(d) } else { "" };
                 // a model on this Mac that has given its memory back is never woken only to look round
                 let w = if due != "" and up_on(d) and json_bool(up_look(d), "asleep", false) { "" } else { due };
                 if w != "" { came_of_look(d, watch_look(d, w, watch_known(d))); }
@@ -117,6 +120,16 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
             else if e.kind == "stop" { if acting(d) { tell("{\"stopped\": true}"); } else { control_resume(); } }
             else if e.kind == "shutdown" { return; }
         }
+    }
+}
+
+// a page that will never be done (the model's service gone quiet, or the model writing in circles) is given up, and what
+// waits on it is told it did not come. A model on this
+// Mac reads the whole ask before its first word, which takes it longer
+fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
+    for j in past_hope(d, if up_on(d) { 240000 } else { 60000 }, 30000) {
+        chat_stream_stop(json_i64(job_body(d, j), "run", 0));
+        tell(job_end(d, j, false, 0, "the model went quiet, or round in circles"));
     }
 }
 
@@ -5934,7 +5947,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     // the steps that fetched it are what replays
     // the page is written by the maker, in the background; made() has it when it is back (ADR 0056)
     if k == "make" {
-        let whole = with_given(d, a, if t.image > 0 { t.image } else { held_photo(d, t.focus) });
+        let whole = with_given(d, own_app(d, t.outcome, a), if t.image > 0 { t.image } else { held_photo(d, t.focus) });
         t.jobs = list_of([start_making(d, t.outcome, t.now, whole)]);
         t.held = whole;
         return waiting_on(doing(a), k, t.jobs);
@@ -6533,6 +6546,28 @@ fn ask_maker(d: i64, chat: str) -> i64 uses Db, Model, Alloc {
 }
 
 // the maker given what to make: their words, kin's brief, the data it may read, and the app it makes over, if any
+// a make that says it changes an app they have, when what they asked for is another one, is a new app: nothing made is lost
+// under something else. Asked only when it also has a name of its own, as an app that is changed keeps its name
+fn own_app(d: i64, said: str, a: str) -> str uses Db(read), Model, Alloc {
+    let was = get_doc(d, json_i64(a, "doc", 0));
+    if json_str(was, "kind", "") != "app" { return a; }
+    let title = json_str(json_str(was, "body", "{}"), "title", "");
+    let named = json_str(a, "title", "").trim();
+    if named == "" or named.to_lower() == title.to_lower() { return a; }
+    return if another_app(said, title, named) >= ANOTHER_BAR { set_field(a, "doc", "0") } else { a };
+}
+const ANOTHER_BAR: f64 = 0.7;
+
+// the probability that what they ask for is an app of its own, not a change to the one they have
+fn another_app(said: str, had: str, named: str) -> f64 uses Model, Alloc
+  example another_app("Make a page that shows the tides this week", "Live camera", "Tides this week") > 0.7
+  example another_app("Now build me a timer for the oven", "Packing list", "Oven timer") > 0.7
+  example another_app("add a dark sky and call it Night garden", "Garden", "Night garden") < 0.7
+  example another_app("can it do the whole month instead", "Next seven days", "The month ahead") < 0.7
+{
+    return decide("Is what they ask to have made a different thing from the app they already have, on another subject or for another job? No when they change, add to or rename the one they have.", f"The app they have: {had}\nThey say: {clip(said, 1000)}\nWhat would be made: {named}");
+}
+
 // a page to make, with all that goes in it: what kin named, a photo they gave it for this, and, when it is made over, what
 // it had before. kin named the photo in its brief and never as data, so a page about it opened with nothing to show
 fn with_given(d: i64, a: str, photo: i64) -> str uses Db(read), Alloc {
@@ -6573,6 +6608,12 @@ fn made(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Alloc {
     let j = take_job(d, job);
     let page = page_of(json_str(j, "text", ""));
     let title = json_str(a, "title", "");
+    // the line failed, not the maker: the same page is asked for once more
+    if page == "" and not json_bool(j, "ok", true) and not json_bool(a, "again", false) {
+        t.held = set_field(a, "again", "true");
+        t.jobs = list_of([start_making(d, t.outcome, t.now, a)]);
+        return waiting_on(doing(a), "make", t.jobs);
+    }
     if page == "" {
         noted(t, f"make {title}: no whole page came back{if json_bool(j, "ok", true) { "" } else { f" ({clip(json_str(j, "text", ""), 200)})" }}");
         t.misses += 1;

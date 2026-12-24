@@ -48,6 +48,26 @@ const Page = (() => {
       const words = /[^\n]*(\bNaN\b|\bundefined\b|\[object Object\])[^\n]*/.exec(document.body.innerText || "");
       if (words) say(`the page shows the words "${words[0].slice(0, 80)}"`);
     };
+    // words of two different places that touch or lie over each other on one line, as no one would set them. A scene lays
+    // its words over its picture as it likes, and what is fixed or moving there is left alone
+    const crowded = () => {
+      if (document.documentElement.classList.contains("scene")) return;
+      const lines = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const place = (e) => { while (e.parentElement && getComputedStyle(e).display === "inline") e = e.parentElement; return e; };
+      for (let n; (n = walk.nextNode()) && lines.length < 400;) {
+        const words = n.data.trim(), e = n.parentElement;
+        if (!words || e.closest("script, style, svg, option, textarea") || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        const range = document.createRange(), box = place(e);
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) if (r.width > 1) lines.push({ words, box, r });
+      }
+      for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+        const a = lines[i], b = lines[j];
+        if (a.box === b.box || a.box.contains(b.box) || b.box.contains(a.box)) continue;
+        const tall = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top), gap = Math.max(a.r.left, b.r.left) - Math.min(a.r.right, b.r.right);
+        if (tall > Math.min(a.r.height, b.r.height) * .5 && gap < 2) return say(`the words "${a.words.slice(0, 30)}" and "${b.words.slice(0, 30)}" run into each other at ${innerWidth}px wide: give them room, or say less`);
+      }
+    };
     const context = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (k, o) { return context.call(this, k, /webgl/.test(k) ? { ...o, preserveDrawingBuffer: true } : o); };
     // the drawings on the page as they stand, on one small canvas
@@ -91,6 +111,7 @@ const Page = (() => {
       if (e.source !== parent || !e.data || !e.data.look) return;
       if (e.data.use) await trying();
       slips();
+      if (e.data.picture) crowded();   // it is no reason to keep the page from them: it is put right once they have it
       const out = { looked: e.data.look, wrong: [...wrong] };
       if (document.querySelector("canvas")) try {
         await frame();
@@ -162,6 +183,18 @@ const Page = (() => {
       if (k === "pointerdown" || k === "keydown") parent.postMessage({ used: true }, "*");
       if (Date.now() - last > 1000) { last = Date.now(); parent.postMessage({ here: [e.clientX || 0, e.clientY || 0] }, "*"); }
     }, { passive: true });
+  }
+
+  // a method named and never called (d.getDate for d.getDate()) turns into its own source where words or a number belong:
+  // nothing fails, and every day is the same day. No page means that, so it is told; a library in the page is not asked,
+  // as some look at a method's source to know the browser, so this comes after them
+  function called() {
+    const source = Function.prototype.toString;
+    Object.defineProperty(Function.prototype, Symbol.toPrimitive, { configurable: true, value(hint) {
+      const words = source.call(this);
+      if (/\[native code\]/.test(words) && this.name) console.error(`${this.name} is used as a value and never called: write ${this.name.replace(/^bound /, "")}()`);
+      return hint === "number" ? NaN : words;
+    } });
   }
 
   // a copy only being tried makes no sound in the room: what it plays goes nowhere, and what it says is said silently, a
@@ -576,6 +609,6 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
     return [...used.filter((n) => Libs[n]).map((n) => `(${Libs[n]})()`), ...(await theirs(named(html))).flat()].map((s) => `<script>${s}</` + "script>").join("");
   };
   const text = (f) => `(${f})();`;
-  return { probe: text(probe), hush: text(hush), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };
+  return { probe: text(probe), hush: text(hush), called: text(called), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };
 })();
 const Libs = {};

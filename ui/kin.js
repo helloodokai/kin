@@ -1854,6 +1854,8 @@ async function muse() {
   spell(guesses[which++ % guesses.length]);
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
 }
+// it feels a press too, wherever it is
+addEventListener("pointerdown", (e) => { if (!inFront()) kin.stir(e.clientX, e.clientY, 0.8); }, { passive: true });
 composing.addEventListener("input", () => {
   if (composing.value.length === 1) stir();   // a model on this Mac gets ready as they begin
   clearTimeout(musing);
@@ -1894,8 +1896,8 @@ function sayAgain(step) {
 // a held arrow moves the caret as it goes, not when the key is let go
 for (const e of ["keydown", "keyup", "click", "focus", "blur"]) composing.addEventListener(e, centre);
 document.addEventListener("selectionchange", centre);
-// each key is felt: the caret swells a little and settles
-function beat() { caretEl.animate([{ scale: 1.7, opacity: 1 }, { scale: 1, opacity: .85 }], { duration: 240, easing: "cubic-bezier(.2, .7, .2, 1)" }); }
+// each key is felt: the caret swells a little and settles, and a ripple goes from it through the flock
+function beat() { const r = caretEl.getBoundingClientRect(); kin.stir(r.left, r.top, 0.35); caretEl.animate([{ scale: 1.7, opacity: 1 }, { scale: 1, opacity: .85 }], { duration: 240, easing: "cubic-bezier(.2, .7, .2, 1)" }); }
 addEventListener("resize", () => { centre(); aside(); alongTop(); if (micPart) micPart.p.to(...micAt()); });
 // while the settings are open kin dashes into a small turning cog in the top left, out of their way, and back out to
 // open space when they close

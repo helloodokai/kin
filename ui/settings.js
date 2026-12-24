@@ -47,7 +47,7 @@ const Settings = (() => {
     reach();
     applyTheme(s.theme);
     set("s-version", s.version || "");
-    voices(s.voices || ["kin"], s.voice || "kin");
+    voices(s.voices || [{ name: "kin", from: "" }], s.voice || "kin");
     show();
     if (want.provider === "up") lookHere();
     lists = JSON.parse(await vow.models());
@@ -150,10 +150,13 @@ const Settings = (() => {
     $("s-decide-key").replaceChildren(...(k && !have[k] ? [keyRow(k, "Key", "needed; the main model makes them until then")] : []));
   }
 
-  // the voices kin speaks in, by kin's names for them; the next voice call is in the one chosen
-  function voices(names, chosen) {
-    const sel = $("s-voice");
-    sel.replaceChildren(...names.map((n) => { const o = document.createElement("option"); o.value = o.textContent = n; return o; }));
+  // the voices kin speaks in, by kin's names for them, those with an accent under where it is from; the next voice call is in the one chosen
+  function voices(all, chosen) {
+    const sel = $("s-voice"), option = ({ name }) => { const o = document.createElement("option"); o.value = o.textContent = name; return o; };
+    const accent = ([from, some]) => { const g = document.createElement("optgroup"); g.label = from; g.append(...some.map(option)); return g; };
+    const by = Map.groupBy(all, (v) => v.from), plain = by.get("") || [];
+    by.delete("");
+    sel.replaceChildren(...plain.map(option), ...[...by].map(accent));
     sel.value = chosen;
   }
   $("s-voice").addEventListener("change", (e) => { if (typeof vow !== "undefined") vow.set_voice(e.target.value); });

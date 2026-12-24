@@ -255,7 +255,7 @@ const voiceEl = document.getElementById("voice");
 // longer. A press on it and kin looks away
 const sightEl = document.getElementById("sight"), sightPic = sightEl.querySelector("img");
 Voice.onSeen((what, { still, of }) => {
-  if (still) { sightPic.src = still; sightEl.title = `kin sees ${of}. Press to stop`; }
+  if (still) { sightPic.src = still; sightEl.title = "Press to stop"; sightEl.querySelector("span").textContent = `kin sees ${of}`; }
   const looks = what !== "" && sightPic.hasAttribute("src");
   document.body.classList.toggle("seeing", looks);
   if (looks === !sightEl.disabled) return;
@@ -2049,7 +2049,7 @@ function readable() {
   // of a long answer, only what is seen: the rest is out of sight under the composer
   const foot = document.getElementById("composer").getBoundingClientRect().top;
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
-  return [...seen, ...document.querySelectorAll("#stage .media.whole img, #stage .part-name, #strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
+  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .part-name, #strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
 const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));
@@ -2490,7 +2490,7 @@ function alongTop() {
   if (!all.length) return;
   const thread = threadEl.getBoundingClientRect();
   const words = Math.max(thread.left, ...[gistEl, noteEl].filter((e) => e.textContent).map((e) => e.getBoundingClientRect().right));
-  const end = innerWidth - (document.body.classList.contains("seeing") ? 304 : document.body.classList.contains("talking") ? 144 : withApp ? 62 : 28);
+  const end = innerWidth - (document.body.classList.contains("seeing") ? 360 : document.body.classList.contains("talking") ? 144 : withApp ? 62 : 28);
   // beside the thread with their words, else under it with them, else only their flocks, beside it if they fit
   const fit = (room, each) => room >= all.length * each;
   const beside = fit(end - words - 36, ALONG.words) || (!fit(innerWidth - 56, ALONG.words) && fit(end - words - 36, ALONG.face));

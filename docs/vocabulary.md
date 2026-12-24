@@ -131,6 +131,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **look back** | asking kin to remember; it tells you in its own words, never a list |
 | **gathered** | files, pages, photos and films laid out when you ask |
 | **voice** | talking with kin out loud |
+| **what kin sees** | your camera, or the window you are in, once you ask in a call; its picture stands beside the mic until you stop it |
 | **kin's voices** | the voices it can speak in: kin, mist, moss, fern... and some with an accent: lark, clover, dune... |
 | **glance** | kin's one unasked line on opening, only when something changed |
 | **asking first / yes** | kin holding anything it would send or change until you say yes |

@@ -74,6 +74,14 @@ class Kin:
         env = {k: None for k in [*os.environ, "OPENAI_API_KEY", "GEMINI_API_KEY"] if k.endswith("_API_KEY") or k.startswith("VOW_")}
         self.home = home(**keys)
         self.doors = Doors({**env, "HOME": self.home, "OLLAMA_HOST": self.url})
+        self.instead = {}         # doors that answer as told here, asked is what they were asked
+        self.asked, real = [], self.doors.call
+        def call(door, **a):
+            if door not in self.instead: return real(door, **a)
+            self.asked.append(a)
+            got = self.instead[door]
+            return got if isinstance(got, str) else json.dumps(got)
+        self.doors.call = call
         self.logs = []
         Kin.all.append(self)
         self.page = None
@@ -111,7 +119,7 @@ class Kin:
 
     def stage(self):
         return json.loads(self.js("""const s = document.getElementById("stage"); return JSON.stringify({ text: s.textContent,
-            setup: [...s.querySelectorAll(".setup")].map((e) => ({ need: e.dataset.need, text: e.querySelector("p").textContent, under: e.classList.contains("also") && e.getBoundingClientRect().height > 10, press: e.querySelector("button").textContent })) });"""))
+            setup: [...s.querySelectorAll("[data-need]")].map((e) => ({ need: e.dataset.need, text: (e.querySelector("p") || e).textContent, under: e.classList.contains("also") && e.getBoundingClientRect().height > 10, press: (e.querySelector("button") || {}).textContent })) });"""))
 
     def press_setup(self):
         return self.js("""document.querySelector("#stage .setup button").click(); await new Promise((r) => setTimeout(r, 900));
@@ -132,12 +140,12 @@ def no_model():
     # ---- 1. no model at all ----
     kin = Kin().open()
     got = kin.said()
-    check("opened with no model, kin says what it needs", [s["need"] for s in got["setup"]] == ["assistant"] and "I'm kin" in got["text"] and "Settings, under Providers" in got["text"], got)
+    check("opened with no model, kin says what it needs", [s["need"] for s in got["setup"]] == ["assistant"] and "I'm kin" in got["text"] and "OpenAI" in got["text"] and "Get a key" in got["text"], got)
     kin.shot("1-no-model")
     for said in ("What's the weather tomorrow?", "and in Lisbon?", "ok"):
         got = kin.ask(said)
         check(f"asked “{said}”, it says so again", len(got["setup"]) == 1 and got["setup"][0]["need"] == "assistant" and not got["setup"][0]["under"], got)
-    check("its button opens the providers", kin.press_setup() == "Providers")
+    kin.js("Settings.open('providers'); await new Promise((r) => setTimeout(r, 900)); return ''")
     check("the models page has none to offer", kin.options("s-main") == [] and kin.js("return String(document.querySelector('#r-main .pick').hidden)") == "true", kin.options("s-main"))
     check("nor a voice, or an image model", kin.js("return String(document.getElementById('s-voice').hidden && document.getElementById('s-paint').hidden)") == "true")
     check("and the tabs that need something are marked", kin.js("return [...document.querySelectorAll('#settings .lacks')].map((t) => t.textContent).join()") == "Models")
@@ -310,6 +318,67 @@ def keys_saved():
     check("a key can be taken out", k.door("drop_model_key", provider="openai") and kept() == "" and not json.loads(k.door("settings"))["keys"]["openai"])
 
 
+PASTE = """const t = new DataTransfer(); t.setData("text/plain", KEY);
+    document.getElementById("compose").dispatchEvent(new ClipboardEvent("paste", { clipboardData: t, bubbles: true, cancelable: true }));"""
+
+
+def first_opening():
+    """a key pasted at the first opening: never seen, tried, whose it is told by its shape, and what kin can do said with
+    a few things to begin with"""
+    kin = Kin()
+    kin.open(); kin.said()
+    text = lambda: kin.js("return document.getElementById('stage').textContent")
+    paste = lambda key: kin.js(PASTE.replace("KEY", json.dumps(key)) + " return document.getElementById('compose').value + document.getElementById('guess').textContent")
+    answers = lambda **r: kin.instead.update(first_key=r)
+    until = lambda some, limit=12: some in kin.wait(f"return document.getElementById('stage').textContent.includes({json.dumps(some)}) ? {json.dumps(some)} : document.getElementById('stage').textContent", some, limit)
+    answers(kept=False, short="Key refused", said="Anthropic didn't take the key. Check it was copied whole.")
+    seen = paste("sk-ant-made-up-for-a-test")
+    check("a pasted key is dots from its first frame", seen == "•" * 18, seen)
+    check("whose it is is told by its shape", until("That's an Anthropic key"), text())
+    check("one refused is said, and what became of it", until("didn't take the key") and until("I haven't kept it"), text())
+    check("and it is still asking", kin.stage()["setup"][0]["need"] == "assistant")
+    kin.shot("12-refused")
+    paste("zz-0123456789-abcdefghij-0123456789")
+    check("a key with no shape kin knows: it asks whose", until("Whose key is that?"), text())
+    answers(kept=True, short="No credit", said="The key is right, but its SubQ account has no credit. Add some there.")
+    kin.js("[...document.querySelectorAll('.first .try button')].at(-1).click(); return ''")
+    check("told whose, it is tried with them", until("has no credit") and list(kin.asked[-1].values()) == ["subq", "zz-0123456789-abcdefghij-0123456789"], [text(), kin.asked])
+    del kin.instead["first_key"]
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1")   # its own service, so nothing leaves this Mac
+    kin.says[:] = [json.dumps({"action": "say", "text": "Started."})]
+    kin.js("const c = document.getElementById('compose'); c.value = 'sk-made-up-for-a-test-too'; c.dispatchEvent(new Event('input')); document.getElementById('composer').requestSubmit(); return ''")
+    check("typed and sent, a key is taken the same way, and kin is ready", until("I'm ready"), text())
+    can = json.loads(kin.js("return JSON.stringify([...document.querySelectorAll('.first .can li')].map((e) => [e.querySelector('.t').textContent, e.className.includes('no')]))"))
+    check("what it can do now is told as it is", can == [["Think", False], ["Make pictures", False], ["Talk out loud", True]] or can == [["Think", False], ["Make pictures", True], ["Talk out loud", True]], can)
+    kin.shot("13-ready")
+    check("it thinks with their model", json.loads(kin.door("settings"))["name"] == "openai:gpt-6.2-sol", kin.door("settings"))
+    check("then a few things to begin with", until("What shall we do first?") and "Start a shopping list" in text(), text())
+    kin.shot("14-to-begin")
+    check("the key was never said, or kept as words", kin.js("return String(spoken.some((s) => s.includes('sk-')))") == "false" and b"sk-made-up" not in b"".join(p.read_bytes() for p in kin.doors.dir.glob("kin.db*")))
+    kin.js("document.querySelector('.first .try button').click(); return ''")
+    check("one pressed is asked", until("Started."), text())
+
+
+def getting_this_mac():
+    """the model for this Mac: chosen, followed, and let go for a key"""
+    kin = Kin().open(); kin.said()
+    kin.instead.update(get_here=True, here={"state": "downloading", "going": "Getting my model, 3.2 of 16.1 GB"})
+    kin.js("""stage.replaceChildren(First.hello({ said: "Hello, I'm kin.", text: "I need a model to think with.", mac: "Gemma 4 26B", size: "16.1 GB" })); await new Promise((r) => setTimeout(r, 1500)); return ''""")
+    got = kin.stage()["text"]
+    check("the two ways to have a model are given", "Use this Mac" in got and "Gemma 4 26B, 16.1 GB" in got and "Use a key" in got, got)
+    kin.shot("15-two-ways")
+    kin.js("document.querySelector('.first .two button').click(); return ''")
+    kin.wait("return (document.getElementById('going') || {}).textContent || ''", "Getting my model, 3.2 of 16.1 GB")
+    check("how far it has got is in the middle", kin.js("return document.getElementById('going').textContent") == "Getting my model, 3.2 of 16.1 GB")
+    kin.shot("16-getting")
+    kin.instead["first_key"] = {"kept": True, "short": "Connected", "said": ""}
+    kin.js(PASTE.replace("KEY", '"AIza-made-up-for-a-test"') + " return ''")
+    kin.wait("return String(document.getElementById('stage').textContent.includes('Google said yes'))", "true")
+    kin.instead["here"] = {"state": "ready", "has": True}
+    kin.js("await new Promise((r) => setTimeout(r, 2500)); return ''")
+    check("a key given meanwhile is what it thinks with, and the wait ends", "live on this Mac" not in kin.stage()["text"], kin.stage())
+
+
 def no_environment_keys():
     # ---- a key in the environment is never used: the app takes them all out before kin starts ----
     at = Path(tempfile.mkdtemp(prefix="kin-sh-"))
@@ -326,6 +395,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(8) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, an_offshoot_and_an_app, keys_saved, no_environment_keys]))
+with ThreadPoolExecutor(10) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, an_offshoot_and_an_app, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

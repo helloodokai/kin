@@ -48,7 +48,7 @@ def check(what, ok, got=""):
 
 d, here, turn = fresh({"models": []})
 b = turn(event="opened")
-check("with nothing here, kin says it needs a model", b[0]["type"] == "setup" and b[0]["need"] == "assistant" and "I'm kin" in b[0]["text"], b)
+check("with nothing here, kin says it needs a model", b[0]["type"] == "setup" and b[0]["need"] == "assistant" and "I'm kin" in b[0]["said"] and b[0]["first"] and not b[0]["mac"], b)
 b, _ = whole_turn(d, {"text": "What's the weather tomorrow?", "now": "2026-12-21T09:01", "day": "Monday"})
 check("asked anything first, it says so again", b[-1]["type"] == "setup" and b[-1]["need"] == "assistant", b)
 check("and offers nothing it cannot do yet", json.loads(d.call("next", now="2026-12-21T09:01", clear=True)) == [], d.call("next", now="2026-12-21T09:01", clear=True))

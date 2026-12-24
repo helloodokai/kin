@@ -477,6 +477,42 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 .setup.also button { margin: 0 0 0 .5em; }
 .setup.also p { display: inline; }
 
+/* the first opening (ADR 0083, first.js): the flock over a few words, and the ways to give kin a model as plain words */
+.first { margin-top: 24vh; font-size: 18px; font-weight: 300; line-height: 1.55; }
+.first h1 { margin: 0; font-size: 30px; font-weight: 300; letter-spacing: -.012em; line-height: 1.25; text-wrap: balance; }
+.first .sub { margin: .5em 0 0; }
+.first h1.sub { margin: 0; }
+.first .going { font-variant-numeric: tabular-nums; min-height: 1.55em; }
+.first .w { opacity: 0; filter: blur(7px); animation: easel-form .9s cubic-bezier(.2, .7, .2, 1) calc(var(--i) * 34ms) forwards; }
+@media (prefers-reduced-motion: reduce) { .first .w { animation-duration: .01s; animation-delay: 0s; } }
+.first span.w { display: inline-block; white-space: pre-wrap; }
+.first button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.first button:focus-visible { outline: none; }
+.first button:focus-visible .t, .first button:focus-visible:not(:has(.t)) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .3em; }
+.first .t { display: block; font-size: 20px; font-weight: 400; line-height: 1.35; }
+.first .d, .first .quiet { font-size: 15px; line-height: 1.5; color: var(--soft); transition: color .3s ease; }
+.first .d { display: block; }
+.first .quiet:hover, .first button:is(:hover, :focus-visible) .d { color: var(--ink); }
+.first .foot { margin: 28px 0 0; }
+.first button.foot { display: block; margin-top: 24px; }
+.first .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 34px; }
+.first .two button { align-self: start; }
+.first .whose { display: grid; grid-template-columns: max-content 1fr max-content; gap: 12px 32px; margin-top: 28px; align-items: baseline; }
+.first .can { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.first .can svg { width: 20px; height: 20px; margin-bottom: 10px; display: block; color: var(--accent); }
+.first .can .t { font-size: 18px; }
+.first .can .no :is(.t, svg) { color: var(--soft); }
+.first .try { display: grid; gap: 10px; justify-items: start; margin-top: 26px; }
+.first .try button { font-size: 20px; color: var(--soft); transition: color .3s ease; }
+.first .try button:is(:hover, :focus-visible) { color: var(--ink); }
+@media (max-width: 720px), (max-height: 620px) {
+  .first { margin-top: 18vh; }
+  .first h1 { font-size: 25px; }
+  .first .two { gap: 28px; margin-top: 24px; }
+  .first .whose { grid-template-columns: 1fr max-content; gap: 0 20px; }
+  .first .whose .d { grid-column: 1; grid-row: auto; margin-bottom: 10px; }
+}
+
 /* an ask's way out sits quietly beside its button */
 .ask .foot { display: flex; align-items: baseline; gap: 1.6em; }
 .ask button.later { font: inherit; font-weight: 400; font-size: 14px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; }

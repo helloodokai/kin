@@ -2112,12 +2112,12 @@ pub fn get_here() -> bool uses Fs(read, "up"), Fs(write, "up"), Db, Env, Model, 
     return ok;
 }
 
-// what kin says when it has no model: it offers one for this Mac when a good one runs here, else says where to add a key
+// what kin says when it has no model: that it needs one, with the one this Mac can run when a good one runs here
 fn mind_ask(d: i64, said: str) -> str uses Clock, Fs(read, "up"), Fs(write, "up"), Model, Secret, Db(read), Alloc {
+    let lost = if latest_doc(d, "model") == "" or up_on(d) { "" } else { provider_name(model_provider(model_setting("model"))) };
     let plan = up_said("plan");
-    if up_no(plan) == "" { return up_ask(said, plan); }
-    let lack = lack_of(d, "assistant");
-    return set_field(lack_block(lack), "text", json_quote(f"{said} {lack.text}".trim()));
+    if up_no(plan) != "" { return first_ask(said, lost, "", ""); }
+    return first_ask(said, lost, up_name(json_str(plan, "choice.name", "")), gigabytes(json_i64(plan, "choice.download_bytes", 0)));
 }
 
 // whether a decision model has the key it needs; without it every quick choice would fail first, so kin's own model
@@ -2514,6 +2514,18 @@ pub fn set_model_key(provider: str, value: str) -> str uses Net, Secret, Db, Env
     db_close(d);
     if not kept and not t.refused { t = Standing { word: "", trouble: "I couldn't put that in the keychain.", refused: true, }; }
     return standing_json(kept, t);
+}
+
+// a provider's key given on the first opening: kept as any other, and what kin thinks with from now, even while the
+// model for this Mac is still on its way
+pub fn first_key(provider: str, value: str) -> str uses Net, Secret, Db, Env, Model {
+    let r = set_model_key(provider, value);
+    if json_bool(r, "kept", false) {
+        let d = open();
+        if set_model_in(d, first_model(if provider == "ollama" { "ollama-cloud" } else { provider }), "") { use_settings(d); }
+        db_close(d);
+    }
+    return r;
 }
 
 // the settings used again, as a key that came or went changes what kin can use

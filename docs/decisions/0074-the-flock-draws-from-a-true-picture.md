@@ -1,0 +1,32 @@
+# 0074: The flock draws from a true picture
+
+Date: 24 December 2026. Status: accepted.
+
+## Context
+
+Asked to show a banana, a Nike swoosh or the Spotify logo with its flock, kin did badly: the model wrote the shape as
+lines from memory, and how well that went depended on the model. Often it painted, searched, or said it could not. The
+flock can form any picture well; what was missing was a true one to form.
+
+## Decision
+
+- **Whether they want a thing drawn is one quick question**, asked beside the others before a reply (`wants_drawn`).
+- **The model only says what it is.** A drawing gets its own small prompt: the thing's plain name, its emoji if there
+  is one, a few words to stand under it. Any model is quick and sure at that. The same is an action, `draw`, for a
+  drawing in the middle of other work.
+- **kin finds the picture by that name** (figure.vow): a word in letters; an emoji, when the decision model says it is
+  the very thing (a torch is not a lighthouse); a logo or sign from the open icon sets at iconify.design; else the photo
+  at the top of its Wikipedia page, with the thing lifted out of it on this Mac (Vision, in `kin-see --lift`). A
+  person, a building or a make goes to its photo first. Where nothing stands out, the whole photo; with nothing to be
+  had, its name in letters.
+- **The flock stipples it**: some 5,600 motes, close where it is dark and along its edges.
+- **Only a name goes out, and only when they asked** to see it. A drawing kin adds by itself to an answer is still its
+  own simple one, and looks nothing up.
+- Nothing is listed in kin: no logos, no shapes, no names.
+
+## Consequences
+
+- About two seconds to the words and half a second to a second and a half more to the shape, on glm-5.3, 5.3-flash and 5.4.
+- A drawing is as good as the photo that leads its page: a gramophone comes with Edison sitting at it.
+- With no network, emoji and words still form; the rest falls back to letters.
+- A drawing's words are not held against what was done (ADR 0040): there is nothing in it to have been left undone.

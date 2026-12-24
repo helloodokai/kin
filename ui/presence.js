@@ -211,7 +211,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     return null;
   }
   // a small figure would be a blot with every mote dark in it: most of them go faint there
-  const tight = () => { const [l, t, r, b] = bounds(figure); return Math.max(r - l, b - t) < 240 && count_ > 2000; };
+  const tight = () => { const [l, t, r, b] = bounds(figure); return figure.length > 400 && Math.max(r - l, b - t) < 240 && count_ > 2000; };
   // the wing: as tall as the words, bowed like a crescent, its middle leading
   const wingOf = () => { const u = Math.sign(Math.random() - 0.5) * Math.random() ** 0.85; return [-wing.way * (80 * u * u + 80 * Math.random() ** 2), u * wing.tall / 2, gauss() * 12, 3]; };
   // a form's fields: motes lie along the foot of each, the one being filled a little fuller

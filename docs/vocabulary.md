@@ -84,6 +84,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **notice / attending** | the flock drawing your eye to something |
 | **pointing** | the flock flying to where something is |
 | **formation** | a picture the flock makes for a moment |
+| **draw** | the flock becoming one thing you asked to see: an animal, a face, a logo, a word |
 | **meeting** | the flock parting into the two things a thought is about and flying together |
 | **feeling** | how a moment feels to kin; shown, never said |
 | **temper** | how you asked the flock to move: calmer, livelier, hidden |

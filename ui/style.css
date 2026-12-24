@@ -924,6 +924,8 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 #recall .from { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--soft); text-decoration: none; }
 #recall .from:hover { color: var(--ink); }
 /* while the flock holds a formation they asked to see, the words step back */
+#stage.caption { transform: translateY(var(--under)); }
+#stage.caption .say { text-align: center; }
 #stage.behind { opacity: .08; filter: blur(2px); }
 /* a key being pasted: the field takes the room, Save stays on one line beside it */
 #s-provider .paste input, #s-decide-key .paste input, #s-keys .paste input { flex: 1; min-width: 0; }

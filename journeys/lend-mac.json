@@ -1,0 +1,87 @@
+{
+ "steps": [
+  {
+   "js": "const id = Number(await vow.put('app', JSON.stringify({ title: 'Mac desk', html: \"<!doctype html><html class=\\\"sheet\\\"><body><h2>Mac desk</h2><p id=\\\"s\\\">waiting</p><script>\\nconst out = {}; const keep = (k, v) => { out[k] = v; kin.save(out); document.getElementById(\\\"s\\\").textContent = JSON.stringify(out); };\\n(async () => {\\n  const c = document.createElement(\\\"canvas\\\"); c.width = 900; c.height = 300; const x = c.getContext(\\\"2d\\\");\\n  x.fillStyle = \\\"#fff\\\"; x.fillRect(0, 0, 900, 300); x.fillStyle = \\\"#111\\\"; x.font = \\\"64px Helvetica\\\"; x.fillText(\\\"Platform nine\\\", 80, 170);\\n  const eye = await kin.see(c), line = eye.lines[0];\\n  keep(\\\"words\\\", line.text); keep(\\\"at\\\", [line.x, line.words.length]);\\n  const pos = await new Promise((r, n) => navigator.geolocation.getCurrentPosition(r, n)); keep(\\\"where\\\", pos.coords.latitude);\\n  const day = await kin.calendar(\\\"2026-05-14\\\"); keep(\\\"event\\\", [day[0].title, new Date(day[0].start).toISOString()]);\\n  keep(\\\"person\\\", (await kin.contacts(\\\"sam\\\"))[0].emails[0]);\\n  await kin.reminders().then((r) => keep(\\\"todo\\\", r.length), (e) => keep(\\\"todo\\\", e.message));\\n})().catch((e) => keep(\\\"wrong\\\", String(e)));\\n</script></body></html>\" }))); if (!id) throw new Error('not kept');\nBlocks.show({ kind: 'html' }, await vow.read_doc(id).then(JSON.parse));\n",
+   "proves": "ADR 0061: the Mac's eye reads a picture with no question, and the person is asked where they are"
+  },
+  {
+   "wait": 8,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.words') LIKE 'Platform nine%'",
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.at[0]') BETWEEN 0.05 AND 0.12 AND json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.at[1]') = 2"
+   ],
+   "screen": [
+    "Mac desk wants to know where you are. Shall I let it?"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 3,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.where') BETWEEN 38.7 AND 38.8"
+   ],
+   "screen": [
+    "read your Calendar"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 3,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.event[0]') = 'Lunch with Sam' AND json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.event[1]') = '2026-05-14T11:30:00.000Z'"
+   ],
+   "screen": [
+    "read your Contacts"
+   ]
+  },
+  {
+   "tap_text": "Yes, let it"
+  },
+  {
+   "wait": 3,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.person') = 'sam@example.com'"
+   ],
+   "screen": [
+    "read your Reminders"
+   ]
+  },
+  {
+   "tap_text": "Not now"
+  },
+  {
+   "wait": 3,
+   "store": [
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.todo') LIKE '%did not want this page to read your Reminders%'",
+    "SELECT count(*) = 3 FROM docs WHERE kind='lent'",
+    "SELECT json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.wrong') IS NULL"
+   ]
+  },
+  {
+   "js": "const id = Number(await vow.put(\"app\", JSON.stringify({ title: \"Day\", html: `<!doctype html><html class=\"sheet\"><body><h2>Day</h2><script>kin.calendar(\"2026-05-14\").catch(() => {})</script></body></html>` })));\nBlocks.show({ kind: \"html\" }, await vow.read_doc(id).then(JSON.parse));",
+   "proves": "a question goes with the app that asked it"
+  },
+  {
+   "wait": 2,
+   "screen": [
+    "Day wants to read your Calendar"
+   ]
+  },
+  {
+   "js": "const id = Number(await vow.put(\"app\", JSON.stringify({ title: \"Quiet\", html: `<!doctype html><html class=\"sheet\"><body><h2>Quiet page</h2></body></html>` })));\nBlocks.show({ kind: \"html\" }, await vow.read_doc(id).then(JSON.parse));"
+  },
+  {
+   "wait": 2.5,
+   "not_screen": [
+    "wants to read your Calendar"
+   ],
+   "store": [
+    "SELECT count(*) = 3 FROM docs WHERE kind='lent'"
+   ]
+  }
+ ]
+}

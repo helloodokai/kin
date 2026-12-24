@@ -4,6 +4,7 @@
 // their Desktop, Documents or Downloads is read.
 //   kin-read WISH      WISH is {folder, name, words}: prints {path, files: [{name, kind, size, changed, words}], more}, for one
 //                      name {path, words}, or {problem}
+//   kin-read --file FILE   the words in a copy of a file they dropped on kin: {words}, or {problem}
 //   kin-read --icon APP   an open app's icon as pixels, for the flock to form its mark (ADR 0054)
 #import <Cocoa/Cocoa.h>
 #import <Quartz/Quartz.h>
@@ -78,6 +79,10 @@ static int icon(NSString *name) {
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc > 2 && strcmp(argv[1], "--icon") == 0) return icon(@(argv[2]));
+        if (argc > 2 && strcmp(argv[1], "--file") == 0) {
+            NSString *said = wordsIn([NSURL fileURLWithPath:@(argv[2])], WHOLE);
+            return say(said.length ? @{ @"words": said } : @{ @"problem": @"it has no words I can read" });
+        }
         NSData *given = argc > 1 ? [NSData dataWithContentsOfFile:@(argv[1])] : nil;
         NSDictionary *wish = given ? [NSJSONSerialization JSONObjectWithData:given options:0 error:nil] : nil;
         if (![wish isKindOfClass:NSDictionary.class] || ![wish[@"folder"] isKindOfClass:NSString.class]) return say(@{ @"problem": @"no folder was named" });

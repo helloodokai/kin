@@ -2136,8 +2136,27 @@ async function take(file) {
     if (file.size > 2e6) return note("That file is too big for me to read yet."), setTimeout(() => note(""), 2600);
     return takeWords(file.name, await file.text());
   }
-  note("I can take photos, messages, cards, links and text for now.");
-  setTimeout(() => note(""), 2600);
+  const no = (why) => { note(why); setTimeout(() => note(""), 2600); };
+  if (file.size > 3e7) return no("That file is too big for me to read yet.");
+  if (!/\.(pdf|rtf|docx?|odt)$/i.test(file.name)) return no("I can't read that kind of file yet.");
+  // a document: its words are lifted out of it on this Mac, and it is held as a file of words is
+  note(`Reading ${file.name}`);
+  kin.set("thinking");
+  const url = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); });
+  const words = await lifted(await vow.read_dropped(file.name, url.split(",")[1] || ""));
+  kin.set("resting");
+  if (!words) return no(`I found no words in ${file.name}.`);
+  note("");
+  return takeWords(file.name, words);
+}
+// the words of a document left for the reader, "" when it has none or none come
+async function lifted(n) {
+  for (const until = Date.now() + 30000; n && Date.now() < until;) {
+    const came = await vow.see_came(n);
+    if (came) return JSON.parse(came).words || "";
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  return "";
 }
 // words that arrive without a file (a link, a dragged passage) or a file kin can read: kept as what they are
 async function takeWords(name, text) {

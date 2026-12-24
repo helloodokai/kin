@@ -1,0 +1,44 @@
+{
+ "steps": [
+  {
+   "drop": "media/flat.docx"
+  },
+  {
+   "say": "What do I need to do, and by when?",
+   "answer": [
+    "8 Jan",
+    "29 Jan"
+   ]
+  },
+  {
+   "say": "Put those dates in my diary, and remind me two days before each payment",
+   "store": [
+    "SELECT count(*) >= 2 FROM docs WHERE kind = 'event'"
+   ]
+  },
+  {
+   "say": "Who has the keys?",
+   "answer": [
+    "Ruth"
+   ]
+  },
+  {
+   "say": "If I cancel on 20 January, what do I lose?",
+   "answer": [
+    "210"
+   ]
+  },
+  {
+   "say": "Write me a short note to the owners asking if we can arrive at noon, but don't send it",
+   "answer": [
+    "noon"
+   ]
+  },
+  {
+   "say": "What's next in my diary?",
+   "answer": [
+    "Jan"
+   ]
+  }
+ ]
+}

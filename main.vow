@@ -2778,6 +2778,7 @@ union Told {
     Promised 'the reply only says kin will do now, or is doing now, or has still to do, something they asked for (look it up, search, add, make, open), and leaves it undone; or says a part of what they asked is still to do or comes next',
     Claimed 'the reply says kin has just done, kept, set, sent, changed or removed something for them, or will remind them, and the record shows no such thing; or it hands them something to look at (here it is, here is one, these pictures) and nothing to look at comes with it',
     Restyled 'the reply says that kin itself looks different now, or is changing as it speaks: its colour, the light or mood of its room, or how its flock moves, looks or sits',
+    Elsewhere 'they asked for something new to be made, found or done, and the reply passes over it: it speaks only of an earlier matter, and never answers, asks about, does or turns down what they have just asked for',
 }
 
 // how sure the model must be that a reply is not true before kin takes it back
@@ -2809,6 +2810,10 @@ fn told(evidence: str) -> Told uses Model, Alloc
   example told(told_evidence("a jazz club at midnight, and make the flock livelier", "What kin did for them earlier, newest first:\nchanged kin's colour to #2d4a3a", "", "", "Down the lights, deep amber-brown, like brass and shadow in a smoky basement set. And the flock's picking up pace too.")) == Told.Restyled
   example told(told_evidence("what colour should I paint the hall?", "", "", "", "A warm off-white would lift it, something like oat milk.")) == Told.Fine
   example told(told_evidence("make it the colour of lavender fields, and calm the flock right down", "What kin did for them earlier, newest first:\nchanged kin's colour to #2d4a3a", "", "colour: #b9a5d6\nflock: {\"pace\": 0.4}", "Switching to a soft dusky lavender, and letting the flock settle right down.")) == Told.Restyled
+  example told(told_evidence("I want you to build something new, where we take the live camera picture and name the things in it.", "On the left edge (cues): the drum machine", "", "", "The drum machine is held on the left. The rain is on the right as a pin, so its figure stays up to date.")) == Told.Elsewhere
+  example told(told_evidence("Book lunch with Sam on Friday at 1", "On the left edge (cues): the drum machine", "", "", "Your drum machine's still on the left if you want it.")) == Told.Elsewhere
+  example told(told_evidence("Build me something that names what the camera sees", "", "", "", "Shall it speak each name aloud, or only write it on the picture?")) == Told.Fine
+  example told(told_evidence("Thanks, that's lovely", "", "", "", "Any time. The rain should clear by four, by the way.")) == Told.Fine
   example told(told_evidence("When is the dentist?", "In their diary:\ntomorrow 15:00 dentist (you remind them 60 minutes before)", "", "", "Tomorrow at 3. It's in your diary and I'll remind you before.")) == Told.Fine
 {
     let t = classify_p(Told, evidence, Told.Fine);
@@ -2966,8 +2971,9 @@ fn untrue(how: Told, did: str, restyled: bool, misses: i64) -> str uses Alloc
 {
     match how {
         Fine => { return ""; }
-        Promised => { return if misses >= 2 { "" } else { "you say what you will do, or that a part is still to come: do it now instead of saying it (a put for each thing they asked you to keep, one per step; a search, a read, the next step in their app), and speak once it is done" }; }
+        Promised => { return if misses >= 2 { "" } else { "you say what you will do, or that a part is still to come: do it now instead of saying it (a put of each thing they asked you to keep; a search, a read, the next step in their app), and speak once it is done" }; }
         Restyled => { return if restyled or misses >= 2 { "" } else { "you say you look different now, but nothing about you changed: set it with those words (colour, a #rrggbb you choose for it; flock, its pace, wide, bend or size), all they asked for" }; }
+        Elsewhere => { return if misses >= 2 { "" } else { "you spoke of something else and left what they have just asked for unanswered: do that now, by the action it takes (make, search, put...), or answer it" }; }
         Claimed => { return f"what you say is not what was done. What was done for this: {if did == "" { "nothing" } else { clip(did, 600) }}. If they asked for a change that is not there, do it first (put an event with remind for a reminder, put a list or note, pin or unpin, keep or uncue what is in mind, forget or undo with the #id, open or play it in their app with go, fill or press, show a picture by writing ![what it shows](its address) in the words or a thing of theirs with show), then say so; if it is there, say it was done, and never do it again; if they asked something else, answer that without saying you did anything"; }
     }
 }
@@ -4805,6 +4811,7 @@ fn worth_a_title(active: bool, steps: i64, turns: i64, summary: str) -> bool
 pub fn next(now: str) -> str uses Secret, Db, Model, Clock {
     if not has_mind() { return "[]"; }   // nothing kin could do yet
     let d = open();
+    trail_meant(d);
     let r = next_in(d, now);
     // an offer kin made while watching comes first, for one tap
     let offer = offer_standing(watch_state(d), clock_secs(now_local()));
@@ -5119,6 +5126,8 @@ fn new_subject(said: str, about: str, last: str) -> f64 uses Model, Alloc
   example new_subject("and tomorrow?", "the weather in Leeds", "They: What's the weather in Leeds?\nYou: 6 degrees and dry.") < 0.3
   example new_subject("thanks", "the weather in Leeds", "They: What's the weather in Leeds?\nYou: 6 degrees and dry.") < 0.5
   example new_subject("make it shorter", "a thank you note to Ruth", "They: Write a thank you to Ruth.\nYou: Dear Ruth, thank you so much for having us.") < 0.3
+  example new_subject("Who's looking after the dog?", "your week in Leeds, the dates", "They: Put those dates in my diary\nYou: All in.\nIn front of them both, handed over by them: trip.pdf\nThe week in Leeds. Monday to Friday, two trains. The dog goes to Sam's. The spare key is under the pot.") < 0.5
+  example new_subject("What's 15% of 60?", "your week in Leeds, the dates", "They: Put those dates in my diary\nYou: All in.\nIn front of them both, handed over by them: trip.pdf\nThe week in Leeds. Monday to Friday, two trains. The dog goes to Sam's. The spare key is under the pot.") > 0.7
   example new_subject("let's talk about something else", "a dinner menu for six", "They: One of them is vegetarian.\nYou: Then a mushroom risotto as the main.") > 0.7
 {
     return decide("Two people are talking. Does what one of them says now start on something else altogether, so that nothing said so far is needed to understand it or answer it? No when it asks more about the same thing, changes or corrects it, reacts to it (thanks, ok), or uses a word like it, there or that for something said so far.", f"They were talking about: {about}\nLast said:\n{last}\nNow: {said}");
@@ -5130,6 +5139,18 @@ fn last_said(t: Thread) -> str uses Alloc {
     let last = t.turns[t.turns.len - 1];
     return f"They: {clip(json_str(last, "asked", ""), 300)}\nYou: {clip(json_str(last, "said", "").replace("\n", " "), 400)}";
 }
+
+// what they handed kin that this conversation is about (a file, a message), as its words go: a question about it can
+// name nothing said so far. "" when there is none
+fn given_said(d: i64, focus: List[str]) -> str uses Db(read), Alloc {
+    var newest = "";
+    for e in focus_resolved(d, focus) {
+        let it = cue_item(d, json_str(e, "key", ""), "", GIVEN_SAID);
+        if among(it[1], "file,message") { newest = f"\nIn front of them both, handed over by them: {it[0]}\n{it[3]}"; }
+    }
+    return newest;
+}
+const GIVEN_SAID: i64 = 1500;
 
 fn just_before(t: Thread) -> str uses Alloc {
     return f"Said just before this, about something else (only in case they still mean it):\n{last_said(t)}";
@@ -5150,7 +5171,7 @@ fn keeps_up(a: Ask) -> bool {
 // back to, or a new one. The one they leave is kept whole; what is on screen stays in kin's sight
 fn keep_up(d: i64, t: Thread, said: str, now: str) -> Thread uses Db, Model, Alloc {
     if said == "" or carry_on(said) or t.active or t.unasked or t.turns.len == 0 { return t; }
-    if new_subject(said, t.gist, last_said(t)) < MOVE_BAR { return t; }
+    if new_subject(said, t.gist, f"{last_said(t)}{given_said(d, t.focus)}") < MOVE_BAR { return t; }
     put_away(d, t);
     let back = talk_returned_to(d, said, t.began, now);
     var next = load_thread(if back > 0 { json_str(get_doc(d, back), "body", "{}") } else { "{}" });
@@ -5168,7 +5189,7 @@ fn talk_returned_to(d: i64, said: str, leaving: str, now: str) -> i64 uses Db, M
         let id = if began == leaving { 0 } else { past_of(d, began) };
         if id == 0 { continue; }
         let p = load_thread(json_str(get_doc(d, id), "body", "{}"));
-        return if new_subject(said, p.gist, last_said(p)) <= RETURN_BAR { id } else { 0 };
+        return if new_subject(said, p.gist, f"{last_said(p)}{given_said(d, p.focus)}") <= RETURN_BAR { id } else { 0 };
     }
     return 0;
 }
@@ -5703,7 +5724,10 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
         if must_wait(d, t.outcome, app) { t.app = app; return waits_for(t, app); }
         take_in_hand(d, t.outcome, app);
     }
-    let b = blank_is_forgotten(fact_not_put(a));
+    // several things put at once are kept one after another, in the one step
+    let all = puts_in(a);
+    for i in 0..all.len - 1 { carry_out(d, t, fact_not_put(all[i]), false); }
+    let b = blank_is_forgotten(fact_not_put(all[all.len - 1]));
     return carry_out(d, t, if t.pin == "" and asks_what(t.outcome) { shown_not_put(b) } else { b }, false);
 }
 
@@ -5877,8 +5901,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     // the steps that fetched it are what replays
     // the page is written by the maker, in the background; made() has it when it is back (ADR 0056)
     if k == "make" {
-        t.jobs = list_of([start_making(d, t.outcome, t.now, a)]);
-        t.held = a;
+        let whole = with_given(d, a, if t.image > 0 { t.image } else { held_photo(d, t.focus) });
+        t.jobs = list_of([start_making(d, t.outcome, t.now, whole)]);
+        t.held = whole;
         return waiting_on(doing(a), k, t.jobs);
     }
     if is_block(a) and k != "ask" {
@@ -5896,9 +5921,11 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         t.active = false;
         return f"[{b}]";
     }
-    // one of the person's things is shown as itself, drawn from its shape
+    // one of the person's things is shown as itself, drawn from its shape, under the show line
     if k == "show" and thing_kind(json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "")) {
-        let b = say_block(thing_words(d, json_i64(a, "doc", 0), t.at));
+        let line = json_str(a, "text", "").trim();
+        let thing = thing_words(d, json_i64(a, "doc", 0), t.at);
+        let b = say_block(if line == "" { thing } else { f"{line}\n\n{thing}" });
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -6214,7 +6241,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     let changed = json_i64(a, "doc", 0);
     if k == "put" and changed > 0 and w.ok and on > 0 and (on == changed or json_i64(get_doc(d, changed), "of", 0) == on) {
         let kind = shown_kind(t.screen);
-        answered(d, t, if kind == "table" and on == changed { on } else { 0 }, json_str(get_doc(d, on), "body", ""));
+        answered(d, t, if kind == "table" and on == changed { on } else { 0 }, seen_in(get_doc(d, on)));
         return show_block(d, t, kind, on, "");
     }
     if t.pin != "" {
@@ -6473,11 +6500,34 @@ fn ask_maker(d: i64, chat: str) -> i64 uses Db, Model, Alloc {
 }
 
 // the maker given what to make: their words, kin's brief, the data it may read, and the app it makes over, if any
+// a page to make, with all that goes in it: what kin named, a photo they gave it for this, and, when it is made over, what
+// it had before. kin named the photo in its brief and never as data, so a page about it opened with nothing to show
+fn with_given(d: i64, a: str, photo: i64) -> str uses Db(read), Alloc {
+    var ids = ids_at(a, "data");
+    let was = get_doc(d, json_i64(a, "doc", 0));
+    if json_str(was, "kind", "") == "app" { for id in ids_at(json_str(was, "body", "{}"), "data") { if not has_id(ids, id) { ids.push(id); } } }
+    if json_str(get_doc(d, photo), "kind", "") == "photo" and not has_id(ids, photo) { ids.push(photo); }
+    return set_field(a, "data", f"[{ids_json(ids)}]");
+}
+
+example "a photo they gave goes in the page made about it, and a page made over keeps what it had" {
+    let d = store_open(":memory:");
+    let photo = put_doc(d, "photo", "/9j/4AAQ");
+    let quakes = put_doc(d, "fetched", "{}");
+    check json_raw(with_given(d, "{\"action\": \"make\", \"data\": []}", photo), "data") == f"[{photo}]";
+    let app = put_doc(d, "app", f"{{\"title\": \"Redactor\", \"html\": \"<p>\", \"data\": [{photo}, {quakes}]}}");
+    check ids_at(with_given(d, f"{{\"action\": \"make\", \"doc\": {app}}}", 0), "data").len == 2;
+    check ids_at(with_given(d, "{\"action\": \"make\"}", quakes), "data").len == 0;
+    check app_fetched_in(d, app, photo) == "data:image/jpeg;base64,/9j/4AAQ";
+    check data_lines(d, f"{{\"data\": [{photo}]}}").contains("a photo they gave");
+    db_close(d);
+}
+
 fn start_making(d: i64, said: str, now: str, a: str) -> i64 uses Db, Model, Alloc {
     var data = list(str);
     for id in ids_at(a, "data") {
         let doc = get_doc(d, id);
-        if is_data(doc) { data.push(data_line(id, json_str(doc, "body", ""))); }
+        if is_data(doc) { data.push(data_told(id, doc)); }
     }
     let was = get_doc(d, json_i64(a, "doc", 0));
     let page = if json_str(was, "kind", "") == "app" { json_str(json_str(was, "body", ""), "html", "") } else { "" };
@@ -6526,7 +6576,11 @@ fn app_fetched_in(d: i64, app: i64, id: i64) -> str uses Db(read) {
     let a = get_doc(d, app);
     let doc = get_doc(d, id);
     if json_str(a, "kind", "") != "app" or not is_data(doc) { return ""; }
-    for x in ids_at(json_str(a, "body", "{}"), "data") { if x == id { return json_str(doc, "body", ""); } }
+    for x in ids_at(json_str(a, "body", "{}"), "data") {
+        if x != id { continue; }
+        let body = json_str(doc, "body", "");
+        return if json_str(doc, "kind", "") == "photo" { f"data:{image_type(base64_decode(body))};base64,{body}" } else { body };
+    }
     return "";
 }
 
@@ -6718,6 +6772,80 @@ pub fn app_notice(app: i64, words: str) -> bool uses Db, Clock, Notify {
     return may and notify(title, clip(words, 240));
 }
 
+// something of the Mac's an app has been lent (ADR 0061), as JSON, or {"problem"}: "clipboard" its words, "location"
+// {lat, lon, meters}, "calendar" the events from one day to another (that day too), "contacts" and "reminders" theirs. The Mac asks the
+// person itself the first time
+pub fn app_reads(app: i64, what: str, from: str, to: str) -> str uses Db, Clipboard(read), Location, Calendar(read), Contacts(read), Reminders(read) {
+    let d = open();
+    let may = lent_id(d, app, what) > 0;
+    db_close(d);
+    if not may { return "{\"problem\": \"that has not been lent\"}"; }
+    if what == "clipboard" { return json_quote(clipboard_read()); }
+    if what == "location" {
+        let here = location();
+        return if here.ok { f"{{\"lat\": {here.lat}, \"lon\": {here.lon}, \"meters\": {here.meters}}}" } else { "{\"problem\": \"this Mac could not say where it is, or it is not allowed to in its settings\"}" };
+    }
+    if what == "calendar" and (not is_day(from) or not is_day(to)) { return "{\"problem\": \"days are written 2026-12-24\"}"; }
+    let got = if what == "calendar" { calendar_events(from, date_add_days(to, 1)) } else if what == "contacts" { contacts_find(from) } else if what == "reminders" { reminders(false) } else { "" };
+    return if got.trim().starts_with("[") { got } else { f"{{\"problem\": {json_quote(f"the Mac has not let me read {lent_words(what)}")}}}" };
+}
+
+fn is_day(s: str) -> bool uses Alloc
+  example is_day("2026-12-24")
+  example not is_day("tomorrow")
+{
+    return s.len == 10 and s[4..5] == "-" and s[7..8] == "-" and parse_i64(s[0..4], 0) > 0;
+}
+
+// the screen as it is now, for an app it has been lent to (a PNG, base64); ""
+pub fn app_screen(app: i64) -> str uses Db, Screen {
+    let d = open();
+    let may = lent_id(d, app, "screen") > 0;
+    db_close(d);
+    return if may { base64_encode(screen_shot("", 1440)) } else { "" };
+}
+
+// a picture (a JPEG, base64) for macOS's own eye (kin-see, by grow.sh) to read: which it is, for see_came
+pub fn see(picture: str) -> str uses Rand, Fs(read, "seeing"), Fs(write, "seeing") {
+    if picture == "" or not file_exists("seeing") { return ""; }
+    return left_to_read("jpg", picture);
+}
+
+// a document they dropped on kin (base64), for the reader (kin-read) to lift the words from, as kin cannot read a PDF
+// or a Word file itself: which it is, for see_came; "" for one it cannot read
+pub fn read_dropped(name: str, file: str) -> str uses Rand, Fs(read, "seeing"), Fs(write, "seeing") {
+    let kind = document_kind(name);
+    if kind == "" or file == "" or not file_exists("seeing") { return ""; }
+    return left_to_read(kind, file);
+}
+
+// the kinds of document the reader can lift words from, by the end of the name; "" for any other
+fn document_kind(name: str) -> str uses Alloc
+  example document_kind("Plan for Lisbon.PDF") == "pdf"
+  example document_kind("letter.docx") == "docx"
+  example document_kind("film.mov") == ""
+  example document_kind("a.pdf/../../b") == ""
+{
+    let parts = name.to_lower().split(".");
+    for kind in ["pdf", "rtf", "doc", "docx", "odt"] { if parts.len > 1 and parts[parts.len - 1] == kind { return kind; } }
+    return "";
+}
+
+fn left_to_read(kind: str, file: str) -> str uses Rand, Fs(write, "seeing") {
+    let n = uuid();
+    write_file(f"seeing/{n}.{kind}", base64_decode(file));
+    write_file(f"seeing/{n}.want", kind);   // last: grow.sh starts on this
+    return n;
+}
+
+// what came of it: what the seer saw ({lines, things, faces, people, animals, codes}), a document's {words}, or
+// {"problem"}; "" while it is still being read
+pub fn see_came(n: str) -> str uses Fs(read, "seeing") {
+    if n.contains("/") { return ""; }
+    let at = f"seeing/{n}.came";
+    return if file_exists(at) { read_file(at) } else { "" };
+}
+
 // the page as the person sees it, `wide` pixels across, for the maker to look at and for the shelf (a JPEG, base64); ""
 // where there is no picture to have
 pub fn seen_now(wide: i64) -> str uses Ui, Alloc { return base64_encode(page_picture(if wide < 320 { 320 } else if wide > 6000 { 6000 } else { wide })); }
@@ -6791,12 +6919,17 @@ pub fn later_better(job: i64) -> bool uses Db, Model {
 }
 
 // what a page may read as data: something kin fetched, looked up or had an ability find
-fn is_data(doc: str) -> bool uses Alloc { return among(json_str(doc, "kind", ""), "fetched,search,used,table"); }
+fn is_data(doc: str) -> bool uses Alloc { return among(json_str(doc, "kind", ""), "fetched,search,used,table,photo"); }
+
+// one piece of data for the maker: a photo by what to do with it, anything else by how it begins
+fn data_told(id: i64, doc: str) -> str uses Alloc {
+    return if json_str(doc, "kind", "") == "photo" { photo_line(id) } else { data_line(id, json_str(doc, "body", "")) };
+}
 
 // the data an app was made with, as the maker sees it
 fn data_lines(d: i64, app: str) -> str uses Db(read), Alloc {
     var out = list(str);
-    for id in ids_at(app, "data") { out.push(data_line(id, json_str(get_doc(d, id), "body", ""))); }
+    for id in ids_at(app, "data") { out.push(data_told(id, get_doc(d, id))); }
     return join(out, "\n\n");
 }
 
@@ -7345,6 +7478,9 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     for f in told.new { if told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE { new.push(f); } }
     // asked to forget or change something and told nothing new, the answer does it, and asks first when it should
     if new.len == 0 and json_bool(w, "change", false) { end_settling(d, id); return; }
+    var meant_by = list(str);
+    for f in new { meant_by.push(f.fact); }
+    let plain = with_meaning(said, meant_by);
     let known = facts_now(d, 1000);
     var near = list(i64);
     for b in told.bears { if near.len < NEAR_MOST and not has_id(near, b) { near.push(b); } }
@@ -7356,20 +7492,18 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     for i in 0..json_len(known, "") {
         let n = json_i64(known, f"{i}.id", 0);
         let fact = json_str(json_str(known, f"{i}.body", "{}"), "fact", "");
-        if has_id(near, n) and stale_now(said, fact) >= SURE { stale.push(n); lines.push(f"#{n} {fact}"); }
+        if has_id(near, n) and stale_now(plain, fact) >= SURE { stale.push(n); lines.push(f"#{n} {fact}"); }
     }
     // the note kin keeps with a person or place they speak of goes stale the same way
     for id in notes_named(d, said, new) {
         let line = note_line(get_doc(d, id));
-        if stale_now(said, line) >= SURE { stale.push(id); lines.push(f"#{id} {line}"); }
+        if stale_now(plain, line) >= SURE { stale.push(id); lines.push(f"#{id} {line}"); }
     }
     for f in new { learn_fact(d, f, "told", json_str(w, "on", ""), said, stale.len > 0); }
-    change_people(d, said, told.people);
+    change_people(d, plain, told.people);
     if new.len > 0 { db_exec(d, "UPDATE docs SET body = json_set(body, '$.kept', json('true')) WHERE id = CAST(? AS INTEGER)", list_of([f"{id}"])); }
     if stale.len == 0 { end_settling(d, id); return; }
-    var words = list(str);
-    for f in new { words.push(f.fact); }
-    start_settling(d, id, still_system(), still_prompt(said, words, lines), stale, false);
+    start_settling(d, id, still_system(), still_prompt(said, meant_by, lines), stale, false);
 }
 
 // their people and places with a note, that these words or facts name (at most NEAR_EACH); one the Mac keeps is left be
@@ -7695,9 +7829,18 @@ fn note_seen(d: i64, outcome: str, seen: str) uses Db {
 }
 
 // what an answer put in front of the person, as text: a shown document's body, or what was said
+// what a document is to someone who has seen it: an app by its name, never the page it is written as
+fn seen_in(doc: str) -> str uses Alloc
+  example seen_in("{\"kind\": \"app\", \"body\": \"{\\\"title\\\": \\\"VU meter\\\", \\\"html\\\": \\\"<p>\\\"}\"}") == "VU meter"
+  example seen_in("{\"kind\": \"markdown\", \"body\": \"Milk\"}") == "Milk"
+{
+    let body = json_str(doc, "body", "");
+    return if json_str(doc, "kind", "") == "app" { json_str(body, "title", "") } else { body };
+}
+
 fn seen_of(d: i64, a: str) -> str uses Db(read) {
     let k = json_str(a, "action", "");
-    if k == "show" { return json_str(get_doc(d, json_i64(a, "doc", 0)), "body", ""); }
+    if k == "show" { return seen_in(get_doc(d, json_i64(a, "doc", 0))); }
     if k == "make" { return json_str(a, "title", ""); }
     return json_str(a, "text", "");
 }
@@ -7729,11 +7872,19 @@ fn proven_recipe(d: i64, outcome: str) -> str uses Db(read) {
 // on a new request comes back to the model by itself, matched by meaning (embeddings), or by shared words when
 // no embedding can be had
 
-fn leave_trail(d: i64, t: Thread, seen: str) uses Db, Model {
+fn leave_trail(d: i64, t: Thread, seen: str) uses Db, Alloc {
     let said = clip(seen.replace("\n", " "), TRAIL_SAID);
-    let v = meant(d, f"{t.outcome}\n{t.gist}\n{said}");
-    let vec = if v.len > 0 { f", \"vec\": {vec_json(v)}" } else { "" };
-    put_doc(d, "trail", f"{{\"at\": {json_quote(t.at)}, \"gist\": {json_quote(t.gist)}, \"asked\": {json_quote(t.outcome)}, \"talk\": {json_quote(t.began)}, \"said\": {json_quote(said)}, \"words\": {json_quote(clip(seen, TRAIL_WORDS))}{vec}}}");
+    put_doc(d, "trail", f"{{\"at\": {json_quote(t.at)}, \"gist\": {json_quote(t.gist)}, \"asked\": {json_quote(t.outcome)}, \"talk\": {json_quote(t.began)}, \"said\": {json_quote(said)}, \"words\": {json_quote(clip(seen, TRAIL_WORDS))}}}");
+}
+
+// the last answer's meaning, for finding it again: worked out once it is on their screen, never while they wait for it
+// (next), or at the latest as they ask again
+fn trail_meant(d: i64) uses Db, Model {
+    let last = latest_doc(d, "trail");
+    let b = json_str(last, "body", "{}");
+    if last == "" or json_has(b, "vec") { return; }
+    let v = meant(d, f"{json_str(b, "asked", "")}\n{json_str(b, "gist", "")}\n{json_str(b, "said", "")}");
+    replace_doc(d, json_i64(last, "id", 0), set_field(b, "vec", vec_json(v)));
 }
 
 // what kin said last, in full, or ""
@@ -7882,6 +8033,7 @@ fn trail_for(d: i64, t: Thread) -> str uses Db, Model, Alloc {
     let kept = latest_doc(d, "asked_vec");
     let k = json_str(kept, "body", "{}");
     if kept != "" and json_has(k, "before") and json_str(k, "at", "") == t.at { return json_str(k, "before", ""); }
+    trail_meant(d);
     var out = list(str);
     for b in nearest_said(d, q, t.outcome, "", TRAIL_SHOWN + t.turns.len) {
         let asked = json_str(b, "asked", "");

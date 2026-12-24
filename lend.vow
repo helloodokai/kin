@@ -4,7 +4,7 @@ import "store";
 import "keys";
 
 // what an app may be lent besides a site, and how the person hears of each
-fn lent_words(what: str) -> str
+pub fn lent_words(what: str) -> str
   example lent_words("microphone") == "the microphone"
   example lent_words("api.weather.example") == "api.weather.example"
 {
@@ -12,6 +12,12 @@ fn lent_words(what: str) -> str
     if what == "camera" { return "the camera"; }
     if what == "notices" { return "notifications"; }
     if what == "model" { return "the model I think with"; }
+    if what == "clipboard" { return "what you copy"; }
+    if what == "location" { return "where you are"; }
+    if what == "screen" { return "your screen"; }
+    if what == "calendar" { return "your Calendar"; }
+    if what == "contacts" { return "your Contacts"; }
+    if what == "reminders" { return "your Reminders"; }
     return what;
 }
 

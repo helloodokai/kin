@@ -138,7 +138,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **the shelf** | where the apps kin made are kept, each a picture of itself; opens from **the nine**, the motes in the middle of the top edge |
 | **in front** | an open app: everything but your line goes behind it until you close it |
 | **shared things** | an app reading and keeping your things through kin |
-| **lend / lent** | kin letting one app use what kin can use (the microphone, the camera, a site), on your yes |
+| **lend / lent** | kin letting one app use what kin can use (the microphone, where you are, your calendar, a site), on your yes |
 | **parts** | what kin can draw: words, list, table, chart, form, map... |
 | **show line** | the one line said above something shown |
 | **map** | your places on plain, quiet tiles |
@@ -209,7 +209,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **observation** | one line of what kin noticed you doing; gone after two days |
 | **stretch** | observations that are all part of one thing you were doing |
 | **footprints** | the icon, bottom right, that opens your observations and closes them |
-| **perch** | kin's icon in the menu bar, and what drops down |
+| **perch** | kin's icon in the menu bar, and what drops down; ctrl+option+K opens it from anywhere |
 | **ask from the perch** | a quick question about the window in front of you |
 | **offer** | help kin brings without being asked |
 | **look** | kin reading the window you are in |
@@ -282,6 +282,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **grower** | the helper that compiles and runs abilities |
 | **player, printer** | the helpers that play films and make PDFs |
 | **reader** | the helper that reads your folders |
+| **seer** | the helper that tells an app what a picture shows |
 | **release** | a Kin.app published for everyone |
 
 Words only the code needs are in [vocabulary-in-code.md](vocabulary-in-code.md) alone: action as words, Firecrawl,

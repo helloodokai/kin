@@ -334,6 +334,13 @@ def main():
     # spend on no other provider: their keys are kept out of its environment
     for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "SUBQ_API_KEY", "BENCH_SUBQ"):
         os.environ.pop(k, None)
+    # a journey never reads this Mac's own calendar, people or place: made-up ones stand in (journeys/media/mac)
+    os.environ.update(VOW_CALENDAR_DIR=str(HERE / "media/mac"), VOW_REMINDERS_DIR=str(HERE / "media/mac"), VOW_CONTACTS_DIR=str(HERE / "media/mac"),
+                      VOW_LOCATION="38.7223,-9.1393,40", KIN_SEE=str(run / "kin-see"), KIN_READ=str(run / "kin-read"))
+    subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision", "-framework", "CoreImage",
+                    str(KIN / "seer.m"), "-o", str(run / "kin-see")], check=True)
+    subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Cocoa", "-framework", "Quartz", "-framework", "UniformTypeIdentifiers",
+                    str(KIN / "reader.m"), "-o", str(run / "kin-read")], check=True)
     kin = Doors(grow=True, env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": os.environ.get("JOURNEY_DECIDE", ""),
                      "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180",
                      # every model answer kept beside the report, to look into a step (never replayed)

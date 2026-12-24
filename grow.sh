@@ -8,10 +8,12 @@
 # said to abilities/NAME/answer. It also prints the documents kin leaves in print/ as PDFs, and starts and ends the
 # player (kin-film) for the film kin wants watched in film/, opens the pages kin leaves in browser/ in a tab of their
 # own, and runs up (kin-up), which keeps a model on this Mac, for what kin leaves in up/. kin itself never runs a
-# program or reads a file outside the abilities, print, film, browser, spelling, folders, up and Downloads folders.
+# program or reads a file outside the abilities, print, film, browser, spelling, folders, seeing, up and Downloads folders.
 cd "$(dirname "$0")"
 V="${VOWC:-vowc}"
-mkdir -p abilities print film update browser spelling folders making up
+mkdir -p abilities print film update browser spelling folders making seeing up
+rm -f seeing/*   # what was asked before kin last closed waits for nobody
+"${KIN_SEE:-kin-see}" --ready > /dev/null 2>&1 &
 # whether up is here to ask (ADR 0057)
 rm -f up/here; [ -x "${KIN_UP:-}" ] && : > up/here
 # their Chrome profiles, for the page to be opened in the right one (ADR 0048): only each one's folder, name and account.
@@ -104,6 +106,21 @@ while :; do
     cp folders/wish folders/asked
     { "${KIN_READ:-kin-read}" folders/asked > folders/came.part 2>/dev/null; cmp -s folders/wish folders/asked && mv folders/came.part folders/came; rm -f folders/came.part folders/asked; } &
   fi
+  # a picture an app of kin's asked about (ADR 0061), read by kin-see, or a document dropped on kin, read by kin-read, both
+  # beside kin in Kin.app: seeing/N.KIND, and seeing/N.want says the kind. Each on its own; the file goes once it is read,
+  # and what came of it a minute after
+  for w in seeing/*.want; do
+    [ -f "$w" ] || continue
+    n="${w%.want}"
+    kind=$(cat "$w")
+    rm -f "$w"
+    {
+      case "$kind" in jpg) "${KIN_SEE:-kin-see}" "$n.jpg" ;; *) "${KIN_READ:-kin-read}" --file "$n.$kind" ;; esac > "$n.part" 2>/dev/null \
+        || echo '{"problem":"That is not one I can read"}' > "$n.part"
+      rm -f "$n.$kind"; mv "$n.part" "$n.came"
+      find seeing -name '*.came' -mmin +1 -exec rm -f {} +
+    } &
+  done
   # an open app's icon, for the flock to form its mark: folders/icon names the app, read by kin-read
   if [ -f folders/icon-want ]; then
     rm -f folders/icon-want

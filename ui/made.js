@@ -10,11 +10,11 @@ const Made = (() => {
   let say = () => {}, hear = async () => {}, formed = () => {}, mine = 0, making = 0;
 
   // a question an app brings: whether kin may get what it needs, or let it use something. true on a yes
-  function allow({ title, submit }) {
+  function allow({ title, submit, gone = () => false }) {
     return new Promise((resolve) => {
       const form = Blocks.ask({ title, submit, fields: [] }, () => done(true));
-      const gone = setInterval(() => { if (!form.isConnected) done(false); }, 400);
-      const done = (yes) => { clearInterval(gone); document.removeEventListener("kin:later", no, true); form.remove(); document.body.classList.remove("asking"); resolve(yes); };
+      const look = setInterval(() => { if (!form.isConnected || gone()) done(false); }, 100);
+      const done = (yes) => { clearInterval(look); document.removeEventListener("kin:later", no, true); form.remove(); document.body.classList.remove("asking"); resolve(yes); };
       const no = (e) => { e.stopImmediatePropagation(); done(false); };
       document.addEventListener("kin:later", no, true);
       document.getElementById("stage").replaceChildren(form);
@@ -193,6 +193,7 @@ const Made = (() => {
   };
   function leave(one) {
     if (!one) return;
+    Lend.closed(one.id);
     one.host.classList.add("going");
     setTimeout(() => one.host.remove(), 900);
   }
@@ -210,7 +211,6 @@ const Made = (() => {
   function close() {
     if (!front) return false;
     leave(front);
-    Lend.closed(front.id);
     front = null;
     say("");
     shape();

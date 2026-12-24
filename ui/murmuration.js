@@ -44,8 +44,10 @@ uniform float uDt, uT, uR, uSpeed, uWith, uApart, uKeep, uRoam, uFlat, uMist, uP
 uniform vec3 uHome; uniform vec3 uWide; uniform vec4 uHawk;
 const int TRAIL = 32;
 uniform vec3 uTrail[TRAIL], uSide[TRAIL]; uniform float uFollow, uBroad, uThin;   // where the leader has flown (from home), and which way the sheet lay there
+uniform vec3 uGoes[TRAIL]; uniform float uFly;                // going somewhere: how fast each part of that flight was, and how much it is flying
 uniform vec4 uWave[6];                                    // a stir passing through: where from, how long ago, how strong
 uniform float uHold, uFirm; uniform mat3 uTurn; uniform vec3 uShape; uniform vec4 uVoice;   // the shape it is drawn to
+uniform vec4 uHand; uniform float uReach;                 // their hand by it: where, how much it is drawn to it (or from it), how much it goes round it; how far off it feels it
 uniform float uRound, uOpen; uniform vec4 uBox;                  // flowing round the edge of a box: how much; its middle and half its size
 uniform float uSeam, uSeamOf; uniform vec4 uEdge; uniform vec3 uReads;   // the seam: how much, who is there, x side level tall; reads points light
 uniform vec4 uWalls; uniform float uWall;
@@ -80,7 +82,12 @@ void main() {
   float go;
   // a new home is a place they flow to, the nearest first
   vec3 way = uHome - uMid; float far = smoothstep(.6, 2., length(way.xy) / uR);
-  a += way * far * uPull * (.65 + .7 * (1. - s));
+  a += way * far * uPull * (.65 + .7 * (1. - s)) * (1. - uFly);
+  // on its way somewhere each follows the flight where it lies along it, at the pace it was flown, still among its neighbours
+  vec3 pace1 = mix(uGoes[k1], uGoes[k1 + 1], m1); float w1 = 6.5 + 3.5 * aSeed.y;
+  a = mix(a, a * .4 + w1 * w1 * (want1 - p) + 2. * w1 * (pace1 - v), uFly);
+  // a hand near it: they come to it, part before it or wheel about it, as kin's mood is
+  if (uReach > 0.) { vec2 d = p.xy - uHand.xy; float l = length(d) / uReach; d /= max(length(d), uR * .25); a.xy += uR * exp(-l * l) * (vec2(-d.y, d.x) * uHand.w - d * uHand.z); }
   // a stir passes through the flock from where it began: they swerve as it reaches them, and settle after
   float hit = 0.; vec3 kick = vec3(0.);
   for (int i = 0; i < 6; i++) if (uWave[i].w != 0.) {
@@ -125,7 +132,7 @@ void main() {
   // the window's edges: they turn away before them, none ever leaves
   a.x += uWall * (max(0., uWalls.x - p.x) - max(0., p.x - uWalls.z)); a.y += uWall * (max(0., uWalls.y - p.y) - max(0., p.y - uWalls.w));
   v += a * uDt;
-  float top = uSpeed * 3.2 + uR * (1. + 30. * uQuick) + 1400. * hold; go = length(v); if (go > top) v *= top / go;
+  float top = uSpeed * 3.2 + uR * (1. + 30. * uQuick) + 1400. * hold + 2600. * uFly; go = length(v); if (go > top) v *= top / go;
   p += v * uDt;
   float here = s < uLent ? 0. : 1.;
   oPos = vec4(p, aPos.w + (here - aPos.w) * (1. - exp(-uDt * 4.)));

@@ -268,7 +268,7 @@ async function present(blocks, asked = "", pictures = []) {
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation || b.thing);
-  drewSubject = !!(drawn || timed);
+  drewSubject = !!(drawn || timed) || blocks.some((b) => b.point || b.mark || b.gesture);   // one thing at a time
   // with hardly any words to it, it is the answer, and takes the middle before they form
   const alone = drawn && drawn.held && !nodes.some((n) => n.textContent.length > ITS_WORDS);
   // the answer arrives as a voice: the cloud streams toward a line, and the words are forming already as it does
@@ -869,6 +869,8 @@ setInterval(() => {
   for (const el of pinsEl.querySelectorAll(".pin[data-until]:not([data-until=''])")) {
     const over = Date.now() - new Date(el.dataset.until);
     el.querySelector(".v").textContent = over >= 0 ? "done" : left(el.dataset.until);
+    const seconds = Math.round(-over / 1000);
+    if (seconds > 0 && seconds <= COUNTS_FROM) count(seconds);
     // the moment a timer ends the flock goes to it, so a glance at the screen shows it is up
     if (over >= 0 && !el.classList.contains("done")) notice(el, 4200);
     el.classList.toggle("done", over >= 0);
@@ -1502,6 +1504,8 @@ async function draw(b) {
   if (b.type === "gathered") return Blocks.gathered(b, pickUp);
   if (b.flock) flockTo(b.flock);
   if (b.point) setTimeout(() => pointTo(b.point, !!b.open), 900);
+  else if (b.mark) setTimeout(() => underline(b.mark), 1300);
+  else if (b.gesture) setTimeout(() => gesture(b.gesture), 700);
   if (b.swatches && b.swatches.length) { const said = Blocks.say(b); said.append(swatchesOf(b.swatches)); return said; }
   return Blocks.say(b);
 }
@@ -1623,6 +1627,19 @@ const FEELS = {
   tender: { pace: 0.7, bend: 0.9, wide: 1.15, hue: "rgb(222 130 150)", amt: 3 },
   concerned: { pace: 0.8, bend: 0.75, wide: 0.85, hue: "rgb(130 120 170)", amt: 2 },
 };
+// how it takes their hand near it is kin's mood, shown and never said: curious comes to look, playful slips aside and wheels
+// round, warm settles by it, concerned keeps a little back, focused hardly lifts its head
+const HAND = {
+  calm: { draws: -1.4, turns: 0.4, reach: 0.9, lasts: 700 },
+  warm: { draws: 3.2, turns: 0, reach: 2.4, lasts: 2600 },
+  bright: { draws: 1.6, turns: 3, reach: 1.8, lasts: 1200 },
+  playful: { draws: -7, turns: 7, reach: 1.5, lasts: 900 },
+  curious: { draws: 5, turns: 0.8, reach: 3.2, lasts: 2200 },
+  focused: { draws: -0.8, turns: 0, reach: 0.6, lasts: 400 },
+  tender: { draws: 2.4, turns: 0.5, reach: 2, lasts: 3000 },
+  concerned: { draws: -4.5, turns: 0, reach: 2.4, lasts: 1500 },
+};
+let mood = "calm";
 let grown = 0, felt = null, drewSubject = false;
 // how kin's face shows each feeling, when it changes
 const FACE = { calm: "calm", warm: "happy", bright: "happy", playful: "playful", curious: "curious", focused: "focused", tender: "calm", concerned: "concerned" };
@@ -1634,6 +1651,7 @@ async function feelNow() {
   if (felt !== null && f.now && f.now !== felt && FACE[f.now] && !drewSubject) { const [x, y] = kin.at(); formation(Formations.face(FACE[f.now], x, y), 2400); }
   felt = f.now || felt || "";
   const word = f.now || f.often, m = FEELS[word] || FEELS.calm;
+  mood = FEELS[word] ? word : "calm";
   const root = document.documentElement.style;
   root.setProperty("--mood", m.hue);
   root.setProperty("--mood-amt", `${f.now ? m.amt : m.amt / 2}%`);
@@ -1916,6 +1934,7 @@ async function muse() {
   spell(guesses[which++ % guesses.length]);
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
 }
+addEventListener("pointermove", (e) => { if (!inFront() && !document.body.classList.contains("busy")) kin.hand(e.clientX, e.clientY, HAND[mood]); }, { passive: true });
 // it feels a press too, wherever it is
 addEventListener("pointerdown", (e) => { if (!inFront()) kin.stir(e.clientX, e.clientY, 0.8); }, { passive: true });
 composing.addEventListener("input", () => {
@@ -2021,10 +2040,11 @@ function aside(drift = false) {
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
-  if (inFront()) return kin.to(innerWidth * 0.74, innerHeight - 46);   // in the strip an app leaves free, off what it shows
+  // in the strip an app leaves free, halfway between their line and the window's edge, so off both
+  if (inFront()) return kin.to((innerWidth + document.getElementById("composer").getBoundingClientRect().right) / 2, innerHeight - 46);
   const rects = readable();
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
-  if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
+  if (HAND[mood].draws < 0 && performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [nx, ny] = kin.at(), m = 60;
   // the largest it can be and still have a place, all of it off the words; as the window's edge holds it in, its middle
@@ -2318,12 +2338,23 @@ async function takeWords(name, text) {
   const got = JSON.parse(await vow.take(name, text));
   return hold(got.id, got.label, Blocks.el("span", "doc", ""));
 }
-// something held over the window stirs the point, as if it leans in
-document.addEventListener("dragover", (ev) => { ev.preventDefault(); document.body.classList.add("dragging"); kin.set("stirring"); });
-document.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) { document.body.classList.remove("dragging"); kin.set("resting"); } });
-document.addEventListener("drop", (ev) => {
+// something held over the window: the flock comes to it and opens round it, goes with it, and closes on it as it is let go
+const HANDS = 76;
+function reaches(ev) {
+  document.body.classList.add("dragging");
+  kin.form(null); kin.tend(null); kin.set("stirring");
+  kin.attend({ left: ev.clientX - HANDS, top: ev.clientY - HANDS, width: 2 * HANDS, height: 2 * HANDS, open: true });
+}
+function handsClose(took) {
   document.body.classList.remove("dragging");
-  kin.set("resting");
+  kin.set("resting"); kin.attend(null);
+  if (took) kin.beat(0.6);
+  setTimeout(aside, took ? 700 : 0);
+}
+document.addEventListener("dragover", (ev) => { ev.preventDefault(); reaches(ev); });
+document.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) handsClose(false); });
+document.addEventListener("drop", (ev) => {
+  handsClose(true);
   // words dropped into the composer itself are typing, not something handed over
   if (ev.target === composing && ev.dataTransfer && !ev.dataTransfer.files.length) return;
   ev.preventDefault();
@@ -2567,47 +2598,65 @@ async function home(id) {
 // meanwhile, so nothing waits on it
 const OFFERED = 7000, ITS_WORDS = 140;
 async function showHeld(drawn, place = null) {
-  const { held: asked } = drawn, svg = await drawnFrom(drawn);
-  if (!svg || (!place && !asked)) return aside();
+  const { held: asked } = drawn, { what, print } = await drawnFrom(drawn);
+  if (!what || (!place && !asked)) return aside();
   const across = place ? Math.min(place.room, asked ? 520 : 320) : Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.6, 520));
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
   stage.classList.toggle("behind", !place);
-  kin.form(await Formations.picture(svg, place ? place.x : innerWidth / 2, place ? place.y : innerHeight / 2, across));
+  kin.form(await Formations.picture(what, place ? place.x : innerWidth / 2, place ? place.y : innerHeight / 2, across, print));
   await (asked ? lookedOver() : Promise.race([lookedOver(), wait(OFFERED)]));
   kin.form(null);
   stage.classList.remove("behind");
   aside();
 }
-// what a formation is drawn from (ADR 0074): as it was given, or, for a thing given by name, what kin finds of it: ready at
-// once (its emoji, its mark), else its photo with the thing itself lifted off its background. When nothing can be had it is
-// the name, in letters, so there is always something there
+// what a formation is drawn from (ADR 0074), as {what, print}: as it was given, or, for a thing given by name, what kin
+// finds of it: ready at once (its emoji, its mark), else its photo with the thing itself lifted off its background; a
+// scene no photo shows is made as a print (ADR 0075). When nothing can be had it is the name, in letters, so there is
+// always something there
 let drawing = 0;
-async function drawnFrom({ formation: given, thing }) {
+async function drawnFrom({ formation: given, thing, scene }) {
+  if (scene) {
+    const what = await sketched(scene);
+    if (what) return { what, print: true };
+    if (thing) note(`Only the ${thing}: the rest could not be drawn just now`);
+  }
   const own = /^photo:/.test(given || "");
-  if (!own && (!thing || !/^\p{Extended_Pictographic}|^$/u.test(given || ""))) return given;
+  if (!own && (!thing || !/^\p{Extended_Pictographic}|^$/u.test(given || ""))) return { what: given };
   const { draw, photos } = own ? { draw: "", photos: [given] } : JSON.parse(await vow.picture_of(thing, given || "").catch(() => "") || "{}");
-  if (draw && !(photos || []).length) return draw;
+  if (draw && !(photos || []).length) return { what: draw };
   let whole = "";
   for (const at of photos || []) {
     const src = await Blocks.source(at).catch(() => "");
     whole = whole || src;
     const it = src && await vow.lift(src.slice(src.indexOf(",") + 1)).then(came).catch(() => null);
-    if (it && it.picture) return it.picture;
+    if (it && it.picture) return { what: it.picture };
   }
   // nothing stands out from it (a canyon, a view): its simple picture, else the whole of the photo
-  return draw || whole || (thing ? `"${thing}"` : "");
+  if (draw || whole || !thing) return { what: draw || whole };
+  const made = await sketched(thing);
+  return made ? { what: made, print: true } : { what: `"${thing}"` };
 }
+// a print made for the flock by an image model, "" when none can be. It takes a few seconds, so the flock is seen drawing
+async function sketched(scene) {
+  const turn = drawing, job = await vow.sketch(scene).catch(() => 0);
+  if (!job) return "";
+  signals("brush");
+  await hear([job], () => {}, () => turn !== drawing, SKETCH_LIMIT);
+  if (turn === drawing) signals("");
+  return vow.sketched(job).catch(() => "");
+}
+const SKETCH_LIMIT = 40000;
 // a picture that is the answer: it takes the middle, and its few words stand under it as its caption, the two centred
 // together in the room there is. They glide back to their own place as it lets go
 const CEILING = 64, UNDER = 34;
 async function showAlone(drawn) {
   letDrawingGo();
-  const turn = drawing, what = await drawnFrom(drawn);
+  const turn = drawing, { what, print } = await drawnFrom(drawn);
   if (turn !== drawing || document.body.classList.contains("busy")) return;   // they asked something else while it was found
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
   const words = stage.getBoundingClientRect(), foot = document.getElementById("composer").getBoundingClientRect().top - 40;
   const room = foot - CEILING - UNDER - words.height;
-  const dots = await Formations.picture(what, 0, 0, Math.max(160, Math.min(innerWidth * 0.6, room, 560)));
+  const dots = await Formations.picture(what, 0, 0, Math.max(160, Math.min(innerWidth * 0.6, room, 560)), print);
   if (!dots.length) return aside();
   let high = 0;
   for (const [, y] of dots) high = Math.max(high, Math.abs(y));
@@ -2806,28 +2855,26 @@ function moving(doing) {
   return "thinking";
 }
 
-// a form kin asks with: the flock parts into faint lines under its fields, fuller under the one being filled, and
-// gathers again when the form goes, kin starts working, or something else needs showing
+// a form kin asks with: the flock lies in lines under what is left to fill, fullest under the one being filled, and goes to
+// the button once nothing is. It gathers again when the form goes, kin starts working, or something else needs showing
 function tendForm() {
   const form = stage.querySelector("form.ask");
   const quiet = !form || settingsOpen() || kin.attending() || document.body.classList.contains("busy");
   const all = quiet ? [] : [...form.querySelectorAll("label")].map((l) => l.lastElementChild).filter(Boolean);
   const seen = all.map((c) => [c, c.getBoundingClientRect()]).filter(([, r]) => r.width && r.bottom > 0 && r.top < innerHeight);
   if (!seen.length) {
-    if (kin.tending()) { kin.tend(null); aside(); }
+    if (kin.tending() && !underlined) { kin.tend(null); aside(); }
     return;
   }
-  const at = document.activeElement;
-  if (!pointed.has(form)) {
-    pointed.add(form);
-    const r = seen[0][1];
-    if (!form.contains(at)) return formation(Formations.arrow(r.left - 10, r.top + r.height / 2, [r.left - 200, r.top + r.height / 2 - 40]), 2200);
-  }
   if (kin.forming()) return;
-  kin.tend(seen.map(([, r]) => r), seen.findIndex(([c]) => c === at || c.contains(at)));
+  // what is left to do: the one being filled, those still empty, and once none is, the button that sends it
+  const at = document.activeElement, on = ([c]) => c === at || c.contains(at), empty = ([c]) => c.value === "";
+  const left = seen.filter((s) => on(s) || empty(s)), done = !seen.some(empty);
+  const send = form.querySelector("button:not([type])");
+  const lines = done && send ? [[send, send.getBoundingClientRect()]] : left;
+  if (lines.length) kin.tend(lines.map(([, r]) => r), lines.findIndex(on));
 }
-// the forms kin has already pointed to
-const pointed = new WeakSet();
+stage.addEventListener("input", tendForm);
 stage.addEventListener("focusin", tendForm);
 addEventListener("settings", tendForm);
 stage.addEventListener("focusout", () => setTimeout(tendForm, 0));
@@ -2848,12 +2895,72 @@ function beside(el) {
 // a formation (dots from formations.js) formed for a moment, when kin is free to: never while it works, attends,
 // tends a form or is the cog
 let forming = 0;
-function formation(points, ms) {
+function formation(points, ms, sway = null) {
   if (!points || !points.length || document.body.classList.contains("busy") || kin.attending() || kin.forming() || settingsOpen()) return;
   clearTimeout(forming);
   kin.tend(null);
-  kin.form(points);
+  kin.form(points, null, sway);
   forming = setTimeout(() => { kin.form(null); aside(); tendForm(); }, ms);
+}
+
+// body language: a face that nods for a yes, shakes for a no, hops at good news or tips when kin cannot tell. It forms, moves
+// and goes, in the open beside the words
+const GESTURE_FORMS = 1500, GESTURE_MS = 1500;
+const GESTURES = {
+  nod: { face: "happy", sway: (u) => [0, 20 * Math.sin(u * 4 * Math.PI), 0] },
+  shake: { face: "concerned", sway: (u) => [24 * Math.sin(u * 5 * Math.PI), 0, 0] },
+  hop: { face: "happy", sway: (u) => [0, -46 * Math.abs(Math.sin(u * 3 * Math.PI)) * (1 - 0.5 * u), 0.12 * Math.sin(u * 6 * Math.PI)] },
+  tip: { face: "curious", sway: (u) => [0, 0, 0.36 * Math.sin(u * Math.PI)] },
+};
+function gesture(kind) {
+  const g = GESTURES[kind], place = g && openPlace();
+  if (!place) return;
+  const from = performance.now() + GESTURE_FORMS;
+  formation(Formations.face(g.face, place.x, place.y), GESTURE_FORMS + GESTURE_MS + 500, (now) => { const u = (now - from) / GESTURE_MS; return u > 0 && u < 1 ? g.sway(u) : [0, 0, 0]; });
+}
+
+// the words of an answer that settle it: the flock lies under them a while, as a pen would, then lifts off
+const UNDERLINES_MS = 6500;
+let underlined = 0;
+function underline(said) {
+  const r = linesOf(said);
+  if (!r || document.body.classList.contains("busy") || kin.attending() || kin.forming() || settingsOpen() || stage.querySelector("form.ask")) return;
+  clearTimeout(underlined);
+  kin.tend(r);
+  underlined = setTimeout(liftOff, UNDERLINES_MS);
+}
+function liftOff() {
+  if (!underlined) return;
+  clearTimeout(underlined); underlined = 0;
+  if (kin.tending()) { kin.tend(null); aside(); }
+}
+document.querySelector("main").addEventListener("scroll", liftOff, { passive: true });
+// where some words of the answer are, a box for each line they run over; null when they are not in it, or not in view
+function linesOf(said) {
+  const walk = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT), want = said.trim().toLowerCase();
+  for (let n = walk.nextNode(); want && n; n = walk.nextNode()) {
+    const i = n.data.toLowerCase().indexOf(want);
+    if (i < 0) continue;
+    const range = document.createRange(); range.setStart(n, i); range.setEnd(n, i + want.length);
+    const seen = [...range.getClientRects()].filter((r) => r.width > 4 && r.top > 0 && r.bottom < innerHeight - 90);
+    // text sits high in its line's box, so the flock lies just under the letters
+    return seen.length ? seen.map((r) => ({ left: r.left, top: r.top, width: r.width, height: r.height - 3 })) : null;
+  }
+  return null;
+}
+
+// the last seconds of a timer, counted by the flock in the open; the pin says the rest
+const COUNTS_FROM = 10;
+let counting = 0;
+async function count(seconds) {
+  if (document.body.classList.contains("busy") || document.body.classList.contains("asking") || kin.attending() || settingsOpen() || inFront() || kin.leaning()) return;
+  const place = stage.childElementCount ? openPlace() : { x: innerWidth / 2, y: innerHeight * 0.42 };
+  if (!place) return;
+  const dots = await Formations.picture(`"${seconds}"`, place.x, place.y, seconds > 9 ? 230 : 170);
+  if (kin.forming() && !counting) return;   // it is showing something else
+  clearTimeout(counting);
+  kin.tend(null); kin.form(dots);
+  counting = setTimeout(() => { counting = 0; kin.form(null); aside(); }, 1250);
 }
 
 // the ways to keep an answer, told by the flock too: it turns in the open beside them once they are in view, settles into making

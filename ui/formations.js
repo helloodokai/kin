@@ -150,13 +150,6 @@ const Formations = (() => {
     return out;
   }
 
-  // dots along a curve given as a function of 0..1, about GAP apart
-  function along(curve, length) {
-    const n = Math.max(2, Math.round(length / GAP)), out = [];
-    for (let i = 0; i <= n; i++) out.push(curve(i / n));
-    return out;
-  }
-
   // how each face holds its eyes and mouth: the mouth's curve (positive smiles), how wide it is, whether it is
   // round, and the eyes
   const FACES = {
@@ -172,10 +165,10 @@ const Formations = (() => {
   // ---- a picture, each mote in its own place ----
   // A picture of a thing (its emoji, a brand's own mark, a drawing) as the flock makes it: stippled, as an engraver would.
   // Motes stand close where it is dark, thin where it is light, and closest along its edges, so it reads at a glance and
-  // still has its form. On a dark paper the motes are the light, so it is the other way about. `across` pixels at its
+  // still has its form. print: the picture is black ink on white, so only its ink is drawn, on any paper. On a dark paper the motes are the light, so it is the other way about. `across` pixels at its
   // longer side, centred on (cx, cy); [] when there is nothing to draw
   const SIDE = 400, GRID = 168, MOTES = 5600;
-  async function picture(what, cx, cy, across) {
+  async function picture(what, cx, cy, across, print = false) {
     const from = document.createElement("canvas"); from.width = from.height = SIDE;
     const x = from.getContext("2d", { willReadFrequently: true });
     if (what.startsWith("data:image")) {
@@ -184,6 +177,14 @@ const Formations = (() => {
       const s = SIDE / Math.max(img.naturalWidth, img.naturalHeight), a = img.naturalWidth * s, b = img.naturalHeight * s;
       x.imageSmoothingQuality = "high";
       x.drawImage(img, (SIDE - a) / 2, (SIDE - b) / 2, a, b);
+      if (print) {
+        const d = x.getImageData(0, 0, SIDE, SIDE);
+        for (let i = 0; i < d.data.length; i += 4) {
+          const ink = 255 * Math.min(1, Math.max(0, (150 - (d.data[i] + d.data[i + 1] + d.data[i + 2]) / 3) / 70));
+          d.data[i] = d.data[i + 1] = d.data[i + 2] = 0; d.data[i + 3] = Math.min(d.data[i + 3], ink);
+        }
+        x.putImageData(d, 0, 0);
+      }
     } else if (/^\s*<svg/.test(what)) {
       const f = fit(what), img = new Image();
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent((f.includes("xmlns=") ? f : f.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"')).replace(/currentColor/gi, "#000").replace("<svg", `<svg width="${SIDE}" height="${SIDE}"`));
@@ -229,7 +230,7 @@ const Formations = (() => {
     const ink = getComputedStyle(document.body).color.match(/[\d.]+/g).map(Number), dark = ink[0] + ink[1] + ink[2] > 384;
     const at = (a, u, v) => u < 0 || v < 0 || u >= w || v >= h ? 0 : a[v * w + u];
     // a photo is shaded as an engraver would: each part against what is around it, so a face in shade is still a face
-    const photo = what.startsWith("data:image"), local = new Float32Array(w * h);
+    const photo = !print && what.startsWith("data:image"), local = new Float32Array(w * h);
     if (photo) {
       const span = Math.max(0.12, hi - lo), r = Math.round(GRID / 9), sumL = new Float64Array((w + 1) * (h + 1)), sumC = new Float64Array((w + 1) * (h + 1)), sumQ = new Float64Array((w + 1) * (h + 1));
       for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
@@ -301,19 +302,6 @@ const Formations = (() => {
     // each stroke has motes for its length, so the whole face is of one weight
     const all = strokes.reduce((n, s) => n + s[2], 0);
     return strokes.flatMap(([curve, thick, long]) => stroke(curve, thick, Math.round(FACE_MOTES * long / all)));
-  }
-
-  // a soft arrow of dots toward (x, y), from the side `from` ([x, y]) is on, stopping short of it: a short shaft and
-  // an open head
-  function arrow(x, y, from, length = 70) {
-    const dx = x - from[0], dy = y - from[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-    const tipX = x - ux * 18, tipY = y - uy * 18, head = 22;
-    const out = along((u) => [tipX - ux * length * u, tipY - uy * length * u], length);
-    for (const s of [-1, 1]) {
-      const a = Math.atan2(uy, ux) + Math.PI + s * 0.6;
-      out.push(...along((u) => [tipX + Math.cos(a) * head * u, tipY + Math.sin(a) * head * u], head));
-    }
-    return out;
   }
 
   // the signal: a picture of what kin is doing that the whole flock becomes, as a solid shape and never an outline. Each
@@ -408,5 +396,5 @@ const Formations = (() => {
     });
   }
 
-  return { fit, matrix, picture, mark, face, arrow, ring, pair, signal, signalMark, bigMark, FACES };
+  return { fit, matrix, picture, mark, face, ring, pair, signal, signalMark, bigMark, FACES };
 })();

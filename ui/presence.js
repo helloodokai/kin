@@ -101,6 +101,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let want = WAYS.resting, wantName = "resting", sizeNow = 1, sizeWant = 1, lent = 0, alive = true;
   let ring = null;             // attending: the box it flows round
   let fields = null, filling = -1;   // tending a form: its fields' boxes, and the one being filled (-1 for none)
+  let sways = null;                  // how a formation moves as a whole: a nod, a shake (now => [across, down, turned])
   let figure = null, inTime = null;  // a formation: its dots in window pixels, and how open it stands as it keeps time
   let signal = null, finished = 0;   // the signal: the picture of what kin is doing, and how many steps are done
   let wing = null;             // a sweep: the wing it carries an answer away on
@@ -199,10 +200,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let shown = "", points = null;
   function shaped(now, t, sway) {
     const turn = (s, a = 0, y = 0) => { const c = Math.cos(a) * s, n = Math.sin(a) * s, cy = Math.cos(y), sy = Math.sin(y); return [c * cy, n * cy, -sy * s, -n, c, 0, c * sy, n * sy, s * cy]; };
-    const home = [homeX, homeY, 0], S = sizeNow;
+    const home = [here[0], here[1], 0], S = sizeNow;
     if (wing) return { key: "wing", points: wingOf, mid: [wing.x, wing.y, 0], turn: turn(1), firm: 9, clear: 0.2 };
-    if (figure) return { key: figure, points: (i) => { const [x, y] = figure[i % figure.length]; return [x - homeX, y - homeY, 0, 0.1]; }, mid: home, turn: turn(inTime ? inTime(now) : 1), firm: inTime ? 7 : 5, clear: tight() ? 0.7 : 1, few: tight() };
-    if (fields) return { key: fields, points: fieldOf, mid: home, turn: turn(1), firm: 4, clear: 0.5 };
+    const [across, down, turned] = sways ? sways(now) : [0, 0, 0];
+    if (figure) return { key: figure, points: (i) => { const [x, y] = figure[i % figure.length]; return [x - homeX, y - homeY, 0, 0.1]; }, mid: [here[0] + across, here[1] + down, 0], turn: turn(inTime ? inTime(now) : 1, turned), firm: inTime || sways ? 7 : 5, clear: tight() ? 0.7 : 1, few: tight() };
+    if (fields) return { key: fields, points: fieldOf, mid: home, turn: turn(1), firm: 6, clear: 0.5, few: fields.reduce((sum, b) => sum + b.width, 0) < 480 };
     if (want.shape === "gear") return { key: "gear", points: SHAPES.gear, mid: home, turn: turn(S, t * 0.12), firm: 7, clear: 0.8 };
     if (want.shape === "mic") return { key: "mic", points: SHAPES.mic, mid: home, turn: turn(S * (1 + 0.035 * Math.sin(t * 0.9))), firm: 7, clear: 0.8 };
     if (signal && !ring && !seam) return { key: signal, points: signalOf, mid: home, turn: turn(S * (1 + 0.025 * Math.sin(t * 2.2)), 0.05 * Math.sin(t * 1.3), 0.32 * Math.sin(t * 0.7)), firm: 5.5, clear: 0.35, light: 1 };
@@ -214,10 +216,12 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   const tight = () => { const [l, t, r, b] = bounds(figure); return figure.length > 400 && Math.max(r - l, b - t) < 240 && count_ > 2000; };
   // the wing: as tall as the words, bowed like a crescent, its middle leading
   const wingOf = () => { const u = Math.sign(Math.random() - 0.5) * Math.random() ** 0.85; return [-wing.way * (80 * u * u + 80 * Math.random() ** 2), u * wing.tall / 2, gauss() * 12, 3]; };
-  // a form's fields: motes lie along the foot of each, the one being filled a little fuller
+  // lines along the foot of things: a form's fields, most under the one being filled, or words that matter. Each has motes
+  // for its length, so all are of one weight
   const fieldOf = () => {
-    const s = Math.random(), n = fields.length, b = fields[filling >= 0 && s < 0.4 ? filling : Math.floor(Math.random() * n)];
-    return [b.left + b.width * Math.random() - homeX, b.top + b.height + 9 + gauss() * 1.6 - homeY, 0, 2];
+    let at = Math.random() * fields.reduce((sum, b) => sum + b.width, 0), b = fields.find((f) => (at -= f.width) <= 0) || fields[0];
+    if (filling >= 0 && Math.random() < 0.55) b = fields[filling];
+    return [b.left + b.width * Math.random() - homeX, b.top + b.height + 9 + gauss() * 1.3 - homeY, 0, 0.8];
   };
   // the signal: most in the picture, a few loose about its edge, and a small knot under it for each step finished
   const signalOf = (i) => {
@@ -255,7 +259,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (!alive) return;
     tick++;
     // left alone and at rest it needs only every other frame: slow things look the same, and the Mac rests too
-    const lively = wantName !== "resting" && wantName !== "idle" && wantName !== "watching" || figure || wing || ring || fields || signal || waves.length || quick > 0 || now - born < 9000;
+    const lively = wantName !== "resting" && wantName !== "idle" && wantName !== "watching" || figure || wing || ring || fields || signal || waves.length || quick > 0 || flight || (gl.hand || 0) > 0.02 || now - born < 9000;
     if (lively) busyAt = now;
     const spare = now - busyAt > 12000;
     if (spare) setTimeout(() => requestAnimationFrame(draw), 22); else requestAnimationFrame(draw);
@@ -277,12 +281,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     else for (let k = 0; k < 2; k++) mid[k] += (sp.mid?.[k] || 0) * dt;
 
     sweeping_(ms);
-    const S = shaped(now, t), on = S && !(S.key === "bank" && !S.young);
+    travel(now, dt);
+    const S = wing || landed(now) > LANDS ? shaped(now, t) : null, on = S && !(S.key === "bank" && !S.young);
     if (S) {
       if (S.key !== shown) { shown = S.key; flock.shape(S.points); }
       shape = S;
     } else if (gl.hold < 0.02) shown = "";
-    const hold = glide("hold", on ? 1 : 0, S && S.key === "wing" ? 0.3 : on ? 0.75 : 1, dt), clear = glide("clear", on ? S.clear : 0, 0.9, dt);
+    const hold = glide("hold", on ? 1 : 0, S && S.key === "wing" ? 0.3 : on ? 0.75 : flight ? 0.3 : 1, dt), clear = glide("clear", on ? S.clear : 0, 0.9, dt);
     const lime = glide("lime", mark && now - born < MARK_MS && wantName === "resting" ? 1 : 0, 3.2, dt);
 
     // the seam: whether it leans on the edge, where along it, reading or pointing
@@ -293,6 +298,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
 
     wander(dt, now, bent * (1 + 0.5 * (lean[0] - 0.48)) * (now_.turns > 1.8 ? lean[3] : 1));
     const R = 100 * scale * sizeNow * now_.size;
+    strung(now, R);
     const h = hawk.t < 0 ? 0 : (now - hawk.t) / hawk.ms;
     const passing = [0, 1, 2].map((k) => mid[k] + (hawk.from[k] + (hawk.to[k] - hawk.from[k]) * h) * R).concat(hawk.t < 0 ? 0 : now_.hawk * 9 * Math.sin(Math.PI * h));
 
@@ -302,18 +308,18 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
 
     const n = Math.min(MOST, Math.round(count_ * SHARES[share]));
     const space = 8 * half[0] * half[1] * half[2], body = R ** 3 * now_.long * now_.broad * 1.1 * Math.max(0.3, now_.thin);
-    const roundBox = ring ? [ring.x, ring.y, ring.w / 2, ring.h / 2] : [homeX, homeY, 0, 0], open = ring ? 0 : 1;
-    const round = glide("round", ring || want.round ? 1 : 0, 0.8, dt), openBy = V * 20 * sizeNow * (1 + 0.14 * Math.sin(t * 1.1));
+    const roundBox = ring ? [ring.x, ring.y, ring.w / 2, ring.h / 2] : [here[0], here[1], 0, 0], open = ring && !ring.open ? 0 : 1;
+    const round = glide("round", (ring || want.round) && landed(now) > LANDS ? 1 : 0, flight ? 0.4 : 0.8, dt), openBy = V * 20 * sizeNow * (1 + 0.14 * Math.sin(t * 1.1));
     if (open) { roundBox[2] = roundBox[3] = 0; }
     const M = (wantName === "speaking" ? 6 : 14) * (1 - edge), quickly = quick * quick;
     const wants = {
       uMid: mid, uHalf: half, uEven: Math.max(0.05, n * space / (9216 * body)), uT: T, uR: R,
       uSpeed: R * Math.abs(now_.speed), uWith: now_.with, uApart: now_.apart, uKeep: 2.4, uRoam: now_.roam,
       uFollow: now_.follow * (1 + 0.6 * hurry), uBroad: now_.broad * wideBy, uThin: now_.thin, uTrail: trail, uSide: sides, uFlat: now_.flat, uMist: now_.mist, uPull: 1.6 + 3 * hurry + 46 * quickly, uQuick: quick, uLent: lent, uGather: gather, uStirs: 1,
-      uHome: [homeX, homeY, 0], uWide: [1.9, 1.25, 1.3], uHawk: passing, uWave: wave,
-      uHold: hold, uFirm: (shape ? shape.firm : 4) * (1 + 1.6 * quickly) * (1 + 0.5 * hurry), uTurn: shape ? shape.turn.map((v) => v * (1 - 0.35 * Math.max(0, gather))) : [1, 0, 0, 0, 1, 0, 0, 0, 1], uShape: shape ? (S || shape.key === "wing" ? shape.mid : [homeX, homeY, 0]) : [homeX, homeY, 0],
+      uHome: [here[0], here[1], 0], uGoes: goes, uFly: aloft, ...felt(now, dt), uWide: [1.9, 1.25, 1.3], uHawk: passing, uWave: wave,
+      uHold: hold, uFirm: (shape ? shape.firm : 4) * (1 + 1.6 * quickly) * (1 + 0.5 * hurry), uTurn: shape ? shape.turn.map((v) => v * (1 - 0.35 * Math.max(0, gather))) : [1, 0, 0, 0, 1, 0, 0, 0, 1], uShape: shape ? (S || shape.key === "wing" ? shape.mid : [here[0], here[1], 0]) : [homeX, homeY, 0],
       uVoice: [glide("voice", S && S.voice ? 9 * scale * sizeNow : 0, 0.6, dt), 0.06 / (scale * sizeNow), 1, 0],
-      uRound: round, uBox: roundBox, uOpen: open * openBy,
+      uRound: round, uBox: roundBox, uOpen: ring && ring.open ? ring.w / 2 : open * openBy,
       uSeam: edge, uSeamOf: stays, uEdge: [onLeft ? 0 : W, onLeft ? 1 : -1, level, tall], uReads: [glide("reads", reads ? 1 : 0, 1, dt), glide("points", point !== null ? 1 : 0, 0.9, dt), level - tall * 0.5 * Math.cos(now / 5200 * 2 * Math.PI)],
       uWalls: [M, M, W - M, H - M], uWall: wing ? 0 : 60 * (1 - 0.9 * quickly) * (1 - edge),
     };
@@ -357,16 +363,76 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     wing.x = wing.from + (wing.to - wing.from) * wing.u * wing.u * (3 - 2 * wing.u);
     if (wing.u > 0.02) wing.front = wing.way > 0 ? Math.max(wing.front, Math.min(lead, wing.x)) : Math.min(wing.front, Math.max(lead, wing.x));
     wing.onto(wing.front);
-    if (wing.u >= 1 && Math.abs(wing.to - wing.front) < 60) { const over = wing.over; wing = null; rush(); over(); }
+    if (wing.u >= 1 && Math.abs(wing.to - wing.front) < 60) { const over = wing.over; wing = null; here = [mid[0], mid[1]]; to(homeX, homeY); rush(); over(); }
+  }
+
+  // ---- going somewhere ----
+  // it flies there, as a flock does: off along the way it was already going, or out to one side, round in a curve, banking, and
+  // settling as it comes in. The body is strung out along the flight itself, so it always lies the way it is going, and what it
+  // is to be there only forms as it arrives. The curve goes round the middle of the window, where the words are, given room
+  let here = [homeX, homeY], going = [0, 0], flight = null, gone = [], aloft = 0;
+  const FLIES = 60, LANDS = 0.62, BEHIND = 0.42;   // the least it flies for; how much of a flight is over as a shape begins; how long the body is, in seconds
+  function to(x, y) {
+    homeX = x; homeY = y;
+    if (wing) return;
+    const dx = x - here[0], dy = y - here[1], d = Math.hypot(dx, dy);
+    if (flight && Math.hypot(flight.to[0] - x, flight.to[1] - y) < 1) return;
+    if (d < FLIES && !flight) return;
+    const ms = clamp(430 + d * 0.75, 520, 1250) * (1 - 0.25 * quick), fast = Math.hypot(...going);
+    let off = going;
+    if (fast < d * 0.5) {
+      const bow = (side) => [here[0] + dx / 2 - side * dy * 0.3, here[1] + dy / 2 + side * dx * 0.3];
+      const room = ([a, b]) => Math.min(a, W - a, b, H - b) > 50, out = ([a, b]) => Math.hypot(a - W / 2, b - H / 2);
+      const side = [1, -1].sort((a, b) => room(bow(b)) - room(bow(a)) || out(bow(b)) - out(bow(a)))[0];
+      const a = side * 0.95, c = Math.cos(a), n = Math.sin(a), go = 2.3 / (ms / 1000);
+      off = [(dx * c - dy * n) * go, (dx * n + dy * c) * go];
+    }
+    flight = { from: [...here], off, to: [x, y], t: performance.now(), ms };
+  }
+  const landed = (now) => flight ? clamp((now - flight.t) / flight.ms, 0, 1) : 1;
+  function travel(now, dt) {
+    const was = here;
+    if (wing) { here = [mid[0], mid[1]]; flight = null; }
+    else if (flight) {
+      const u = landed(now), u2 = u * u, u3 = u2 * u, s = flight.ms / 1000;
+      here = [0, 1].map((k) => (2 * u3 - 3 * u2 + 1) * flight.from[k] + (u3 - 2 * u2 + u) * s * flight.off[k] + (3 * u2 - 2 * u3) * flight.to[k]);
+      if (u >= 1) flight = null;
+    } else { const near = 1 - Math.exp(-dt * 7); here = [here[0] + (homeX - here[0]) * near, here[1] + (homeY - here[1]) * near]; }
+    going = [(here[0] - was[0]) / dt, (here[1] - was[1]) / dt];
+    gone.push([now, here, going]); while (gone.length > 2 && gone[1][0] < now - BEHIND * 1000 - 40) gone.shift();
+    aloft = glide("aloft", flight ? 1 : 0, flight ? 0.22 : 0.6, dt);
+  }
+  // the flight laid under the body: where home was as each part of it passed, how fast, and the sheet banked across the way it went
+  const goes = new Float32Array(TRAIL * 3), flownBy = new Float32Array(TRAIL * 2);
+  function strung(now, R) {
+    for (let i = 0, j = gone.length - 1; i < TRAIL; i++) {
+      const at = now - BEHIND * 1000 * i / (TRAIL - 1);
+      while (j > 0 && gone[j][0] > at) j--;
+      const [, [x, y], [vx, vy]] = gone[j], fast = Math.hypot(vx, vy), bank = aloft * Math.min(1, fast / 400), ease = 1 - 0.6 * bank;
+      for (let k = 0; k < 3; k++) trail[i * 3 + k] *= ease;
+      flownBy[i * 2] = (x - here[0]) / R; flownBy[i * 2 + 1] = (y - here[1]) / R;
+      goes[i * 3] = vx; goes[i * 3 + 1] = vy;
+      if (bank > 0) { const across = [-vy / fast * 0.8, vx / fast * 0.8, 0.6], s = across[0] * sides[i * 3] + across[1] * sides[i * 3 + 1] + across[2] * sides[i * 3 + 2] < 0 ? -1 : 1; for (let k = 0; k < 3; k++) sides[i * 3 + k] += (s * across[k] - sides[i * 3 + k]) * bank; }
+    }
+    // a corner in the way it went (it changed its mind, or set off from rest) is rounded: a body bends, it never kinks
+    for (let n = 0; n < 10; n++) for (let i = 2; i < TRAIL * 2 - 2; i++) flownBy[i] += ((flownBy[i - 2] + flownBy[i + 2]) / 2 - flownBy[i]) * 0.7;
+    for (let i = 0; i < TRAIL; i++) { trail[i * 3] += flownBy[i * 2]; trail[i * 3 + 1] += flownBy[i * 2 + 1]; }
+  }
+
+  // their hand near it (hand), and how kin's mood answers it: its touch, how far off it feels it and how long after it is still
+  let hand = null;
+  function felt(now, dt) {
+    const on = hand && !wing && !flight && now - hand.t < hand.lasts ? 1 : 0;
+    const much = glide("hand", on, on ? 0.5 : 1.1, dt);
+    return hand && much > 0.01 ? { uHand: [hand.x, hand.y, hand.draws * much, hand.turns * much], uReach: hand.reach * 100 * scale * Math.max(0.6, sizeNow) } : { uHand: [0, 0, 0, 0], uReach: 0 };
   }
 
   const middle = (list) => { const [l, t, r, b] = bounds(list); return [(l + r) / 2, (t + b) / 2]; };
-  const to = (x, y) => { homeX = x; homeY = y; };
 
   return {
     // flow round a box on the screen ({left, top, width, height}), or let go of it (null)
     attend(b) {
-      ring = b ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height } : null;
+      ring = b ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, open: !!b.open } : null;
       if (b) { to(ring.x, ring.y); rush(); }
     },
     attending() { return !!ring; },
@@ -380,8 +446,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       if (last && now - last.t < 90) return;
       waves.push({ x, y, t: now, by }); if (waves.length > 6) waves.shift();
     },
+    // their hand is at [x, y]: how it answers (draws: to it, or from it below 0; turns: round it; reach, in body sizes; lasts, ms)
+    hand(x, y, answer) { hand = { ...answer, x, y, t: performance.now() }; },
     // lie along a form's fields ([{left, top, width, height}], the index of the one being filled or -1), or gather again (null)
     tend(boxes, focus = -1) {
+      // the same lines again change nothing: they would all be given new places, and never settle
+      const same = fields && boxes && filling === focus && boxes.length === fields.length && boxes.every((b, i) => ["left", "top", "width", "height"].every((k) => Math.abs(b[k] - fields[i][k]) < 1));
+      if (same) return;
       fields = boxes && boxes.length ? [...boxes] : null; filling = focus;
       if (!fields) return;
       to((Math.min(...fields.map((r) => r.left)) + Math.max(...fields.map((r) => r.left + r.width))) / 2, (Math.min(...fields.map((r) => r.top)) + Math.max(...fields.map((r) => r.top + r.height)) + 20) / 2);
@@ -400,9 +471,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     // a ripple running both ways along the seam from y
     ripple(y) { if (seam) this.stir(onLeft ? 0 : W, y, 1.2); },
     // make a formation ([[x, y]] in window pixels), or let it go (null). In time, it opens and closes about its middle: by(now)
-    // says how far, 1 as it was given
-    form(dots, by = null) {
-      inTime = by; figure = dots && dots.length ? dots : null; rush();
+    // says how far, 1 as it was given. sway(now) moves it whole: [across, down, turned]
+    form(dots, by = null, sway = null) {
+      inTime = by; sways = sway; figure = dots && dots.length ? dots : null; rush();
       if (figure) to(...middle(figure));
     },
     forming() { return !!figure; },

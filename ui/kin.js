@@ -295,6 +295,7 @@ async function present(blocks, asked = "", pictures = []) {
   if (stage.childElementCount && !live) { stage.classList.add("out"); await wait(FADE); }
   letDrawingGo();
   const nodes = [];
+  if (Easel.on() || blocks.some((b) => b.type === "easel")) pictures = [];   // what they gave is what is up
   if (pictures.length) {
     const row = Blocks.el("div", "given");
     for (const p of pictures) { const img = document.createElement("img"); img.src = p; img.alt = ""; row.append(img); }
@@ -305,7 +306,6 @@ async function present(blocks, asked = "", pictures = []) {
   const up = blocks.filter((b) => b.type === "easel");
   if (up.length) { blocks = blocks.filter((b) => b.type !== "easel"); await Easel.show(up[up.length - 1]); }
   Easel.rest();
-  if (Easel.on()) pictures = [];   // what they gave is what is up
   if (Easel.hears(blocks)) blocks = [];
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = b.type === "setup" && nodes.length ? setup(b, true) : await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks

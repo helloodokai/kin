@@ -6731,12 +6731,42 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
     let seen = if t.image > 0 { t.image } else { held_photo(d, t.focus) };
     if seen > 0 {
-        return act(d, t, fitted_action(try_ask_json_image(system_prompt(), chat_text(m), action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), "")));
+        // a model that cannot see would only guess at it: this one step goes to one of the same provider's that can
+        let was = model_setting("model");
+        let eyes = seeing_model(d, was);
+        if eyes != "" and eyes != was { let looks = model_set("model", eyes); }
+        let said = try_ask_json_image(system_prompt(), if eyes == "" { f"{chat_text(m)}\n\n(Your model cannot see pictures: you do not see this one. Say so when what they ask turns on what is in it, and never guess what it shows.)" } else { chat_text(m) }, action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), "");
+        if eyes != "" and eyes != was { let back = model_set("model", was); }
+        return act(d, t, fitted_action(said));
     }
     // a drawing's small question is asked again when its first answer comes to nothing, as now and then it does
     t.jobs = list_of([if t.drawing and t.count <= 2 { start_drawing(d, t.outcome, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "asked", "") } else { "" }) } else { start_step(d, m) }]);
     return waiting_on("", "think", t.jobs);
 }
+
+// the model a picture is shown to: the one kin runs on when it sees, else one of the same provider's that does; "" when
+// none can. Only Ollama's models say; every other provider's see. Asked once for each model, and kept
+fn seeing_model(d: i64, model: str) -> str uses Net, Db, Model, Alloc {
+    let provider = model_provider(model);
+    if provider != "ollama-cloud" and provider != "ollama" { return model; }
+    let kept = json_str(latest_doc(d, "eyes"), "body", "{}");
+    if json_str(kept, "for", "") == model { return json_str(kept, "with", ""); }
+    let host = if provider == "ollama-cloud" { "https://ollama.com" } else if model_setting("ollama_host") != "" { model_setting("ollama_host") } else { "http://127.0.0.1:11434" };
+    let shown = shown_model(host, model[provider.len + 1..model.len]);
+    if json_len(shown, "capabilities") <= 0 { return model; }   // not reached: asked again next time
+    var with = if sees(shown) { model } else { "" };
+    if with == "" and provider == "ollama-cloud" and sees(shown_model(host, first_model(provider)[provider.len + 1..first_model(provider).len])) { with = first_model(provider); }
+    if with == "" and provider == "ollama" {
+        let able = ollama_models(http_get(f"{host}/api/tags"), "vision");
+        if able.len > 0 { with = f"ollama:{json_str(f"[{able[0]}]", "0", "")}"; }
+    }
+    let old = json_i64(latest_doc(d, "eyes"), "id", 0);
+    if old > 0 { drop_doc(d, old); }
+    put_doc(d, "eyes", f"{{\"for\": {json_quote(model)}, \"with\": {json_quote(with)}}}");
+    return with;
+}
+
+fn shown_model(host: str, name: str) -> str uses Net, Alloc { return http_post(f"{host}/api/show", "application/json", f"{{\"model\": {json_quote(name)}}}"); }
 
 // a question that only asks what is there (what's on the list? when is she coming?), never one that suggests a
 // change (what if we add lemons?)

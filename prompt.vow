@@ -11,7 +11,7 @@ const CUES_SHOWN: i64 = 8000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, profiles: str, front: str, }
+pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, profiles: str, front: str, paints: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -257,11 +257,11 @@ pub fn system_prompt() -> str {
 }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).contains("Keys:")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", profiles: "", front: "", }).contains("Watched lately")
+  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).contains("Keys:")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", profiles: "", front: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", profiles: "", front: "", paints: "", }).contains("Watched lately")
 {
     var p = "";
     if s.today != "" { p += f"Now: {s.today}\n"; }
@@ -280,6 +280,7 @@ pub fn step_prompt(s: Step) -> str
     if s.apps != "" { p += f"Apps made before:\n{clip(s.apps, 1500)}\n"; }
     if s.abilities != "" { p += f"Abilities you grew (call with use, its name and input):\n{clip(s.abilities, 1200)}\n"; }
     if s.profiles != "" { p += f"Their Chrome profiles: {clip(s.profiles, 600)}\n"; }
+    if s.paints != "" { p += f"{s.paints}\n"; }
     if s.keys != "" { p += f"Keys: {clip(s.keys, 400)}\n"; }
     if s.known != "" { p += f"Known (learned before):\n{clip(s.known, 1200)}\n"; }
     if s.before != "" { p += f"Said before, earlier in this conversation or on other days (what you and they said then. When one of these bears on this, use it, and say so in passing as a friend who was there would, with when: you were leaning towards the train on Monday. Never bring one up for its own sake):\n{clip(s.before, 2000)}\n"; }

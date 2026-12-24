@@ -630,6 +630,7 @@ pub fn doing(a: str) -> str
     if k == "fill" { return f"Searching in {json_str(a, "app", "").trim()}"; }
     if k == "press" { return f"Pressing {first_words(json_str(a, "name", ""), 5)} in {json_str(a, "app", "").trim()}"; }
     if k == "make" { return f"Making {json_str(a, "title", "").trim()}"; }
+    if k == "paint" { return if json_i64(a, "doc", 0) > 0 { "Changing the picture" } else { "Painting it" }; }
     if k == "scroll" or k == "keys" { return f"Working in {json_str(a, "app", "").trim()}"; }
     if k == "put" { return "Writing it down"; }
     if k == "save" { return "Saving it"; }

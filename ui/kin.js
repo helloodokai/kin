@@ -1931,7 +1931,7 @@ function readable() {
   // of a long answer, only what is seen: the rest is out of sight under the composer
   const foot = document.getElementById("composer").getBoundingClientRect().top;
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
-  return [...seen, ...document.querySelectorAll("#strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
+  return [...seen, ...document.querySelectorAll("#stage .media.whole img, #stage .part-name, #strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
 const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));
@@ -2554,7 +2554,7 @@ function steady(state, picture = "") {
 // the signal: the whole flock becomes a picture of what kin is doing now, with a knot of motes under it for each step
 // finished. In an app it is the app's own mark. Each picture's places are kept, by name
 const PICTURES = { search: "search", fetch: "globe", go: "globe", read: "page", find: "page", look: "screen", mac: "screen", folder: "folder",
-  put: "pencil", save: "save", make: "hammer", grow: "sprout", use: "hammer", remember: "clock", wait: "glass" };
+  put: "pencil", save: "save", make: "hammer", paint: "brush", grow: "sprout", use: "hammer", remember: "clock", wait: "glass" };
 const placesOf = new Map();
 async function placesFor(picture) {
   if (!placesOf.has(picture)) {
@@ -2745,6 +2745,7 @@ function notice(target, ms = 4200) {
 }
 
 // what kin makes says how it is going in the thread, and waits on the maker as any work waits (made.js)
+Blocks.on(hear);
 Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); });
 // what an app uses of kin's is asked for as making asks (lend.js); kin doing something for it is a request like any other,
 // in the words they said yes to, and its answer goes back to the app

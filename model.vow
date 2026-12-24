@@ -430,6 +430,7 @@ pub fn key_name(provider: str) -> str
   example key_name("decide") == "VOW_DECIDE_KEY"
   example key_name("typesafe") == "TYPESAFE_API_KEY"
   example key_name("firecrawl") == "FIRECRAWL_API_KEY"
+  example key_name("google") == "GEMINI_API_KEY"
   example key_name("x") == ""
 {
     if provider == "openai" { return "OPENAI_API_KEY"; }
@@ -440,6 +441,7 @@ pub fn key_name(provider: str) -> str
     if provider == "decide" { return "VOW_DECIDE_KEY"; }
     if provider == "typesafe" { return "TYPESAFE_API_KEY"; }
     if provider == "firecrawl" { return "FIRECRAWL_API_KEY"; }
+    if provider == "google" { return "GEMINI_API_KEY"; }
     return "";
 }
 

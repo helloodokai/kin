@@ -15,9 +15,9 @@ const Settings = (() => {
 
   // what kin runs on, and what the settings would change it to
   const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash", up: "best" };
-  const KEYS = [["openai", "OpenAI", "for its models, and for matching by meaning"], ["anthropic", "Anthropic", "for Claude"],
+  const KEYS = [["openai", "OpenAI", "for its models, making pictures, and matching by meaning"], ["anthropic", "Anthropic", "for Claude"],
     ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for quick choices"], ["typesafe", "TypeSafe", "for quick choices"],
-    ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
+    ["google", "Google", "for making pictures with Nano Banana"], ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
   let now = {}, want = {}, lists = null, have = {}, addresses = {}, moved = false, here = null;
   // the key each model provider's calls carry, by the keys' names above; Ollama on this Mac needs none
   const MODEL_KEY = { openai: "openai", anthropic: "anthropic", "ollama-cloud": "ollama" };
@@ -40,6 +40,7 @@ const Settings = (() => {
     press("s-side", s.side); sideIs(s.side);
     press("s-search", s.search); set("s-search-label", s.search_label);
     press("s-embed", s.embed || "auto");
+    press("s-paint", s.paint || "auto"); set("s-paint-label", s.paint_label || "");
     for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!(s.mac && s.mac[b.dataset.v])));
     have = s.keys; addresses = s.addresses || {};
     keys();
@@ -247,6 +248,7 @@ const Settings = (() => {
   $("s-decide-models").addEventListener("change", (ev) => { want.decide = `${want.quick}:${ev.target.value}`; show(); });
   for (const b of $("s-side").querySelectorAll("button")) b.addEventListener("click", () => { press("s-side", b.dataset.v); vow.set_side(b.dataset.v); sideIs(b.dataset.v, true); });
   for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-search", b.dataset.v); await vow.set_search(b.dataset.v); load(); });
+  for (const b of $("s-paint").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-paint", b.dataset.v); await vow.set_paint(b.dataset.v); load(true); });
   for (const b of $("s-embed").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-embed", b.dataset.v); await vow.set_embed(b.dataset.v); load(true); });
   // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it
   const MAC_PANE = { calendar: "Calendars", contacts: "Contacts", reminders: "Reminders" };

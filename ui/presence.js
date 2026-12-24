@@ -165,6 +165,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let quick = 0, dashing = null;
   // how much of the flock is lent to parts of it that split off (the mic, offshoots): those motes are not seen here
   let lent = 0;
+  let wideNow = 90, tallNow = 90;
   let hx = at ? at[0] : innerWidth / 2, hy = at ? at[1] : innerHeight / 2, homeX = hx, homeY = hy, gx0 = hx, gy0 = hy, alive = true;
 
   // the ink colour is read now and then, not every frame (reading styles each frame stalls typing), and at once when
@@ -456,6 +457,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       if (p.x < qx0) qx0 = p.x; if (p.x > qx1) qx1 = p.x;
       if (p.y < qy0) qy0 = p.y; if (p.y > qy1) qy1 = p.y;
     }
+    if (Number.isFinite(qx0) && hurry < 0.1) { wideNow = glide("rw", wideNow, (qx1 - qx0) / 2 / dpr, 0.8, dt); tallNow = glide("rh", tallNow, (qy1 - qy0) / 2 / dpr, 0.8, dt); }
     const pad = blurPx * 3 + R * D * 3 + 8 * dpr;
     const need = Math.max(qx1 - qx0, qy1 - qy0) + 2 * pad;
     if (Number.isFinite(need) && need > layer.width) grown(Math.ceil(need / dpr) + 120);
@@ -652,6 +654,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     hear(words) { lean = leaning(String(words || "")); },
     to(x, y) { if (Math.hypot(x - homeX, y - homeY) > 160) rush(); if (dashing) return; homeX = x; homeY = y; },
     at() { return [homeX, homeY]; },
+    // how far it reaches to each side of where it is, as it rests
+    reach() { return [wideNow, tallNow]; },
     // go somewhere at once ([x, y] in window pixels), the whole flock with it
     dash(x, y) {
       dashing = { from: [hx, hy], t0: performance.now(), ms: Math.min(600, 340 + Math.hypot(x - hx, y - hy) * 0.18) };

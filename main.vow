@@ -6435,7 +6435,7 @@ fn pointed_app(d: i64, t: Thread, reply: str) -> i64 uses Db(read), Model, Alloc
 }
 
 // an app put on the screen, with what kin says about it above
-fn show_app(d: i64, mut t: Thread, app: i64, text: str) -> str uses Db, Model, Clock {
+fn show_app(d: i64, mut t: Thread, app: i64, text: str) -> str uses Db, Model {
     t.restyle = false;
     answered(d, t, 0, text);
     let b = to_block(f"{{\"action\": \"show\", \"show_kind\": \"html\", \"doc\": {app}, \"text\": {json_quote(text)}}}");
@@ -6445,7 +6445,7 @@ fn show_app(d: i64, mut t: Thread, app: i64, text: str) -> str uses Db, Model, C
 }
 
 // a document saved as a file, shown with the way it was kept marked under it ("saved"), or for the page to keep ("save")
-fn kept_as(d: i64, mut t: Thread, words: str, how: str, way: str) -> str uses Db, Model, Clock {
+fn kept_as(d: i64, mut t: Thread, words: str, how: str, way: str) -> str uses Db, Model {
     t.restyle = false;
     answered(d, t, 0, words);
     t.screen = block_line(say_block(words));
@@ -6722,9 +6722,11 @@ fn only_figures(asked: str, brief: str) -> bool uses Model, Alloc
   example not only_figures("Make me a mortgage calculator with a chart", "A calculator with sliders for the loan, the rate and the years; the chart of what is left changes as they move.")
   example not only_figures("Show me how a sine wave is made from a circle", "A circle turns and its height is traced as a moving wave beside it.")
   example not only_figures("Make a map of the biggest cities I can explore", "A map of the world with a dot for each city, sized by its people; click one to read about it.")
+  example not only_figures("Show me the periodic table, coloured by kind", "All 118 elements in the standard 18 columns, each a tile with its symbol, number and name, coloured by its kind, with a legend.")
+  example not only_figures("Show me the last month as a calendar, darker on the days I ran further", "A calendar of the month, each day a square shaded by how far they ran.")
   example not only_figures("I want to track my weight every day", "They type today's weight, it is kept, and a line shows how it has gone.")
 {
-    return decide("Is all they want a still chart of lines or bars, or a table, of figures: nothing they would change, type into, play with or explore, nothing that moves, and no map or other drawing? Seeing a value by pointing at it is still only a chart.",
+    return decide("Is all they want a still chart of lines or bars, or a table, of figures: nothing they would change, type into, play with or explore, nothing that moves, and no map or other drawing? Plain rows and columns of words and numbers are a table; tiles, squares or cells whose colour, size or place carries the meaning are a drawing. Seeing a value by pointing at it is still only a chart.",
         f"They asked: {asked}\n\nWhat would be built: {brief}") >= 0.8;
 }
 
@@ -7570,7 +7572,7 @@ fn ability_says(d: i64, a: str, card: str) -> str uses Db, Net, Secret, Clock, F
 }
 
 // an ability's answer, stored and recorded
-fn used(d: i64, name: str, said: str) -> Done uses Db, Clock {
+fn used(d: i64, name: str, said: str) -> Done uses Db {
     let id = put_doc(d, "used", said);
     record(d, f"Used {name.replace("_", " ")}", id);
     // what it asked kin to keep comes in through the intake: checked, matched to what came before, recorded

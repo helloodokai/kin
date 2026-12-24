@@ -54,7 +54,7 @@ const Chart = (() => {
     series: columns.slice(1).map((name, i) => ({ name, values: rows.map((r) => r[i + 1]) })) });
 
   function draw(given) {
-    const data = given.columns && given.rows ? fromTable(given) : given;
+    const data = given.series?.length || !given.rows?.length ? given : fromTable(given);
     const labels = (data.labels || []).map(String);
     const series = (data.series || []).map((s) => ({ name: String(s.name || ""), values: (s.values || []).map(numberOf) }));
     const all = series.flatMap((s) => s.values).filter((v) => !Number.isNaN(v));

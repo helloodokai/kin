@@ -4,7 +4,7 @@
 // composer and the edges, and the room takes on its shade; a sheet (something to work with) sits in the answer.
 const Made = (() => {
   const FIRST = 1100, SECOND = 2600;   // when the page is asked how it goes, and when it is looked at
-  const REPAIRS = 5, LOOKS = 3;        // times it is put right, and looked over, at most
+  const REPAIRS = 3, LOOKS = 3;        // times it is put right, and looked over, at most
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const layer = document.getElementById("scene");
   let say = () => {}, hear = async () => {}, formed = () => {}, mine = 0, making = 0;
@@ -122,9 +122,13 @@ const Made = (() => {
     let now = await start(first, FIRST);
     if (without) now.wrong.unshift(without);
     if (unread) now.wrong.unshift(unread);
+    // a fault that comes back after it was put right is said to have, so the same cure is not tried again
+    const heard = new Set(), fault = (w) => w.replace(/[\d.]+/g, "").slice(0, 60);
     for (let i = 0; i < REPAIRS && now.wrong.length && here(); i++) {
       say("Putting it right");
-      const html = await better(now.html, now.wrong.join("\n"), "");
+      const again = now.wrong.some((w) => heard.has(fault(w)));
+      now.wrong.forEach((w) => heard.add(fault(w)));
+      const html = await better(now.html, now.wrong.join("\n") + (again ? "\nIt reported this before, and what you changed then did not cure it: take another way, the simplest that is sure to work, or do without that part." : ""), "");
       if (!html || !here()) break;
       const still = await ready(html);
       if (!here()) break;

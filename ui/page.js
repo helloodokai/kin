@@ -40,6 +40,16 @@ const Page = (() => {
       const of = Object.getOwnPropertyDescriptor(C, k);
       Object.defineProperty(C, k, { ...of, set(v) { of.set.call(this, colour(v)); } });
     }
+    // where words were last drawn on each canvas, so the page's own words can be seen to lie over them
+    const drawn = new Map(), write = C.fillText;
+    C.fillText = function (words, x, y, ...a) {
+      if (this.canvas.isConnected && String(words).trim()) {
+        const m = this.measureText(words), t = this.getTransform(), at = (px, py) => new DOMPoint(px, py).matrixTransform(t);
+        const now = performance.now(), had = (drawn.get(this.canvas) || []).filter((d) => now - d.at < 100);
+        if (had.length < 200) drawn.set(this.canvas, [...had, { at: now, words: String(words).trim(), a: at(x - m.actualBoundingBoxLeft, y - m.actualBoundingBoxAscent), b: at(x + m.actualBoundingBoxRight, y + m.actualBoundingBoxDescent) }]);
+      }
+      return write.call(this, words, x, y, ...a);
+    };
     const stop = CanvasGradient.prototype.addColorStop;
     CanvasGradient.prototype.addColorStop = function (at, v) { stop.call(this, at, colour(v)); };
     // the same slip in a drawing made of shapes, or in the words themselves
@@ -49,9 +59,9 @@ const Page = (() => {
       if (words) say(`the page shows the words "${words[0].slice(0, 80)}"`);
     };
     // words of two different places that touch or lie over each other on one line, as no one would set them. A scene lays
-    // its words over its picture as it likes, and what is fixed or moving there is left alone
+    // its words over its picture as it likes, but never over words in the picture; what is fixed or moving there is left alone
     const crowded = () => {
-      if (document.documentElement.classList.contains("scene")) return;
+      const scene = document.documentElement.classList.contains("scene");
       const lines = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const place = (e) => { while (e.parentElement && getComputedStyle(e).display === "inline") e = e.parentElement; return e; };
       for (let n; (n = walk.nextNode()) && lines.length < 400;) {
@@ -61,6 +71,16 @@ const Page = (() => {
         range.selectNodeContents(n);
         for (const r of range.getClientRects()) if (r.width > 1) lines.push({ words, box, r });
       }
+      for (const [canvas, all] of drawn) {
+        const r = canvas.getBoundingClientRect(), kx = r.width / canvas.width, ky = r.height / canvas.height, last = Math.max(...all.map((d) => d.at));
+        for (const d of all) for (const l of lines) {
+          if (last - d.at > 12) continue;   // from a drawing before this one
+          const wide = Math.min(r.left + Math.max(d.a.x, d.b.x) * kx, l.r.right) - Math.max(r.left + Math.min(d.a.x, d.b.x) * kx, l.r.left);
+          const tall = Math.min(r.top + Math.max(d.a.y, d.b.y) * ky, l.r.bottom) - Math.max(r.top + Math.min(d.a.y, d.b.y) * ky, l.r.top);
+          if (wide > 6 && tall > 4) return say(`the words "${d.words.slice(0, 30)}", drawn on the canvas, lie under the page's own words "${l.words.slice(0, 30)}": give each a place of its own at every size of window`);
+        }
+      }
+      if (scene) return;
       for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
         const a = lines[i], b = lines[j];
         if (a.box === b.box || a.box.contains(b.box) || b.box.contains(a.box)) continue;
@@ -106,7 +126,7 @@ const Page = (() => {
       return { flat: hi - lo < 10, shade: "#" + s.map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("") };
     };
     addEventListener("message", async (e) => {
-      if (e.source === parent && e.data && e.data.dress) document.documentElement.style.colorScheme = e.data.dress.dark ? "dark" : "light";
+      if (e.source === parent && e.data && e.data.dress) document.documentElement.style.setProperty("color-scheme", e.data.dress.dark ? "dark" : "light", "important");
       if (e.source === parent && e.data && e.data.dress) for (const [k, v] of Object.entries(e.data.dress)) if (/^--(bg|ink|soft|line|accent)$/.test(k)) document.documentElement.style.setProperty(k, v, "important");
       if (e.source !== parent || !e.data || !e.data.look) return;
       if (e.data.use) await trying();
@@ -200,6 +220,8 @@ const Page = (() => {
   // a copy only being tried makes no sound in the room: what it plays goes nowhere, and what it says is said silently, a
   // word at a time, so a page that follows the words is still tried
   function hush() {
+    const does = document.execCommand;
+    document.execCommand = function (what, ...a) { return /^(copy|cut)$/i.test(what) || does.call(this, what, ...a); };   // a pretend press may not copy: that is no fault of the page
     const connect = AudioNode.prototype.connect, quiet = new WeakMap(), play = HTMLMediaElement.prototype.play;
     AudioNode.prototype.connect = function (to, ...a) {
       if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...a);

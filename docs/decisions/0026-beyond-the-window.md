@@ -14,7 +14,7 @@ years on, with the person's own life as its objects instead of files.
 
 ## Decision
 
-- **Anything dropped is understood.** Dropped on kin: an image or a file of words, a PDF or a Word file among them (its
+- **Anything dropped is understood.** Dropped on kin: an image or a file of words, a PDF, a scan or an Office file among them, several at once (its
   words are lifted out on this Mac by the reader); a Mail message (it arrives as
   a message file: from, to, date, subject, words); a contact (a vCard: it becomes a person); a link or some
   text. What was dropped is in focus (ADR 0046) and the request can follow by voice or line ("who is this?",

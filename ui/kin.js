@@ -88,7 +88,7 @@ function settle() {
 }
 
 // before: what kin had just answered when they asked this, shown with it, so no answer is lost to the next
-async function go(input, picture = "", before = []) {
+async function go(input, pictures = [], before = []) {
   const from = stops, over = () => stops !== from;   // they stopped it: what comes back after that is let go
   onIt = true;
   Observed.close();
@@ -172,8 +172,8 @@ async function go(input, picture = "", before = []) {
   if (upNext) {
     const next = upNext;
     upNext = null;
-    go(next.input, next.picture, shown.filter((b) => b.type !== "ask"));
-  } else await present(shown, input.text || input.title, picture);
+    go(next.input, next.pictures, shown.filter((b) => b.type !== "ask"));
+  } else await present(shown, input.text || input.title, pictures);
   showLevel(blocks);
   return blocks;
 }
@@ -238,7 +238,7 @@ voiceEl.addEventListener("click", async () => {
 
 // an answer takes the middle: kin streams into a line, then gives way to the words. What was asked stays a
 // moment in the composer it was said in.
-async function present(blocks, asked = "", picture = "") {
+async function present(blocks, asked = "", pictures = []) {
   // kin's own words said again: it is seen to think back a moment before they form
   if (blocks.some((b) => b.back)) { kin.set("remembering"); await wait(1600); }
   answered();
@@ -246,10 +246,10 @@ async function present(blocks, asked = "", picture = "") {
   liveEl = null;
   if (stage.childElementCount && !live) { stage.classList.add("out"); await wait(FADE); }
   const nodes = [];
-  if (picture) {
-    const img = document.createElement("img");
-    img.className = "given"; img.src = picture; img.alt = "";
-    nodes.unshift(img);
+  if (pictures.length) {
+    const row = Blocks.el("div", "given");
+    for (const p of pictures) { const img = document.createElement("img"); img.src = p; img.alt = ""; row.append(img); }
+    nodes.unshift(row);
   }
   if (blocks.some((b) => b.type === "close")) Made.close();
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = await draw(b); if (n) nodes.push(n); }
@@ -1667,7 +1667,7 @@ async function submit(title, values, secrets, photo) {
     values[s.name] = kept ? `kept as ${kept}` : "not given";
   }
   const given = photo ? Number(await vow.put("photo", photo)) : 0;
-  go(given ? { title, form: values, given } : { title, form: values }, photo ? "data:image/jpeg;base64," + photo : "");
+  go(given ? { title, form: values, given: [{ id: given }] } : { title, form: values }, photo ? ["data:image/jpeg;base64," + photo] : []);
 }
 
 // the person's own time and part of the world, which kin plans by: {now: "2026-12-16T14:05", day: "Wednesday",
@@ -1830,7 +1830,8 @@ function spell(text) {
 }
 async function muse() {
   clearTimeout(musing);
-  if (composing.value || !guesses.length || document.body.classList.contains("busy") || document.body.classList.contains("asking")) return;
+  // with something in hand the next words are about that, which no guess made before it can know
+  if (composing.value || !guesses.length || holding.length || document.body.classList.contains("busy") || document.body.classList.contains("asking")) return;
   if (guessEl.childElementCount) { guessEl.classList.add("go"); await wait(700); }
   if (composing.value || !guesses.length) return;
   spell(guesses[which++ % guesses.length]);
@@ -2042,7 +2043,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && Shelf.open) return Shelf.close();
   if (ev.key === "Escape" && Observed.open) return Observed.close();
   if (ev.key === "Escape" && recalling) return outOfMind();
-  if (ev.key === "Escape" && holding) return release();
+  if (ev.key === "Escape" && holding.length) return release();
   if (ev.key === "Escape" && document.getElementById("settings").hidden && underWay()) return stopWork();
   if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) {
     // what kin said goes first, then the app in front; an Esc pressed in the app itself may be the app's own, so it never
@@ -2067,7 +2068,7 @@ const KEY_SHAPE = /^(sk-|sk_|pk_|ghp_|gho_|github_pat_|xox[abp]-|fmu1-|AKIA|AIza
 document.getElementById("composer").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const text = composing.value.trim();
-  if (!text && !holding) return;
+  if (!text && !holding.length) return;
   // a key never travels as words: it goes into the key field on screen, or nowhere
   if (KEY_SHAPE.test(text)) {
     composing.value = "";
@@ -2077,12 +2078,12 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
     else stage.replaceChildren(Blocks.say({ text: "That looks like a key, so it stayed here. Say what it is for and I'll ask for it safely." }));
     return;
   }
-  const input = holding ? { text, given: holding.id } : { text };
-  const thumb = holding && heldEl.querySelector("img"), picture = thumb ? thumb.src : "";
+  const input = holding.length ? { text, given: holding.map(({ id, made_of }) => ({ id, made_of })) } : { text };
+  const pictures = holding.map((h) => h.picture).filter(Boolean);
   if (working()) {
     if (composerEl.classList.contains("sent")) return;   // sent already
     // said twice before kin could turn to it: both go
-    upNext = upNext ? { input: { ...upNext.input, ...input, text: `${upNext.input.text}\n${text}` }, picture: picture || upNext.picture } : { input, picture };
+    upNext = upNext ? { input: { ...upNext.input, ...input, text: `${upNext.input.text}\n${text}`, given: [...(upNext.input.given || []), ...(input.given || [])] }, pictures: [...upNext.pictures, ...pictures] } : { input, pictures };
     sent = composing.value;
     handOver(text);
     release();
@@ -2092,7 +2093,7 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
   sent = composing.value;
   handOver(text);
   release();
-  go(input, picture);
+  go(input, pictures);
 });
 
 // Anything dropped or pasted on kin (ADR 0026): a photo, a file, a message from Mail, a card from Contacts, a link
@@ -2100,21 +2101,35 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
 // next words go with it. Photos are made smaller here, so what kin
 // keeps is light.
 const heldEl = document.getElementById("held");
-let holding = null;
+let holding = [];
 function release() {
-  holding = null;
+  holding = [];
   heldEl.classList.remove("on");
-  setTimeout(() => { if (!holding) { heldEl.hidden = true; heldEl.replaceChildren(); } }, FADE);
+  setTimeout(() => { if (!holding.length) { heldEl.hidden = true; heldEl.replaceChildren(); } }, FADE);
   document.body.classList.remove("holding");
 }
-function hold(id, label, thumb) {
-  holding = { id, label };
-  heldEl.replaceChildren(thumb, Blocks.el("span", "name", label));
+// one more thing in the hand: what is there already stays, each with its small picture, and the words say how many
+function hold(id, label, thumb, picture = "") {
+  const one = { id, label, picture, made_of: "" };
+  forget();
+  if (!holding.length) heldEl.replaceChildren(Blocks.el("span", "name", ""));
+  holding.push(one);
+  thumb.classList.add("arriving");
+  heldEl.querySelector(".name").before(thumb);
+  thumb.getBoundingClientRect();
+  thumb.classList.remove("arriving");
+  heldEl.querySelector(".name").textContent = holding.length === 1 ? label : `${holding[0].label} and ${holding.length - 1} more`;
   heldEl.hidden = false;
   heldEl.getBoundingClientRect();
   heldEl.classList.add("on");
   document.body.classList.add("holding");
   composing.focus({ preventScroll: true });
+  return one;
+}
+const HANDED_MOST = 12;
+async function takeAll(files) {
+  for (const f of files.slice(0, Math.max(0, HANDED_MOST - holding.length))) await take(f);
+  if (files.length > HANDED_MOST) { note(`I took the first ${HANDED_MOST}.`); setTimeout(() => note(""), 2600); }
 }
 const TEXTY = /^(text\/|application\/(json|xml|csv|x-yaml))/;
 async function take(file) {
@@ -2130,7 +2145,10 @@ async function take(file) {
     const id = Number(await vow.put("photo", b64));
     const thumb = document.createElement("img");
     thumb.src = url; thumb.alt = "";
-    return hold(id, file.name || "a photo", thumb);
+    const one = hold(id, file.name || "a photo", thumb, url);
+    // the model sees one picture at a time: what this Mac reads in each goes with them when there are several
+    vow.see(b64).then(came).then((r) => { if (r) one.made_of = [...(r.lines || []), ...(r.things || []).map((t) => ({ text: t.name }))].map((l) => l.text).join("; "); }).catch(() => {});
+    return one;
   }
   if (TEXTY.test(file.type) || /\.(txt|md|csv|json|tsv|log|html?|ics|vcf|eml|emlx)$/i.test(file.name)) {
     if (file.size > 2e6) return note("That file is too big for me to read yet."), setTimeout(() => note(""), 2600);
@@ -2138,7 +2156,7 @@ async function take(file) {
   }
   const no = (why) => { note(why); setTimeout(() => note(""), 2600); };
   if (file.size > 3e7) return no("That file is too big for me to read yet.");
-  if (!/\.(pdf|rtf|docx?|odt)$/i.test(file.name)) return no("I can't read that kind of file yet.");
+  if (!/\.(pdf|rtf|docx?|odt|xlsx|pptx)$/i.test(file.name)) return no("I can't read that kind of file yet.");
   // a document: its words are lifted out of it on this Mac, and it is held as a file of words is
   note(`Reading ${file.name}`);
   kin.set("thinking");
@@ -2150,13 +2168,15 @@ async function take(file) {
   return takeWords(file.name, words);
 }
 // the words of a document left for the reader, "" when it has none or none come
-async function lifted(n) {
-  for (const until = Date.now() + 30000; n && Date.now() < until;) {
-    const came = await vow.see_came(n);
-    if (came) return JSON.parse(came).words || "";
+const lifted = async (n) => ((await came(n)) || {}).words || "";
+// what the reader or the seer made of what was left for it, or null; the first ever on a Mac takes it most of a minute
+async function came(n) {
+  for (const until = Date.now() + 90000; n && Date.now() < until;) {
+    const it = await vow.see_came(n);
+    if (it) return JSON.parse(it);
     await new Promise((r) => setTimeout(r, 80));
   }
-  return "";
+  return null;
 }
 // words that arrive without a file (a link, a dragged passage) or a file kin can read: kept as what they are
 async function takeWords(name, text) {
@@ -2175,14 +2195,13 @@ document.addEventListener("drop", (ev) => {
   ev.preventDefault();
   const dt = ev.dataTransfer;
   if (!dt) return;
-  const f = dt.files[0];
-  if (f) return take(f);
+  if (dt.files.length) return takeAll([...dt.files]);
   const link = (dt.getData("text/uri-list") || "").split("\n").find((l) => l && !l.startsWith("#"));
   takeWords("", (link || dt.getData("text/plain") || "").trim());
 });
 document.addEventListener("paste", (ev) => {
-  const f = [...(ev.clipboardData ? ev.clipboardData.files : [])][0];
-  if (f) { ev.preventDefault(); take(f); }
+  const files = [...(ev.clipboardData ? ev.clipboardData.files : [])];
+  if (files.length) { ev.preventDefault(); takeAll(files); }
 });
 
 // kin starts in the middle, and the composer waits at the bottom

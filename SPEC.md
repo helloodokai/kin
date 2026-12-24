@@ -151,7 +151,7 @@ remember, it tells you in its own words, and it brings up what was said before w
 
 Nothing past stays on screen, but nothing is lost: every answer leaves a trail line kin can be asked back for by when
 as well as what ("what did you just say?", "back to what we were saying at lunchtime"; ADR 0024). Anything
-dropped on kin is understood and in focus (a picture, a mail, a PDF or Word file), and stays in mind for as long as
+dropped on kin is understood and in focus (pictures, mail, PDFs and scans, Office files, several at once), and stays in mind for as long as
 they talk about it. A small presence of kin's own stays within reach outside its window, a click or a key away from any
 app (ADR 0026).
 

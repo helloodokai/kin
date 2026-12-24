@@ -72,16 +72,16 @@ def play(case, record):
     threading.Thread(target=read_folders, args=(d, case.get("folders", {}), over), daemon=True).start()
     try:
         blocks = []
-        given = 0
+        given = []
         out = []   # the offshoots the page has out
         told = []
         for t in case["turns"]:
             inp = dict(t)
             if "drop" in inp:   # the person drops something on kin: it is held for the next words
-                given = json.loads(d.call("take", **inp["drop"]))["id"]
+                given.append({"id": json.loads(d.call("take", **inp["drop"]))["id"]})
                 continue
             if given and "text" in inp:
-                inp["given"], given = given, 0
+                inp["given"], given = given, []
             if "keeper" in inp:   # kin is closed and its keeper runs one minute at this time
                 minute = d.keep_minute(inp["keeper"])
                 told += minute

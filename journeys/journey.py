@@ -18,7 +18,7 @@ A step (journeys/NAME.json):
     {"js": "code"}                                 run in the page
     {"wait": 5}                                    seconds
     {"reload": true}                               the page opened afresh (kin's program goes on)
-    {"drop": "media/receipt.png"}                  a file dropped on kin (journeys/media/), held for the next words
+    {"drop": "media/receipt.png"}                  a file dropped on kin (journeys/media/), held for the next words; a list for several at once
     {"fill": ["value", ...]}                       the form on screen filled, field by field in order, and sent
     {"keeper": "2026-12-20T09:30"}                 one minute of kin's keeper at that time, as while kin is closed
     {"mac": "shell command"}                       run on this Mac first (a window opened for kin to work in)
@@ -216,11 +216,9 @@ def step_do(page, kin, s):
             page.js(f"window.__journeyAt(new Date(new Date({json.dumps(at)}).getTime() + {int((time.time() - since) * 1000)}))")
     if "drop" in s:   # as a file dropped on the window: the page's own take()
         import base64, mimetypes
-        f = HERE / s["drop"]
-        kind = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-        page.js(f"const b = atob({json.dumps(base64.b64encode(f.read_bytes()).decode())}); "
-                f"const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); "
-                f"await take(new File([a], {json.dumps(f.name)}, {{type: {json.dumps(kind)}}}));", timeout=120)
+        files = [HERE / f for f in ([s["drop"]] if isinstance(s["drop"], str) else s["drop"])]
+        told = [[f.name, mimetypes.guess_type(f.name)[0] or "application/octet-stream", base64.b64encode(f.read_bytes()).decode()] for f in files]
+        page.js(f"await takeAll({json.dumps(told)}.map(([name, type, b]) => new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], name, {{ type }})));", timeout=120)
         time.sleep(2)
     if "say" in s:
         page.js("const c = document.getElementById('compose'); c.focus(); c.value = " + json.dumps(s["say"]) +
@@ -339,7 +337,7 @@ def main():
                       VOW_LOCATION="38.7223,-9.1393,40", KIN_SEE=str(run / "kin-see"), KIN_READ=str(run / "kin-read"))
     subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision", "-framework", "CoreImage",
                     str(KIN / "seer.m"), "-o", str(run / "kin-see")], check=True)
-    subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Cocoa", "-framework", "Quartz", "-framework", "UniformTypeIdentifiers",
+    subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Cocoa", "-framework", "Quartz", "-framework", "Vision", "-framework", "UniformTypeIdentifiers",
                     str(KIN / "reader.m"), "-o", str(run / "kin-read")], check=True)
     kin = Doors(grow=True, env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": os.environ.get("JOURNEY_DECIDE", ""),
                      "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180",

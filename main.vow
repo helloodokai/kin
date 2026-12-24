@@ -973,7 +973,7 @@ fn with_drop(d: i64) uses Db {
 // windows. A name that could be a person, or more than one app, goes on to kin's model, which asks first
 fn with_said(d: i64, input: str) -> str uses Db(read), Screen, Open, Model, Alloc {
     let said = json_str(input, "text", "").trim();
-    if said == "" or said.len > 200 or json_i64(input, "given", 0) > 0 { return ""; }
+    if said == "" or said.len > 200 or json_len(input, "given") > 0 { return ""; }
     let on = with_now(d);
     if done_with_said(said, on) or finished_with(said, on) { return with_block("", "", ""); }
     let w = work_with_said(said);
@@ -1198,11 +1198,42 @@ pub fn eyes(on: bool) -> bool uses Camera {
     return camera_start(1280, 960);
 }
 
-// how the model is told about something just given
-fn given_line(d: i64, id: i64) -> str uses Db(read) {
-    let doc = get_doc(d, id);
-    if json_str(doc, "kind", "") == "photo" { return f"#{id} photo: the picture the person just gave you; you can see it, and show it as ![what it shows](photo:{id})"; }
-    return doc_line(id, "file", json_str(doc, "body", ""), FETCHED_MAX);
+// one thing they handed kin with these words, and what this Mac made of it when it is a picture
+struct Handed { id: i64, made_of: str }
+
+// what they handed over, in the order it came
+fn handed(input: str) -> List[Handed] uses Alloc
+  example handed("{\"text\": \"Hi\"}").len == 0
+  example handed("{\"given\": [{\"id\": 4}, {\"id\": 9, \"made_of\": \"Total 12.40\"}]}")[1].made_of == "Total 12.40"
+{
+    var out = list(Handed);
+    for i in 0..json_len(input, "given") {
+        let id = json_i64(input, f"given.{i}.id", 0);
+        if id > 0 and out.len < HANDED_MOST { out.push(Handed { id: id, made_of: json_str(input, f"given.{i}.made_of", ""), }); }
+    }
+    return out;
+}
+const HANDED_MOST: i64 = 12;
+
+// how the model is told about what was just given: each with its share of the room. It sees one picture, the first; of
+// any other it has what this Mac read in it
+fn given_lines(d: i64, given: List[Handed], seen: i64) -> str uses Db(read), Alloc {
+    var out = list(str);
+    let room = if given.len > 1 { FETCHED_MAX * 2 / given.len } else { FETCHED_MAX };
+    for h in given {
+        let doc = get_doc(d, h.id);
+        let show = f"show it as ![what it shows](photo:{h.id})";
+        out.push(if json_str(doc, "kind", "") != "photo" { doc_line(h.id, "file", json_str(doc, "body", ""), room) }
+            else { if h.id == seen { f"#{h.id} photo: the picture the person just gave you; you can see it, and {show}" }
+            else { f"#{h.id} photo: another picture they gave you with it, which you cannot see yourself. What this Mac read in it: {if h.made_of == "" { "nothing yet" } else { clip(h.made_of, room) }}. You can {show}" } });
+    }
+    return join(out, "\n");
+}
+
+// the first picture among what they handed over, 0 when there is none
+fn first_photo(d: i64, given: List[Handed]) -> i64 uses Db(read), Alloc {
+    for h in given { if json_str(get_doc(d, h.id), "kind", "") == "photo" { return h.id; } }
+    return 0;
 }
 
 // ---- apps kin made keep their own data ----
@@ -5440,7 +5471,7 @@ fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "fold
         }
         // they never say they are starting or ending anything: kin hears that they have moved on, and moves with them
         let before = t;
-        if keeps_up(ask) and not json_has(input, "form") and json_i64(input, "given", 0) == 0 { t = keep_up(d, t, typed, json_str(input, "now", "")); }
+        if keeps_up(ask) and not json_has(input, "form") and json_len(input, "given") == 0 { t = keep_up(d, t, typed, json_str(input, "now", "")); }
         begin(d, t, input);
         if t.docs == "" and before.turns.len > 0 and before.began != t.began { t.docs = just_before(before); }
         // whatever they type is settled while kin answers: "remember I'm vegetarian" can sound like a question of memory
@@ -5471,7 +5502,7 @@ fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "fold
 // a new message or form starts work: the conversation and the screen carry over
 fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
     var typed = json_str(input, "text", "").trim();
-    let given = json_i64(input, "given", 0);
+    let given = handed(input);
     let was_unasked = t.unasked;
     for j in t.jobs { take_job(d, j); }
     t.jobs = list(i64);
@@ -5490,9 +5521,9 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
         if json_str(input, "now", "").len >= 16 { set_clock(d, json_str(input, "now", "")); }
     }
     // something given with no words still starts work: the model reads what it is and what fits
-    if given > 0 and typed == "" and not json_has(input, "form") { typed = "Here is something for you."; }
+    if given.len > 0 and typed == "" and not json_has(input, "form") { typed = if given.len == 1 { "Here is something for you." } else { "Here are some things for you." }; }
     // what they hand kin is what the conversation is about (ADR 0026)
-    if given > 0 and cue_real(d, f"#{given}") { t.focus = focused(t.focus, f"#{given}", "You handed it to me."); }
+    for h in given { if cue_real(d, f"#{h.id}") { t.focus = focused(t.focus, f"#{h.id}", "You handed it to me."); } }
     if typed != "" and not carry_on(typed) {
         // a restyle or a correction is said in a few words (just the titles, no the other one); a long request is new
         let f = if t.outcome != "" and t.screen != "" and t.screen != "nothing" and plain_words(typed).len <= 12 { follow(typed, t.outcome) } else { Follow.NewAsk };
@@ -5535,8 +5566,10 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
     t.data = 0;
     t.ready = 0;
     t.active = t.outcome != "";
-    if given > 0 { t.docs = given_line(d, given); }
-    if given > 0 and json_str(get_doc(d, given), "kind", "") == "photo" { t.image = given; }
+    if given.len > 0 {
+        t.image = first_photo(d, given);
+        t.docs = given_lines(d, given, t.image);
+    }
     // asked to do something in an app (ADR 0037): kin hears which apps are open, so it works the Mac app when it is
     // there and its website only when it is not
     let named = in_app(t.outcome, apps_on_screen());
@@ -5564,7 +5597,7 @@ fn begin(d: i64, mut t: Thread, input: str) uses Net, Secret, Db, Model, Clock, 
         noted(t, f"you and they are working side by side with {with}, which gives no text to read: look with app {with} to see it when what they ask is about it");
     }
     if t.place == "" and wants_it_beside(t.outcome, with) { t.place = with; }
-    if t.fresh and t.active and given == 0 and t.pin == "" {
+    if t.fresh and t.active and given.len == 0 and t.pin == "" {
         let recipe = proven_recipe(d, t.outcome);
         for i in 0..json_len(recipe, "steps") {
             let a = json_raw(recipe, f"steps.{i}");
@@ -6823,11 +6856,12 @@ pub fn read_dropped(name: str, file: str) -> str uses Rand, Fs(read, "seeing"), 
 fn document_kind(name: str) -> str uses Alloc
   example document_kind("Plan for Lisbon.PDF") == "pdf"
   example document_kind("letter.docx") == "docx"
+  example document_kind("budget.xlsx") == "xlsx"
   example document_kind("film.mov") == ""
   example document_kind("a.pdf/../../b") == ""
 {
     let parts = name.to_lower().split(".");
-    for kind in ["pdf", "rtf", "doc", "docx", "odt"] { if parts.len > 1 and parts[parts.len - 1] == kind { return kind; } }
+    for kind in ["pdf", "rtf", "doc", "docx", "odt", "xlsx", "pptx"] { if parts.len > 1 and parts[parts.len - 1] == kind { return kind; } }
     return "";
 }
 

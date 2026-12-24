@@ -396,7 +396,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings .how { font-size: 15px; justify-self: end; display: flex; justify-content: flex-end; width: 100%; }
 .choices, #settings .acts { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; align-items: baseline; }
 #settings button.quiet, .choices button { font: inherit; font-size: 15px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; transition: color .3s ease; }
-.choices button[aria-pressed="true"] { color: var(--accent); }
+.choices button[aria-pressed="true"] { color: var(--ink); }
 #settings button.quiet:hover, .choices button:hover { color: var(--ink); }
 #settings button.do, #s-update.go { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
 #settings select, #settings input { font: inherit; font-size: 15px; color: var(--ink); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--soft) 45%, transparent);
@@ -417,7 +417,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings .pick [role=group]:first-child i { margin-top: 4px; }
 #settings .pick [role=option] { font-size: 15px; line-height: 20px; padding: 4px 0; color: var(--soft); cursor: pointer; overflow-wrap: anywhere; }
 #settings .pick [role=option].at, #settings .pick [role=option]:hover { color: var(--ink); }
-#settings .pick [role=option][aria-selected=true] { color: var(--accent); }
+#settings .pick [role=option][aria-selected=true] { color: var(--ink); font-weight: 500; }
 #settings .row:has(.pick input[aria-expanded=true]) { align-items: start; }
 #settings select:hover, #settings select:focus-visible, #settings input:focus { border-bottom-color: var(--ink); }
 #settings button:focus-visible { outline: 1px solid var(--soft); outline-offset: 4px; border-radius: 3px; }
@@ -446,7 +446,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 }
 .themes button svg { width: 100%; height: 100%; display: block; }
 .themes button:hover { opacity: .9; }
-.themes button[aria-pressed="true"] { color: var(--accent); opacity: 1; }
+.themes button[aria-pressed="true"] { color: var(--ink); opacity: 1; }
 /* which kin this is, at the top of every tab, and a newer one the moment there is one */
 #settings .pages { position: relative; }
 #settings .version { position: absolute; right: 0; top: -63px; display: flex; gap: 18px; align-items: baseline; font-size: 13px; line-height: 18px; color: var(--soft); }

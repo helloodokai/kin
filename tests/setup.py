@@ -224,6 +224,18 @@ def all_there():
     check("an OpenAI model thinks low, medium or high", levels() == "low,medium,high", levels())
     kin.door("set_model", name="anthropic:claude-opus-5-6", thinking="high"); kin.js("await Settings.load(); return ''")
     check("so does one of Anthropic's, and it keeps what was chosen", levels() == "low,medium,high" and kin.js("return document.querySelector('#s-thinking [aria-pressed=true]').dataset.v") == "high" and kin.js("return String(document.getElementById('r-thinking').hidden)") == "false", levels())
+    # what is chosen shows on any colour kin is given, as much as on its own
+    seen = json.loads(kin.js("""const root = document.documentElement, glide = root.style.transition; root.style.transition = "none";
+        const lum = (c) => { const l = c.match(/[\\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+        const apart = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return Math.round((x + 0.05) / (y + 0.05) * 10) / 10; };
+        const all = [...document.querySelectorAll("#s-thinking button")].filter((b) => !b.hidden); for (const b of all) b.style.transition = "none";
+        const link = document.createElement("a"); document.body.append(link);
+        const out = {}; for (const c of ["default", "#c84b43", "#2f5d8a", "#7a8b3c", "#e8c547", "#808080"]) { Paint.to(c, "", "default"); const of = (e) => getComputedStyle(e).color, bg = getComputedStyle(root).getPropertyValue("--bg");
+            out[c] = [apart(of(all.find((b) => b.ariaPressed === "true")), of(all.find((b) => b.ariaPressed !== "true"))), apart(of(link), bg)]; }
+        Paint.to("default", "", "default"); link.remove(); root.style.transition = glide; return JSON.stringify(out);"""))
+    check("the level chosen stands out from the others on any colour", all(chosen >= 1.6 for chosen, _ in seen.values()), seen)
+    # white, the lightest there is, is 3.9 to 1 on a middle grey
+    check("and a link reads on any of them", all(link >= 3.9 for _, link in seen.values()), seen)
     kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low"); kin.js("await Settings.load(); return ''")
     kin.js("document.querySelector('[data-p=firecrawl]').closest('.provider').querySelector('button').click(); return ''")
     check("Firecrawl takes a key too", kin.js("return document.querySelector('.inside input').placeholder") == "Paste your Firecrawl key")

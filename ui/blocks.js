@@ -670,7 +670,7 @@ const Blocks = (() => {
       + `if(what instanceof HTMLCanvasElement)return send(what.toDataURL());if(what instanceof ArrayBuffer||ArrayBuffer.isView(what))what=new Blob([what]);`
       + `if(!(what instanceof Blob))return send(String(what));const r=new FileReader();r.onload=()=>send(r.result);r.readAsDataURL(what)}}})();${Page.borrow}${Page.kit}`
       + `addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[download]");if(!a||!/^(blob|data):/.test(a.href))return;`
-      + `e.preventDefault();fetch(a.href).then((r)=>r.blob()).then((b)=>kin.file(a.getAttribute("download")||"kin.txt",b))},true)<\/script>`
+      + `e.preventDefault();fetch(a.href).then((r)=>r.blob()).then((b)=>kin.file(a.getAttribute("download")||"kin.txt",b))},true);${Page.called}<\/script>`
       + `</head><body>${Page.opened(String(data.html))}</body></html>`);
     const lend = Lend.serve(f, { id, title: f.title }, trial);
     window.addEventListener("message", (ev) => {

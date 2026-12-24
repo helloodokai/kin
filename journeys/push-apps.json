@@ -20,7 +20,7 @@
    "wait": 8
   },
   {
-   "key": "Escape"
+   "js": "Made.close();"
   },
   {
    "say": "Make a page that shows my calendar for the next seven days as a gentle timeline, and lets me click a day",

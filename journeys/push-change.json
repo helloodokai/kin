@@ -1,0 +1,52 @@
+{
+ "steps": [
+  {
+   "say": "Make me a little habit tracker: water, walk, read, with a tick for each day this week"
+  },
+  {
+   "wait": 6
+  },
+  {
+   "say": "Add stretching to it",
+   "store": [
+    "SELECT count(*) = 1 FROM docs WHERE kind='app'"
+   ]
+  },
+  {
+   "wait": 6
+  },
+  {
+   "say": "Can it show how many I've done as a ring as well?",
+   "store": [
+    "SELECT count(*) = 1 FROM docs WHERE kind='app'"
+   ]
+  },
+  {
+   "wait": 6,
+   "store": [
+    "SELECT count(*) = 0 FROM docs WHERE kind='app' AND (body LIKE '%.getDate)%' OR body LIKE '%.getMonth)%' OR body LIKE '%.getFullYear)%')"
+   ]
+  },
+  {
+   "js": "Made.close();"
+  },
+  {
+   "wait": 2
+  },
+  {
+   "say": "What's 18% of 240?",
+   "answer": [
+    "43.2"
+   ]
+  },
+  {
+   "say": "Open my habits again",
+   "page": [
+    "Made.front() > 0"
+   ]
+  },
+  {
+   "wait": 3
+  }
+ ]
+}

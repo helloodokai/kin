@@ -67,6 +67,10 @@ How each works, where it lives in the code and the words we no longer use for it
 |---|---|
 | **the flock** | kin's presence on screen; our word, never said to the person |
 | **motes** | the points it is made of |
+| **murmuration** | how it flies: each mote going by the ones near it |
+| **temper of the work** | how fast, tight and far it flies for what kin is doing |
+| **ripple** | what goes through it when you type or press |
+| **rhythm** | the flock keeping time with you: opening, holding and closing, beat by beat |
 | **the bank** | kin's mark, the curve of a flock banking: the icon, and how kin opens |
 | **the hint** | the lime at the front of kin's mark, and in the flock as kin opens |
 | **the cog** | the flock while settings are open |
@@ -214,7 +218,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **observation** | one line of what kin noticed you doing; gone after two days |
 | **stretch** | observations that are all part of one thing you were doing |
 | **footprints** | the icon, bottom right, that opens your observations and closes them |
-| **perch** | kin's icon in the menu bar, and what drops down; ctrl+option+K opens it from anywhere |
+| **perch** | kin's icon in the menu bar, and what drops down |
 | **ask from the perch** | a quick question about the window in front of you |
 | **offer** | help kin brings without being asked |
 | **look** | kin reading the window you are in |

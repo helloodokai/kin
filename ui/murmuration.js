@@ -1,4 +1,4 @@
-// The murmuration: the flock itself, as a flock is (ADR 0070). Thousands of motes, each steering by the ones near it and by
+// The murmuration: the flock itself, as a flock is (ADR 0071). Thousands of motes, each steering by the ones near it and by
 // nothing else unless kin asks: it keeps with them, keeps its distance, and turns when they turn, in a deep space seen from
 // the front, so bands and folds roll through the body by themselves and never twice the same. It all runs on the graphics
 // chip, so it costs the page next to nothing and there can be many. What kin wants of it (presence.js) is given each frame

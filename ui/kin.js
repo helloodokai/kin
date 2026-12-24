@@ -257,6 +257,7 @@ async function present(blocks, asked = "", pictures = []) {
   const live = liveEl;
   liveEl = null;
   if (stage.childElementCount && !live) { stage.classList.add("out"); await wait(FADE); }
+  letDrawingGo();
   const nodes = [];
   if (pictures.length) {
     const row = Blocks.el("div", "given");
@@ -266,11 +267,10 @@ async function present(blocks, asked = "", pictures = []) {
   if (blocks.some((b) => b.type === "close")) Made.close();
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
-  const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation);
+  const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation || b.thing);
   drewSubject = !!(drawn || timed);
   // with hardly any words to it, it is the answer, and takes the middle before they form
   const alone = drawn && drawn.held && !nodes.some((n) => n.textContent.length > ITS_WORDS);
-  if (alone) showHeld(drawn);
   // the answer arrives as a voice: the cloud streams toward a line, and the words are forming already as it does
   if (nodes.length && !live) { kin.set("speaking"); await wait(SPEAKS); }
   thinking.classList.remove("on");
@@ -298,7 +298,8 @@ async function present(blocks, asked = "", pictures = []) {
   document.querySelector("main").scrollTop = 0;
   if (!asking) composing.focus({ preventScroll: true });
   if (timed) stillWords().then(() => keepTime(timed));
-  else if (drawn && !alone) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
+  else if (alone) showAlone(drawn);
+  else if (drawn) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
   if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
   keepGist();
   keepCues(true);
@@ -2201,6 +2202,7 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const text = composing.value.trim();
   if (!text && !holding.length) return;
+  letDrawingGo();
   // a key never travels as words: it goes into the key field on screen, or nowhere
   if (KEY_SHAPE.test(text)) {
     composing.value = "";
@@ -2563,17 +2565,67 @@ async function home(id) {
 // few leave it the middle and step back. One they asked to see is held until they move on; one kin offered itself lets go
 // after a few seconds, or sooner if they move on, and is left out when there is no open place for it. The answer carries on
 // meanwhile, so nothing waits on it
-const OFFERED = 7000, ITS_WORDS = 90;
-async function showHeld({ formation: svg, held: asked }, place = null) {
-  if (!place && !asked) return aside();
+const OFFERED = 7000, ITS_WORDS = 140;
+async function showHeld(drawn, place = null) {
+  const { held: asked } = drawn, svg = await drawnFrom(drawn);
+  if (!svg || (!place && !asked)) return aside();
   const across = place ? Math.min(place.room, asked ? 520 : 320) : Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.6, 520));
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
   stage.classList.toggle("behind", !place);
-  kin.form(await Formations.matrix(svg, place ? place.x : innerWidth / 2, place ? place.y : innerHeight / 2, across, 46));
+  kin.form(await Formations.picture(svg, place ? place.x : innerWidth / 2, place ? place.y : innerHeight / 2, across));
   await (asked ? lookedOver() : Promise.race([lookedOver(), wait(OFFERED)]));
   kin.form(null);
   stage.classList.remove("behind");
   aside();
+}
+// what a formation is drawn from (ADR 0074): as it was given, or, for a thing given by name, what kin finds of it: ready at
+// once (its emoji, its mark), else its photo with the thing itself lifted off its background. When nothing can be had it is
+// the name, in letters, so there is always something there
+let drawing = 0;
+async function drawnFrom({ formation: given, thing }) {
+  const own = /^photo:/.test(given || "");
+  if (!own && (!thing || !/^\p{Extended_Pictographic}|^$/u.test(given || ""))) return given;
+  const { draw, photos } = own ? { draw: "", photos: [given] } : JSON.parse(await vow.picture_of(thing, given || "").catch(() => "") || "{}");
+  if (draw && !(photos || []).length) return draw;
+  let whole = "";
+  for (const at of photos || []) {
+    const src = await Blocks.source(at).catch(() => "");
+    whole = whole || src;
+    const it = src && await vow.lift(src.slice(src.indexOf(",") + 1)).then(came).catch(() => null);
+    if (it && it.picture) return it.picture;
+  }
+  // nothing stands out from it (a canyon, a view): its simple picture, else the whole of the photo
+  return draw || whole || (thing ? `"${thing}"` : "");
+}
+// a picture that is the answer: it takes the middle, and its few words stand under it as its caption, the two centred
+// together in the room there is. They glide back to their own place as it lets go
+const CEILING = 64, UNDER = 34;
+async function showAlone(drawn) {
+  letDrawingGo();
+  const turn = drawing, what = await drawnFrom(drawn);
+  if (turn !== drawing || document.body.classList.contains("busy")) return;   // they asked something else while it was found
+  clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
+  const words = stage.getBoundingClientRect(), foot = document.getElementById("composer").getBoundingClientRect().top - 40;
+  const room = foot - CEILING - UNDER - words.height;
+  const dots = await Formations.picture(what, 0, 0, Math.max(160, Math.min(innerWidth * 0.6, room, 560)));
+  if (!dots.length) return aside();
+  let high = 0;
+  for (const [, y] of dots) high = Math.max(high, Math.abs(y));
+  const top = CEILING + (room - 2 * high) / 2, x = innerWidth / 2;
+  stage.style.setProperty("--under", `${Math.round(top + 2 * high + UNDER - words.top)}px`);
+  stage.classList.add("caption");
+  kin.form(dots.map(([a, b]) => [a + x, b + top + high]));
+  await lookedOver();
+  if (turn !== drawing) return;
+  letDrawingGo();
+  aside();
+}
+// the picture there now lets go, and whatever was still being found for it is no longer wanted
+function letDrawingGo() {
+  drawing++;
+  if (!stage.classList.contains("caption")) return;
+  stage.classList.remove("caption");
+  kin.form(null);
 }
 // a rhythm (ADR 0070): the flock is a ring that opens, holds and closes in time with them, the word for each beat standing
 // inside it. The answer steps back to a line above; a key, a click or its last round ends it, and the answer is there again

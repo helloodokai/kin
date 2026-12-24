@@ -80,6 +80,21 @@ pub fn start_step(d: i64, messages: List[str]) -> i64 uses Model, Db, Alloc {
     return put_stream(d, chat_stream(c), "step", chat_text(messages));
 }
 
+// the one small question a drawing takes (ADR 0074): what the thing is, never how it looks, as kin finds its picture. With
+// so little to read, any model is quick and sure at it
+fn drawing_system() -> str uses Alloc {
+    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}";
+}
+
+fn drawing_shape() -> str {
+    return "{\"action\": \"draw\", \"thing\": \"its plain name in English, exact, as an encyclopedia has it (stegosaurus, Fender Stratocaster, Vincent van Gogh), and the whole of the name when a short one means other things too (European robin, not robin); with the word logo, sign or symbol after it when it is one (Nike logo, infinity symbol); \\\"\\\" for a word or letters\", \"formation\": \"the emoji of that very thing when there is one, never of one like it (a robin is not just a bird); for a word or letters, the word inside double quotes, as \\\"hello\\\"; else empty\", \"text\": \"a few plain words to stand under it, as a friend would say them: only what you are sure is true, no dashes, nothing about how it was made\"}";
+}
+
+pub fn start_drawing(d: i64, asked: str, before: str) -> i64 uses Model, Db, Alloc {
+    let said = if before == "" { f"They say: {asked}" } else { f"Before this they said: {before}\nNow they say: {asked}" };
+    return put_stream(d, chat_stream(chat_add(chat_new(drawing_system()), "user", said)), "step", said);
+}
+
 // a piece of a streamed reply has come: kept, and what the page can show of it now: a step's words as they are said, or
 // what it has chosen to do, the moment that is plain (the rest of the reply, and the doing of it, can take a while
 // yet), and how much is written so far

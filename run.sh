@@ -52,7 +52,7 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
   clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$next/Contents/MacOS/kin-film" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa speller.m -o "$next/Contents/MacOS/kin-spell" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa -framework Quartz -framework Vision -framework UniformTypeIdentifiers -framework IOKit -framework CoreAudio -framework AudioToolbox -framework CoreWLAN -framework SystemConfiguration reader.m vitals.m handle.m here.m -o "$next/Contents/MacOS/kin-read" || exit 1
-  clang -O2 -fobjc-arc -framework Foundation -framework Vision -framework CoreImage seer.m -o "$next/Contents/MacOS/kin-see" || exit 1
+  clang -O2 -fobjc-arc -framework Foundation -framework Vision -framework CoreImage -framework CoreGraphics -framework CoreVideo seer.m -o "$next/Contents/MacOS/kin-see" || exit 1
   # up, which keeps a model on this Mac (ADR 0057): built from UP, a checkout of helloodokai/up at the commit in UP_REF,
   # or the one the installed kin has
   if [ -n "$UP" ]; then "$V" build "$UP/main.vow" --release -o "$next/Contents/MacOS/kin-up" || exit 1

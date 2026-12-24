@@ -11,7 +11,7 @@ A case is JSON:
   {"name": "...", "turns": [{"text": "...", "now": "2026-12-17T09:00"} ...],
    "screen": ["words the last screen must contain", ...],
    "not_screen": ["words it must not contain", ...],
-   "formation": true,   # the last answer came with a line drawing of its subject for the flock to form ("held": held large)
+   "formation": true,   # the last answer came with a drawing of its subject for the flock to form ("held": the thing they asked to see)
    "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'person'", "is": "1"}, ...],
    "files": {"plan.md": ["words the file must hold", ...]},   # exactly these files in Downloads, none opened
    "saves": "PDF",      # the last answer goes to the page to be made a PDF
@@ -122,7 +122,7 @@ def play(case, record):
         for w in case.get("screen", []):
             if w.lower() not in screen.lower():
                 problems.append(f"the screen does not say {w!r}")
-        if case.get("formation") and not any(str(b.get("formation", "")).startswith("<svg") for b in blocks):
+        if case.get("formation") and not any(str(b.get("formation", "")).startswith("<svg") or b.get("thing") for b in blocks):
             problems.append("kin drew no formation for the answer's subject")
         if case.get("formation") == "held" and not any(b.get("held") for b in blocks):
             problems.append("kin did not hold the formation they asked to see")

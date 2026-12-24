@@ -1,0 +1,219 @@
+// What the flock forms (a formation, ADR 0074). A model draws badly from memory, so it only says what the thing is and kin
+// finds a true picture of it: its emoji, when that is the very thing; a logo or a sign from the public icon library at
+// iconify.design; anything else from its photo on Wikipedia, which the seer lifts off its background; or one of their own
+// photos. Only a shape nobody has a picture of (a coast with a town on it) is drawn by the model.
+import "pins";
+
+// what a formation is given as: its emoji or a drawing as it stands, or a name to look up
+pub fn figure_name(s: str) -> str uses Alloc
+  example figure_name("🍌") == ""
+  example figure_name("<svg viewBox=\"0 0 24 24\"></svg>") == ""
+  example figure_name("Nike logo") == "Nike logo"
+  example figure_name(" lighthouse ") == "lighthouse"
+  example figure_name("\"hello\"") == ""
+  example figure_name("photo:12") == ""
+  example figure_name("null") == ""
+  example figure_name("") == ""
+{
+    let t = s.trim();
+    if t == "null" or t.starts_with("photo:") or t.starts_with("\"") or t.contains("<") or t.len > 60 { return ""; }
+    for i in 0..t.len {
+        let c = t[i];
+        if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') { return t; }
+    }
+    return "";
+}
+
+// a formation as the page may draw it: a safe drawing, an emoji, a word in quotes or a photo of theirs; "" for anything else
+pub fn figure_ready(s: str) -> str uses Alloc
+  example figure_ready("🍌") == "🍌"
+  example figure_ready(" ❤️ ") == "❤️"
+  example figure_ready("lighthouse") == ""
+  example figure_ready("\"hello\"") == "\"hello\""
+  example figure_ready("\"\"") == ""
+  example figure_ready("photo:12") == "photo:12"
+  example figure_ready("photo:x") == ""
+  example figure_ready("12") == ""
+  example figure_ready("<svg><script/></svg>") == ""
+  example figure_ready("<svg viewBox=\"0 0 24 24\"><circle r=\"4\"/></svg>").starts_with("<svg")
+{
+    let t = s.trim();
+    if t.starts_with("<") { return safe_svg(t); }
+    if t.starts_with("photo:") { return if t == f"photo:{parse_i64(t[6..t.len], 0)}" { t } else { "" }; }
+    if t.len > 2 and t.len <= 48 and t.starts_with("\"") and t.ends_with("\"") { return t; }
+    if t == "" or t.len > 48 or t[0] < 128 or figure_name(t) != "" { return ""; }
+    return t;
+}
+
+// a name as the library writes one, with the word that says it is a logo taken off
+pub fn figure_slug(name: str) -> str uses Alloc
+  example figure_slug("Nike logo") == "nike"
+  example figure_slug("the Eiffel Tower") == "eiffel-tower"
+  example figure_slug("Spotify's logo") == "spotify"
+  example figure_slug("logo") == "logo"
+{
+    var out = list(str);
+    for w in name.to_lower().replace("'s", "").replace("-", " ").split(" ") {
+        if w != "" and not (" the a an logo symbol icon sign ".contains(f" {w} ")) { out.push(w); }
+    }
+    return address_part(if out.len == 0 { name.trim().to_lower() } else { join(out, "-") });
+}
+
+// only letters, digits and hyphens, so it is safe in an address
+fn address_part(s: str) -> str uses Alloc
+  example address_part("at&t") == "att"
+  example address_part("route-66?") == "route-66"
+{
+    var out = list(str);
+    for i in 0..s.len {
+        let c = s[i];
+        if (c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '-' { out.push(s[i..i + 1]); }
+    }
+    return join(out, "");
+}
+
+// whether a name is of a mark (a logo, a sign), which the library has truer than any photo
+pub fn figure_mark(name: str) -> bool uses Alloc
+  example figure_mark("Nike logo")
+  example figure_mark("peace symbol")
+  example not figure_mark("lighthouse")
+{
+    let n = f" {name.trim().to_lower()} ";
+    return n.contains(" logo ") or n.contains(" sign ") or n.contains(" symbol ") or n.contains(" icon ");
+}
+
+// whether a name is one particular thing (a person, a building, a make): its photo is truer than any emoji of its kind
+pub fn figure_particular(name: str) -> bool
+  example figure_particular("Eiffel Tower") == true
+  example figure_particular("Vincent van Gogh") == true
+  example figure_particular("Tyrannosaurus rex") == false
+  example figure_particular("teapot") == false
+{
+    let words = name.trim().split(" ");
+    for i in 1..words.len { if words[i].len > 0 and words[i][0] >= 65u8 and words[i][0] <= 90u8 { return true; } }
+    return false;
+}
+
+// whether every word of a name is in an icon's own name
+fn same_words(icon: str, slug: str) -> bool uses Alloc
+  example same_words("noto:red-heart", "heart")
+  example not same_words("noto:hearts", "heart")
+{
+    let words = icon.replace(":", "-").split("-");
+    for w in slug.split("-") { if not words.contains(w) { return false; } }
+    return true;
+}
+
+// the library's pictures of that very thing, best first. The words must be the same ones, in any order: a name that only
+// has it in it is something else ("hello" is not the mark of Hello Fresh). A brand's own mark and a set drawn solid come
+// before the rest, and one that moves is left out, as it can start blank
+pub fn figure_picks(found: str, slug: str) -> List[str] uses Alloc
+  example join(figure_picks("{\"icons\": [\"x:lighthouse-thin\", \"x:lighthouse-on\", \"x:lighthouse\", \"x:lighthouse-fill\", \"mdi:lighthouse\"]}", "lighthouse"), " ") == "mdi:lighthouse x:lighthouse-fill x:lighthouse"
+  example join(figure_picks("{\"icons\": [\"mdi:music-clef-treble\", \"x:clef-treble\"]}", "treble-clef"), " ") == "x:clef-treble"
+  example join(figure_picks("{\"icons\": [\"line-md:nike\", \"hugeicons:nike\", \"simple-icons:nike\"]}", "nike"), " ") == "simple-icons:nike hugeicons:nike"
+  example figure_picks("{\"icons\": [\"simple-icons:hello-fresh\"]}", "hello").len == 0
+{
+    let want = slug.split("-").len;
+    var first = list(str);
+    var solid = list(str);
+    var plain = list(str);
+    for i in 0..json_len(found, "icons") {
+        let icon = json_str(found, f"icons.{i}", "");
+        let parts = icon.split(":");
+        if parts.len != 2 or parts[0] == "line-md" or not same_words(parts[1], slug) { continue; }
+        var more = list(str);
+        for w in parts[1].split("-") { if not f"-{slug}-".contains(f"-{w}-") { more.push(w); } }
+        let style = join(more, " ");
+        if parts[1].split("-").len != want + more.len { continue; }
+        if style == "" and (parts[0] == "simple-icons" or parts[0] == "mdi") { first.push(icon); }
+        else if style == "fill" or style == "filled" or style == "solid" or style == "bold" { solid.push(icon); }
+        else if style == "" or style == "icon" or style == "logo" { plain.push(icon); }
+    }
+    for x in solid { first.push(x); }
+    for x in plain { first.push(x); }
+    var out = list(str);
+    for x in first { if out.len < 4 { out.push(x); } }
+    return out;
+}
+
+// the photo Wikipedia's article on a name leads with, as an address: of the article called that, or else the best match.
+// A name that means many things ("robin") has a page with no photo, and then none is taken: the next best may be anyone
+pub fn figure_photo(body: str, name: str) -> str uses Alloc
+  example figure_photo("{\"query\": {\"pages\": {\"9\": {\"index\": 1, \"title\": \"Moka pots\", \"thumbnail\": {\"source\": \"https://a.example/1.jpg\"}}, \"4\": {\"index\": 2, \"title\": \"Moka pot\", \"thumbnail\": {\"source\": \"https://a.example/2.jpg\"}}}}}", "moka pot") == "https://a.example/2.jpg"
+  example figure_photo("{\"query\": {\"pages\": {\"9\": {\"index\": 1, \"title\": \"Robin\"}, \"4\": {\"index\": 2, \"title\": \"Robin Williams\", \"thumbnail\": {\"source\": \"https://a.example/2.jpg\"}}}}}", "robin") == ""
+  example figure_photo("{\"query\": {\"pages\": {\"9\": {\"index\": 1, \"title\": \"Fender Stratocaster\", \"thumbnail\": {\"source\": \"https://a.example/1.jpg\"}}}}}", "strat guitar") == "https://a.example/1.jpg"
+  example figure_photo("{}", "robin") == ""
+{
+    var best = "";
+    for k in json_keys(body, "query.pages") {
+        let src = json_str(body, f"query.pages.{k}.thumbnail.source", "");
+        let safe = if src.starts_with("https://") { src } else { "" };
+        if json_str(body, f"query.pages.{k}.title", "").to_lower() == name.trim().to_lower() { return safe; }
+        if json_i64(body, f"query.pages.{k}.index", 0) == 1 { best = safe; }
+    }
+    return best;
+}
+
+// the photo at the top of one Wikipedia page, from its summary; none when what stands there is a drawn thing (a logo, a map)
+fn figure_lead(body: str) -> str uses Alloc
+  example figure_lead("{\"type\": \"standard\", \"thumbnail\": {\"source\": \"https://a.example/330px-Owl.jpg\"}}") == "https://a.example/330px-Owl.jpg"
+  example figure_lead("{\"type\": \"standard\", \"thumbnail\": {\"source\": \"https://a.example/Tower.svg/330px-Tower.svg.png\"}}") == ""
+  example figure_lead("{\"type\": \"disambiguation\", \"title\": \"Robin\"}") == ""
+{
+    let src = json_str(body, "thumbnail.source", "");
+    return if src.starts_with("https://") and not src.to_lower().contains(".svg") { src } else { "" };
+}
+
+// photographs of it at Wikimedia Commons, for when the first will not do
+fn figure_commons(body: str) -> List[str] uses Alloc
+  example figure_commons("{\"query\": {\"pages\": {\"9\": {\"imageinfo\": [{\"thumburl\": \"https://a.example/1.jpg\"}]}, \"4\": {\"imageinfo\": [{\"thumburl\": \"https://a.example/2.pdf\"}]}}}}").len == 1
+{
+    var out = list(str);
+    for k in json_keys(body, "query.pages") {
+        let src = json_str(body, f"query.pages.{k}.imageinfo.0.thumburl", "");
+        let end = src.split("?")[0].to_lower();
+        if out.len < 3 and src.starts_with("https://") and (end.ends_with(".jpg") or end.ends_with(".jpeg") or end.ends_with(".png")) { out.push(src); }
+    }
+    return out;
+}
+
+// what there is to draw a named thing from: {draw: ready at once, photos: addresses to lift it out of, draw being what is
+// left when none will do}. emoji: the one the model gave, once it is known to be the very thing, or ""
+pub fn figure_for(name: str, emoji: str, agent: str) -> str uses Net, Alloc {
+    let slug = figure_slug(name);
+    if slug == "" { return f"{{\"draw\": {json_quote(emoji)}, \"photos\": []}}"; }
+    let words = slug.replace("-", "%20");
+    let mark = figure_mark(name);
+    // an emoji that is the very thing, or one by that very name it did not think to give
+    if emoji != "" and not mark { return f"{{\"draw\": {json_quote(emoji)}, \"photos\": []}}"; }
+    if not mark and not figure_particular(name) {
+        let r = http_request("GET", f"https://api.iconify.design/noto/{slug}.svg", list(str), "");
+        let ready = if r.status == 200 { safe_svg(r.body) } else { "" };
+        if ready != "" { return f"{{\"draw\": {json_quote(ready)}, \"photos\": []}}"; }
+    }
+    let found = http_request("GET", f"https://api.iconify.design/search?limit=64&query={words}", list(str), "");
+    var icon = "";
+    for pick in figure_picks(found.body, slug) {
+        let r = http_request("GET", f"https://api.iconify.design/{pick.replace(":", "/")}.svg", list(str), "");
+        let ready = if r.status == 200 and not r.body.contains("<animate") { safe_svg(r.body) } else { "" };
+        if ready == "" { continue; }
+        icon = ready;
+        if not ready.contains("stroke=") { break; }
+    }
+    if mark and icon != "" { return f"{{\"draw\": {json_quote(icon)}, \"photos\": []}}"; }
+    // Wikipedia's page of that name, the lightest thing to ask it for; a search only when there is none, and Commons last
+    let page = http_request("GET", f"https://en.wikipedia.org/api/rest_v1/page/summary/{words}?redirect=true", list_of([agent]), "");
+    var photos = list(str);
+    var lead = figure_lead(page.body);
+    let many = json_str(page.body, "type", "") == "disambiguation";
+    if lead == "" and not many {
+        let pages = http_request("GET", f"https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=3&gsrsearch={words}&prop=pageimages&piprop=thumbnail&pithumbsize=960", list_of([agent]), "");
+        lead = figure_photo(pages.body, name);
+    }
+    if lead != "" { photos.push(json_quote(lead)); }
+    else {
+        let more = http_request("GET", f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=6&gsrsearch={words}%20filetype:bitmap&prop=imageinfo&iiprop=url&iiurlwidth=960", list_of([agent]), "");
+        for p in figure_commons(more.body) { photos.push(json_quote(p)); }
+    }
+    return f"{{\"draw\": {json_quote(icon)}, \"photos\": [{join(photos, ", ")}]}}";
+}

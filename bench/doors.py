@@ -54,7 +54,7 @@ BOXED = ["sandbox-exec", "-p", '(version 1)(allow default)(deny lsopen)(deny app
 class Doors:
     """A fresh copy of kin (its own empty store) with its doors served over MCP."""
 
-    def __init__(self, env=None, store=None, grow=False, mac=False, files=False):
+    def __init__(self, env=None, store=None, grow=False, mac=False, files=False, paints=False):
         self.dir = Path(tempfile.mkdtemp(prefix="kin-"))
         self.grower = None
         self.answered = None    # told when an answer is done, for a stand-in model that settles only then
@@ -79,7 +79,9 @@ class Doors:
                                            stdout=subprocess.DEVNULL, stderr=open(self.dir / "grow.txt", "w"))
         # kin gives itself its model settings from its store, as in Kin.app; the environment only for SubQ
         # kin under test never watches: a look would see this Mac's real screen
-        e = dict(os.environ, **(env or {}), **kin_model(), KIN_WATCH="off")
+        # and never paints unless the test is of painting: it costs money, on whichever key this Mac has
+        unpaid = {} if paints or not env and kin_model_name().startswith(("openai", "subq")) else {"OPENAI_API_KEY": "none", "GEMINI_API_KEY": "none"}
+        e = dict(os.environ, **{**unpaid, **(env or {})}, **kin_model(), KIN_WATCH="off")
         e = {k: v for k, v in e.items() if v is not None}     # a None in env takes that variable away
         # mac: a journey that is meant to work in this Mac's real apps
         self.proc = subprocess.Popen([*([] if mac else BOXED), os.environ.get("VOWC", "vowc"), "run", "main.vow", "--mcp"], cwd=self.dir, env=e,

@@ -169,6 +169,112 @@ const Formations = (() => {
     sad: { curve: -0.45, wide: 0.8 },
   };
 
+  // ---- a picture, each mote in its own place ----
+  // A picture of a thing (its emoji, a brand's own mark, a drawing) as the flock makes it: stippled, as an engraver would.
+  // Motes stand close where it is dark, thin where it is light, and closest along its edges, so it reads at a glance and
+  // still has its form. On a dark paper the motes are the light, so it is the other way about. `across` pixels at its
+  // longer side, centred on (cx, cy); [] when there is nothing to draw
+  const SIDE = 400, GRID = 168, MOTES = 5600;
+  async function picture(what, cx, cy, across) {
+    const from = document.createElement("canvas"); from.width = from.height = SIDE;
+    const x = from.getContext("2d", { willReadFrequently: true });
+    if (what.startsWith("data:image")) {
+      const img = new Image(); img.src = what;
+      try { await img.decode(); } catch (_) { return []; }
+      const s = SIDE / Math.max(img.naturalWidth, img.naturalHeight), a = img.naturalWidth * s, b = img.naturalHeight * s;
+      x.imageSmoothingQuality = "high";
+      x.drawImage(img, (SIDE - a) / 2, (SIDE - b) / 2, a, b);
+    } else if (/^\s*<svg/.test(what)) {
+      const f = fit(what), img = new Image();
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent((f.includes("xmlns=") ? f : f.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"')).replace(/currentColor/gi, "#000").replace("<svg", `<svg width="${SIDE}" height="${SIDE}"`));
+      try { await img.decode(); } catch (_) { return []; }
+      x.drawImage(img, 0, 0, SIDE, SIDE);
+    } else {
+      // an emoji as every Mac draws it; a word, in quotes, in heavy letters as wide as there is room for
+      const word = /^"(.+)"$/.exec(what.trim());
+      const face = (size) => { x.font = word ? `700 ${size}px -apple-system, sans-serif` : `${size}px "Apple Color Emoji", sans-serif`; };
+      x.textAlign = "center"; x.textBaseline = "middle"; face(SIDE * 0.78);
+      const said = word ? word[1] : what.trim();
+      face(SIDE * 0.78 * Math.min(1, SIDE * 0.96 / x.measureText(said).width));
+      x.fillText(said, SIDE / 2, SIDE / 2);
+    }
+    // what is really drawn, brought to a grid: its cover and its light, cell by cell
+    const all = x.getImageData(0, 0, SIDE, SIDE).data;
+    let l = SIDE, r = 0, t = SIDE, b = 0;
+    for (let i = 0; i < SIDE * SIDE; i++) if (all[i * 4 + 3] > 60) { const u = i % SIDE, v = (i / SIDE) | 0; if (u < l) l = u; if (u > r) r = u; if (v < t) t = v; if (v > b) b = v; }
+    if (r <= l || b <= t) return [];
+    const long = Math.max(r - l, b - t) + 1, w = Math.max(1, Math.round((r - l + 1) / long * GRID)), h = Math.max(1, Math.round((b - t + 1) / long * GRID));
+    const small = document.createElement("canvas"); small.width = w; small.height = h;
+    const y = small.getContext("2d", { willReadFrequently: true });
+    y.imageSmoothingQuality = "high";
+    y.drawImage(from, l, t, r - l + 1, b - t + 1, 0, 0, w, h);
+    const px = y.getImageData(0, 0, w, h).data, cover = new Float32Array(w * h), light = new Float32Array(w * h), lights = [];
+    for (let i = 0; i < w * h; i++) {
+      cover[i] = px[i * 4 + 3] / 255; light[i] = (0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2]) / 255;
+      if (cover[i] > 0.6) lights.push(light[i]);
+    }
+    if (!lights.length) return [];
+    // a sign on a coloured tile (many emoji are) is the sign alone: what stands out from the tile's one colour
+    const rgb = (i) => [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]];
+    if (lights.length > w * h * 0.88 && Math.abs(w - h) < GRID * 0.06) {
+      const sides = [];
+      for (let k = Math.round(w * 0.2); k < w * 0.8; k++) for (const e of [0.05, 0.95]) sides.push(rgb(Math.round(e * (h - 1)) * w + k), rgb(Math.min(h - 1, k) * w + Math.round(e * (w - 1))));
+      const tile = [0, 1, 2].map((c) => sides.map((p) => p[c]).sort((a, b) => a - b)[sides.length >> 1]);
+      const off = (p) => Math.hypot(p[0] - tile[0], p[1] - tile[1], p[2] - tile[2]);
+      const stands = new Set([...cover.keys()].filter((i) => cover[i] > 0.6 && off(rgb(i)) > 70));
+      if (sides.filter((p) => off(p) < 45).length > sides.length * 0.9 && stands.size > w * h * 0.03) for (let i = 0; i < w * h; i++) if (!stands.has(i)) cover[i] = 0;
+    }
+    lights.sort((a, c) => a - c);
+    const lo = lights[Math.floor(lights.length * 0.04)], hi = lights[Math.floor(lights.length * 0.96)], flat = hi - lo < 0.06;
+    const ink = getComputedStyle(document.body).color.match(/[\d.]+/g).map(Number), dark = ink[0] + ink[1] + ink[2] > 384;
+    const at = (a, u, v) => u < 0 || v < 0 || u >= w || v >= h ? 0 : a[v * w + u];
+    // a photo is shaded as an engraver would: each part against what is around it, so a face in shade is still a face
+    const photo = what.startsWith("data:image"), local = new Float32Array(w * h);
+    if (photo) {
+      const span = Math.max(0.12, hi - lo), r = Math.round(GRID / 9), sumL = new Float64Array((w + 1) * (h + 1)), sumC = new Float64Array((w + 1) * (h + 1)), sumQ = new Float64Array((w + 1) * (h + 1));
+      for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
+        const i = v * w + u, on = cover[i] > 0.5 ? 1 : 0, p = (v + 1) * (w + 1) + u + 1, put = (s, n) => { s[p] = n + s[p - 1] + s[p - w - 1] - s[p - w - 2]; };
+        put(sumL, on * light[i]); put(sumC, on); put(sumQ, on * light[i] * light[i]);
+      }
+      for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
+        const a = Math.max(0, u - r), b = Math.min(w, u + r + 1), c = Math.max(0, v - r), d = Math.min(h, v + r + 1);
+        const over = (s) => s[d * (w + 1) + b] - s[c * (w + 1) + b] - s[d * (w + 1) + a] + s[c * (w + 1) + a];
+        const n = Math.max(1, over(sumC)), mean = over(sumL) / n, spread = Math.max(0.14 * span, Math.sqrt(Math.max(0, over(sumQ) / n - mean * mean)));
+        const i = v * w + u, near = (light[i] - mean) / spread / 3.2 + 0.5, far = (light[i] - lo) / span;
+        local[i] = Math.min(1, Math.max(0, 0.62 * near + 0.38 * far));
+      }
+    }
+    const want = new Float32Array(w * h);
+    let sum = 0;
+    for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
+      const i = v * w + u, c = cover[i];
+      if (c < 0.3) continue;
+      const tone = flat ? 0.5 : Math.min(1, Math.max(0, dark ? (light[i] - lo) / (hi - lo) : (hi - light[i]) / (hi - lo)));
+      // an edge is where its cover ends, or its light changes
+      const rim = Math.min(1, 4 * c - at(cover, u - 1, v) - at(cover, u + 1, v) - at(cover, u, v - 1) - at(cover, u, v + 1));
+      const lit = (p, q) => at(cover, p, q) < 0.5 ? light[i] : at(light, p, q);
+      const turn = flat ? 0 : Math.min(1, 3.2 * Math.hypot(lit(u + 1, v) - lit(u - 1, v), lit(u, v + 1) - lit(u, v - 1)) / Math.max(0.25, hi - lo));
+      const shade = photo ? (dark ? local[i] : 1 - local[i]) : 0;
+      want[i] = c * (photo ? 0.02 + 1.5 * shade ** (dark ? 1.7 : 2.4) + 0.55 * rim : 0.1 + 0.62 * tone ** 1.4 + 1.1 * Math.max(rim, turn));
+      sum += want[i];
+    }
+    // as many as there are motes, no two in one cell: what a cell cannot hold passes on to the ones beside it
+    const k = MOTES / sum, cell = across / GRID, out = [];
+    for (let i = 0; i < w * h; i++) want[i] *= k;
+    for (let v = 0; v < h; v++) {
+      const way = v % 2 ? -1 : 1;
+      for (let n = 0; n < w; n++) {
+        const u = way > 0 ? n : w - 1 - n, i = v * w + u, on = want[i] > 0.5 + 0.3 * (strewn(i, 12.9898) - 0.5) ? 1 : 0, left = want[i] - on;
+        if (on) out.push([cx + (u - w / 2 + 0.5 + 0.7 * (strewn(i, 78.233) - 0.5)) * cell, cy + (v - h / 2 + 0.5 + 0.7 * (strewn(i, 39.425) - 0.5)) * cell]);
+        for (const [p, q, share] of [[u + way, v, 7 / 16], [u - way, v + 1, 3 / 16], [u, v + 1, 5 / 16], [u + way, v + 1, 1 / 16]])
+          if (p >= 0 && p < w && q < h && cover[q * w + p] >= 0.3) want[q * w + p] += left * share;
+      }
+    }
+    // in no order, so a flock of fewer motes still makes the whole of it
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(strewn(i, 4.1414) * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  }
+
   // evenly spread numbers of 0..1 that are the same each time, so a stroke is strewn and never in rows
   const strewn = (i, k) => { const s = Math.sin(i * k) * 43758.5453; return s - Math.floor(s); };
   // one stroke in kin's own hand, as its mark is: motes strewn along a curve (0..1 to [x, y]), full in the middle and fine
@@ -302,5 +408,5 @@ const Formations = (() => {
     });
   }
 
-  return { fit, matrix, mark, face, arrow, ring, pair, signal, signalMark, bigMark, FACES };
+  return { fit, matrix, picture, mark, face, arrow, ring, pair, signal, signalMark, bigMark, FACES };
 })();

@@ -151,6 +151,17 @@ pub fn ollama_models(tags: str, can: str) -> List[str] uses Alloc
     return out;
 }
 
+// whether a model can see a picture, from Ollama's /api/show answer; one that does not say is taken to
+pub fn sees(show: str) -> bool uses Alloc
+  example sees("{\"capabilities\": [\"completion\", \"vision\"]}")
+  example not sees("{\"capabilities\": [\"completion\", \"tools\"]}")
+  example sees("")
+{
+    let n = json_len(show, "capabilities");
+    for c in 0..n { if json_str(show, f"capabilities.{c}", "") == "vision" { return true; } }
+    return n <= 0;
+}
+
 // whether the i-th model of an /api/tags answer can do a thing
 fn ollama_can(tags: str, i: i64, can: str) -> bool uses Alloc
   example ollama_can("{\"models\": [{\"name\": \"x\", \"capabilities\": [\"tools\", \"completion\"]}]}", 0, "completion")

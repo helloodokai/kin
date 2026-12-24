@@ -15,6 +15,22 @@ pub fn form_line(input: str) -> str
 }
 
 
+// what a form asks, in kin's own words: what it says or is called, and what each part is for, so a form is never forgotten
+pub fn asked_words(b: str) -> str
+  example asked_words("{\"title\": \"Your books\"}") == "Your books"
+  example asked_words("{\"title\": \"The tap\", \"fields\": [{\"name\": \"tap\", \"label\": \"Which tap?\"}, {\"name\": \"long\", \"label\": \"Since when?\"}]}") == "The tap: Which tap? Since when?"
+  example asked_words("{\"fields\": [{\"name\": \"tap\", \"label\": \"Which tap?\"}]}") == "Which tap?"
+{
+    var parts = list(str);
+    for i in 0..json_len(b, "fields") {
+        let label = json_str(b, f"fields.{i}.label", "");
+        if label != "" { parts.push(label); }
+    }
+    let head = if json_str(b, "text", "") != "" { json_str(b, "text", "") } else { json_str(b, "title", "") };
+    if parts.len == 0 or head == "" { return f"{head}{join(parts, " ")}"; }
+    return f"{head}: {join(parts, " ")}";
+}
+
 // what a block shows, in a few words, for "On screen"
 pub fn block_line(b: str) -> str
   example block_line("{\"type\": \"say\", \"text\": \"Sunny all week\"}") == "said: Sunny all week"
@@ -23,7 +39,7 @@ pub fn block_line(b: str) -> str
 {
     let t = json_str(b, "type", "");
     if t == "say" { return f"said: {json_str(b, "text", "")}"; }
-    if t == "ask" { return f"a form: {json_str(b, "title", "")}"; }
+    if t == "ask" { return f"a form: {asked_words(b)}"; }
     return f"showing #{json_i64(b, "doc", 0)} as a {json_str(b, "kind", "")}";
 }
 
@@ -66,13 +82,14 @@ pub fn when_line(body: str) -> str uses Alloc
 // whether a "when" body is one kin can keep: {"at": "YYYY-MM-DDTHH:MM", "every": "" | "day" | "week", "ask": "..."}
 pub fn when_problem(body: str) -> str
   example when_problem("{\"at\": \"2026-12-16T15:00\", \"ask\": \"Remind them to call Mum\"}") == ""
+  example when_problem("{\"at\": \"YYYY-MM-DDTHH:MM\", \"ask\": \"x\"}") != ""
   example when_problem("{\"at\": \"3pm\", \"ask\": \"x\"}") != ""
   example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"hour\", \"ask\": \"x\"}") != ""
   example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"first monday\", \"ask\": \"x\"}") == ""
 {
     let at = json_str(body, "at", "");
     let every = json_str(body, "every", "");
-    if not json_valid(body) or at.len != 16 or at[10] != 84u8 or date_days(at[0..10]) <= 0 {
+    if not json_valid(body) or at.len != 16 or at[10] != 84u8 or not full_date(at[0..10]) {
         return "a when needs at as YYYY-MM-DDTHH:MM in their time";
     }
     if every != "" and not repeat_ok(every) { return "every is day, weekday, week, 2 weeks, month, year, a day like first monday, or left out"; }

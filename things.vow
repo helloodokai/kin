@@ -43,7 +43,8 @@ pub fn thing_problem(kind: str, body: str) -> str uses Alloc
   example thing_problem("note", "{\"title\": \"Boiler\", \"text\": \"Serviced in March by Dan\"}") == ""
   example thing_problem("note", "Serviced in March") == "a note's body is a JSON object: {\"title\": ..., \"text\": \"Markdown\"}"
   example thing_problem("person", "{\"name\": \"Anna\", \"relation\": \"sister\", \"birthday\": \"--05-03\"}") == ""
-  example thing_problem("person", "{\"name\": \"Anna\", \"birthday\": \"3 May\"}") == "a person's birthday is YYYY-MM-DD, or --MM-DD when the year is not known"
+  example thing_problem("person", "{\"name\": \"Anna\", \"birthday\": \"3 May\"}") == "a person's birthday is YYYY-MM-DD, or --MM-DD when the year is not known (3 May is --05-03)"
+  example thing_problem("person", "{\"name\": \"Anna\", \"birthday\": \"--MM-DD\"}") != ""
   example thing_problem("place", "{\"name\": \"Home\", \"lat\": 51.38, \"lon\": -2.36}") == ""
   example thing_problem("place", "{\"name\": \"Home\", \"lat\": \"north\"}") == "a place's lat is a number"
   example thing_problem("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\"}") == ""
@@ -86,7 +87,7 @@ pub fn thing_problem(kind: str, body: str) -> str uses Alloc
         if p != "" { return p; }
         let b = json_str(body, "birthday", "");
         if b != "" and not full_date(b) and not (b.len == 7 and b.starts_with("--") and full_date(f"2000-{b[2..7]}")) {
-            return "a person's birthday is YYYY-MM-DD, or --MM-DD when the year is not known";
+            return "a person's birthday is YYYY-MM-DD, or --MM-DD when the year is not known (3 May is --05-03)";
         }
         return "";
     }
@@ -136,7 +137,7 @@ pub fn things_guide() -> str uses Alloc
 fn shape_hint(kind: str) -> str {
     if kind == "list" { return "{\"title\": ..., \"items\": [{\"text\": ..., \"done\": false}]}"; }
     if kind == "note" { return "{\"title\": ..., \"text\": \"Markdown\"}"; }
-    if kind == "person" { return "{\"name\": ..., \"relation\": \"sister\", \"email\": ..., \"phone\": ..., \"birthday\": \"YYYY-MM-DD or --MM-DD\", \"about\": ...}, only name needed"; }
+    if kind == "person" { return "{\"name\": ..., \"relation\": \"sister\", \"email\": ..., \"phone\": ..., \"birthday\": \"1990-05-03, or --05-03 when the year is not known\", \"about\": ...}, only name needed"; }
     if kind == "place" { return "{\"name\": ..., \"address\": ..., \"lat\": 51.2, \"lon\": -0.2, \"about\": ...}, only name needed"; }
     if kind == "event" { return "{\"title\": ..., \"at\": \"YYYY-MM-DD or YYYY-MM-DDTHH:MM\", \"until\": ..., \"every\": \"week\", \"remind\": 30, \"urgent\": true, \"follow\": \"YYYY-MM-DDTHH:MM\", \"ask\": ..., \"done\": false, \"about\": ...}; every and remind (minutes before) only when they repeat or want telling; urgent only for a reminder that cannot wait for the morning; follow (when to ask after it) and ask (the question) only for a thing in flight"; }
     if kind == "money" { return "{\"what\": ..., \"amount\": 12.5, \"currency\": \"GBP\", \"at\": \"YYYY-MM-DD\"}, amount negative for money in; link it at the place it was spent"; }
@@ -157,15 +158,6 @@ fn need_text(body: str, field: str, what: str, means: str) -> str uses Alloc {
 fn number_at(body: str, field: str) -> bool {
     let raw = json_raw(body, field).trim();
     return raw != "" and not raw.starts_with("\"") and json_f64(body, field, 0.5) == json_f64(body, field, 1.5);
-}
-
-// YYYY-MM-DD, a real day
-pub fn full_date(s: str) -> bool
-  example full_date("2026-02-28")
-  example not full_date("2026-02-30")
-  example not full_date("26-02-28")
-{
-    return s.len == 10 and s[4] == 45u8 and s[7] == 45u8 and date_from_days(date_days(s)) == s;
 }
 
 // YYYY-MM-DD, or YYYY-MM-DDTHH:MM with a real time

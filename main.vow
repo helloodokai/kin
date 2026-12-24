@@ -6094,7 +6094,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         answered(d, t, shown, seen_of(d, a));
     } else if k == "ask" and not t.unasked and t.pin == "" {
         // kin's own words, as it put them, so the model never learns to write its workings as words
-        heard(t, if json_str(a, "text", "") != "" { json_str(a, "text", "") } else { json_str(a, "title", "") });
+        heard(t, asked_words(a));
     }
     // asked to see the past, kin lays it out as things to pick up (ADR 0027)
     if k == "gather" {

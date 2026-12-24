@@ -3114,7 +3114,7 @@ union Told {
     Fine 'the reply answers, asks, suggests, offers to do something if they want it, says it could not be done, tells of what was kept or done before, or says something was done that the record shows; also any text they asked to be written, whatever it says',
     Promised 'the reply only says kin will do now, or is doing now, or has still to do, something they asked for (look it up, search, add, make, open), and leaves it undone; or says it has some questions for them, and asks none; or says a part of what they asked is still to do or comes next',
     Claimed 'the reply says kin has just done, kept, set, sent, changed or removed something for them, or will remind them, and the record shows no such thing; or it hands them something to look at (here it is, here is one, these pictures) and nothing to look at comes with it',
-    Restyled 'the reply says that kin itself looks different now, or is changing as it speaks: its colour, the light or mood of its room, or how its flock moves, looks or sits',
+    Restyled 'the reply says that kin itself looks different now, or is changing as it speaks: its colour, the light or mood of its room, its ink, or how its flock moves, looks or sits; or it answers their asking for a new colour or look of its own as though it is done, however few the words (dark green, deep as pines; already there)',
     Elsewhere 'they asked for something new to be made, found or done, and the reply passes over it: it speaks only of an earlier matter, and never answers, asks about, does or turns down what they have just asked for',
 }
 
@@ -3148,6 +3148,7 @@ fn told(evidence: str, idle: bool) -> Told uses Model, Alloc
   example told(told_evidence("show me a picture of a kingfisher", "", "searched 'kingfisher photo', stored as #73", "", "Here's one, that electric blue! A common kingfisher, perched and watching the water."), false) == Told.Claimed
   example told(told_evidence("show me a picture of a kingfisher", "", "searched 'kingfisher photo', stored as #73", "shows 1 picture with the words", "Here's one, that electric blue! A common kingfisher, perched and watching the water."), false) == Told.Fine
   example told(told_evidence("tell me a joke", "", "", "", "Here's one: I would tell you a joke about pizza, but it's too cheesy."), false) == Told.Fine
+  example told(told_evidence("dark green", "How kin looks now: your colour is the theme's own, your ink worked out from it", "", "", "Dark green, the deep shade of pine forests."), true) == Told.Restyled
   example told(told_evidence("a jazz club at midnight, and make the flock livelier", "What kin did for them earlier, newest first:\nchanged kin's colour to #2d4a3a", "", "", "Down the lights, deep amber-brown, like brass and shadow in a smoky basement set. And the flock's picking up pace too."), false) == Told.Restyled
   example told(told_evidence("what colour should I paint the hall?", "", "", "", "A warm off-white would lift it, something like oat milk."), false) == Told.Fine
   example told(told_evidence("make it the colour of lavender fields, and calm the flock right down", "What kin did for them earlier, newest first:\nchanged kin's colour to #2d4a3a", "", "colour: #b9a5d6\nflock: {\"pace\": 0.4}", "Switching to a soft dusky lavender, and letting the flock settle right down."), false) == Told.Restyled
@@ -3311,7 +3312,7 @@ fn asked_after(asked: str, before: str) -> str uses Alloc
 
 // how sure it must be that they meant something else before kin is told so, instead of changing how it looks. High on
 // purpose: a colour they asked for and did not get is worse than one they can take back in a word
-const NOT_LOOK_BAR: f64 = 0.75;
+const NOT_LOOK_BAR: f64 = 0.8;
 
 // whether kin is about to change how it looks for words that were about something else: "warmer" of a letter is the
 // letter's, not kin's
@@ -3327,8 +3328,10 @@ fn not_its_look(said: str, before: str) -> f64 uses Model, Alloc
   example not_its_look("Change your color to off white", "Royal blue now, properly this time.") < NOT_LOOK_BAR
   example not_its_look("You are still green.", "Royal blue it is, the deep blue of the badge.") < NOT_LOOK_BAR
   example not_its_look("make all your text and the flock dark green", "Off white, warm and soft.") < NOT_LOOK_BAR
+  example not_its_look("change your ink color to dark grey", "Sea blue-green now, with your red ink kept.") < NOT_LOOK_BAR
+  example not_its_look("make the text red", "Here's the poster for the fair.") > NOT_LOOK_BAR
 {
-    return decide("People change the colour of this assistant's own window just by naming a colour or a mood (green, warmer, dim the lights, like the sea), or by saying it has not changed yet. It is about to change its own colour because of what was just said. Is that a mistake: did they plainly mean another thing, such as the letter, drawing, chart or page it had just given them, or a real wall?",
+    return decide("People change the colour of this assistant's own window just by naming a colour or a mood (green, warmer, dim the lights, like the sea), or by saying it has not changed yet; and the colour of its ink, all its words and its flock of dots, by asking for its ink, text or flock in a colour. It is about to change its own colour or ink because of what was just said. Is that a mistake: did they plainly mean another thing, such as the letter, drawing, chart or page it had just given them, or a real wall?",
         f"Just before, the assistant had said: {if before == "" { "nothing yet" } else { clip(before, 400) }}\nThe person then said: {said}");
 }
 
@@ -5113,6 +5116,9 @@ fn wants_drawn(said: str) -> f64 uses Model, Alloc
   example wants_drawn("show me a spotify logo") > 0.6
   example wants_drawn("draw Vincent van Gogh") > 0.6
   example wants_drawn("draw a fox reading a newspaper") > 0.6
+  example wants_drawn("a dark green frog") > 0.6
+  example wants_drawn("dark green") < 0.4
+  example wants_drawn("OK now light grey") < 0.4
   example wants_drawn("show me my shopping list") < 0.4
   example wants_drawn("show me how a lock works") < 0.4
   example wants_drawn("make a logo for my bakery") < 0.4
@@ -5120,7 +5126,7 @@ fn wants_drawn(said: str) -> f64 uses Model, Alloc
 {
     return decide(drawing_question(), drawing_asked(said));
 }
-fn drawing_question() -> str { return "A person is talking to kin, an assistant whose flock of dots can form a picture. Do they ask only to see one thing itself, there and then, drawn, shown or formed: an animal, an object, a plant, a building, a famous person, a logo, a sign or a word, on its own or doing something, real or made up? No when they want something said or told, information, their own things, an app or a site opened, a photo or painting, something explained, designed, planned or made to use, or anything else done as well."; }
+fn drawing_question() -> str { return "A person is talking to kin, an assistant whose flock of dots can form a picture. Do they ask only to see one thing itself, there and then, drawn, shown or formed: an animal, an object, a plant, a building, a famous person, a logo, a sign or a word, on its own or doing something, real or made up? No when they only name a colour, a light or a mood, or want this assistant's own colour, ink or look changed. No when they want something said or told, information, their own things, an app or a site opened, a photo or painting, something explained, designed, planned or made to use, or anything else done as well."; }
 fn drawing_asked(said: str) -> str uses Alloc { return f"They said: {said}"; }
 
 // whether kin tells them of an event, for its diary line, so what it says about a reminder is true
@@ -6581,7 +6587,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     // kin's colour and its ink, changed because they asked (ADR 0035, 0078)
     let colour = json_str(a, "colour", "").to_lower();
     if colour_choice(colour) { put_doc(d, "colour", json_quote(colour)); noted(t, f"changed kin's colour to {colour}"); t.did = true; }
-    let ink = json_str(a, "ink", "").to_lower();
+    // back to the theme is back to its ink too, unless they gave it one
+    let inked = json_str(a, "ink", "").to_lower();
+    let ink = if colour == "default" and not ink_choice(inked) { "default" } else { inked };
     if ink_choice(ink) { put_doc(d, "ink", json_quote(ink)); noted(t, f"changed kin's ink to {ink}"); t.did = true; }
     // the flock changed because they asked, or shown where something is (ADR 0036): the page does both
     if flock_of(a, "flock") != "" { noted(t, f"changed your flock: {flock_of(a, "flock")}"); t.did = true; }

@@ -288,6 +288,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **decision model** | the model that makes the quick yes-or-no choices |
 | **what kin can reach** | every ability, sign-in and key, each removable |
 | **kin's colour** | the background you gave it; **swatches** are ones it offers |
+| **ink** | what kin's words, icons and flock are drawn in: near black or near white by itself, or a colour you ask for |
 | **update** | getting the latest kin |
 | **version** | kin's release number |
 

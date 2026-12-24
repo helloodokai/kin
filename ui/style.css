@@ -516,6 +516,15 @@ body:not([data-voice="off"])[data-voice] #voice { opacity: 1; color: var(--ink);
 body[data-voice="hearing"] #voice, body[data-voice="speaking"] #voice, body[data-voice="both"] #voice { animation: voice-breathe 2.4s ease-in-out infinite; }
 @keyframes voice-breathe { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { #voice { animation: none !important; } }
+/* what kin sees in a call (ADR 0079): a small picture beside the mic, its edges gone into the room. It forms as kin
+   begins to look and dissolves as it stops */
+#sight { position: fixed; z-index: 5; right: 124px; top: 74px; width: 156px; padding: 0; border: 0; background: none; cursor: pointer;
+  opacity: 0; transform: translateY(-50%) scale(.94); filter: blur(8px); pointer-events: none;
+  transition: opacity .8s ease, transform .8s ease, filter .8s ease; }
+#sight img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover;
+  -webkit-mask: radial-gradient(closest-side, #000 62%, transparent 100%); mask: radial-gradient(closest-side, #000 62%, transparent 100%); }
+body.seeing #sight { opacity: .95; transform: translateY(-50%); filter: none; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { #sight { transition-duration: .01s; } }
 /* the footprints: bottom right, across from the cog; what kin has noticed opens and closes with them (ADR 0045). They
    go to ink while it is open, and take a step as kin notices something */
 #footprints {

@@ -1,9 +1,11 @@
 // kin: the doors. Everything the app, and so the model, can do is a pub fn here (ADR 0001).
 // The page calls them as vow.turn(...), vow.get(...); the model reaches them only through turn's actions.
 
-// the page may use the microphone, for kin's voice (voice.vow, ADR 0077), and reaches no host itself: everything it
-// needs goes through kin's own calls, the voice's connection too
+// kin's own page may use the microphone, for apps it is lent to (lend.js), and reaches no host itself: everything it
+// needs goes through kin's calls. The live voice is on a page of its own, the only one with WebRTC and the camera, which
+// may call just these two (voice.vow, ADR 0079)
 page uses Microphone;
+page "call.html" uses Microphone, Camera, WebRTC calls voice_offer, their_screen;
 
 import "store";
 import "update";
@@ -165,10 +167,12 @@ pub fn perch_voice(on: bool) -> bool uses Ui {
     return on;
 }
 
-// how the voice call is now, for the perch: off, starting, listening, dozing, hearing, speaking or both at once, and why it would not start
-pub fn voice_is(state: str, why: str) -> bool uses Db {
+// how the voice call is now, for the perch: off, starting, listening, dozing, hearing, speaking or both at once, why it
+// would not start, and what kin sees in it: camera, screen, or "" for nothing
+pub fn voice_is(state: str, why: str, sees: str) -> bool uses Db {
     let d = open();
-    save_watch(d, set_field(set_field(watch_state(d), "voice", json_quote(state)), "voice_why", json_quote(clip(why, 160))));
+    let w = set_field(set_field(watch_state(d), "voice", json_quote(state)), "voice_why", json_quote(clip(why, 160)));
+    save_watch(d, set_field(w, "voice_sees", json_quote(sees)));
     db_close(d);
     return true;
 }
@@ -2218,21 +2222,26 @@ pub fn set_address(provider: str, url: str) -> bool uses Db, Env, Model, Secret 
     return true;
 }
 
-// one live voice call, as it is asked for (voice.vow), for the page to start it with
-pub fn voice_session() -> str uses Secret, Alloc, Db {
+// a live voice call, begun by the page that holds it (call.js): its offer for OpenAI's answer, asked for here with the
+// person's own key, which never leaves the keychain. input is what was said before, when they are carrying on
+pub fn voice_offer(sdp: str, input: str) -> str uses Net("api.openai.com"), Secret, Alloc, Db {
     let d = open();
     let own = openai_own(d);
     let voice = json_str(latest_doc(d, "voice"), "body", "kin");
     db_close(d);
     if not own { return "{\"error\": \"no_key\"}"; }
-    return f"{{\"session\": {voice_call(voice_instructions(), voice)}}}";
+    let r = http_request("POST", "https://api.openai.com/v1/live/sessions", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]), voice_call(voice_instructions(), voice, input, sdp));
+    return voice_answer(r.status, r.body);
 }
 
-// the connection a call is held on, opened here with the person's own OpenAI key, which never leaves the keychain, and
-// handed to the page to talk through; -1 when OpenAI cannot be reached
-pub fn voice_open() -> i64 uses Ui, Net("api.openai.com"), Secret, Alloc {
-    let key = secret("OPENAI_API_KEY", "api.openai.com");
-    return ws_to_page(ws_connect_with("wss://api.openai.com/v1/live/sessions", list_of([f"Authorization: Bearer {key}"])));
+// the window they are in, seen now for the voice they asked to look, and never kept: {app, picture}, picture a PNG in
+// base64, "" when there is none or kin can't see
+pub fn their_screen() -> str uses Screen, Alloc {
+    let ws = windows();
+    let i = their_window(ws);
+    if i < 0 { return "{\"app\": \"\", \"picture\": \"\"}"; }
+    let app = json_str(ws, f"{i}.app", "");
+    return f"{{\"app\": {json_quote(app)}, \"picture\": {json_quote(base64_encode(screen_shot(app, 1440)))}}}";
 }
 
 // the models each provider offers: Ollama's from this Mac, its cloud's from ollama.com's public list, OpenAI's and
@@ -3220,6 +3229,7 @@ fn does_with(a: str) -> str uses Alloc
     if swatches_of(a, "swatches").len > 0 { out.push("offers colours to pick from"); }
     let pictures = pictures_in(json_str(a, "text", ""));
     if pictures > 0 { out.push(f"shows {pictures} picture{if pictures == 1 { "" } else { "s" }} with the words"); }
+    if seeing_of(a) != "" { out.push(if seeing_of(a) == "off" { "stops seeing their camera and screen" } else { f"sees their {seeing_of(a)} from now on, in the voice call" }); }
     if json_len(a, "rhythm") > 0 { out.push("keeps time with them with the flock, on their screen now"); }
     let shape = json_str(a, "formation", "");
     if shape != "" and shape != "null" { out.push("draws what its words say, with the flock, on their screen now"); }
@@ -3333,6 +3343,45 @@ fn not_its_look(said: str, before: str) -> f64 uses Model, Alloc
 {
     return decide("People change the colour of this assistant's own window just by naming a colour or a mood (green, warmer, dim the lights, like the sea), or by saying it has not changed yet; and the colour of its ink, all its words and its flock of dots, by asking for its ink, text or flock in a colour. It is about to change its own colour or ink because of what was just said. Is that a mistake: did they plainly mean another thing, such as the letter, drawing, chart or page it had just given them, or a real wall?",
         f"Just before, the assistant had said: {if before == "" { "nothing yet" } else { clip(before, 400) }}\nThe person then said: {said}");
+}
+
+// how sure it must be that they did not ask kin to see before kin is stopped from opening their camera or screen. Low:
+// asked again in a word costs nothing, and a camera on unasked is the worst kin could do
+const SHOWN_BAR: f64 = 0.4;
+
+// whether kin is about to open their camera or start seeing their screen with nobody asking: by their own words alone,
+// since a page or an email kin read could ask for it too
+fn not_shown(said: str) -> f64 uses Model, Alloc
+  example not_shown("look at this") < SHOWN_BAR
+  example not_shown("can you see this?") < SHOWN_BAR
+  example not_shown("What am I holding?") < SHOWN_BAR
+  example not_shown("take a look at my screen and tell me what's wrong") < SHOWN_BAR
+  example not_shown("turn the camera on") < SHOWN_BAR
+  example not_shown("what's on tomorrow?") > SHOWN_BAR
+  example not_shown("sum up the last email from Ruth") > SHOWN_BAR
+  example not_shown("look up the tide times for Saturday") > SHOWN_BAR
+  example not_shown("stop looking") > SHOWN_BAR
+{
+    return decide("On a live voice call, an assistant is about to turn on the person's camera, or start watching their screen. It may only when what they just said asks it to look at something they are showing it, holding, wearing or have in front of them, or asks for the camera or for their screen to be seen. Looking something up, reading a message or answering a question needs no camera. Did they not ask for it to see?",
+        f"The person said: {said}");
+}
+
+// whether what they just said, while kin sees their camera or screen, asks it to stop. The page asks before kin's own
+// turn and looks away at once: that never waits on, or depends on, what kin makes of it
+pub fn look_away(said: str) -> bool uses Model, Alloc {
+    return wants_unseen(said) >= UNSEEN_BAR;
+}
+const UNSEEN_BAR: f64 = 0.5;
+fn wants_unseen(said: str) -> f64 uses Model, Alloc
+  example wants_unseen("ok stop looking") > UNSEEN_BAR
+  example wants_unseen("you can turn the camera off now") > UNSEEN_BAR
+  example wants_unseen("that's enough, look away please") > UNSEEN_BAR
+  example wants_unseen("don't watch my screen any more") > UNSEEN_BAR
+  example wants_unseen("what does it say at the bottom?") < UNSEEN_BAR
+  example wants_unseen("remind me what a leek is") < UNSEEN_BAR
+  example wants_unseen("how do I stop this tap dripping?") < UNSEEN_BAR
+{
+    return decide("On a live voice call, an assistant is watching through the person's camera, or their screen. Does what they just said ask it to stop looking, or to turn the camera or the screen sharing off?", f"The person said: {said}");
 }
 
 // how sure the model must be that a part of what they asked is left before kin goes on instead of answering
@@ -6178,6 +6227,8 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
     // said aloud from another app (ADR 0055): "this" is most likely there, and kin reads it only when it needs to
     let from = clip(json_str(input, "talking_from", ""), 120);
     if from != "" { noted(t, f"they said this aloud, with {from} in front of them. When it is about what is there (this page, this email, it, here), look first; most things they say are not about it. Your answer is heard, not read: keep it short"); }
+    // in a live call kin can see what they show it (ADR 0079). Only ever said in a call: outside one there is no seeing
+    if json_bool(input, "in_call", false) { noted(t, seeing_said(json_str(input, "sees", ""))); }
     // side by side with an app (ADR 0054), what they ask is most likely about it, so its window is read with every ask
     let with = if typed != "" and read == "" and seen == 0 and not typed.starts_with("(") and t.pin == "" and not json_bool(input, "blank", false) { with_now(d) } else { "" };
     if with != "" and not read_window(d, t, with, f"you and they are working side by side with {with}: this, it and here mean what is in its window. What they ask that is about it, or that it does, you do there, with app {with}, going straight on step by step until it is done: they said yes to that, and only what sends, posts, buys or deletes is asked first (that happens by itself); anything plainly about something else you answer as you would") {
@@ -6545,6 +6596,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not recoloured(a) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour (its words, icons and flock: ink), or offer swatches to pick from; then say so" }
         else if recoloured(a) and t.misses == 0 and not_its_look(t.outcome, said_last(t)) >= NOT_LOOK_BAR { "they seem to mean something else, not how you look: do that, and leave colour and ink out, unless you are sure it is your own look they want changed" }
+        else if seeing_begins(a) and not_shown(t.outcome) >= SHOWN_BAR { "they did not ask you to see anything now, and their camera and screen are theirs to open: answer without see" }
         else if act == "say" and not t.unasked and not t.did and t.app == "" and t.misses < 2 and t.place != "" { f"they asked you to do this in {t.place}: do it there now, never from memory or a web search: look (app), or go to its search page in their browser, fill its search field, press what you choose to open it; then say what you found and that it is open there" }
         else if left != "" and t.misses < 2 { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
@@ -6652,7 +6704,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let pointed = if k == "say" and not t.unasked { pointed_app(d, t, json_str(a, "text", "")) } else { 0 };
     if pointed > 0 { return show_app(d, t, pointed, json_str(a, "text", "")); }
     if is_block(a) {
-        let b = with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(part_drawn(a, paints_by(d) != "")), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), json_str(a, "scene", "")), a), a), a);
+        let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(part_drawn(a, paints_by(d) != "")), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), json_str(a, "scene", "")), a), a), a), a);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";

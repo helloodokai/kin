@@ -14,7 +14,8 @@ function show(p) {
   const voice = p.voice || "off";
   $("voice").setAttribute("aria-pressed", String(voice !== "off"));
   label($("voice"), voice === "off" ? "Talk with kin" : "Stop talking");
-  $("state").textContent = VOICE[voice] || p.voice_why || (p.blind ? "kin can't see the screen"
+  const sees = p.voice_sees ? `, and sees your ${p.voice_sees}` : "";
+  $("state").textContent = VOICE[voice] ? VOICE[voice] + sees : p.voice_why || (p.blind ? "kin can't see the screen"
     : p.watching ? "kin is watching" : p.until ? `kin is paused until ${p.until}` : "kin is paused");
   $("pause").hidden = !p.watching;
   $("stop").hidden = !p.watching;

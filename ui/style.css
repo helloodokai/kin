@@ -469,6 +469,7 @@ body.watching main, body.watching #strip { opacity: 0; transition: opacity var(-
 .offshoot { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; color: var(--ink); z-index: 5;
   opacity: 0; transition: opacity .45s ease; }
 .offshoot.on { opacity: .9; }
+.offshoot.on.dozing { opacity: .45; transition-duration: 4s; }
 /* it stands along the top edge (alongTop in kin.js), its line beside it, set as the thread is: what it is off doing firm
    in ink, what it is doing now under it, and a cross that stops it */
 .offshoot-word { position: fixed; transform: translateY(-50%); box-sizing: border-box; padding: 0 14px 0 58px; display: flex; align-items: center; gap: 2px;
@@ -512,7 +513,7 @@ body:has(#settings.on) .along, body:has(#settings.on) .offshoot-word { opacity: 
 #voice svg { width: 100%; height: 100%; display: block; }
 #voice:hover { opacity: 1; }
 body:not([data-voice="off"])[data-voice] #voice { opacity: 1; color: var(--ink); }
-body[data-voice="hearing"] #voice, body[data-voice="speaking"] #voice { animation: voice-breathe 2.4s ease-in-out infinite; }
+body[data-voice="hearing"] #voice, body[data-voice="speaking"] #voice, body[data-voice="both"] #voice { animation: voice-breathe 2.4s ease-in-out infinite; }
 @keyframes voice-breathe { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { #voice { animation: none !important; } }
 /* the footprints: bottom right, across from the cog; what kin has noticed opens and closes with them (ADR 0045). They

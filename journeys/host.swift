@@ -19,7 +19,7 @@ func say(_ o: [String: Any]) {
 // The page is served as Vow serves an app's (runtime/vow_app_mac.m, vow_app_sealed.h), policy and all, so what would be
 // refused in Kin.app is refused here
 let policy = "default-src vow:; script-src vow: 'unsafe-inline'; style-src vow: 'unsafe-inline'; img-src vow: data: blob:; "
-    + "media-src vow: blob: mediastream:; font-src vow: data:; connect-src vow: https://api.openai.com/v1/realtime wss://api.openai.com/v1/realtime; "
+    + "media-src vow: blob: mediastream:; font-src vow: data:; connect-src vow:; "
     + "worker-src vow: blob:; frame-src vow://app/_vow/sealed; object-src 'none'"
 let sealedPolicy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; "
     + "img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src data: blob:; worker-src blob:; "

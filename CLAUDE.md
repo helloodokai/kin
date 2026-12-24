@@ -34,7 +34,7 @@ and page); it opens from Finder or the Dock. `VOWC=path/to/vowc.sh ./run.sh` ins
 the page, `kin.sh` and `grow.sh` every time (with `UP=path/to/up`, a checkout of helloodokai/up at `UP_REF`, up too), the Vow program only when its code changed (a rebuild is a new app to
 macOS, so Screen Recording must be allowed again). Its output is in `~/Library/Logs/kin.log`.
 
-    VOWC=path/to/vowc.sh      # Vow v0.81 or later (classify_start, decide_start, embed_start; a key for the menu bar item, file pickers; menubar_icon; the sealed frame, for pages kin made; page_picture; an app's front window is never its floating badge; stop_events and control_resume; window_place and screen_room; front_app and ui_text; page keeps keys in the keychain; json_len 0 when missing, json_has tells missing from empty; model_set, now_local, --mcp...)
+    VOWC=path/to/vowc.sh      # Vow v0.85 or later (ws_to_page and vowSocket, for the voice; classify_start, decide_start, embed_start; a key for the menu bar item, file pickers; menubar_icon; the sealed frame, for pages kin made; page_picture; an app's front window is never its floating badge; stop_events and control_resume; window_place and screen_room; front_app and ui_text; page keeps keys in the keychain; json_len 0 when missing, json_has tells missing from empty; model_set, now_local, --mcp...)
     VOWC=... ./dev.sh         # while working: reinstalls and reopens Kin.app on every save (page: seconds; Vow: under a minute)
     ./test.sh                 # everything: check, every example, every conversation case; must pass
     RECORD=1 python3 tests/run.py NAME   # record a case's model answers (OLLAMA_API_KEY, SUBQ_API_KEY); only when what kin does in it changes:

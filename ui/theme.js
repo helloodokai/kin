@@ -28,7 +28,7 @@ const Paint = (() => {
     const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
     return [0, 8, 4].map((n) => 255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
   };
-  // an ink they chose, moved away from the background only as far as it needs to be read on it
+  // an ink they chose, or the accent, moved away from the background only as far as it needs to be read on it
   const READS = 4.5;
   const between = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   function readable(ink, bg) {
@@ -40,7 +40,7 @@ const Paint = (() => {
   function palette(bg, chosen = null) {
     const dark = lum(bg) < 0.22, [h, s] = hsl(bg), grey = s < 0.08;
     const ink = chosen ? readable(chosen, bg) : fromHsl(h, Math.min(s, 0.16), dark ? 0.92 : 0.12);
-    const accent = grey ? (dark ? [143, 193, 173] : [61, 107, 90]) : fromHsl(h, Math.max(0.32, Math.min(0.6, s + 0.12)), dark ? 0.74 : 0.3);
+    const accent = readable(grey ? (dark ? [143, 193, 173] : [61, 107, 90]) : fromHsl(h, Math.max(0.32, Math.min(0.6, s + 0.12)), dark ? 0.74 : 0.3), bg);
     return { dark, "--bg": hex(bg), "--ink": hex(ink), "--soft": hex(mix(bg, ink, 0.52)), "--line": hex(mix(bg, ink, 0.12)), "--accent": hex(accent) };
   }
   // an ink on the theme's own background leaves the rest to the theme

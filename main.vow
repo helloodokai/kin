@@ -4788,21 +4788,48 @@ fn due_reminder(d: i64, now: str, within: i64) -> str uses Db, Alloc {
         replace_doc(d, id, set_field(body, "shown", json_quote(when)));
         let title = json_str(body, "title", "your reminder").trim();
         let line = if within > 10 and minutes_between(when, now) > 10 { f"While I was closed: {title}, at {json_str(body, "at", "")[11..16]}." } else { reminder_words(body, now) };
-        return f"[{say_block(line)}]";
+        let with_it = linked_lists(d, body, now);
+        return f"[{say_block(if with_it == "" { line } else { f"{line}\n\n{with_it}" })}]";
     }
     return "[]";
+}
+
+// the lists a reminder is about, as they are at the moment it is told, never as they were when it was set
+fn linked_lists(d: i64, body: str, now: str) -> str uses Db(read), Alloc {
+    var out = list(str);
+    for i in 0..json_len(body, "links") {
+        let id = json_i64(body, f"links.{i}.to", 0);
+        let one = get_doc(d, id);
+        if id > 0 and json_str(one, "kind", "") == "list" { out.push(thing_text("list", json_str(one, "body", "{}"), now[0..4])); }
+    }
+    // one it is named after counts as linked: a reminder "Shopping list" is about the list "Shopping"
+    let rows = if out.len > 0 { "[]" } else { docs_of_kind(d, "list", 200) };
+    for i in 0..json_len(rows, "") {
+        let one = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
+        if out.len == 0 and named_after(json_str(body, "title", ""), json_str(one, "title", "")) { out.push(thing_text("list", one, now[0..4])); }
+    }
+    return join(out, "\n\n");
+}
+
+fn named_after(reminder: str, named: str) -> bool uses Alloc
+  example named_after("Shopping list", "Shopping")
+  example named_after("Check the packing list", "Packing list")
+  example not named_after("Call the bank", "Shopping")
+  example not named_after("Shopping list", "")
+{
+    return named.trim().len > 2 and f" {reminder.to_lower()} ".contains(f" {named.trim().to_lower()} ");
 }
 
 // a reminder as it is said when it comes due
 fn reminder_words(body: str, now: str) -> str uses Alloc
   example reminder_words("{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"remind\": 30}", "2026-12-18T09:00") == "Dentist at 09:30, in 30 minutes."
-  example reminder_words("{\"title\": \"Call the bank\", \"at\": \"2026-12-18T15:00\", \"remind\": 0}", "2026-12-18T15:00") == "Time to call the bank."
+  example reminder_words("{\"title\": \"Call the bank\", \"at\": \"2026-12-18T15:00\", \"remind\": 0}", "2026-12-18T15:00") == "It is time: Call the bank."
   example reminder_words("{\"title\": \"Bins out\", \"at\": \"2026-12-18T19:00\", \"remind\": 60}", "2026-12-18T18:00") == "Bins out at 19:00, in an hour."
 {
     let title = json_str(body, "title", "Your reminder").trim();
     let at = json_str(body, "at", "");
     let left = if at.len == 16 and at > now { minutes_between(now, at) } else { 0 };
-    if left <= 0 { return f"Time to {title[0..1].to_lower()}{title[1..title.len]}."; }
+    if left <= 0 { return f"It is time: {title}."; }
     let span = if left == 60 { "an hour" } else if left % 60 == 0 { f"{left / 60} hours" } else { f"{left} minutes" };
     return f"{title} at {at[11..16]}, in {span}.";
 }

@@ -103,7 +103,8 @@ async function go(input, pictures = [], before = []) {
   forget();
   // kin hears when nothing is on screen (a fresh window, or the answer faded away), so it never assumes it is
   if (!stage.childElementCount) input = { ...input, blank: true };
-  if (Made.front()) input = { ...input, front: Made.front() };
+  const front = Made.front() || Easel.on();
+  if (front) input = { ...input, front };
   input = { ...input, ...clock() };
   document.body.classList.add("busy");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
@@ -122,7 +123,7 @@ async function go(input, pictures = [], before = []) {
   thinking.classList.add("on");
   // kin rises to the top of the middle and works there, under the height of the thread
   const top = document.getElementById("thread").getBoundingClientRect();
-  if (inFront()) aside(); else kin.to(innerWidth / 2, top.bottom + 110);
+  if (Easel.on()) Easel.working(); else if (inFront()) aside(); else kin.to(innerWidth / 2, top.bottom + 110);
   let blocks;
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
@@ -152,6 +153,7 @@ async function go(input, pictures = [], before = []) {
         if (id) { away(id, last); offshoots.get(id).follows = true; blocks = [{ type: "say", text: last.words }]; break; }
       }
       Doing.step(last);
+      if (last.easel) Easel.show(last.easel).then(() => { if (!over() && Easel.on() === last.easel.doc && working()) Easel.working(); });
       if (withApp && last.level !== undefined) { kin.pointAcross(null); kin.ripple(innerHeight * last.level / 100); }
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
       if (last.type === "signin") { signing = true; document.body.classList.add("signing"); window.open(last.url); }
@@ -298,7 +300,13 @@ async function present(blocks, asked = "", pictures = []) {
     for (const p of pictures) { const img = document.createElement("img"); img.src = p; img.alt = ""; row.append(img); }
     nodes.unshift(row);
   }
-  if (blocks.some((b) => b.type === "close")) Made.close();
+  if (blocks.some((b) => b.type === "close")) { Made.close(); Easel.close(); }
+  // what is worked on together stays up, and a line of kin's stands at its foot
+  const up = blocks.filter((b) => b.type === "easel");
+  if (up.length) { blocks = blocks.filter((b) => b.type !== "easel"); await Easel.show(up[up.length - 1]); }
+  Easel.rest();
+  if (Easel.on()) pictures = [];   // what they gave is what is up
+  if (Easel.hears(blocks)) blocks = [];
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = b.type === "setup" && nodes.length ? setup(b, true) : await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation || b.thing);
@@ -2231,7 +2239,7 @@ async function clearAnswer() {
   clearing = false;
 }
 document.getElementById("clear").addEventListener("click", clearAnswer);
-document.getElementById("shut").addEventListener("click", () => Made.close());
+document.getElementById("shut").addEventListener("click", () => { if (!Easel.close()) Made.close(); });
 // what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
 new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
 // a letter typed at an app that has no use for keys is the start of something said to kin
@@ -2273,7 +2281,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) {
     // what kin said goes first, then the app in front; an Esc pressed in the app itself may be the app's own, so it never
     // closes it
-    if (stage.childElementCount) clearAnswer(); else if (ev.isTrusted) Made.close();
+    if (stage.childElementCount) clearAnswer(); else if (ev.isTrusted && !Easel.close()) Made.close();
   }
 });
 
@@ -2304,7 +2312,9 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
     else stage.replaceChildren(Blocks.say({ text: "That looks like a key, so it stayed here. Say what it is for and I'll ask for it safely." }));
     return;
   }
-  const input = holding.length ? { text, given: holding.map(({ id, made_of }) => ({ id, made_of })) } : { text };
+  const given = holding.filter((h) => h.id).map(({ id, made_of, name }) => ({ id, made_of, ...(name && { name }) }));
+  const asked = heldEl.querySelector(".offer") && Offer.take();
+  const input = { text, ...(given.length && { given }), ...(asked && { offered: asked }) };
   const pictures = holding.map((h) => h.picture).filter(Boolean);
   if (working()) {
     if (composerEl.classList.contains("sent")) return;   // sent already
@@ -2329,6 +2339,7 @@ const heldEl = document.getElementById("held");
 let holding = [];
 function release() {
   holding = [];
+  Offer.over();
   heldEl.classList.remove("on");
   setTimeout(() => { if (!holding.length) { heldEl.hidden = true; heldEl.replaceChildren(); } }, FADE);
   document.body.classList.remove("holding");
@@ -2356,7 +2367,7 @@ async function takeAll(files) {
   for (const f of files.slice(0, Math.max(0, HANDED_MOST - holding.length))) await take(f);
   if (files.length > HANDED_MOST) { note(`I took the first ${HANDED_MOST}.`); setTimeout(() => note(""), 2600); }
 }
-const TEXTY = /^(text\/|application\/(json|xml|csv|x-yaml))/;
+const TEXTY = /^(text\/(?!rtf)|application\/(json|xml|csv|x-yaml))/;
 async function take(file) {
   if (file.type.startsWith("image/")) {
     const url = URL.createObjectURL(file);
@@ -2371,6 +2382,7 @@ async function take(file) {
     const thumb = document.createElement("img");
     thumb.src = url; thumb.alt = "";
     const one = hold(id, file.name || "a photo", thumb, url);
+    one.name = file.name;
     // the model sees one picture at a time: what this Mac reads in each goes with them when there are several
     vow.see(b64).then(came).then((r) => { if (r) one.made_of = [...(r.lines || []), ...(r.things || []).map((t) => ({ text: t.name }))].map((l) => l.text).join("; "); }).catch(() => {});
     return one;
@@ -2380,8 +2392,13 @@ async function take(file) {
     return takeWords(file.name, await file.text());
   }
   const no = (why) => { note(why); setTimeout(() => note(""), 2600); };
+  // one that is worked on in its own app: kin asks, at once, whether to edit it together there
+  const offer = Offer.about(file, release);
   if (file.size > 3e7) return no("That file is too big for me to read yet.");
-  if (!/\.(pdf|rtf|docx?|odt|xlsx|pptx)$/i.test(file.name)) return no("I can't read that kind of file yet.");
+  if (!/\.(pdf|rtf|docx?|odt|xlsx|pptx)$/i.test(file.name)) {
+    const line = await offer;
+    return line ? holdOffer(file.name, line) : no("I can't read that kind of file yet.");
+  }
   // a document: its words are lifted out of it on this Mac, and it is held as a file of words is
   note(`Reading ${file.name}`);
   kin.set("thinking");
@@ -2390,7 +2407,28 @@ async function take(file) {
   kin.set("resting");
   if (!words) return no(`I found no words in ${file.name}.`);
   note("");
-  return takeWords(file.name, words);
+  const one = await takeWords(file.name, words), line = await offer;
+  if (line && holding.length === 1 && holding[0] === one) offered(line);
+  return one;
+}
+// kin's question stands beside what they handed over, and goes with it
+function offered(line) {
+  for (const old of heldEl.querySelectorAll(".offer")) old.remove();
+  line.classList.add("arriving");
+  heldEl.append(line);
+  line.getBoundingClientRect();
+  line.classList.remove("arriving");
+}
+// a file kin cannot read itself, but its own app can: only the question is held
+function holdOffer(name, line) {
+  hold(0, name, Blocks.el("span", "doc", ""));
+  offered(line);
+}
+async function together(o) {
+  note(`Opening ${o.name}`);
+  const wrong = await vow.open_together(o.app, o.folder, o.name) || await workWith(o.app);
+  note("");
+  present([{ type: "say", text: wrong || `${o.name} is open beside me. What shall we change?` }]);
 }
 // the words of a document left for the reader, "" when it has none or none come
 const lifted = async (n) => ((await came(n)) || {}).words || "";

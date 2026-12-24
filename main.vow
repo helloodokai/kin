@@ -49,6 +49,7 @@ import "lend";
 import "paint";
 import "up";
 import "figure";
+import "easel";
 
 const MAX_STEPS: i64 = 7;
 // a task that works their apps or hunts across sites (find it in stock under a price) runs through many steps
@@ -1349,7 +1350,7 @@ fn given_lines(d: i64, given: List[Handed], seen: i64) -> str uses Db(read), All
         let doc = get_doc(d, h.id);
         let show = f"show it as ![what it shows](photo:{h.id})";
         out.push(if json_str(doc, "kind", "") != "photo" { doc_line(h.id, "file", json_str(doc, "body", ""), room) }
-            else { if h.id == seen { f"#{h.id} photo: the picture the person just gave you; you can see it, and {show}. To change it, paint with from [\"#{h.id}\"]" }
+            else { if h.id == seen { f"#{h.id} photo: the picture the person just gave you; you can see it, and {show}. To change it, paint with from [\"#{h.id}\"], and text: one short line on what is different" }
             else { f"#{h.id} photo: another picture they gave you with it, which you cannot see yourself. What this Mac read in it: {if h.made_of == "" { "nothing yet" } else { clip(h.made_of, room) }}. You can {show}" } });
     }
     return join(out, "\n");
@@ -1374,6 +1375,12 @@ pub fn app_data(id: i64) -> str uses Db {
 // a file kin gives the person: saved in their Downloads (run.sh links it beside kin) under a plain name, never over
 // a file already there, then opened in its usual app; the path, or "" if it could not be written
 pub fn save_file(name: str, body: str) -> str uses Fs(read, "Downloads"), Fs(write, "Downloads"), Open, Alloc {
+    let path = put_in_downloads(name, body);
+    if path != "" and opens(path) { open_file(path); }
+    return path;
+}
+
+fn put_in_downloads(name: str, body: str) -> str uses Fs(read, "Downloads"), Fs(write, "Downloads"), Alloc {
     // a picture, a sound or any other file that is not words comes as a data address, and is written as what it holds
     let held = if body.starts_with("data:") { body[0..min(body.len, 200)].find(";base64,") } else { -1 };
     let what = if held > 0 { base64_decode(body[held + 8..body.len]) } else { body };
@@ -1386,7 +1393,6 @@ pub fn save_file(name: str, body: str) -> str uses Fs(read, "Downloads"), Fs(wri
         n += 1;
     }
     write_file(path, what);
-    if opens(path) { open_file(path); }
     return path;
 }
 const FILE_MAX: i64 = 25000000;
@@ -1448,12 +1454,14 @@ pub fn corrected(text: str) -> str uses Db, Clock, Fs(read, "spelling"), Fs(writ
 }
 
 // what grow.sh's reader (kin-read) says to a wish left in folders/, cleared once read; "" when it did not answer in time
-fn wished(wish: str) -> str uses Clock, Fs(read, "folders"), Fs(write, "folders") {
+fn wished(wish: str) -> str uses Clock, Fs(read, "folders"), Fs(write, "folders") { return wished_by(wish, FOLDER_WAITS); }
+
+fn wished_by(wish: str, waits: i64) -> str uses Clock, Fs(read, "folders"), Fs(write, "folders") {
     write_file("folders/came", "");
     write_file("folders/wish", wish);
     write_file("folders/want", "");   // last: grow.sh starts on this
     var came = "";
-    for n in 0..FOLDER_WAITS {
+    for n in 0..waits {
         sleep_ms(50);
         came = read_file("folders/came");
         if came != "" { break; }
@@ -3040,11 +3048,228 @@ fn painted(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Clock
     // the names go on it once it is seen: the page asks for each part to be found (point_out)
     if names.len > 0 { put_doc(d, "named", f"{{\"photo\": {id}, \"names\": {quoted_list(names)}, \"places\": []}}"); }
     let words = f"![{what}](photo:{id} \"whole\")\n\n{json_str(a, "text", "").trim()}".trim();
+    // one picture of theirs changed is a version of it, beside the one it was made from
+    let from = changed_photo(a);
+    if from > 0 and names.len == 0 { return easel_painted(d, t, from, id, words, json_str(a, "text", "")); }
     t.restyle = false;
     answered(d, t, 0, words);
     t.screen = block_line(say_block(words));
     t.active = false;
     return f"[{say_block(words)}]";
+}
+
+// ---- the easel (ADR 0082) ----
+
+// what is on it, "" for any other doc
+fn easel_body(d: i64, id: i64) -> str uses Db(read), Alloc {
+    let doc = get_doc(d, id);
+    return if id > 0 and json_str(doc, "kind", "") == "easel" { json_str(doc, "body", "") } else { "" };
+}
+
+// what a photo is called: its file's own name when it came as one, else what this conversation is about
+fn photo_called(d: i64, t: Thread, photo: i64) -> str uses Db(read), Alloc {
+    let own = json_str(db_query(d, "SELECT json_extract(body, '$.name') AS name FROM docs WHERE kind = 'called' AND json_extract(body, '$.photo') = CAST(? AS INTEGER) ORDER BY id DESC LIMIT 1", list_of([f"{photo}"])), "0.name", "");
+    return if own != "" { own } else if t.gist == "" { "Photo" } else { t.gist };
+}
+
+fn puts_up(a: str) -> bool uses Alloc { return json_str(a, "action", "") == "show" and json_str(a, "show_kind", "") == "easel"; }
+
+// the one picture of theirs a painting is a change of, 0 for a new picture or one made of several of theirs
+fn changed_photo(a: str) -> i64 uses Alloc
+  example changed_photo("{\"doc\": 4}") == 4
+  example changed_photo("{\"from\": [\"#4\", \"https://p.example/chair.jpg\"]}") == 4
+  example changed_photo("{\"from\": [\"#4\", \"#5\"]}") == 0
+  example changed_photo("{\"picture\": \"A heron\"}") == 0
+{
+    var one = json_i64(a, "doc", 0);
+    for f in lines_at(a, "from") {
+        let id = if f.trim().starts_with("http") { 0 } else { parse_i64(f.trim().replace("photo:", "").replace("#", ""), 0) };
+        if id > 0 and one > 0 and id != one { return 0; }
+        if id > 0 { one = id; }
+    }
+    return one;
+}
+
+// the answer is the easel, with one line under it
+fn on_easel(d: i64, mut t: Thread, id: i64, says: str) -> str uses Db, Alloc {
+    t.front = id;
+    t.active = false;
+    t.restyle = false;
+    t.screen = f"said: {says}";
+    return f"[{easel_block(id, easel_body(d, id), says)}]";
+}
+
+// the easel a photo is on, put up with it when there is none yet
+fn photo_up(d: i64, t: Thread, photo: i64) -> i64 uses Db {
+    if easel_has_photo(easel_body(d, t.front), photo) { return t.front; }
+    let up = easel_of(d, photo);
+    return if up > 0 { up } else { put_doc(d, "easel", easel_new(photo_called(d, t, photo), photo_version(photo, "", ""))) };
+}
+
+// the work under way, with what goes up as it starts
+fn with_easel(waits: str, block: str) -> str uses Alloc
+  example json_str(with_easel(working("Changing the picture", "paint"), "{\"type\": \"easel\"}"), "0.easel.type", "") == "easel"
+{
+    return f"[{set_field(json_raw(waits, "0"), "easel", block)}]";
+}
+
+fn easel_painted(d: i64, mut t: Thread, from: i64, photo: i64, words: str, said: str) -> str uses Db, Model, Clock {
+    let says = easel_says(said);
+    let id = photo_up(d, t, from);
+    replace_doc(d, id, easel_with(easel_body(d, id), photo_version(photo, t.outcome, says)));
+    answered(d, t, 0, words);
+    return on_easel(d, t, id, says);
+}
+
+// a photo, a file of theirs or something from before, put up to be worked on. A file on their Mac is read as it is now
+fn easel_shown(d: i64, mut t: Thread, a: str) -> str uses Db, Model, Clock, Net, Secret, Screen, Control, Open, Fs(read, "folders"), Fs(write, "folders") {
+    let given = json_i64(a, "doc", 0);
+    let doc = get_doc(d, given);
+    let kind = json_str(doc, "kind", "");
+    let body = json_str(doc, "body", "");
+    var id = if kind == "easel" { given } else { easel_of(d, given) };
+    if id > 0 {
+        let at = json_i64(a, "version", 0);
+        if at > 0 { replace_doc(d, id, easel_picked(easel_body(d, id), at - 1)); }
+    } else {
+        let name = if kind == "file" { body.split("\n")[0] } else { json_str(a, "name", "").trim() };
+        let came = if kind == "" { wished(folder_wish(a)) } else { "" };
+        let picture = json_str(came, "picture", "");
+        let words = if kind == "file" { body[min(name.len + 1, body.len)..body.len] } else { json_str(came, "words", "") };
+        let photo = if kind == "photo" { given } else if picture != "" { kept_photo(d, picture) } else { 0 };
+        if photo == 0 and words == "" {
+            let why = json_str(came, "problem", "");
+            return worked(d, t, a, Done { line: f"could not read {name}: {if why == "" { "nothing came back" } else { why }}", doc: "", ok: false, full: "", });
+        }
+        if photo == 0 and json_str(came, "words", "").len >= FILE_CLIPPED { return worked(d, t, a, Done { line: f"{name} is too long to change here: say so, and offer to edit it together in its own app", doc: "", ok: false, full: "", }); }
+        let easel = easel_new(if name != "" { name } else { photo_called(d, t, photo) }, if photo > 0 { photo_version(photo, "", "") } else { text_version(words, "", "") });
+        id = put_doc(d, "easel", if kind == "file" { set_field(easel, "file", f"{given}") } else { easel });
+    }
+    t.did = true;
+    let says = if json_str(a, "text", "").trim() == "" { "Here it is. What shall we change?" } else { easel_says(json_str(a, "text", "")) };
+    noted(t, f"put it on the easel, #{id}");
+    answered(d, t, 0, says);
+    return on_easel(d, t, id, says);
+}
+// a file read from their Mac comes cut at this many letters (reader.m, WHOLE): one that long may not be all there
+const FILE_CLIPPED: i64 = 39000;
+
+// why something cannot go on the easel, "" when it can
+fn easel_problem(d: i64, a: str) -> str uses Db(read), Alloc {
+    let doc = get_doc(d, json_i64(a, "doc", 0));
+    let kind = json_str(doc, "kind", "");
+    if kind == "photo" or kind == "easel" { return ""; }
+    let name = if kind == "file" { json_str(doc, "body", "").split("\n")[0] } else { json_str(a, "name", "").trim() };
+    if doc != "" and kind != "file" { return f"#{json_i64(a, "doc", 0)} is not a photo or a file: only those go on the easel"; }
+    if name == "" { return "the easel needs the photo or file: its number in doc, or folder and name for one on their Mac"; }
+    if not plain_text(name) { return f"{name} is worked on in its own app, never on the easel: ask if they want to edit it together there (with, app, folder and name)"; }
+    return "";
+}
+
+// whether a put changes what is on the easel, or a plain text file they gave, which goes on it as it is changed
+fn easel_put(d: i64, a: str) -> bool uses Db(read), Alloc {
+    if json_str(a, "action", "") != "put" { return false; }
+    let doc = get_doc(d, json_i64(a, "doc", 0));
+    let kind = json_str(doc, "kind", "");
+    let said = json_str(a, "kind", "");
+    return kind == "easel" or (kind == "file" and (said == "" or said == "file") and plain_text(json_str(doc, "body", "").split("\n")[0]));
+}
+
+// whether a put would change the words of a file kin can only read (Word, Pages): kin's copy would say one thing, theirs another
+fn own_app_put(d: i64, a: str) -> bool uses Db(read), Alloc {
+    let doc = get_doc(d, json_i64(a, "doc", 0));
+    let said = json_str(a, "kind", "");
+    return json_str(a, "action", "") == "put" and json_str(doc, "kind", "") == "file" and (said == "" or said == "file" or said == "note") and not plain_text(json_str(doc, "body", "").split("\n")[0]);
+}
+
+// what a put changes: the easel, or the file they gave when it is not up yet
+fn put_on(d: i64, a: str) -> i64 uses Db(read), Alloc {
+    let up = easel_of(d, json_i64(a, "doc", 0));
+    return if up > 0 { up } else { json_i64(a, "doc", 0) };
+}
+
+// the text a put would change, and what it would be then: "" when an edit's old text is not in it
+fn text_put(d: i64, a: str) -> str uses Db(read), Alloc {
+    let doc = get_doc(d, put_on(d, a));
+    let body = json_str(doc, "body", "");
+    let was = if json_str(doc, "kind", "") == "easel" { json_str(easel_now(body), "text", "") } else { body[min(body.split("\n")[0].len + 1, body.len)..body.len] };
+    return if json_len(a, "edits") > 0 { apply_edits(was, json_raw(a, "edits")) } else { json_str(a, "body", "") };
+}
+
+fn edit_problem(d: i64, a: str) -> str uses Db(read), Alloc {
+    let easel = easel_body(d, json_i64(a, "doc", 0));
+    if json_str(easel, "of", "") == "photo" { return f"a photo is changed with paint, from [\"#{json_i64(easel_now(easel), "photo", 0)}\"]"; }
+    if text_put(d, a) != "" { return ""; }
+    return if json_len(a, "edits") > 0 { "an edit's old text is not in the file exactly as written: copy it exactly, or put its whole body back with the change" } else { "put its edits, or its whole body with the change" };
+}
+
+// their file changed: a new version on the easel, never the file they gave
+fn easel_edited(d: i64, mut t: Thread, a: str) -> str uses Db, Model, Clock {
+    let on = put_on(d, a);
+    let text = text_put(d, a);
+    let says = easel_says(json_str(a, "text", ""));
+    let body = json_str(get_doc(d, on), "body", "");
+    let name = body.split("\n")[0];
+    let up = easel_body(d, on) != "";
+    let next = easel_with(if up { body } else { set_field(easel_new(name, text_version(body[min(name.len + 1, body.len)..body.len], "", "")), "file", f"{on}") }, text_version(text, t.outcome, says));
+    if up { replace_doc(d, on, next); }
+    let id = if up { on } else { put_doc(d, "easel", next) };
+    record(d, f"Changed “{json_str(next, "name", "")}” on the easel", id);
+    t.did = true;
+    noted(t, f"changed it on the easel, #{id}");
+    answered(d, t, 0, says);
+    return on_easel(d, t, id, says);
+}
+
+// the version in view, written to their Downloads under its own name and kind, beside the one they gave
+fn easel_saved(d: i64, mut t: Thread, wanted: str) -> str uses Db, Model, Clock, Fs(read, "Downloads"), Fs(write, "Downloads") {
+    let easel = easel_body(d, t.front);
+    let now = easel_now(easel);
+    let name = if wanted == "" { json_str(easel, "name", "") } else { wanted };
+    let picture = json_str(get_doc(d, json_i64(now, "photo", 0)), "body", "");
+    let kind = if picture == "" { "" } else { image_type(base64_decode(picture)) };
+    let path = if picture == "" { put_in_downloads(name, json_str(now, "text", "")) } else { put_in_downloads(photo_file(name, kind), f"data:{kind};base64,{picture}") };
+    let called = if path == "" { "" } else { path[10..path.len] };
+    if path != "" { record(d, f"Saved “{called}” in your Downloads", t.front); }
+    t.did = path != "";
+    let says = if path == "" { "I couldn't write that to your Downloads." } else { f"Saved in your Downloads as {called}. The one you gave me is as it was." };
+    noted(t, says);
+    answered(d, t, 0, says);
+    return on_easel(d, t, t.front, says);
+}
+
+// a picture's file name, ending as what it is
+fn photo_file(name: str, kind: str) -> str uses Alloc
+  example photo_file("Lisbon in the snow", "image/png") == "Lisbon in the snow.png"
+  example photo_file("street.HEIC", "image/jpeg") == "street.jpg"
+{
+    var base = name;
+    for end in ["jpg", "jpeg", "png", "heic", "webp", "tif", "tiff", "gif"] { if base.to_lower().ends_with(f".{end}") { base = base[0..base.len - end.len - 1]; } }
+    return f"{base}.{if kind == "image/png" { "png" } else if kind == "image/webp" { "webp" } else { "jpg" }}";
+}
+
+// another version pressed: it is the one in view, and what they ask next is about it
+pub fn easel_pick(id: i64, at: i64) uses Db {
+    let d = open();
+    let easel = easel_body(d, id);
+    if easel != "" { replace_doc(d, id, easel_picked(easel, at)); }
+    db_close(d);
+}
+
+// a file they gave kin that is worked on in another app: where it is on their Mac and which app opens it, {app, folder,
+// name}, or "" when it is not found. Known by its name and size, as the page is never told where a file came from
+pub fn app_for(name: str, size: i64) -> str uses Clock, Fs(read, "folders"), Fs(write, "folders") {
+    let came = wished_by(f"{{\"whose\": {json_quote(name)}, \"size\": {size}}}", APP_FOR_WAITS);
+    return if json_str(came, "app", "") == "" { "" } else { came };
+}
+const APP_FOR_WAITS: i64 = 50;
+
+// their yes to that: the file opened in the app, for the page to put the two side by side; "" or why not
+pub fn open_together(app: str, folder: str, name: str) -> str uses Db, Clock, Fs(read, "folders"), Fs(write, "folders") {
+    let d = open();
+    let done = opened_for_them(d, f"{{\"app\": {json_quote(app)}, \"folder\": {json_quote(folder)}, \"name\": {json_quote(name)}}}");
+    db_close(d);
+    return if done.ok { "" } else { f"I couldn't open {name} in {app}." };
 }
 
 // the parts named on a picture kin painted, and where each is once they were found: "" for a picture with none
@@ -6383,8 +6608,18 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
     t.unmet = if theirs and lack_of(d, "quick").text != "" { list_of(["quick"]) } else { list(str) };
     if given.len > 0 {
         t.image = first_photo(d, given);
+        for i in 0..json_len(input, "given") {
+            let name = clip(json_str(input, f"given.{i}.name", ""), 120);
+            if name != "" { put_doc(d, "called", f"{{\"photo\": {json_i64(input, f"given.{i}.id", 0)}, \"name\": {json_quote(name)}}}"); }
+        }
         t.docs = given_lines(d, given, t.image);
     }
+    let offered = json_raw(input, "offered");
+    if json_str(offered, "app", "") != "" {
+        noted(t, f"{offered_line(json_str(offered, "app", ""), json_str(offered, "name", ""))}. If what they say now is a yes to that: with, app {json_str(offered, "app", "")}, folder {json_quote(json_str(offered, "folder", ""))}, name {json_quote(json_str(offered, "name", ""))}. Anything else they say, do that instead");
+    }
+    // the photo on the easel is what they mean, unless they hand over another
+    if t.front > 0 and t.image == 0 { t.image = json_i64(easel_now(easel_body(d, t.front)), "photo", 0); }
     // asked to do something in an app (ADR 0037): kin hears which apps are open, so it works the Mac app when it is
     // there and its website only when it is not
     let named = in_app(t.outcome, apps_on_screen());
@@ -6773,7 +7008,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let a_drawing = t.drawing and json_bool(a, "held", false);
     let wrong = if a_drawing { "" }
         else if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
-        else if json_str(a, "action", "") == "close" and t.front == 0 { "no app of yours is open in front of them, so there is nothing to close" }
+        else if json_str(a, "action", "") == "close" and t.front == 0 { "nothing is open in front of them, so there is nothing to close" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not recoloured(a) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour (its words, icons and flock: ink), or offer swatches to pick from; then say so" }
@@ -6877,6 +7112,8 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         return f"[{b}]";
     }
     // one of the person's things is shown as itself, drawn from its shape, under the show line
+    if puts_up(a) { return easel_shown(d, t, a); }
+    if easel_put(d, a) { return easel_edited(d, t, a); }
     if k == "show" and thing_kind(json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "")) {
         let line = json_str(a, "text", "").trim();
         let thing = thing_words(d, json_i64(a, "doc", 0), t.at);
@@ -6945,9 +7182,17 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         if used.problem != "" { return worked(d, t, a, Done { line: used.problem, doc: "", ok: false, full: "", }); }
         t.jobs = list_of([paint_start(d, a, by, used.pictures)]);
         t.held = set_field(a, "by", json_quote(by));
-        return meanwhile(waiting_on(doing(a), k, t.jobs), json_str(a, "text", ""));
+        let waits = waiting_on(doing(a), k, t.jobs);
+        // one picture of theirs being changed is in view from now, with kin at work on it
+        let from = if json_len(a, "names") > 0 { 0 } else { changed_photo(a) };
+        if from > 0 {
+            t.front = photo_up(d, t, from);
+            return with_easel(waits, easel_block(t.front, easel_body(d, t.front), ""));
+        }
+        return meanwhile(waits, json_str(a, "text", ""));
     }
     // save: a document they asked for as a file, written in their Downloads and opened in its usual app (ADR 0042)
+    if k == "save" and t.front > 0 and json_str(a, "body", "").trim() == "" and easel_body(d, t.front) != "" { return easel_saved(d, t, json_str(a, "name", "").trim()); }
     if k == "save" {
         let words = words_to_save(d, a, t.screen, if t.at.len >= 4 { t.at[0..4] } else { "" });
         if words == "" { return worked(d, t, a, Done { line: "save: there is no document on their screen or at that doc to save; write the whole of it in body, in Markdown", doc: "", ok: false, full: "", }); }
@@ -7057,6 +7302,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     // with: they said yes to working side by side with an app; the page has the windows moved, then the work goes on in it
     if k == "with" {
         let app = json_str(a, "app", "").trim();
+        // with one file of theirs: it is opened in that app first, and the app is called what it calls itself
+        let opened = if json_str(a, "name", "").trim() == "" { Done { line: "", doc: "", ok: true, full: "", } } else { opened_for_them(d, a) };
+        if not opened.ok { return worked(d, t, a, opened); }
         let named = app_meant(app, apps_named(windows()));
         noted(t, f"{if named == "" { app } else { named }} is beside you now, as they agreed. Go on with what they asked in it (look with that app first); if there is nothing more to do there, say in a few words that you are ready");
         let block = with_block(if named == "" { app } else { named }, json_str(a, "url", ""), "");
@@ -7344,6 +7592,9 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
     let problem = action_problem(a);
     if problem != "" { return problem; }
     let k = json_str(a, "action", "");
+    if puts_up(a) { return easel_problem(d, a); }
+    if easel_put(d, a) { return edit_problem(d, a); }
+    if own_app_put(d, a) { return "that file is changed in its own app, never here: ask if they want to edit it together there (with, app, folder and name), or say the new words for them to use"; }
     if k == "show" {
         let shown = get_doc(d, json_i64(a, "doc", 0));
         let kind = json_str(a, "show_kind", "");
@@ -7585,9 +7836,11 @@ fn made(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Alloc {
 // the app they have open, for the model: which it is and what it keeps for them now; "" when none is
 fn front_line(d: i64, id: i64) -> str uses Db(read), Alloc {
     let doc = get_doc(d, id);
+    if id > 0 and json_str(doc, "kind", "") == "easel" { return easel_told(id, json_str(doc, "body", "{}")); }
+    if id <= 0 { return easels_before(d); }
     if id <= 0 or json_str(doc, "kind", "") != "app" { return ""; }
     let kept = json_str(doc_of(d, "data", id), "body", "{}");
-    return f"#{id} {json_str(json_str(doc, "body", "{}"), "title", "an app")}{if kept.len < 3 { "" } else { f". What they have put in it: {clip(kept, FRONT_KEPT)}" }}";
+    return app_in_front(f"#{id} {json_str(json_str(doc, "body", "{}"), "title", "an app")}{if kept.len < 3 { "" } else { f". What they have put in it: {clip(kept, FRONT_KEPT)}" }}");
 }
 const FRONT_KEPT: i64 = 1500;
 
@@ -8354,11 +8607,15 @@ fn last_of(xs: List[str], n: i64) -> List[str] uses Alloc {
     return out;
 }
 
+// what they were offered as they gave kin a file for another app (easel.js, Offer): their yes to it is the yes
+fn offered_line(app: str, name: str) -> str uses Alloc { return f"you asked them if they want to edit {name} together in {app}"; }
+
 fn waits_for_yes(d: i64, recent: str, a: str) -> bool uses Db(read), Alloc {
     let k = json_str(a, "action", "");
     // typing in another app is asked every time (ADR 0032), and pressing what sends or changes something (ADR 0034)
     if k == "type" { return true; }
     // working side by side moves their windows: asked first unless they said it outright (ADR 0054)
+    if k == "with" and json_str(a, "name", "") != "" and recent.contains(offered_line(json_str(a, "app", ""), json_str(a, "name", ""))) { return false; }
     if k == "with" { return with_now(d).to_lower() != json_str(a, "app", "").trim().to_lower(); }
     if k == "press" { return json_bool(a, "changes", false) or press_changes(json_str(a, "name", "")); }
     // filling a search field and looking it up is done freely; any other field is typing, asked first (ADR 0037)

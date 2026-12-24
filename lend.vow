@@ -18,6 +18,7 @@ pub fn lent_words(what: str) -> str
     if what == "calendar" { return "your Calendar"; }
     if what == "contacts" { return "your Contacts"; }
     if what == "reminders" { return "your Reminders"; }
+    if what == "mac" { return "how your Mac is doing"; }
     return what;
 }
 

@@ -36,7 +36,7 @@ pub fn folder_told(a: str, came: str) -> str uses Alloc
     var lines = list(str);
     for i in 0..json_len(came, "files") {
         let f = json_raw(came, f"files.{i}");
-        let size = if json_str(f, "kind", "") == "folder" { "" } else { f", {size_words(json_i64(f, "size", 0))}" };
+        let size = if json_str(f, "kind", "") == "folder" and json_i64(f, "size", 0) == 0 { "" } else if json_i64(f, "size", 0) < 0 { ", too much in it to count quickly" } else { f", {size_words(json_i64(f, "size", 0))}" };
         let words = json_str(f, "words", "");
         let day = json_str(f, "changed", "").split("T")[0];
         lines.push(f"- {json_str(f, "name", "")} ({json_str(f, "kind", "")}{size}, changed {day}){if words == "" { "" } else { f". It starts: {words}" }}");
@@ -50,6 +50,7 @@ fn size_words(bytes: i64) -> str uses Alloc
   example size_words(900) == "1 KB"
   example size_words(2048) == "2 KB"
   example size_words(3500000) == "3 MB"
+  example size_words(6442450944) == "6.0 GB"
 {
-    return if bytes >= 1048576 { f"{bytes / 1048576} MB" } else if bytes < 1024 { "1 KB" } else { f"{bytes / 1024} KB" };
+    return if bytes >= 1073741824 { f"{bytes / 1073741824}.{bytes % 1073741824 * 10 / 1073741824} GB" } else if bytes >= 1048576 { f"{bytes / 1048576} MB" } else if bytes < 1024 { "1 KB" } else { f"{bytes / 1024} KB" };
 }

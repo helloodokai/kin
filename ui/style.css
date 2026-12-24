@@ -256,6 +256,12 @@ body.easel #easel { opacity: 1; filter: none; transform: none; visibility: visib
 @keyframes easel-settle { to { text-decoration-color: transparent; } }
 #easel .foot { width: var(--w); margin-top: 16px; display: flex; align-items: center; gap: 24px; min-height: 46px; transition: width .6s cubic-bezier(.2,.7,.2,1); }
 #easel .says { flex: 1; margin: 0; font-size: 15px; line-height: 1.45; }
+#easel .save { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 0; border: 0; background: none; color: var(--soft); font: inherit; font-size: 15px; cursor: pointer; transition: color .25s ease, opacity .4s ease; }
+#easel .save[hidden] { display: none; }
+#easel .save:hover, #easel .save:focus-visible, #easel .save[data-state="saved"] { color: var(--ink); outline: none; }
+#easel .save i { display: grid; width: 16px; height: 16px; }
+#easel .save svg { width: 16px; height: 16px; }
+#easel.busy .save { opacity: 0; pointer-events: none; }
 #easel .versions { display: flex; gap: 8px; align-items: center; max-width: 60%; padding-top: 4px; overflow-x: auto; scrollbar-width: none; }
 #easel .versions button { flex: none; width: 60px; height: 40px; padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; overflow: hidden; opacity: .42; cursor: pointer; transition: opacity .35s ease, transform .35s cubic-bezier(.2,.7,.2,1); animation: easel-thumb .8s ease; }
 #easel .versions button.there { animation: none; }

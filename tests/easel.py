@@ -73,6 +73,15 @@ try:
           [1, ["false", "true"], "One chair, as if it had always been there.", False, 0])
     check("a line said about it", "await present([{ type: 'say', text: 'About noon, by the shadows.' }]); await after(1200); return JSON.stringify([up(), line(), document.getElementById('stage').childElementCount]);", [True, "About noon, by the shadows.", 0], False)
     check("held, the one before", "const s = document.querySelector('#easel .sheet'); s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await after(500); const on = document.querySelectorAll('#easel img.before.on').length, said = line(); dispatchEvent(new Event('pointerup')); await after(500); return JSON.stringify([on, said, document.querySelectorAll('#easel .sheet img').length]);", [1, "The one before", 1], False)
+    check("a click or the other button is not holding", "const s = document.querySelector('#easel .sheet'), n = []; for (const button of [0, 2]) { s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button })); if (!button) dispatchEvent(new PointerEvent('pointerup')); await after(500); n.push(document.querySelectorAll('#easel .sheet img').length); } const menu = s.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return JSON.stringify([n, menu, document.activeElement.className]);", [[1, 1], False, "save"], False)
+    downloads = kin.dir / "Downloads"
+    downloads.mkdir(exist_ok=True)
+    before = set(downloads.iterdir())
+    check("the version in view is saved", "document.querySelector('#easel .save').click(); const now = document.querySelector('#easel .save').textContent; await after(900); return JSON.stringify([now, document.querySelector('#easel .save').textContent, line()]);", ["Saving", "Saved", "In your Downloads as The square.jpg."])
+    check("the first one is saved with Cmd S", "row()[0].click(); await after(900); const fresh = document.querySelector('#easel .save').textContent; composing.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true })); await after(900); const said = line(); row()[1].click(); await after(900); return JSON.stringify([fresh, said, document.querySelector('#easel .save').textContent]);", ["Save", "In your Downloads as The square 2.jpg.", "Save"], False)
+    saved = {p.name: base64.b64encode(p.read_bytes()).decode() for p in set(downloads.iterdir()) - before}
+    if saved != {"The square.jpg": shots[1], "The square 2.jpg": shots[0]}:
+        failed.append(f"each version is saved as itself, not {sorted(saved)}")
     check("back to the first", "row()[0].click(); await after(900); return JSON.stringify([row().map((b) => b.getAttribute('aria-current')), line()]);", [["true", "false"], "The one you gave me."], False)
     if at_of(doc) != 0:
         failed.append("the version in view is kept")
@@ -83,8 +92,12 @@ try:
           [["Letter to Ruth", *LETTER[1:]], 0])
     letter["versions"].append({"text": "\n\n".join(SHORT), "ask": "make it shorter", "says": "Down to a line."})
     letter["at"] = 1
+    keep("easel", letter, page_doc)
     check("a paragraph changed", f"Easel.working(); await after(500); await present([{block(page_doc, letter, 'Down to a line.')}]); await after(2600); return JSON.stringify([[...document.querySelectorAll('#easel .new')].map((p) => p.textContent), document.querySelectorAll('#easel .sheet p').length, row().length]);",
           [[SHORT[2]], 4, 2])
+    check("a letter is saved as changed", "document.querySelector('#easel .save').click(); await after(900); return JSON.stringify(line());", "In your Downloads as letter.md.")
+    if not (downloads / "letter.md").exists() or (downloads / "letter.md").read_text() != "\n\n".join(LETTER if at_of(page_doc) == 0 else SHORT) or at_of(page_doc) != 1:
+        failed.append("the changed letter is what is saved")
     page.js("Made.open({ html: '<p>An app</p>' }, 99999); return ''")
     check("an app takes its place", "await after(1200); return JSON.stringify([up(), document.body.classList.contains('app')]);", [False, True], False)
     page.js("Made.close(); return ''")

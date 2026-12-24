@@ -3221,18 +3221,38 @@ fn easel_edited(d: i64, mut t: Thread, a: str) -> str uses Db, Model, Clock {
     return on_easel(d, t, id, says);
 }
 
-// the version in view, written to their Downloads under its own name and kind, beside the one they gave
-fn easel_saved(d: i64, mut t: Thread, wanted: str) -> str uses Db, Model, Clock, Fs(read, "Downloads"), Fs(write, "Downloads") {
-    let easel = easel_body(d, t.front);
+// the version in view written to their Downloads, under the easel's name or one they want and as the kind it is: what the
+// file is called, "" when it could not be written
+fn easel_file(d: i64, id: i64, wanted: str) -> str uses Db, Fs(read, "Downloads"), Fs(write, "Downloads"), Alloc {
+    let easel = easel_body(d, id);
     let now = easel_now(easel);
     let name = if wanted == "" { json_str(easel, "name", "") } else { wanted };
     let picture = json_str(get_doc(d, json_i64(now, "photo", 0)), "body", "");
     let kind = if picture == "" { "" } else { image_type(base64_decode(picture)) };
+    // a photo that has gone is not saved as an empty file
+    if easel == "" or (json_str(easel, "of", "") == "photo" and picture == "") { return ""; }
     let path = if picture == "" { put_in_downloads(name, json_str(now, "text", "")) } else { put_in_downloads(photo_file(name, kind), f"data:{kind};base64,{picture}") };
-    let called = if path == "" { "" } else { path[10..path.len] };
-    if path != "" { record(d, f"Saved “{called}” in your Downloads", t.front); }
-    t.did = path != "";
-    let says = if path == "" { "I couldn't write that to your Downloads." } else { f"Saved in your Downloads as {called}. The one you gave me is as it was." };
+    if path == "" { return ""; }
+    let called = path[10..path.len];
+    record(d, f"Saved “{called}” in your Downloads", id);
+    return called;
+}
+
+// Save pressed under the easel: the version they are looking at, and what its file is called
+pub fn easel_save(id: i64, at: i64) -> str uses Db, Fs(read, "Downloads"), Fs(write, "Downloads") {
+    let d = open();
+    let easel = easel_body(d, id);
+    if easel != "" { replace_doc(d, id, easel_picked(easel, at)); }
+    let called = easel_file(d, id, "");
+    db_close(d);
+    return called;
+}
+
+// asked for in words
+fn easel_saved(d: i64, mut t: Thread, wanted: str) -> str uses Db, Model, Clock, Fs(read, "Downloads"), Fs(write, "Downloads") {
+    let called = easel_file(d, t.front, wanted);
+    t.did = called != "";
+    let says = if called == "" { "I couldn't write that to your Downloads." } else { f"Saved in your Downloads as {called}. The one you gave me is as it was." };
     noted(t, says);
     answered(d, t, 0, says);
     return on_easel(d, t, t.front, says);

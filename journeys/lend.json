@@ -72,7 +72,7 @@
     "SELECT lower(json_extract((SELECT body FROM docs WHERE kind='data' ORDER BY id DESC LIMIT 1),'$.thought')) LIKE '%blue%'"
    ],
    "screen": [
-    "asks me to: “What is 7 times 8?”"
+    "asks me to: \u201cWhat is 7 times 8?\u201d"
    ]
   },
   {
@@ -106,6 +106,16 @@
   },
   {
    "wait": 2
+  },
+  {
+   "js": "const f = Blocks.app({ title: \"Reader\", html: \"<!doctype html><html class=\\\"sheet\\\"><body><button id=\\\"b\\\">Read it</button><script>\\ndocument.getElementById(\\\"b\\\").onclick = () => {\\n  const said = [], u = new SpeechSynthesisUtterance(\\\"one two three\\\");\\n  u.onstart = () => said.push(\\\"start\\\"); u.onboundary = (e) => said.push(u.text.slice(e.charIndex, e.charIndex + e.charLength));\\n  u.onend = () => console.error(\\\"heard \\\" + said.join(\\\" \\\"));\\n  const ctx = new AudioContext(), o = ctx.createOscillator(); if (o.connect(ctx.destination) !== ctx.destination) console.error(\\\"connect gave something else\\\"); o.start(); o.stop(ctx.currentTime + .1);\\n  speechSynthesis.cancel(); speechSynthesis.speak(u); if (!speechSynthesis.pending) console.error(\\\"not waiting\\\");\\n  console.error(\\\"speech error\\\", \\\"interrupted\\\");\\n};\\n<\\/script></body></html>\" }, 0, \"{}\", \"\", true);\ndocument.body.append(f); await f.ready;\nwindow.tried = await new Promise((r) => { addEventListener(\"message\", (e) => { if (e.source === f.contentWindow && e.data && e.data.looked === 7) r(e.data.wrong); }); f.contentWindow.postMessage({ look: 7, use: true }, \"*\"); });\nf.remove();",
+   "proves": "a copy being tried speaks silently, word by word, and speech stopped is no fault",
+   "page": [
+    "window.tried.length === 1 && window.tried[0].endsWith('heard start one two three')"
+   ],
+   "probe": [
+    "JSON.stringify(window.tried)"
+   ]
   }
  ]
 }

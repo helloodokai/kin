@@ -11,7 +11,8 @@ const Page = (() => {
     // what the frame's own rules refuse says nothing either, and a page whose scripts never ran looks still and well
     addEventListener("securitypolicyviolation", (e) => say(`the page may not reach ${e.blockedURI || "that"} (${e.effectiveDirective}): an address cannot be loaded straight into the page. Get it with fetch(), which asks the person, and use what comes: a picture or a sound as a blob`));
     const heard = console.error;
-    console.error = (...a) => { say(a.map(String).join(" ")); heard.apply(console, a); };
+    // speech that was stopped ends in an "interrupted" or "canceled" error: that is how it stops, and nothing is wrong
+    console.error = (...a) => { const m = a.map(String).join(" "); if (!/\b(interrupted|canceled)$/.test(m)) say(m); heard.apply(console, a); };
     for (const G of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
       if (!G) continue;
       const P = G.prototype, compile = P.compileShader, link = P.linkProgram;
@@ -161,6 +162,40 @@ const Page = (() => {
       if (k === "pointerdown" || k === "keydown") parent.postMessage({ used: true }, "*");
       if (Date.now() - last > 1000) { last = Date.now(); parent.postMessage({ here: [e.clientX || 0, e.clientY || 0] }, "*"); }
     }, { passive: true });
+  }
+
+  // a copy only being tried makes no sound in the room: what it plays goes nowhere, and what it says is said silently, a
+  // word at a time, so a page that follows the words is still tried
+  function hush() {
+    const connect = AudioNode.prototype.connect, quiet = new WeakMap(), play = HTMLMediaElement.prototype.play;
+    AudioNode.prototype.connect = function (to, ...a) {
+      if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...a);
+      if (!quiet.has(to)) { const g = new GainNode(to.context, { gain: 0 }); connect.call(g, to); quiet.set(to, g); }
+      connect.call(this, quiet.get(to));
+      return to;
+    };
+    HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); };
+    if (!window.speechSynthesis) return;
+    const said = [], tell = (u, type, more = {}) => { const e = Object.assign(new Event(type), { utterance: u, charIndex: 0, charLength: 0, elapsedTime: 0, name: "" }, more); u.dispatchEvent(e); };
+    let now = null, paused = false;
+    const next = async () => {
+      if (now || !said.length) return;
+      const u = now = said.shift(), goes = () => now === u;
+      tell(u, "start");
+      for (const w of String(u.text).matchAll(/\S+/g)) {
+        await new Promise((r) => setTimeout(r, 30));
+        while (goes() && paused) await new Promise((r) => setTimeout(r, 30));
+        if (!goes()) return;
+        tell(u, "boundary", { charIndex: w.index, charLength: w[0].length, name: "word" });
+      }
+      if (goes()) { now = null; tell(u, "end"); next(); }
+    };
+    const S = SpeechSynthesis.prototype;
+    S.speak = (u) => { said.push(u); setTimeout(next); };
+    S.cancel = () => { said.length = 0; now = null; paused = false; };
+    S.pause = () => { paused = true; };
+    S.resume = () => { paused = false; };
+    for (const [k, is] of [["speaking", () => !!now], ["pending", () => said.length > 0], ["paused", () => paused]]) Object.defineProperty(S, k, { get: is, configurable: true });
   }
 
   // what any web page can use, which here is lent by kin on the person's yes (lend.js): the microphone and the camera by
@@ -541,6 +576,6 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
     return [...used.filter((n) => Libs[n]).map((n) => `(${Libs[n]})()`), ...(await theirs(named(html))).flat()].map((s) => `<script>${s}</` + "script>").join("");
   };
   const text = (f) => `(${f})();`;
-  return { probe: text(probe), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };
+  return { probe: text(probe), hush: text(hush), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };
 })();
 const Libs = {};

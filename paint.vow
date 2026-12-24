@@ -30,11 +30,11 @@ pub fn painter_ok(choice: str) -> bool
 pub fn painter_label(choice: str, by: str) -> str
   example painter_label("auto", "google") == "Google's Nano Banana 3 makes pictures when you ask for one. Each costs a few cents on your key."
   example painter_label("off", "") == "Off: I draw with code, and find pictures on the web."
-  example painter_label("openai", "") == "Add an OpenAI key below to have pictures made."
-  example painter_label("auto", "") == "Add a Google or OpenAI key below to have pictures made."
+  example painter_label("openai", "") == "Add an OpenAI key, under Providers, to have pictures made."
+  example painter_label("auto", "") == "Add a Google or OpenAI key, under Providers, to have pictures made."
 {
     if choice == "off" { return "Off: I draw with code, and find pictures on the web."; }
-    if by == "" { return if choice == "google" { "Add a Google key below to have pictures made." } else { if choice == "openai" { "Add an OpenAI key below to have pictures made." } else { "Add a Google or OpenAI key below to have pictures made." } }; }
+    if by == "" { return if choice == "google" { "Add a Google key, under Providers, to have pictures made." } else { if choice == "openai" { "Add an OpenAI key, under Providers, to have pictures made." } else { "Add a Google or OpenAI key, under Providers, to have pictures made." } }; }
     return f"{if by == "google" { "Google's Nano Banana 3" } else { "OpenAI's GPT Image" }} makes pictures when you ask for one. Each costs a few cents on your key.";
 }
 
@@ -149,12 +149,13 @@ pub fn paint_trouble(by: str, code: i64, reply: str) -> str uses Alloc
     return f"{who} answered {code}{if why == "" { "" } else { f": {why[0..min(why.len, 200)]}" }}";
 }
 
-// what kin is told while an image model is there to use
+// what kin is told of having a picture made. With no image model it still asks for one, and kin shows them how to
+// have it (setup.vow)
 pub fn paint_rules(by: str) -> str
-  example paint_rules("") == ""
+  example paint_rules("").contains("no image model")
   example paint_rules("google").contains("paint")
 {
-    if by == "" { return ""; }
+    if by == "" { return "There is no image model yet, so no picture can be made. When they ask for a painting, an illustration, a poster, a card, a new logo, a room or a scene imagined, or for one of their pictures changed, still use paint: the screen then shows them how to turn it on. A thing or a known logo they only want shown or drawn is a draw, as ever."; }
     return "You can have a picture made (paint): picture says everything it shows, as to an artist who cannot ask you: the subject and what it is doing, the setting, the light, the medium or style, how it is framed, any words in it in quotes. Use it when they ask for a painting, an illustration, a poster, a card, a new logo, a room, a scene or a thing imagined, or for one of theirs changed; a plain thing or a known logo they only want shown or drawn is a draw (doc: its number, picture: only what changes and what stays). alone: true for a thing by itself with no background. sides: wide, tall or square. text: a few words said with it. To explain a real thing by what is in it (a heart, a lock, a flower, an engine), paint it once, cut open, alone true, in the manner of a fine museum: true to life, matt, quiet natural colours, seen square on. One thing in one picture, never panels, steps, arrows, a title or any words in it: names gives the four to eight parts to name, one to three words each and nothing more, and they are set beside it for you. text is then the explanation itself, a short paragraph or two. What has to move, be tried or be counted to be understood is a make. Never paint a chart, or a real place, person or product they could see a photo of: search. One picture for one ask.";
 }
 

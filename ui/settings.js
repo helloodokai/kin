@@ -1,329 +1,287 @@
-// The cog: which provider (with its address and key), model, thinking and decision model kin runs on, web search, the Mac's stores kin may
-// read, what kin can reach, keys, theme, and your memory: export, import, forgetting.
+// The settings: five tabs, one at a time. Providers (whose models kin may use, with the key each needs), models (which
+// does what, only of the providers that are there), how kin looks, what it may reach, and its memory; above them all, which kin this is and whether a newer one is out.
+// Every change is used at once. What kin still needs for something (setup.vow) is said where it is set, and here for
+// the page to say when they ask for that thing.
 "use strict";
 
 const Settings = (() => {
-  const cog = document.getElementById("cog");
-  const panel = document.getElementById("settings");
-  const set = (id, text) => { document.getElementById(id).textContent = text; };
+  const $ = (id) => document.getElementById(id);
+  const cog = $("cog"), panel = $("settings");
+  const set = (id, text) => { $(id).textContent = text; };
+  const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v)); };
+  const inApp = typeof vow !== "undefined";
 
+  // whose models kin can use: what each gives it, and where it hands out a key. key is the key's name in Vow, model
+  // the prefix of its models' names; at is whether it can answer at another address
+  const PROVIDERS = [
+    { id: "openai", name: "OpenAI", gives: "Main model, images, live, matching by meaning", key: "openai", at: true, from: "https://platform.openai.com/api-keys" },
+    { id: "anthropic", name: "Anthropic", gives: "Main model", key: "anthropic", at: true, from: "https://platform.claude.com/settings/keys" },
+    { id: "google", name: "Google", gives: "Main model, images", key: "google", at: true, from: "https://aistudio.google.com/apikey" },
+    { id: "ollama-cloud", mark: "ollama", name: "Ollama Cloud", gives: "Main model, classification, web search", key: "ollama", at: true, from: "https://ollama.com/settings/keys" },
+    { id: "subq", name: "SubQuadratic", gives: "Main model, classification", key: "subq", at: true },
+    { id: "typesafe", name: "TypeSafe", gives: "Classification", key: "typesafe" },
+    { id: "firecrawl", name: "Firecrawl", gives: "Web search, and pages that need a browser", key: "firecrawl", from: "https://www.firecrawl.dev/app/api-keys" },
+    { id: "up", name: "Up", gives: "Main model, matching by meaning" },
+    { id: "ollama", name: "Ollama", gives: "Main model, classification, matching by meaning", at: true },
+  ];
+  const named = (id) => PROVIDERS.find((p) => p.id === id).name;
+  const providerOf = (model) => { if (/^up[:/]/.test(model)) return "up"; const p = PROVIDERS.find((x) => model.startsWith(`${x.id}:`)); return p ? p.id : model.startsWith("claude") ? "anthropic" : "openai"; };
+  const LACKS = { models: ["assistant", "pictures", "quick", "live"] };
+
+  let now = null, lists = null, here = null, open = "", said = {};
+  let needs = {};
+
+  async function load() {
+    if (!inApp) return;
+    now = JSON.parse(await vow.settings());
+    needs = now.needs;
+    show();
+    if (!panel.classList.contains("on")) return;
+    reach();
+    lookHere();
+    lookNewer();
+    checkKeys();
+    lists = JSON.parse(await vow.models());
+    show();
+  }
+  function show() {
+    providers(); models(); looks();
+    for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!now.mac[b.dataset.v]));
+    if (!latest && !$("s-version").textContent) set("s-version", `kin ${now.version}`);
+    for (const t of tabs) t.classList.toggle("lacks", (LACKS[t.dataset.tab] || []).some((n) => needs[n].text) || (t.dataset.tab === "providers" && Object.values(stood).some((s) => s.said)));
+  }
+
+  // ---- the tabs ----
+  const tabs = [...panel.querySelectorAll("[role=tab]")];
+  function go(tab) {
+    for (const t of tabs) {
+      const on = t.dataset.tab === tab;
+      t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
+      $(`s-${t.dataset.tab}`).hidden = !on;
+    }
+    panel.querySelector(".sheet").scrollTop = 0;
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => go(t.dataset.tab));
+    t.addEventListener("keydown", (ev) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+      if (!step) return;
+      ev.preventDefault();
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      go(next.dataset.tab); next.focus();
+    });
+  });
+
+  // ---- providers ----
+  const mark = (id) => $("marks").content.querySelector(`[data-p="${id}"]`).firstElementChild.cloneNode(true);
+  const isThere = (p) => p.key ? now.keys[p.key] : p.id === "up" ? !!(here && here.has) : !!(lists && (lists.ollama.length || lists.decide.ollama.length));
+  // every key that is kept is tried as the settings open, so a provider says Connected only when it answered; what was
+  // found stands for ten minutes, unless they ask again
+  const stood = {};
+  const STANDS_MS = 600000;
+  const fails = (p) => !!(stood[p.id] && stood[p.id].said);
+  async function checkKeys() {
+    for (const p of PROVIDERS.filter((x) => x.key && now.keys[x.key] && !(stood[x.id] && performance.now() - stood[x.id].at < STANDS_MS))) {
+      if (!panel.classList.contains("on")) return;
+      const r = JSON.parse(await vow.check_key(p.key).catch(() => "{}"));
+      if (r.short) stood[p.id] = { ...r, at: performance.now() };
+      show();
+    }
+  }
+  function stands(p) {
+    if (p.id === "up") return !here ? "" : here.going ? "On its way" : here.has ? "Connected" : here.no ? "Not for this Mac" : "Get a model";
+    if (p.id === "ollama") return !lists ? "" : isThere(p) ? "Connected" : "Not running";
+    return !isThere(p) ? "Add a key" : stood[p.id] ? stood[p.id].short : "Checking";
+  }
+  function providers() {
+    if (panel.contains(document.activeElement) && document.activeElement.matches(".inside input")) return;   // never under their typing
+    $("s-keyed").replaceChildren(...PROVIDERS.filter((p) => p.key).map(provider));
+    $("s-local").replaceChildren(...PROVIDERS.filter((p) => !p.key).map(provider));
+  }
+  function provider(p) {
+    const box = make("div", `provider${fails(p) ? " wrong" : isThere(p) && stands(p) !== "Checking" ? " there" : ""}`), b = make("button"), what = make("div", "what"), on = open === p.id;
+    b.type = "button"; b.setAttribute("aria-expanded", String(on)); b.dataset.p = p.id;
+    what.append(make("b", "", p.name), make("span", "", p.gives));
+    b.append(mark(p.mark || p.id), what, make("span", "stands", stands(p)));
+    b.addEventListener("click", () => { open = on ? "" : p.id; said = {}; providers(); const i = $("settings").querySelector(".inside input"); if (i) i.focus(); });
+    box.append(b);
+    if (on) box.append(p.id === "up" ? insideUp() : inside(p));
+    return box;
+  }
+  const line = (...parts) => { const l = make("div", "line"); l.append(...parts); return l; };
+  const quiet = (text, press) => { const b = make("button", "quiet", text); b.type = "button"; b.addEventListener("click", press); return b; };
+  function field(type, label, value, keep) {
+    const i = make("input");
+    i.type = type; i.placeholder = label; i.value = value; i.autocomplete = "off"; i.spellcheck = false;
+    i.setAttribute("aria-label", label); i.setAttribute("data-gramm", "false");
+    i.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); keep(); }
+      if (ev.key === "Escape") { ev.stopPropagation(); open = ""; i.blur(); providers(); }
+    });
+    return i;
+  }
+  // a provider, opened: its key (saved, or a line to paste one into), and quietly its address
+  function inside(p) {
+    const box = make("div", "inside"), note = make("p", `note${said.wrong ? " wrong" : ""}`, said.text);
+    const ways = p.from && !now.keys[p.key] ? [quiet("Get a key", () => window.open(p.from))] : [];
+    note.setAttribute("role", "status");
+    if (p.key && now.keys[p.key] && !said.replacing) {
+      if (fails(p)) { note.textContent = stood[p.id].said; note.classList.add("wrong"); ways.push(quiet("Try it again", () => { delete stood[p.id]; said = {}; providers(); checkKeys(); })); }
+      box.append(line(make("span", "", "Its key is in this Mac's keychain."), quiet("Replace", () => { said = { replacing: true }; providers(); box.isConnected || panel.querySelector(".inside input").focus(); }),
+        quiet("Remove", async () => {
+          box.style.opacity = ".3";
+          if (!(await vow.drop_model_key(p.key))) { box.style.opacity = ""; return; }
+          delete stood[p.id]; said = {}; load();
+        })), note);
+    } else if (p.key) {
+      const save = make("button", "do", "Save");
+      const keep = async () => {
+        if (!i.value.trim() || save.disabled) return;
+        save.disabled = i.disabled = true; note.className = "note"; note.textContent = `Trying it with ${p.name}`;
+        const r = JSON.parse(await vow.set_model_key(p.key, i.value).catch(() => "{}"));
+        if (r.kept) stood[p.id] = { ...r, at: performance.now() };
+        said = r.kept ? { text: r.said ? "" : "Saved." } : { text: r.said || "I couldn't save that. Try again.", wrong: true, replacing: true };
+        i.blur(); await load();
+      };
+      const i = field("password", `Paste your ${p.name} key`, "", keep);
+      save.type = "button"; save.addEventListener("click", keep);
+      box.append(line(i, save), note);
+    } else {
+      box.append(make("p", "note", isThere(p) ? "Running on this Mac. What you say to its models stays here." : "Open Ollama on this Mac and its models appear here."));
+    }
+    if (p.at) {
+      const at = now.addresses[p.id], moved = make("p", "note");
+      const keep = async () => {
+        if (i.value.trim() === at.url) return;
+        if (!(await vow.set_address(p.id, i.value))) { moved.textContent = "That isn't an http or https address."; return; }
+        delete stood[p.id]; moved.textContent = i.value.trim() ? "Saved. I ask there from now on." : "Back to its own address."; load();
+      };
+      const i = field("url", at.own, at.url, keep);
+      i.setAttribute("aria-label", `Where ${p.name} answers`); i.addEventListener("change", keep);
+      const more = quiet("Use another address", () => { more.remove(); box.append(line(i), moved); i.focus(); });
+      if (at.url) box.append(line(i), moved); else ways.push(more);
+    }
+    if (ways.length) { const l = make("div", "ways-in"); l.append(...ways); box.append(l); }
+    return box;
+  }
+  // the model up keeps on this Mac (ADR 0057): there, on its way, or what getting it would mean
+  function insideUp() {
+    const box = make("div", "inside");
+    if (!here) { box.append(make("p", "note", "Looking")); return box; }
+    const why = here.going || (here.has ? "Chosen for this Mac. What you say to it stays here." : { none: "This kin came without Up, which gets the model.", small: "The best model this Mac can run is too small for me." }[here.no]
+      || here.no || here.trouble || "The best this Mac can run. It's free, and what you say to it stays here.");
+    const name = make("span", "", here.no ? "" : here.name);
+    const get = quiet(`Get it, ${here.size}`, async () => {
+      here = { ...here, going: "Getting my model", trouble: "" }; providers();
+      if (!(await vow.get_here())) { here = { ...here, going: "", trouble: "I couldn't start that. Try again." }; providers(); return; }
+      load();
+    });
+    get.className = "do";
+    box.append(here.going || here.has || here.no ? line(name) : line(name, get), make("p", "note", why));
+    return box;
+  }
+  let looking = 0;
+  async function lookHere() {
+    clearTimeout(looking);
+    try { here = JSON.parse(await vow.here()); } catch (_) { here = { no: "none" }; }
+    if (!panel.classList.contains("on")) return;
+    show();
+    if (here.going) looking = setTimeout(lookHere, 1500);
+  }
+
+  // ---- models: each menu holds only what is there, by whose it is ----
+  const option = (value, text, off) => { const o = make("option", "", text); o.value = value; o.disabled = !!off; return o; };
+  // dated snapshots (gpt-4o-2024-08-06) are left out; newest names first
+  const tidy = (names) => names.filter((n) => !/-\d{4}-\d{2}-\d{2}$|-\d{8}$/.test(n)).sort().reverse();
+  const groups = (all) => all.filter(([, some]) => some.length).map(([label, some]) => { const g = make("optgroup"); g.label = label; g.append(...some.map(([v, t]) => option(v, t))); return g; });
+  function menu(sel, parts, value, none) {
+    sel.replaceChildren(...parts);
+    const has = value && [...sel.options].some((o) => o.value === value);
+    if (!has) sel.prepend(option(value || "", value ? value.slice(value.indexOf(":") + 1) : none, !value));
+    sel.value = value || "";
+  }
+  // a row whose thing can't be done yet says what it needs, and goes there
+  function lacking(row, need, empty) {
+    const l = needs[need], sel = $(row).querySelector("select"), old = $(row).querySelector(".needs");
+    if (old) old.remove();
+    sel.hidden = !!l.text && empty;
+    $(row).querySelector(".what span").textContent = l.text && !(need === "assistant" && !empty) ? l.text.replace(/ in Settings, under \w+/, "") : $(row).dataset.what;
+    if (sel.hidden) $(row).querySelector(".how").append(Object.assign(quiet("Open Providers", () => go("providers")), { className: "do needs" }));
+  }
+  for (const id of ["r-main", "r-quick", "r-pictures", "r-live"]) $(id).dataset.what = $(id).querySelector(".what span").textContent;
+
+  function models() {
+    const k = now.keys, l = lists || { decide: {} };
+    const from = (id) => tidy(l[id] || []).map((n) => [`${id}:${n}`, n]);
+    const main = groups([["On this Mac", [...(here && here.has ? [["up:best", here.name]] : []), ...from("ollama")]], ...["openai", "anthropic", "google", "ollama-cloud", "subq"].map((id) => [named(id), from(id)])]);
+    const mine = needs.assistant.text ? "" : providerOf(now.name) === "up" ? "up:best" : now.name;
+    menu($("s-main"), main, mine, main.length ? "Choose one" : "None yet");
+    lacking("r-main", "assistant", !main.length);
+    const by = providerOf(now.name);
+    // only what this model can be asked for: some never stop thinking, a few old ones can't be told how much
+    $("r-thinking").hidden = !!needs.assistant.text || !now.thinks.length;
+    for (const b of $("s-thinking").querySelectorAll("button")) b.hidden = !now.thinks.includes(b.dataset.v);
+    press("s-thinking", now.thinking);
+
+    const decide = (id) => (l.decide[id] || []).map((n) => [`${id}:${n}`, n]);
+    menu($("s-decide"), [...groups([["SubQuadratic", k.subq ? [["subq-snap-1.3", "SubQ Snap 1.3"]] : []], ["TypeSafe", k.typesafe ? [["jev-latest", "Jev"]] : []],
+      ["Ollama Cloud", k.ollama ? decide("ollama-cloud") : []], ["Ollama on this Mac", decide("ollama")]]), option("main", "The main model (slower)")], now.decide, "Choose one");
+    lacking("r-quick", "quick", false);
+
+    const paints = [...(k.google ? [["google", "Google, Nano Banana 3"]] : []), ...(k.openai ? [["openai", "OpenAI, GPT Image"]] : [])];
+    menu($("s-paint"), [option("auto", "Automatic"), ...paints.map(([v, t]) => option(v, t)), option("off", "Off")], now.paint, "");
+    lacking("r-pictures", "pictures", !paints.length);
+
+    voices(now.voices, now.voice);
+    lacking("r-live", "live", true);
+
+    set("s-search-label", needs.assistant.text ? "How I look things up." : `Now: ${now.search_label}.`);
+    menu($("s-search"), [option("auto", "Automatic"), ...(k.firecrawl ? [option("firecrawl", "Firecrawl")] : []), ...(k.ollama ? [option("ollama", "Ollama")] : []), ...(["openai", "anthropic"].includes(by) ? [option("model", "The main model's own")] : []), option("off", "Off")], now.search, "");
+    menu($("s-embed"), [option("auto", "Automatic"), ...(k.openai ? [option("openai", "OpenAI")] : []), option("mac", "Ollama on this Mac"), option("off", "Off")], now.embed, "");
+  }
+  // the voices kin speaks in, by kin's names for them, those with an accent under where it is from
+  function voices(all, chosen) {
+    const by = Map.groupBy(all, (v) => v.from), plain = by.get("") || [];
+    by.delete("");
+    $("s-voice").replaceChildren(...plain.map((v) => option(v.name, v.name)), ...groups([...by].map(([from, some]) => [from, some.map((v) => [v.name, v.name])])));
+    $("s-voice").value = chosen;
+  }
+  // what they chose shows at once; kin uses it from its next call, and it goes back if that failed
+  async function change(more, keep) {
+    const was = now;
+    now = { ...now, ...more }; models();
+    if (await keep().catch(() => false)) load(); else { now = was; models(); }
+  }
+  $("s-main").addEventListener("change", (ev) => {
+    const name = ev.target.value, p = providerOf(name), from = providerOf(now.name);
+    // a model on this Mac answers in seconds without thinking, in a minute with it
+    const thinking = p === "up" && from !== "up" ? "off" : now.thinking;
+    needs = { ...needs, assistant: { ...needs.assistant, text: "" } };
+    change({ name, thinking }, async () => { const ok = await vow.set_model(name, thinking); if (ok && p === "up") document.dispatchEvent(new Event("kin:waking")); return ok; });
+  });
+  for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => change({ thinking: b.dataset.v }, () => vow.set_model(now.name, b.dataset.v)));
+  $("s-decide").addEventListener("change", (ev) => { const v = ev.target.value; change({ decide: v }, () => vow.set_decide(v)); });
+  $("s-paint").addEventListener("change", (ev) => { const v = ev.target.value; change({ paint: v }, () => vow.set_paint(v)); });
+  $("s-search").addEventListener("change", (ev) => { const v = ev.target.value; change({ search: v }, () => vow.set_search(v)); });
+  $("s-embed").addEventListener("change", (ev) => { const v = ev.target.value; change({ embed: v }, () => vow.set_embed(v)); });
+  $("s-voice").addEventListener("change", (ev) => { const v = ev.target.value; change({ voice: v }, () => vow.set_voice(v)); });
+
+  // ---- how kin looks ----
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("kin-theme", theme);
     for (const b of panel.querySelectorAll(".themes button")) b.setAttribute("aria-pressed", String(b.dataset.theme === theme));
   }
-
-  // what kin runs on, and what the settings would change it to
-  const DEFAULTS = { openai: "gpt-6.2-sol", anthropic: "claude-sonnet-5-5", "ollama-cloud": "glm-5.3-flash", up: "best" };
-  const KEYS = [["openai", "OpenAI", "for its models, making pictures, and matching by meaning"], ["anthropic", "Anthropic", "for Claude"],
-    ["ollama", "Ollama", "for web search and Ollama's cloud models"], ["subq", "SubQ", "for quick choices"], ["typesafe", "TypeSafe", "for quick choices"],
-    ["google", "Google", "for making pictures with Nano Banana"], ["firecrawl", "Firecrawl", "for web search, and reading pages that need a browser"]];
-  let now = {}, want = {}, lists = null, have = {}, addresses = {}, moved = false, here = null;
-  // the key each model provider's calls carry, by the keys' names above; Ollama on this Mac needs none
-  const MODEL_KEY = { openai: "openai", anthropic: "anthropic", "ollama-cloud": "ollama" };
-  // quick choices: the makers with one model for them, the key each needs, and whose model a choice is ("" is kin's own)
-  const DECIDERS = { subq: "subq-snap-1.3", typesafe: "jev-latest" };
-  const DECIDE_KEY = { subq: "subq", typesafe: "typesafe", "ollama-cloud": "decide" };
-  const decider = (d) => !d ? "" : d.startsWith("subq-") ? "subq" : d.startsWith("jev-") ? "typesafe" : provider(d);
-  const $ = (id) => document.getElementById(id);
-  const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v || b.dataset.p === v)); };
-  const provider = (name) => name.startsWith("up/") ? "up" : name.startsWith("anthropic:") || name.startsWith("claude") ? "anthropic" : name.startsWith("ollama:") ? "ollama"
-    : name.startsWith("ollama-cloud:") ? "ollama-cloud" : "openai";
-
-  // stay: keep the provider and model they are looking at (after a key is saved or removed), rather than going back
-  // to the one kin runs on now
-  async function load(stay = false) {
-    if (typeof vow === "undefined") return;
-    const s = JSON.parse(await vow.settings());
-    now = { provider: provider(s.name || "openai:"), model: provider(s.name || "openai:") === "up" ? "best" : s.model, thinking: s.thinking, decide: s.decide, quick: decider(s.decide) };
-    if (!stay) want = { ...now };
-    press("s-side", s.side); sideIs(s.side);
-    press("s-search", s.search); set("s-search-label", s.search_label);
-    press("s-embed", s.embed || "auto");
-    press("s-paint", s.paint || "auto"); set("s-paint-label", s.paint_label || "");
-    for (const b of $("s-mac").querySelectorAll("button")) b.setAttribute("aria-pressed", String(!!(s.mac && s.mac[b.dataset.v])));
-    have = s.keys; addresses = s.addresses || {};
-    keys();
-    reach();
-    applyTheme(s.theme);
-    set("s-version", s.version || "");
-    voices(s.voices || [{ name: "kin", from: "" }], s.voice || "kin");
-    show();
-    if (want.provider === "up") lookHere();
-    lists = JSON.parse(await vow.models());
-    show();
-  }
-
-  // the model on this Mac (ADR 0057): there, on its way, or what getting it would mean; looked at while it is chosen here
-  let looking = 0;
-  async function lookHere() {
-    clearTimeout(looking);
-    try { here = JSON.parse(await vow.here()); } catch (_) { here = { state: "none" }; }
-    if (want.provider !== "up" || !panel.classList.contains("on")) return;
-    show();
-    if (here.going) looking = setTimeout(lookHere, 1500);
-  }
-  function hereRow() {
-    const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
-    row.className = "row";
-    if (!here) { note.textContent = "Looking…"; row.append(note); return row; }
-    b.textContent = here.name;
-    if (here.going) note.textContent = here.going;
-    else if (here.has) note.textContent = "chosen for this Mac; no key, and what you say stays here";
-    else if (here.no) { b.textContent = ""; note.textContent = { none: "This kin came without up, which gets the model.", small: "The best model this Mac can run is too small for kin." }[here.no] || here.no; }
-    else note.textContent = here.trouble || "the best this Mac can run; free, and what you say stays here";
-    row.append(b, note);
-    if (!here.going && !here.has && !here.no) {
-      const get = document.createElement("button"); get.className = "quiet"; get.textContent = `Get it, ${here.size}`;
-      get.addEventListener("click", async () => {
-        here = { ...here, going: "Getting my model", trouble: "" }; show();
-        if (!(await vow.get_here())) { here = { ...here, going: "", trouble: "couldn't start that; try again" }; show(); return; }
-        now = { ...now, provider: "up", model: "best" }; want = { ...want, provider: "up", model: "best" };
-        looking = setTimeout(lookHere, 1500);
-      });
-      row.append(get);
-    }
-    return row;
-  }
-
-  // updates: a press checks GitHub for a newer kin; when there is one the button offers it, and a second press
-  // installs it in the background (kin closes and opens again, knowing all it knew)
-  const updateSaid = (text) => { $("s-update-said").hidden = !text; $("s-update-said").textContent = text; };
-  $("s-update").addEventListener("click", async () => {
-    const b = $("s-update");
-    if (b.dataset.latest) {
-      b.disabled = true;
-      updateSaid(await vow.install_update().catch(() => false)
-        ? "Updating. I'll close and open again when it's done, knowing everything I knew."
-        : "I couldn't start the update.");
-      return;
-    }
-    b.disabled = true; updateSaid("Checking…");
-    let u;
-    try { u = JSON.parse(await vow.check_update()); } catch (_) { u = { error: "I couldn't reach GitHub" }; }
-    b.disabled = false;
-    if (u.error) { updateSaid(u.error); return; }
-    if (!u.newer) { updateSaid("This is the latest version."); return; }
-    b.dataset.latest = u.latest; b.textContent = `Update to ${u.latest}`; b.classList.add("go");
-    updateSaid(`kin ${u.latest} is out.`);
+  function looks() { applyTheme(now.theme); press("s-side", now.side); sideIs(now.side); }
+  for (const b of panel.querySelectorAll(".themes button")) b.addEventListener("click", () => {
+    // choosing a theme gives kin's colour back to it (ADR 0035)
+    applyTheme(b.dataset.theme); inkNow = "default"; Paint.to("default");
+    if (now) now.theme = b.dataset.theme;
+    if (inApp) { vow.set_theme(b.dataset.theme); vow.set_colour("default"); }
   });
-
-  // Odokai's site opens in the browser, as every link does
-  $("odokai").addEventListener("click", (ev) => { ev.preventDefault(); window.open("https://odok.ai"); });
-
-  function show() {
-    press("s-providers", want.provider); press("s-thinking", want.thinking);
-    $("s-thinking-t").hidden = $("s-thinking").hidden = want.provider === "anthropic";
-    // OpenAI's models think little at low and refuse none, so there is no off to offer
-    document.querySelector('#s-thinking [data-v="off"]').hidden = want.provider === "openai";
-    // dated snapshots (gpt-4o-2024-08-06) left out; newest names first
-    const names = want.provider === "up" ? (here && here.has ? ["best"] : []) : lists ? lists[want.provider].filter((n) => !/-\d{4}-\d{2}-\d{2}$|-\d{8}$/.test(n) || n === want.model) : [want.model].filter(Boolean);
-    $("s-models").parentElement.hidden = $("s-models").parentElement.previousElementSibling.hidden = want.provider === "up";
-    want.model = offer($("s-models"), names, want.model, want.provider === "ollama" ? "Ollama isn't running, or has no models" : "Add its key below to see its models");
-    quick();
-    provider_();
-    const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
-    $("s-switch").hidden = !((changed && want.model) || moved);
-  }
-
-  // names in a menu, with the one wanted chosen, or why there are none; gives the one that is
-  function offer(sel, names, wanted, none) {
-    const all = names.length ? [...new Set([wanted, ...names].filter(Boolean))].sort().reverse() : [];
-    const option = (value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; return o; };
-    sel.replaceChildren(...(all.length ? all.map((n) => option(n, n)) : [option("", none)]));
-    sel.value = all.includes(wanted) ? wanted : (all[0] || "");
-    return sel.value;
-  }
-
-  // quick choices: whose decision model makes them, which one, and its key while that is missing
-  function quick() {
-    const p = want.quick, menu = p !== "" && !DECIDERS[p];
-    press("s-decide", p);
-    $("s-decide-model").hidden = !menu;
-    if (menu) {
-      const chosen = decider(want.decide) === p ? want.decide.slice(p.length + 1) : "";
-      const name = offer($("s-decide-models"), lists ? lists.decide[p] : [chosen].filter(Boolean), chosen,
-        p === "ollama" ? "No decision model in Ollama here yet: try clef-flash" : "Ollama's cloud isn't answering");
-      want.decide = name ? `${p}:${name}` : "";
-    } else want.decide = DECIDERS[p] || "";
-    const k = DECIDE_KEY[p];
-    $("s-decide-key").replaceChildren(...(k && !have[k] ? [keyRow(k, "Key", "needed; the main model makes them until then")] : []));
-  }
-
-  // the voices kin speaks in, by kin's names for them, those with an accent under where it is from; the next voice call is in the one chosen
-  function voices(all, chosen) {
-    const sel = $("s-voice"), option = ({ name }) => { const o = document.createElement("option"); o.value = o.textContent = name; return o; };
-    const accent = ([from, some]) => { const g = document.createElement("optgroup"); g.label = from; g.append(...some.map(option)); return g; };
-    const by = Map.groupBy(all, (v) => v.from), plain = by.get("") || [];
-    by.delete("");
-    sel.replaceChildren(...plain.map(option), ...[...by].map(accent));
-    sel.value = chosen;
-  }
-  $("s-voice").addEventListener("change", (e) => { if (typeof vow !== "undefined") vow.set_voice(e.target.value); });
-
-  // each ability, sign-in and learned key, with what it may do; Remove turns it off for good
-  async function reach() {
-    const all = JSON.parse(await vow.reach());
-    const empty = document.createElement("span"); empty.className = "note"; empty.textContent = "Nothing yet. When kin learns to use a service, it shows here.";
-    $("s-reach").replaceChildren(...(all.length ? all.map((r) => {
-      const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
-      row.className = "row"; b.textContent = r.what; note.textContent = r.may;
-      const off = document.createElement("button"); off.className = "quiet"; off.textContent = "Remove";
-      off.addEventListener("click", async () => { row.classList.add("going"); if (await vow.turn_off(r.id)) reach(); else row.classList.remove("going"); });
-      row.append(b, note, off);
-      return row;
-    }) : [empty]));
-  }
-
-  // under the provider: where it answers (its own address unless another is typed) and the key its calls carry
-  function provider_() {
-    if (want.provider === "up") { $("s-provider").replaceChildren(hereRow()); return; }
-    const p = want.provider, e = addresses[p] || { url: "", own: "" };
-    const row = document.createElement("div"), b = document.createElement("b"), input = document.createElement("input");
-    row.className = "row"; b.textContent = "Address";
-    input.type = "url"; input.value = e.url; input.placeholder = e.own; input.spellcheck = false; input.autocomplete = "off";
-    input.setAttribute("aria-label", `Where ${want.provider === "ollama" ? "Ollama on this Mac" : document.querySelector(`#s-providers [data-p="${p}"]`).textContent} answers`); input.setAttribute("data-gramm", "false");
-    const said = document.createElement("span"); said.className = "note";
-    const save = async () => {
-      if (input.value.trim() === e.url) return;
-      if (!(await vow.set_address(p, input.value))) { said.textContent = "That isn't an http or https address."; return; }
-      moved = true; said.textContent = ""; addresses = JSON.parse(await vow.settings()).addresses; show();
-    };
-    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); save(); } if (ev.key === "Escape") { ev.stopPropagation(); input.value = e.url; } });
-    input.addEventListener("change", save);
-    row.append(b, input);
-    const k = MODEL_KEY[p];
-    const key = k ? keyRow(k, "Key", have[k] ? "saved" : "needed for its models") : Object.assign(document.createElement("div"), { className: "row note", textContent: "No key: Ollama on this Mac needs none." });
-    $("s-provider").replaceChildren(row, said, key);
-  }
-
-  // a key's row: what it is for, and Add, Replace or Remove; the key itself goes straight to the keychain. Pasted,
-  // it is kept with Save or Return, says so, and the settings stay where they were
-  let saved = "";
-  function keyRow(p, label, why) {
-      const row = document.createElement("div"), b = document.createElement("b"), note = document.createElement("span");
-      row.className = "row"; b.textContent = label;
-      note.textContent = saved === p ? "Saved" : have[p] && why !== "saved" ? `saved, ${why}` : why;
-      const act = document.createElement("button"); act.className = "quiet"; act.textContent = have[p] ? "Replace" : "Add";
-      act.addEventListener("click", () => {
-        if (row.nextElementSibling && row.nextElementSibling.classList.contains("paste")) return;
-        const paste = document.createElement("div"), input = document.createElement("input"), keep = document.createElement("button");
-        paste.className = "row paste";
-        input.type = "password"; input.placeholder = `Paste the ${p === "decide" ? "Ollama" : KEYS.find((x) => x[0] === p)[1]} key`; input.autocomplete = "off";
-        input.spellcheck = false; input.setAttribute("data-gramm", "false");
-        keep.className = "quiet"; keep.textContent = "Save";
-        const save = async () => {
-          if (!input.value.trim()) return;
-          keep.disabled = true; note.textContent = "Saving…";
-          if (await vow.set_model_key(p, input.value)) { saved = p; await load(true); return; }
-          keep.disabled = false; note.textContent = "Couldn't save that key; try again";
-        };
-        input.addEventListener("keydown", (ev) => {
-          if (ev.key === "Escape") { ev.stopPropagation(); paste.remove(); }
-          if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); save(); }
-        });
-        keep.addEventListener("click", save);
-        paste.append(input, keep);
-        row.after(paste); input.focus();
-      });
-      row.append(b, note, act);
-      if (have[p]) {
-        const drop = document.createElement("button"); drop.className = "quiet"; drop.textContent = "Remove";
-        drop.addEventListener("click", async () => { row.classList.add("going"); if (await vow.drop_model_key(p)) { saved = ""; load(true); } else row.classList.remove("going"); });
-        row.append(drop);
-      }
-      return row;
-  }
-  function keys() { $("s-keys").replaceChildren(...KEYS.map(([p, label, why]) => keyRow(p, label, why))); }
-
-  for (const b of $("s-providers").querySelectorAll("button")) b.addEventListener("click", () => {
-    const from = want.provider;
-    want.provider = b.dataset.p;
-    want.model = want.provider === now.provider ? now.model : DEFAULTS[want.provider] || "";
-    // a model on this Mac answers in seconds without thinking, in a minute with it
-    if (want.provider !== from && [want.provider, from].includes("up")) want.thinking = want.provider === "up" && now.provider !== "up" ? "off" : now.thinking;
-    show();
-    if (want.provider === "up") lookHere();
-  });
-  $("s-models").addEventListener("change", (ev) => { want.model = ev.target.value; show(); });
-  for (const b of $("s-thinking").querySelectorAll("button")) b.addEventListener("click", () => { want.thinking = b.dataset.v; show(); });
-  for (const b of $("s-decide").querySelectorAll("button")) b.addEventListener("click", () => { want.quick = b.dataset.v; show(); });
-  $("s-decide-models").addEventListener("change", (ev) => { want.decide = `${want.quick}:${ev.target.value}`; show(); });
-  for (const b of $("s-side").querySelectorAll("button")) b.addEventListener("click", () => { press("s-side", b.dataset.v); vow.set_side(b.dataset.v); sideIs(b.dataset.v, true); });
-  for (const b of $("s-search").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-search", b.dataset.v); await vow.set_search(b.dataset.v); load(); });
-  for (const b of $("s-paint").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-paint", b.dataset.v); await vow.set_paint(b.dataset.v); load(true); });
-  for (const b of $("s-embed").querySelectorAll("button")) b.addEventListener("click", async () => { press("s-embed", b.dataset.v); await vow.set_embed(b.dataset.v); load(true); });
-  // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it
-  const MAC_PANE = { calendar: "Calendars", contacts: "Contacts", reminders: "Reminders" };
-  for (const b of $("s-mac").querySelectorAll("button")) b.addEventListener("click", async () => {
-    const on = b.getAttribute("aria-pressed") !== "true";
-    b.setAttribute("aria-pressed", String(on));
-    if (!(await vow.set_mac(b.dataset.v, on))) { b.setAttribute("aria-pressed", String(!on)); return; }
-    if (!on) return;
-    set("s-mac-note", "Reading…");
-    const r = JSON.parse(await vow.mac_sync());
-    const no = r.refused.filter((x) => x === b.dataset.v);
-    set("s-mac-note", no.length ? `The Mac said no. Allow kin in System Settings, Privacy & Security, ${MAC_PANE[no[0]]}.`
-                                : "kin reads these and keeps up with them; it never changes them.");
-  });
-  // a new model, thinking or classifier is kept as settings close, and kin goes on with it from the next call
-  async function switchModel() {
-    if ($("s-switch").hidden || typeof vow === "undefined") return;
-    $("s-switch").hidden = true;
-    const changed = want.provider !== now.provider || want.model !== now.model || want.thinking !== now.thinking || want.decide !== now.decide;
-    if (!changed || !want.model) return;
-    await vow.set_model(`${want.provider}:${want.model}`, want.thinking, want.decide);
-    if (want.provider === "up") document.dispatchEvent(new Event("kin:waking"));
-  }
-  // everything kin has, as files in Downloads; and an export's kin.json taken back in
-  const memoryNote = (text) => { $("s-memory-note").hidden = !text; set("s-memory-note", text); };
-  $("s-export").addEventListener("click", async () => {
-    memoryNote("Exporting…");
-    const dir = await vow.export_all();
-    memoryNote(dir ? `Saved in your Downloads as “${dir.replace("Downloads/", "")}”.` : "kin could not write to your Downloads.");
-  });
-  $("s-import").addEventListener("click", () => $("s-import-file").click());
-  $("s-import-file").addEventListener("change", async (ev) => {
-    const f = ev.target.files[0];
-    ev.target.value = "";
-    if (!f) return;
-    memoryNote("Bringing it in…");
-    const n = await vow.import_all(await f.text());
-    memoryNote(n < 0 ? "That isn't a kin export: choose the kin.json inside one." : n === 0 ? "kin already had all of it." : `Brought in ${n} ${n === 1 ? "thing" : "things"}.`);
-  });
-  // forgetting everything asks once more, then the page starts afresh
-  const showId = (id, on) => { $(id).hidden = !on; };
-  $("s-forget-ask").addEventListener("click", () => { showId("s-forget", false); showId("s-forget-sure", true); });
-  $("s-forget-no").addEventListener("click", () => { showId("s-forget", true); showId("s-forget-sure", false); });
-  $("s-forget-go").addEventListener("click", async () => { $("s-forget-go").disabled = true; if (await vow.forget_everything()) location.reload(); else $("s-forget-go").disabled = false; });
-
-  function toggle(open) {
-    cog.setAttribute("aria-expanded", String(open));
-    // kin becomes the cog in the corner while they are open, and flows back out after (kin.js)
-    queueMicrotask(() => dispatchEvent(new Event("settings")));
-    if (open) { panel.classList.remove("more"); $("s-more-show").setAttribute("aria-expanded", "false"); panel.hidden = false; panel.getBoundingClientRect(); panel.classList.add("on"); load(); }
-    else {
-      switchModel();
-      panel.classList.remove("on");
-      setTimeout(() => { if (!panel.classList.contains("on")) panel.hidden = true; }, 420);
-      const composing = document.getElementById("compose");
-      if (!composing.disabled && !document.body.classList.contains("asking")) composing.focus();
-    }
-  }
-
-  // the rest of the settings open in place, under what you'd change most days
-  $("s-more-show").addEventListener("click", () => { panel.classList.add("more"); $("s-more-show").setAttribute("aria-expanded", "true"); });
-  cog.addEventListener("click", () => toggle(cog.getAttribute("aria-expanded") !== "true"));
-  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && cog.getAttribute("aria-expanded") === "true") toggle(false); });
-  for (const b of panel.querySelectorAll(".themes button")) {
-    b.addEventListener("click", () => {
-      // choosing a theme gives kin's colour back to it (ADR 0035)
-      applyTheme(b.dataset.theme); inkNow = "default"; Paint.to("default");
-      if (typeof vow !== "undefined") { vow.set_theme(b.dataset.theme); vow.set_colour("default"); }
-    });
-  }
   applyTheme(document.documentElement.dataset.theme);
-
+  for (const b of $("s-side").querySelectorAll("button")) b.addEventListener("click", () => { press("s-side", b.dataset.v); now.side = b.dataset.v; vow.set_side(b.dataset.v); sideIs(b.dataset.v, true); });
   // the flock (ADR 0036): how much of it shows and how big it is, the same as asking kin for it
   const flockShows = () => {
     $("s-flock-o").value = String(flockNow.opacity ?? 100);
@@ -332,6 +290,117 @@ const Settings = (() => {
   $("s-flock-o").addEventListener("input", () => flockTo({ opacity: Number($("s-flock-o").value) }));
   for (const b of $("s-flock-size").querySelectorAll("button")) b.addEventListener("click", () => flockTo({ size: b.dataset.v }));
   document.addEventListener("flock", flockShows);
+
+  // ---- what kin may reach ----
+  // each ability, sign-in and learned key, with what it may do; Remove turns it off for good
+  async function reach() {
+    const all = JSON.parse(await vow.reach());
+    $("s-reach").replaceChildren(...(all.length ? all.map((r) => {
+      const row = make("div", "row"), what = make("div", "what"), how = make("div", "how");
+      what.append(make("b", "", r.what), make("span", "", r.may));
+      how.append(quiet("Remove", async () => { row.classList.add("going"); if (await vow.turn_off(r.id)) reach(); else row.classList.remove("going"); }));
+      row.append(what, how);
+      return row;
+    }) : [make("p", "note", "Nothing yet. When I learn to use a service, it shows here.")]));
+  }
+  // the Mac asks the person itself the first time kin reads one; if they say no there, kin says where to allow it
+  const MAC_PANE = { calendar: "Calendars", contacts: "Contacts", reminders: "Reminders" };
+  for (const b of $("s-mac").querySelectorAll("button")) b.addEventListener("click", async () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", String(on));
+    if (!(await vow.set_mac(b.dataset.v, on))) { b.setAttribute("aria-pressed", String(!on)); return; }
+    now.mac[b.dataset.v] = on;
+    if (!on) return;
+    set("s-mac-note", "Reading");
+    const r = JSON.parse(await vow.mac_sync());
+    set("s-mac-note", r.refused.includes(b.dataset.v) ? `The Mac said no. Allow kin in System Settings, Privacy & Security, ${MAC_PANE[b.dataset.v]}.`
+      : "I read these and keep up with them, and never change them.");
+  });
+
+  // ---- memory: everything kin has, as files in Downloads; and an export's kin.json taken back in ----
+  $("s-export").addEventListener("click", async () => {
+    set("s-memory-note", "Exporting");
+    const dir = await vow.export_all();
+    set("s-memory-note", dir ? `Saved in your Downloads as “${dir.replace("Downloads/", "")}”.` : "I couldn't write to your Downloads.");
+  });
+  $("s-import").addEventListener("click", () => $("s-import-file").click());
+  $("s-import-file").addEventListener("change", async (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    set("s-memory-note", "Bringing it in");
+    const n = await vow.import_all(await f.text());
+    set("s-memory-note", n < 0 ? "That isn't a kin export: choose the kin.json inside one." : n === 0 ? "I already had all of it." : `Brought in ${n} ${n === 1 ? "thing" : "things"}.`);
+  });
+  // forgetting everything asks once more, then the page starts afresh
+  const sure = (on) => { $("s-forget").hidden = on; $("s-forget-sure").hidden = !on; };
+  $("s-forget-ask").addEventListener("click", () => sure(true));
+  $("s-forget-no").addEventListener("click", () => sure(false));
+  $("s-forget-go").addEventListener("click", async () => { $("s-forget-go").disabled = true; if (await vow.forget_everything()) location.reload(); else $("s-forget-go").disabled = false; });
+
+  // ---- which kin this is, and a newer one: looked for by itself a minute after kin opens and every six hours, when
+  // settings open, and on a press. One that is out is told once (kin.js), and offered here and by a mote on the cog
+  // until it is here; a press installs it in the background (kin closes and opens again, knowing all it knew) ----
+  let latest = "";
+  async function lookNewer() {
+    let u;
+    try { u = JSON.parse(await vow.check_update()); } catch (_) { u = { error: "I couldn't reach GitHub" }; }
+    if (!u.newer) return u;
+    const fresh = latest !== u.latest;
+    latest = u.latest;
+    cog.classList.add("newer"); cog.title = `kin ${latest} is out`;
+    set("s-version", `kin ${latest} is out`); set("s-update", "Update"); $("s-update").classList.add("go"); $("s-update").disabled = false;
+    if (fresh) dispatchEvent(new CustomEvent("kin:newer", { detail: latest }));
+    return u;
+  }
+  async function update() {
+    const b = $("s-update");
+    b.disabled = true; set("s-version", "Updating. I'll close and open again, knowing everything I knew");
+    if (await vow.install_update().catch(() => false)) { b.textContent = ""; return true; }
+    set("s-version", "I couldn't start the update"); b.disabled = false; return false;
+  }
+  $("s-update").addEventListener("click", async () => {
+    if (latest) { update(); return; }
+    const b = $("s-update");
+    b.disabled = true; b.textContent = "Checking";
+    const u = await lookNewer();
+    if (u.newer) return;
+    b.disabled = false; b.textContent = u.error ? "Try again" : "Check again";
+    set("s-version", u.error || `kin ${now.version} is the latest`);
+  });
+  if (inApp) { setTimeout(lookNewer, 60000); setInterval(lookNewer, 6 * 3600000); }
+  // Odokai's site opens in the browser, as every link does
+  $("odokai").addEventListener("click", (ev) => { ev.preventDefault(); window.open("https://odok.ai"); });
+
+  // ---- open and closed ----
+  const isOpen = () => cog.getAttribute("aria-expanded") === "true";
+  function toggle(on, tab = "") {
+    cog.setAttribute("aria-expanded", String(on));
+    // kin becomes the cog in the corner while they are open, and flows back out after (kin.js)
+    queueMicrotask(() => dispatchEvent(new Event("settings")));
+    if (on) {
+      open = ""; said = {}; sure(false);
+      go(tab || "providers");
+      panel.hidden = false; panel.getBoundingClientRect(); panel.classList.add("on");
+      load();
+    } else {
+      panel.classList.remove("on");
+      setTimeout(() => { if (!panel.classList.contains("on")) panel.hidden = true; }, 420);
+      const composing = $("compose");
+      if (!composing.disabled && !document.body.classList.contains("asking")) composing.focus();
+    }
+  }
+  cog.addEventListener("click", () => toggle(!isOpen()));
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && isOpen()) toggle(false); });
+
   load();
-  return { load };
+  return {
+    load,
+    // straight to a tab, from where kin says what it needs
+    open: (tab) => toggle(true, tab),
+    // what kin still needs for something (assistant, pictures, quick, live), as a block to show; null when nothing
+    lack: (need) => needs[need] && needs[need].text ? needs[need] : null,
+    update,
+    get model() { return now && now.model; },
+  };
 })();

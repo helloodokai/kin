@@ -23,9 +23,10 @@ curl -fsSL https://raw.githubusercontent.com/helloodokai/kin/main/install.sh | s
 
 The first time it opens, kin uses a model already on your Mac if it finds one. If not, on a Mac with 32 GB or more it
 offers to get the best one your Mac can run ([up](https://github.com/helloodokai/up) picks it): free, about 15 GB, and
-what you say stays on your Mac. Or give it a key from Ollama, OpenAI or Anthropic.
+what you say stays on your Mac. Or give it a key in Settings, under Providers: OpenAI, Anthropic, Google, Ollama or
+SubQuadratic for thinking, OpenAI or Google for pictures, OpenAI for talking out loud.
 
-Run it again to update, or use Check for updates in kin's settings. Everything kin knows stays in
+kin tells you when there is a new version, and Update in its settings gets it (or run that line again). Everything kin knows stays in
 `~/Library/Application Support/kin`. Growing new abilities needs Apple's command line tools; macOS offers
 to install them the first time.
 

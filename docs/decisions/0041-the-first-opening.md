@@ -1,6 +1,6 @@
 # 0041 kin sets itself up on its first opening
 
-Status: accepted, 2026-12-21
+Status: accepted, 2026-12-21; its form for a key gives way to the settings (ADR 0080)
 
 ## Context
 

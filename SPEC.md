@@ -67,7 +67,9 @@ Any model Vow can call, chosen in settings and switchable per conversation:
 - local: `ollama:gemma...` or any OpenAI-compatible server on this Mac (no key)
 - Ollama cloud: `ollama-cloud:glm-5.3-flash` and the rest of ollama.com's list, with the Ollama key; the OpenAI key is then never used
 - remote OpenAI-compatible: `NAME@https://host` (no key sent) or OpenAI with a key
-- Claude with a key
+- Claude, Gemini (`google:`) or SubQuadratic (`subq:`), each with its key
+
+Keys are given in the settings and kept in the keychain, never read from the environment (ADR 0080).
 
 The floor is a 12B local model. Design for it; better models only make it smoother.
 

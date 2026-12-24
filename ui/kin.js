@@ -247,6 +247,9 @@ const voiceSaid = (state, why = "") => vow.voice_is(state, why, Voice.seeing).ca
 voiceSaid("off");
 async function talk(on) {
   if (!on) return Voice.stop();
+  // without a key for it there is no call, so the microphone is never asked for
+  const lack = Settings.lack("live");
+  if (lack) { voiceSaid("off", lack.text); throw Object.assign(new Error(lack.text), { lack }); }
   try { await Voice.start(); }
   catch (e) { const why = String(e && e.message || e); voiceSaid("off", why); throw e; }
 }
@@ -276,7 +279,7 @@ Voice.on((state) => {
 voiceEl.addEventListener("click", async () => {
   if (Voice.live) { talk(false); composing.focus({ preventScroll: true }); return; }
   try { await talk(true); }
-  catch (e) { stage.replaceChildren(Blocks.say({ text: String(e && e.message || e) })); }
+  catch (e) { if (e && e.lack) gesture("shake"); await present([e && e.lack || { type: "say", text: String(e && e.message || e) }]); }
 });
 
 // an answer takes the middle: kin streams into a line, then gives way to the words. What was asked stays a
@@ -296,7 +299,7 @@ async function present(blocks, asked = "", pictures = []) {
     nodes.unshift(row);
   }
   if (blocks.some((b) => b.type === "close")) Made.close();
-  for (const b of blocks.filter((b) => b.type !== "close")) { const n = await draw(b); if (n) nodes.push(n); }
+  for (const b of blocks.filter((b) => b.type !== "close")) { const n = b.type === "setup" && nodes.length ? setup(b, true) : await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation || b.thing);
   drewSubject = !!(drawn || timed) || blocks.some((b) => b.point || b.mark || b.gesture);   // one thing at a time
@@ -1148,7 +1151,7 @@ async function perchAsked() {
     }
     const window = [a.app, a.title].filter(Boolean).join(", ");
     const blocks = await go({ text: a.text, seen: a.seen, read: a.read || "", window });
-    const said = blocks.filter((b) => b.type === "say" && b.text).map((b) => b.text).join("\n\n");
+    const said = blocks.filter((b) => (b.type === "say" || b.type === "setup") && b.text).map((b) => b.text).join("\n\n");
     await vow.perch_answered(said || "kin made you something; take it to kin to see it.");
   } catch (e) {
     await vow.perch_answered("Something went wrong; take it to kin to try again.");
@@ -1513,12 +1516,46 @@ function grave(on) {
 }
 document.addEventListener("kin:later", () => grave(false));
 
+// something kin needs before it can do what they asked, and the way straight to where it is put right (setup.vow): the
+// answer itself when there is nothing else, else quietly under it
+function setup(b, under = false) {
+  const box = Blocks.el("div", under ? "setup also" : "say setup"), words = Blocks.el("p", null, b.text), to = Blocks.el("button", null, b.tab === "models" ? "Choose a model" : "Open Settings");
+  box.dataset.need = b.need;
+  to.type = "button";
+  to.addEventListener("click", () => Settings.open(b.tab));
+  box.append(words, to);
+  return box;
+}
+// what was needed is there now: its words go, and a kin that has just been given a model says so
+addEventListener("settings", () => {
+  if (settingsOpen()) return;
+  const met = [...stage.querySelectorAll("[data-need]")].filter((e) => !Settings.lack(e.dataset.need));
+  if (met.some((e) => e.dataset.need === "assistant")) { instead([{ type: "say", text: `Thank you. I'm thinking with ${Settings.model} now. What can I do for you?` }]).then(() => suggest()); return; }
+  for (const e of met) { if (e.classList.contains("also")) e.remove(); else clearAnswer(); }
+});
+
+// a newer kin is out, told once for each: on the screen when it is empty, and by the Mac when they are elsewhere. The
+// cog keeps a mote, and the settings its line, until it is here
+addEventListener("kin:newer", (ev) => {
+  const v = ev.detail;
+  if (localStorage.getItem("kin-told") === v || settingsOpen()) return;
+  localStorage.setItem("kin-told", v);
+  if (!document.hasFocus()) vow.say_newer(v).catch(() => {});
+  if (!free() || stage.childElementCount) return;
+  const box = Blocks.el("div", "say setup"), words = Blocks.el("p", null, `kin ${v} is out.`), to = Blocks.el("button", null, "Update");
+  to.type = "button";
+  to.addEventListener("click", async () => { to.remove(); words.textContent = "Updating. I'll close and open again when it's done, knowing everything I knew."; if (!(await Settings.update())) words.textContent = "I couldn't start the update."; });
+  box.append(words, to); box.classList.add("glance");
+  stage.classList.add("in"); stage.replaceChildren(box); stage.getBoundingClientRect(); stage.classList.remove("in");
+  aside(); wake();
+});
+
 async function draw(b) {
   grave(b.type === "ask" && !!b.grave);
   // keeping an ability kin grew is one yes: the turn hears only which one
-  if (b.type === "ask" && b.begin === "here") return Blocks.ask({ ...b, onLater: keyInstead }, beginHere);
+  if (b.type === "ask" && b.begin === "here") { const f = Blocks.ask({ ...b, onLater: () => Settings.open("providers") }, beginHere); f.dataset.need = "assistant"; return f; }
   if (b.getting) getting();
-  if (b.type === "ask") return Blocks.ask(b, b.key ? begin : b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
+  if (b.type === "ask") return Blocks.ask(b, b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
   if (b.type === "show") {
     let doc = null;
     try { doc = JSON.parse((await vow.read_doc(b.doc)) || "null"); } catch (_) { doc = null; }
@@ -1532,6 +1569,7 @@ async function draw(b) {
     both.append(Blocks.say({ type: "say", text: b.text }), shown);
     return both;
   }
+  if (b.type === "setup") return setup(b);
   if (b.type === "gathered") return Blocks.gathered(b, pickUp);
   if (b.flock) flockTo(b.flock);
   if (b.see) Voice.see(b.see);
@@ -1709,24 +1747,6 @@ async function pickUp(it, el) {
   composing.focus({ preventScroll: true });
 }
 
-// the key kin asks for on its first opening (ADR 0041) goes to Vow alone, which tries it; kin says it is ready, or
-// asks again with what went wrong
-async function begin(_title, _values, [key]) {
-  stage.classList.add("out");
-  document.body.classList.add("busy");
-  kin.set("thinking");
-  let blocks;
-  try { blocks = JSON.parse(await vow.start_with(key.value)); }
-  catch (_) { blocks = [{ type: "say", text: "That didn't work. Open me again and I'll ask once more." }]; }
-  const drawn = await Promise.all(blocks.map(draw));
-  document.body.classList.remove("busy");
-  stage.replaceChildren(...drawn);
-  stage.classList.remove("out");
-  kin.set("resting");
-  aside();
-  if (blocks[0].type === "say") suggest();
-}
-
 // what kin says in place of what is on the screen, on its first opening
 async function instead(blocks) {
   const drawn = await Promise.all(blocks.map(draw));
@@ -1735,11 +1755,6 @@ async function instead(blocks) {
   stage.classList.remove("out");
   kin.set("resting");
   aside();
-}
-// they would rather give a key than get a model for this Mac (ADR 0057)
-async function keyInstead() {
-  stage.classList.add("out");
-  await instead(JSON.parse(await vow.key_instead()));
 }
 // their yes to a model on this Mac: up gets it, and kin says how it goes in the thread until it is ready
 async function beginHere() {
@@ -2013,12 +2028,13 @@ for (const e of ["keydown", "keyup", "click", "focus", "blur"]) composing.addEve
 document.addEventListener("selectionchange", centre);
 // each key is felt: the caret swells a little and settles, and a ripple goes from it through the flock
 function beat() { const r = caretEl.getBoundingClientRect(); kin.stir(r.left, r.top, 0.35); caretEl.animate([{ scale: 1.7, opacity: 1 }, { scale: 1, opacity: .85 }], { duration: 240, easing: "cubic-bezier(.2, .7, .2, 1)" }); }
-addEventListener("resize", () => { centre(); aside(); alongTop(); if (micPart) micPart.p.to(...micAt()); });
-// while the settings are open kin dashes into a small turning cog in the top left, out of their way, and back out to
+addEventListener("resize", () => { centre(); aside(); if (settingsOpen()) overTabs(); alongTop(); if (micPart) micPart.p.to(...micAt()); });
+// while the settings are open kin dashes into a small turning cog above their tabs, out of their way, and back out to
 // open space when they close
 function settingsOpen() { return document.getElementById("settings").classList.contains("on"); }
+function overTabs() { const at = document.querySelector("#settings .tabs").getBoundingClientRect(); kin.dash(at.left + 32, at.top - 52); }
 addEventListener("settings", () => {
-  if (settingsOpen()) { kin.attend(null); kin.dash(40, 50); kin.set("gear"); return; }
+  if (settingsOpen()) { kin.attend(null); kin.set("gear"); overTabs(); return; }    // a cog first: it needs less room than the flock did
   kin.set(document.body.classList.contains("busy") ? "thinking" : "resting");
   aside();
   kin.dash(...kin.at());

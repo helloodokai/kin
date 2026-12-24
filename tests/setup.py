@@ -153,7 +153,7 @@ def no_model():
 def on_this_mac():
     # ---- a model on this Mac: no key, and nothing asked for ----
     kin = Kin([{"name": "gemma4:12b", "size": 8_100_000_000}, {"name": "clef-flash", "size": 12_300_000_000, "capabilities": ["decision"]}]).open()
-    check("a model in Ollama here is found and used", "gemma4:12b" in kin.stage()["text"], kin.stage())
+    got = kin.said(); check("a model in Ollama here is found and used", "gemma4:12b" in got["text"], got)
     kin.says[:] = [json.dumps({"action": "say", "text": "Hello from here."})]
     got = kin.ask("hello there")
     check("and it makes its own quick choices, with nothing to set up", "Hello from here." in got["text"] and not got["setup"], got)
@@ -174,8 +174,9 @@ def with_a_key():
         check(f"“{said}” is answered, and the missing classification model said under it", "Hello to you." in got["text"] and [(s["need"], s["under"]) for s in got["setup"]] == [("quick", True)], got)
     kin.shot("3-no-classification")
     check("its button opens the models", kin.press_setup() == "Models")
-    check("choosing the main model for it settles that", kin.js("""const s = document.getElementById("s-decide"); s.value = "main"; s.dispatchEvent(new Event("change")); await new Promise((r) => setTimeout(r, 1200));
-        document.getElementById("cog").click(); await new Promise((r) => setTimeout(r, 700)); return String(document.querySelectorAll("#stage .setup").length)""") == "0")
+    kin.js("""const s = document.getElementById("s-decide"); s.value = "main"; s.dispatchEvent(new Event("change"));
+        document.getElementById("cog").click(); return ''""")   # closed before the choice has landed
+    left = kin.wait("return String(document.querySelectorAll('#stage .setup').length)", "0"); check("choosing the main model for it settles that", left == "0", left)
     kin.says[:] = [json.dumps({"action": "say", "text": "Still here."})]
     got = kin.ask("are you there")
     check("and it is not said again", "Still here." in got["text"] and not got["setup"], got)

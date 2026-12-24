@@ -37,6 +37,7 @@ const Settings = (() => {
     now = JSON.parse(await vow.settings());
     needs = now.needs;
     show();
+    dispatchEvent(new Event("needs"));
     if (!panel.classList.contains("on")) return;
     reach();
     lookHere();

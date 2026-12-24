@@ -13,6 +13,8 @@
 <canvas id="kin" aria-hidden="true"></canvas>
 <canvas id="motes" aria-hidden="true"></canvas>
 <div id="scene" aria-hidden="true"></div>
+<!-- the easel (ADR 0082): a photo or a text file of theirs, in view while they ask for changes to it -->
+<section id="easel" aria-label="What we are working on" inert><div class="sheet" tabindex="-1"></div><div class="foot"><p class="says" aria-live="polite"></p><div class="versions" role="group" aria-label="Versions"></div></div></section>
 <header data-vow-drag></header>
   <!-- the thread: kin's few words at the top on what this is about and, while it works, what it is doing -->
   <p id="thread" aria-live="polite"><span id="gist"></span><span id="note"></span></p>
@@ -116,6 +118,7 @@
 <script src="observations.js"></script>
 <script src="shelf.js"></script>
 <script src="corrected.js"></script>
+<script src="easel.js"></script>
 <script src="kin.js"></script>
 </body>
 </html>

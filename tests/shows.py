@@ -61,6 +61,37 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} the flock under {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # cues and pins are put in order by hand, open or not, and stay so when they are looked at again
+    db = sqlite3.connect(kin.dir / "kin.db")
+    for word in ("Harbour", "Garden", "Lantern"):
+        db.execute("INSERT INTO docs(kind, body) VALUES ('cue', ?)", (json.dumps({"key": word.lower(), "why": "You asked me to."}),))
+        db.execute("INSERT INTO docs(kind, body) VALUES ('pin', ?)", (json.dumps({"what": word, "value": "9", "on": "x"}),))
+    db.commit()
+    db.close()
+    page.js("""stage.replaceChildren(); await keepCues(); await keepPins(); await new Promise((r) => setTimeout(r, 1200));
+        window.opened = 0; const mind = bringToMind; bringToMind = (...a) => { opened++; return mind(...a); };
+        window.order = (edge) => [...edge.querySelectorAll(edge === cuesEl ? ".at:not(.going)" : ".pin:not(.going)")].map((e) => edge === cuesEl ? e.dataset.key : e.p.what.toLowerCase());
+        window.drag = async (edge, from, to) => { const all = [...edge.children], r = all[from].getBoundingClientRect(), t = all[to].getBoundingClientRect(), x = r.left + 20;
+            const at = (type, y, on) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+            const face = all[from].querySelector(".face"), y = r.top + r.height / 2, end = t.top + t.height * (to > from ? .9 : .1);
+            at("pointerdown", y, face); for (let i = 1; i <= 8; i++) { at("pointermove", y + (end - y) * i / 8, window); await new Promise((n) => setTimeout(n, 20)); }
+            const lifted = all[from].classList.contains("lifted"); if (edge === cuesEl) await keepCues(); else await keepPins(); const during = order(edge);
+            at("pointerup", end, window); face.click(); await new Promise((n) => setTimeout(n, 400));
+            const now = order(edge); if (edge === cuesEl) await keepCues(); else await keepPins(); return [lifted, during, now, order(edge), opened]; }; return ''""")
+    down, up = ["garden", "lantern", "harbour"], ["harbour", "garden", "lantern"]
+    ORDERED = {
+        "a cue dragged down": ("return JSON.stringify(await drag(cuesEl, 0, 2));", [True, down, down, down, 0]),
+        "a cue dragged up": ("return JSON.stringify(await drag(cuesEl, 2, 0));", [True, up, up, up, 0]),
+        "a pin dragged down": ("return JSON.stringify(await drag(pinsEl, 0, 2));", [True, down, down, down, 0]),
+        "a pin dragged up": ("return JSON.stringify(await drag(pinsEl, 2, 0));", [True, up, up, up, 0]),
+        "a press that does not move still opens it": ("""cuesEl.querySelector(".face").click(); await new Promise((n) => setTimeout(n, 100)); const n = opened; outOfMind(); return JSON.stringify(n);""", 1),
+    }
+    for name, (js, want) in ORDERED.items():
+        got = json.loads(page.js(js))
+        print(f"{'ok  ' if got == want else 'FAIL'} {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            failed.append(name)
+    page.js("""for (const e of [cuesEl, pinsEl]) e.replaceChildren(); return ''""")
     # Up and Down go round the guesses in an empty line, and with Shift, or none to go round, bring back what they said
     page.js("""kin.tend(null); stage.replaceChildren(); suggesting++; clearTimeout(musing);
         window.press = (key, shiftKey = false) => { composing.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })); return composing.value || guessing; };

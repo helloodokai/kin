@@ -4032,7 +4032,9 @@ fn hold_cue(d: i64, what: str, why: str, icon: str) -> bool uses Db {
     for i in 0..json_len(rows, "") {
         let had = json_str(rows, f"{i}.body", "{}");
         if json_str(had, "key", "") != key { continue; }
-        replace_doc(d, json_i64(rows, f"{i}.id", 0), cue_body(key, if why == "" { json_str(had, "why", "") } else { why }, if pin_icon(icon) == "" { json_str(had, "icon", "") } else { icon }));
+        let now = cue_body(key, if why == "" { json_str(had, "why", "") } else { why }, if pin_icon(icon) == "" { json_str(had, "icon", "") } else { icon });
+        // it stays where the person put it
+        replace_doc(d, json_i64(rows, f"{i}.id", 0), if json_has(had, "spot") { set_field(now, "spot", json_raw(had, "spot")) } else { now });
         return true;
     }
     return put_doc(d, "cue", cue_body(key, why, icon)) > 0;
@@ -4131,6 +4133,9 @@ example "cues are held until let go, however many" {
     check hold_cue(d, "The trip number 3.", "Still on.", "plane");
     check cues_held(d).len == 30;
     check json_str(cues_held(d)[3], "why", "") == "Still on.";
+    // arranged by hand, one stays where it was put when kin holds it again
+    check db_exec(d, "UPDATE docs SET body = json_set(body, '$.spot', 1) WHERE kind = 'cue' AND json_extract(body, '$.key') = 'the trip number 7'", list(str));
+    check hold_cue(d, "the trip number 7", "Moved.", "") and json_str(cues_held(d)[0], "why", "") == "Moved.";
     check not hold_cue(d, "a table", "", "");
     check let_go_cue(d, "the trip number 3");
     check cues_held(d).len == 29;
@@ -4407,9 +4412,9 @@ fn cues_made(a: str) -> bool uses Alloc
     return json_str(a, "action", "") == "put" and json_i64(a, "doc", 0) == 0 and json_len(a, "cue") > 0 and json_raw(a, "cue.0").trim().starts_with("{") and not json_has(a, "cue.0.what");
 }
 
-// every cue, oldest first: [{key, why, icon, since}]. One gone from the store, or done, is not shown
+// every cue, as the person arranged them, then oldest first: [{key, why, icon, since}]. One gone from the store, or done, is not shown
 fn cues_held(d: i64) -> List[str] uses Db(read), Alloc {
-    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'cue' ORDER BY id", list(str));
+    let rows = db_query(d, "SELECT body, at FROM docs WHERE kind = 'cue' ORDER BY COALESCE(json_extract(body, '$.spot'), 1000), id", list(str));
     var out = list(str);
     for i in 0..json_len(rows, "") {
         let body = json_str(rows, f"{i}.body", "{}");
@@ -5055,7 +5060,7 @@ pub fn pins(now: str) -> str uses Db, Clock {
         // one never looked at since it was pinned is looked at at once: what kin said of it then may be a guess
         let stale = json_str(body, "on", "") == "" and json_str(body, "ask", "") != "" and json_str(body, "until", "") == "" and (pin_unknown(json_str(body, "value", "")) or json_str(body, "worded", "") == "" or pin_owes_picture(body));
         let every = pin_wait(json_i64(body, "every", 0), json_str(body, "source.action", "") != "");
-        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"picture\": {json_quote(json_str(body, "picture", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}, \"every\": {every}, \"again\": {if json_bool(body, "again", false) { "true" } else { "false" }}, \"at\": {json_quote(json_str(body, "at", ""))}, \"lines\": {if json_has(body, "lines") { json_raw(body, "lines") } else { "[]" }}, \"held\": {if json_bool(body, "held", false) { "true" } else { "false" }}, \"place\": {json_i64(body, "place", 0)}, \"clock\": {json_quote(json_str(body, "clock", ""))}}}");
+        out.push(f"{{\"id\": {id}, \"what\": {json_quote(json_str(body, "what", ""))}, \"on\": {json_quote(json_str(body, "on", ""))}, \"value\": {json_quote(face[0])}, \"line\": {json_quote(face[1])}, \"ask\": {json_quote(json_str(body, "ask", ""))}, \"size\": {json_quote(pin_size(json_str(body, "size", "")))}, \"icon\": {json_quote(json_str(body, "icon", ""))}, \"svg\": {json_quote(json_str(body, "svg", ""))}, \"link\": {json_quote(json_str(body, "link", ""))}, \"picture\": {json_quote(json_str(body, "picture", ""))}, \"until\": {json_quote(json_str(body, "until", ""))}, \"stale\": {if stale { "true" } else { "false" }}, \"every\": {every}, \"again\": {if json_bool(body, "again", false) { "true" } else { "false" }}, \"at\": {json_quote(json_str(body, "at", ""))}, \"lines\": {if json_has(body, "lines") { json_raw(body, "lines") } else { "[]" }}, \"held\": {if json_bool(body, "held", false) { "true" } else { "false" }}, \"place\": {json_i64(body, "place", 0)}, \"spot\": {json_i64(body, "spot", 0)}, \"clock\": {json_quote(json_str(body, "clock", ""))}}}");
     }
     db_close(d);
     return f"[{join(out, ", ")}]";
@@ -5081,15 +5086,28 @@ pub fn pin_hold(id: i64, held: bool) -> bool uses Db {
     return ok;
 }
 
-// the pins held open, in the order the person arranged them (their ids, top first); each keeps its place
+// pins in the order the person arranged them (their ids, top first): those held open keep a place among themselves, the
+// rest a spot among the rest, which one held open goes back to
 pub fn pins_arranged(ids: str) -> bool uses Db {
     let d = open();
     var ok = true;
     for i in 0..json_len(ids, "") {
         let id = json_i64(ids, f"{i}", 0);
         let doc = get_doc(d, id);
-        if json_str(doc, "kind", "") != "pin" or not json_bool(json_str(doc, "body", "{}"), "held", false) { ok = false; continue; }
-        replace_doc(d, id, set_field(json_str(doc, "body", "{}"), "place", f"{i + 1}"));
+        if json_str(doc, "kind", "") != "pin" { ok = false; continue; }
+        let body = json_str(doc, "body", "{}");
+        replace_doc(d, id, set_field(body, if json_bool(body, "held", false) { "place" } else { "spot" }, f"{i + 1}"));
+    }
+    db_close(d);
+    return ok;
+}
+
+// cues in the order the person arranged them (their keys, top first)
+pub fn cues_arranged(keys: str) -> bool uses Db {
+    let d = open();
+    var ok = true;
+    for i in 0..json_len(keys, "") {
+        ok = db_exec(d, "UPDATE docs SET body = json_set(body, '$.spot', CAST(? AS INTEGER)) WHERE kind = 'cue' AND json_extract(body, '$.key') = ?", list_of([f"{i + 1}", json_str(keys, f"{i}", "")])) and ok;
     }
     db_close(d);
     return ok;

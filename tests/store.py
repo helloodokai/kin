@@ -179,11 +179,16 @@ def check(name, store):
         db = sqlite3.connect(d.dir / "kin.db")
         q = db.execute("INSERT INTO docs(kind, body) VALUES ('pin', '{\"what\": \"Test clock\", \"value\": \"9:00\"}')").lastrowid
         db.commit(); db.close()
+        # so do the ones that are not, apart from those
+        d.call("pins_arranged", ids=json.dumps([q, p]))
+        spots = {x.get("id"): x.get("spot") for x in json.loads(d.call("pins", now="2026-12-21T09:00"))}
         d.call("pin_hold", id=p, held=True); d.call("pin_hold", id=q, held=True)
         d.call("pins_arranged", ids=json.dumps([q, p]))
         places = {x.get("id"): x.get("place") for x in json.loads(d.call("pins", now="2026-12-21T09:00"))}
         db = sqlite3.connect(d.dir / "kin.db")
         db.execute("DELETE FROM docs WHERE id IN (?, ?)", (p, q)); db.commit(); db.close()
+        if spots.get(q) != 1 or spots.get(p) != 2:
+            problems.append(f"pins not held open did not keep their arranged order: {spots}")
         if places.get(q) != 1 or places.get(p) != 2:
             problems.append(f"held pins did not keep their arranged order: {places}")
         if up != [True] or down != [False] or wrong != "false":

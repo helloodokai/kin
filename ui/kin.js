@@ -1933,16 +1933,16 @@ function readable() {
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
   return [...seen, ...document.querySelectorAll("#strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
-// how far the flock's nearest mote, resting at x, y, is from there
-const clearOf = (x, y, r) => { const [wide, tall] = kin.reach(); return Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom)); };
+// how far a flock this wide and tall, its middle at x, y, is from there
+const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
 function aside(drift = false) {
-  sized();
   if (kin.leaning()) return;     // it is at the seam, beside the app kin is working with
   if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
   if (kin.sweeping()) return;    // it is carrying an answer away, and knows where it goes after
   if (kin.tending()) return;     // it is under a form's fields until the form goes
+  sized();
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
@@ -1952,22 +1952,26 @@ function aside(drift = false) {
   if (performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
   const gap = (x, y, r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [nx, ny] = kin.at(), m = 60;
-  // with no open place (a full screen, a small window), the one furthest from any words, never where it was
-  let best = [nx, ny], bestScore = -1e9, roomiest = [nx, ny], room = -1;
-  for (let i = 0; i <= 14; i++) for (let j = 0; j <= 10; j++) {
-    const x = m + (innerWidth - 2 * m) * i / 14, y = m + (innerHeight - 2 * m) * j / 10;
-    const near = rects.length ? Math.min(...rects.map((r) => gap(x, y, r))) : 400;
-    if (near > room) { room = near; roomiest = [x, y]; }
-    if (near < 90 || rects.some((r) => clearOf(x, y, r) < 12)) continue;   // no part of it on words
-    const travel = Math.hypot(x - nx, y - ny);
-    // open space counts most; a drift wants somewhere new, a nudge somewhere close
-    const score = Math.min(near, 260) + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
-    if (score > bestScore) { bestScore = score; best = [x, y]; }
+  // the largest it can be and still have a place, all of it off the words; as the window's edge holds it in, its middle
+  // is never nearer the edge than it is wide
+  const [most, tallest] = kin.reach(), inside = (v, half, all) => all < 2 * half ? all / 2 : Math.min(Math.max(v, half), all - half);
+  let best = null, bestScore = -1e9;
+  for (const small of [1, 0.75, 0.55]) {
+    const wide = most * flockSize * small + 8, tall = tallest * flockSize * small + 8;
+    for (let i = 0; i <= 14; i++) for (let j = 0; j <= 10; j++) {
+      const x = inside(m + (innerWidth - 2 * m) * i / 14, wide, innerWidth), y = inside(m + (innerHeight - 2 * m) * j / 10, tall, innerHeight);
+      const near = rects.length ? Math.min(...rects.map((r) => gap(x, y, r))) : 400;
+      if (rects.some((r) => clearOf(x, y, wide, tall, r) < 6)) continue;   // no part of it on words
+      const travel = Math.hypot(x - nx, y - ny);
+      // open space counts most; a drift wants somewhere new, a nudge somewhere close
+      const score = Math.min(near, 260) + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
+      if (score > bestScore) { bestScore = score; best = [x, y]; }
+    }
+    if (best) { kin.size(flockSize * small); break; }
   }
-  if (bestScore === -1e9) {   // words fill the window: it draws in small, in the strip beside the composer
-    const strip = [innerWidth * 0.8, innerHeight - 46], free = rects.every((r) => gap(...strip, r) > 40);
-    if (free) kin.size(flockSize * 0.28);
-    best = free ? strip : roomiest;
+  if (!best) {   // words fill the window: it draws in small, in the strip beside the composer
+    kin.size(flockSize * 0.28);
+    best = [innerWidth * 0.8, innerHeight - 46];
   }
   kin.to(best[0], best[1]);
 }
@@ -1980,8 +1984,9 @@ new ResizeObserver(() => {
 // words settle after the flock has: it looks again, and moves off any it lies over
 setInterval(() => {
   if (document.body.classList.contains("busy") || document.hidden || inFront()) return;
-  const [x, y] = kin.at();
-  if (readable().some((r) => clearOf(x, y, r) < 4)) aside();
+  const { x, y, wide, tall } = kin.body(), [ax, ay] = kin.at();
+  if (Math.hypot(x - ax, y - ay) > 160) return;   // on its way somewhere
+  if (readable().some((r) => clearOf(x, y, wide, tall, r) < 1)) aside();
 }, 1500);
 // now and then, while kin is not working and the pointer is still, it drifts somewhere else that is open
 setInterval(() => {
@@ -2460,12 +2465,16 @@ async function home(id) {
   const opens = still(s) && s.blocks.every((b) => b.type === "show" && b.kind === "html");
   await Promise.all([vow.come_home(id), wait(700)]);
   if (!opens) return present(s.blocks);
-  // what was made opens in front of the words, which are there again when it is closed
-  stage.classList.add("out");
-  await wait(FADE);
-  s.words.classList.add("under");
+  // what was made is tried and put right behind the words, and they give way as it forms; closed, they are there again
+  Made.next(async () => {
+    if (!stage.contains(s.words)) return false;   // they are past it: it waits on the shelf
+    stage.classList.add("out");
+    await wait(FADE);
+    s.words.classList.add("under");
+    stage.classList.remove("out");
+    return true;
+  });
   for (const b of s.blocks) await draw(b);
-  stage.classList.remove("out");
   document.body.classList.remove("busy");
   composerEl.classList.remove("drafting");
   aside();

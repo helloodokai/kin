@@ -89,7 +89,7 @@ const Made = (() => {
         return await vow.later_better(job);
       } catch (_) { return true; }     // no judge to be had: it ran and it shows something
     };
-    const form = (one) => { one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
+    const form = async (one) => { await at.forms(); if (!here()) return; one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
 
     // a library it needs from npm is got on the person's yes, once; without it, the page is written again to do without
     const agreed = new Set();
@@ -140,7 +140,7 @@ const Made = (() => {
     }
     say("");
     if (!here()) return now.f.remove();
-    form(now);
+    await form(now);
     if (data.looked !== false || now.wrong.length || !now.f.contentWindow) return;
     await wait(SECOND - FIRST);
     // once they have pressed or typed in it, it is theirs, and nothing changes under their hands, now or
@@ -171,7 +171,7 @@ const Made = (() => {
       if (!here() || theirs || next.wrong.length || next.flat) { next.f.remove(); break; }
       // and a scene, only when it is the better of the two to look at
       if (next.f.scene && !seen.wrong.length && !(await gained(seen.picture, (await look(next.f, true)).picture)) || !here() || theirs) { next.f.remove(); break; }
-      form(next);
+      await form(next);
       const was = now;
       was.f.classList.add("unseen");
       now = next;
@@ -187,11 +187,15 @@ const Made = (() => {
   // the app in front: one at a time, over everything of kin's but the line they type into. It is no part of the answer, so
   // nothing kin says takes its place; it goes when they close it, or for another. Opened again as it is, it stays put
   let front = null;
+  // what the next app opened waits for before it is seen: until then it is not in front, and what is there stays
+  let gives = null;
+  const next = (way) => { gives = way; };
+  const seen = () => front && !front.waits;
   const isScene = (html) => /<html[^>]*\bclass\s*=\s*["']?[^"'>]*\bscene\b/i.test(html);
   const shape = () => {
-    document.body.classList.toggle("app", !!front);
-    document.body.classList.toggle("scene", !!front && front.scene);
-    if (!front || !front.scene) Paint.under("");
+    document.body.classList.toggle("app", !!seen());
+    document.body.classList.toggle("scene", !!seen() && front.scene);
+    if (!seen() || !front.scene) Paint.under("");
     formed();
     dispatchEvent(new Event("front"));
   };
@@ -207,10 +211,18 @@ const Made = (() => {
     const host = document.createElement("div"), was = front;
     if (!scene) host.className = "sheet";
     layer.append(host);
-    const me = front = { id, html, host, scene };
+    const me = front = { id, html, host, scene, waits: gives };
+    gives = null;
     shape();
     leave(was);
-    run({ get isConnected() { return front === me; } }, host, data, id, build);
+    const forms = async () => {
+      if (!me.waits) return;
+      const wanted = await me.waits();
+      me.waits = null;
+      if (front !== me) return;
+      if (wanted) shape(); else close();
+    };
+    run({ get isConnected() { return front === me; }, forms }, host, data, id, build);
   }
   function close() {
     if (!front) return false;
@@ -220,5 +232,5 @@ const Made = (() => {
     shape();
     return true;
   }
-  return { open, close, allow, front: () => front ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up) => { say = words; hear = jobs; formed = up; } };
+  return { open, close, next, allow, front: () => seen() ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up) => { say = words; hear = jobs; formed = up; } };
 })();

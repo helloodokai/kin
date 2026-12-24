@@ -3,8 +3,8 @@
 // It answers nothing about the person itself. When they ask for something it delegates, and that is kin's own turn:
 // the same record, the same asking first, the same answer on screen. Anything that goes out still waits for a yes on
 // screen; the voice cannot give it.
-// The microphone goes up as 24 kHz PCM from an AudioWorklet (mic.js), the reply plays as it comes, and the web view's
-// echo cancellation keeps the one out of the other. The connection is the Vow program's: the key never comes here.
+// The call is held on a page of its own (call.js, ADR 0079): the microphone, the sound and what kin is shown are there,
+// and here is only what is said. The key stays in the Vow program.
 "use strict";
 const Voice = (() => {
   const QUIET = 60000;        // nobody has spoken and kin is not working: the call ends, for it is paid by the minute
@@ -14,14 +14,14 @@ const Voice = (() => {
   const MOST = 1500;          // characters in one piece handed to the voice (the model takes 500 tokens)
   const LULL = 350, LATE = 1500;   // their words come in pieces: whole once none has come for a moment, or late anyway
 
-  let ws = null, ctx = null, mic = null, started = false, next = 0, count = 0;
+  let call = null, started = false, seeing = "";
   let theirs = "", heardAt = 0, spokeAt = 0, busyAt = 0, watch = 0, shown = "off";
   let talk = [], endedAt = 0;
-  const listeners = new Set();
+  const listeners = new Set(), watchers = new Set();
   const tell = (state) => { if (state === shown) return; shown = state; for (const f of listeners) f(state); };
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const send = (o) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ event_id: `kin_${++count}`, ...o })); };
+  const send = (o) => { if (call) call.send(JSON.stringify({ send: o })); };
   // words for the voice: to say aloud, in its own way, or only to know
   const append = (how, id, words) => { for (const content of pieces(words)) send({ type: `session.${how}.append`, delegation_id: id, content }); };
   function pieces(words) {
@@ -51,7 +51,7 @@ const Voice = (() => {
     newest = turn;
     const from = Date.now();
     while (Date.now() - from < LATE && (!theirs.trim() || Date.now() - heardAt < LULL)) await pause(50);
-    if (newest !== turn || !ws) return;     // more was asked while the words came: they are all in that one
+    if (newest !== turn || !call) return;     // more was asked while the words came: they are all in that one
     const request = theirs.trim();
     theirs = "";
     if (!request) return append("commentary", id, "Ask them to say it once more: their words did not come through.");
@@ -86,28 +86,6 @@ const Voice = (() => {
     if (seen.length) append(said || turn.upTo ? "thinking" : how, turn.id, `On their screen now: ${seen.join(", ")}.`);
   }
 
-  // a piece of the reply, played straight after the one before it. It comes without a break, silence and all, so
-  // whether the voice is speaking is in how loud it is
-  const base64 = (buf) => {
-    const b = new Uint8Array(buf);
-    let out = "";
-    for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000));
-    return btoa(out);
-  };
-  function play(b64) {
-    const raw = atob(b64), n = raw.length >> 1;
-    if (!n) return;
-    const buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
-    let loud = 0;
-    for (let i = 0; i < n; i++) { ch[i] = ((raw.charCodeAt(2 * i) | raw.charCodeAt(2 * i + 1) << 8) << 16 >> 16) / 0x8000; loud += ch[i] * ch[i]; }
-    const src = new AudioBufferSourceNode(ctx, { buffer: buf });
-    src.connect(ctx.destination);
-    if (next < ctx.currentTime) next = ctx.currentTime + 0.06;   // a little in hand, so a late piece leaves no gap
-    src.start(next);
-    next += buf.duration;
-    if (Math.sqrt(loud / n) > 0.008) spokeAt = Date.now() + (next - ctx.currentTime) * 1000;
-  }
-
   // who is speaking, a few times a second: they, the voice, both at once, or nobody for a while
   function look() {
     const now = Date.now(), hears = now - heardAt < 700, speaks = now - spokeAt < 350;
@@ -116,93 +94,89 @@ const Voice = (() => {
     tell(hears && speaks ? "both" : hears ? "hearing" : speaks ? "speaking" : quiet > DOZES ? "dozing" : "listening");
   }
 
-  function heard(ev) {
-    let m;
-    try { m = JSON.parse(ev.data); } catch (_) { return; }
-    if (m.type === "session.output_audio.delta") play(m.delta);
-    else if (m.type === "session.input_transcript.delta") { line("user", m.delta); theirs += m.delta; heardAt = Date.now(); }
+  function heard(m) {
+    if (m.type === "session.input_transcript.delta") { line("user", m.delta); theirs += m.delta; heardAt = Date.now(); }
     else if (m.type === "session.output_transcript.delta") line("assistant", m.delta);
     else if (m.type === "session.delegation.created") delegated(m.delegation.id);
     else if (m.type === "session.closed") stop();
     else if (m.type === "error") console.warn("voice:", m.error && m.error.message);
   }
+  // what kin sees now, for its page to show: "" when it sees nothing, with why when it could not
+  const sees = (what, more = {}) => { seeing = what; for (const f of watchers) f(what, more); };
 
   async function start() {
-    if (ws || shown !== "off") return;
+    if (call || shown !== "off") return;
     tell("starting");
+    const before = Date.now() - endedAt < RECENT ? talk : talk = [];
+    const input = before.map((l) => ({ type: "message", role: l.who, content: [{ type: l.who === "user" ? "input_text" : "output_text", text: l.text.trim() }] }));
+    const mine = call = Voice.dial();
     try {
-      const got = JSON.parse(await vow.voice_session());
-      if (!got.session) throw new Error(got.error === "no_key" ? "Add an OpenAI key in Settings to talk with kin." : got.error);
-      const before = Date.now() - endedAt < RECENT ? talk : talk = [];
-      ctx = new AudioContext();
-      // the microphone is on from the press, and what they say before the call is up goes with it
-      let early = [];
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      await ctx.audioWorklet.addModule("mic.js");
-      const pcm = new AudioWorkletNode(ctx, "mic"), quiet = new GainNode(ctx, { gain: 0 });
-      const up = (audio) => send({ type: "session.input_audio.append", audio });
-      pcm.port.onmessage = (e) => { const audio = base64(e.data); if (started) up(audio); else early.push(audio); };
-      ctx.createMediaStreamSource(mic).connect(pcm).connect(quiet).connect(ctx.destination);
-      await ctx.resume();
-      const socket = await Voice.dial();
-      if (shown === "off") { socket.close(); return; }      // they ended it before it began
-      ws = socket;
       await new Promise((ok, no) => {
-        const why = () => no(new Error("I couldn't reach OpenAI to start the voice. Check the connection and try again."));
-        ws.onerror = ws.onclose = why;
-        ws.onmessage = (ev) => {
-          const m = JSON.parse(ev.data);
-          if (m.type === "session.started") ok();
-          else if (m.type === "error") no(new Error(m.error && m.error.message || "OpenAI would not start the voice."));
+        mine.onclose = () => no(new Error("The call ended before it began."));
+        mine.onmessage = (e) => {
+          const m = JSON.parse(e.data), event = m.event && JSON.parse(m.event);
+          if (m.failed) no(new Error(m.failed === "no_key" ? "Add an OpenAI key in Settings to talk with kin." : m.failed));
+          else if (event && event.type === "session.started") ok();
         };
-        const input = before.map((l) => ({ type: "message", role: l.who, content: [{ type: l.who === "user" ? "input_text" : "output_text", text: l.text.trim() }] }));
-        const begin = () => send({ type: "session.start", session: { ...got.session, input } });
-        if (ws.readyState === WebSocket.OPEN) begin(); else ws.onopen = begin;
+        mine.send(JSON.stringify({ begin: input }));
       });
-      ws.onmessage = heard;
-      ws.onclose = () => stop();
-      ws.onerror = null;
-      theirs = "";
-      heardAt = spokeAt = 0;
-      busyAt = Date.now();
-      started = true;
-      for (const audio of early) up(audio);
-      early = [];
-      watch = setInterval(look, 120);
-      look();
     } catch (e) {
-      stop();
+      if (call === mine) stop();
       throw e;
     }
+    if (call !== mine) return;      // they ended it before it began
+    mine.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.event) heard(JSON.parse(m.event));
+      if (m.loud) spokeAt = Date.now();
+      if ("seeing" in m) sees(m.seeing, { why: m.why });
+      if (m.still && seeing) sees(seeing, { still: m.still, of: m.of });
+      if (m.over || m.failed) stop();
+    };
+    mine.onclose = () => { if (call === mine) stop(); };
+    theirs = "";
+    heardAt = spokeAt = 0;
+    busyAt = Date.now();
+    started = true;
+    watch = setInterval(look, 120);
+    look();
   }
 
   function stop() {
-    const was = ws;
+    const was = call;
     clearInterval(watch);
     if (started) endedAt = Date.now();
-    if (was) {
-      was.onmessage = was.onclose = was.onerror = null;
-      send({ type: "session.close" });       // said, so the minutes stop here
-      setTimeout(() => { try { was.close(); } catch (_) {} }, 1500);
-    }
-    ws = newest = inHand = null;
+    call = newest = inHand = null;
     started = false;
-    next = 0;
-    if (mic) for (const t of mic.getTracks()) t.stop();
-    if (ctx) { try { ctx.close(); } catch (_) {} }
-    ctx = mic = null;
+    if (was) {
+      const gone = () => { was.onmessage = was.onclose = null; was.close(); };
+      was.onclose = null;
+      was.onmessage = (e) => { if (JSON.parse(e.data).over) gone(); };
+      was.send(JSON.stringify({ end: true }));      // the minutes stop here, and the microphone and camera with them
+      setTimeout(gone, 2000);
+    }
+    if (seeing) sees("");
     tell("off");
   }
 
+  // camera, screen or "off", on their word, and only in a call
+  const see = (what) => {
+    if (!started) return;
+    if (what === "off") sees("");       // gone from the screen at once; the call page lets go as it hears
+    call.send(JSON.stringify({ see: what === "off" ? "" : what }));
+  };
+
   return {
-    start, stop,
+    start, stop, see,
     get live() { return shown !== "off"; },
+    get seeing() { return seeing; },
     on(f) { listeners.add(f); },
+    onSeen(f) { watchers.add(f); },
     // set by kin.js: runs one of kin's turns and resolves to the blocks it showed; it calls back when kin takes it up,
     // which is later when the turn before has to give way first
     ask: async () => [],
-    // the connection, opened by the Vow program with the person's key
-    dial: async () => vowSocket(await vow.voice_open()),
+    // the page the call is held on
+    dial: () => vowPage("call.html"),
     // kin.js gives the words of its answer as they form
     stream,
     // work that went off by itself has come home: the voice says so, if they are still talking

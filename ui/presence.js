@@ -117,7 +117,14 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // the window's size, and its points to a pixel
   let W = innerWidth, H = innerHeight, dpr = 1;
   function fit() { W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
-  fit(); addEventListener("resize", fit);
+  fit(); addEventListener("resize", refit);
+  // it never leaves the window: where it goes is on screen, the way there too, and it comes in as the window closes on it
+  const EDGE = 36;
+  // flying free, it is given room for the whole of it, as it has been resting lately; a shape or what it shows is where it is put
+  const roomy = () => (want.shape || ring || fields || figure || seam ? [EDGE, EDGE] : [widest, tallest].map((v) => Math.max(EDGE, v * sizeWant + 14)));
+  const within = (x, y, [a, b] = [EDGE, EDGE]) => [Math.min(a, W / 2), Math.min(b, H / 2)].map((m, k) => clamp(k ? y : x, m, (k ? H : W) - m));
+  const seen = (b) => b.top + b.height / 2 > 0 && b.top + b.height / 2 < H && b.left + b.width / 2 > 0 && b.left + b.width / 2 < W;
+  function refit() { fit(); if (!wing) to(homeX, homeY); }
 
   // the ink, read now and then and at once when the theme changes, with a little of the mood's colour in it. It is read from the
   // page's root: WebKit does not always restyle a canvas when the Mac turns dark
@@ -324,7 +331,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       uVoice: [glide("voice", S && S.voice ? 9 * scale * sizeNow : 0, 0.6, dt), 0.06 / (scale * sizeNow), 1, 0],
       uRound: round, uBox: roundBox, uOpen: ring && ring.open ? ring.w / 2 : open * openBy,
       uSeam: edge, uSeamOf: stays, uEdge: [onLeft ? 0 : W, onLeft ? 1 : -1, level, tall], uReads: [glide("reads", reads ? 1 : 0, 1, dt), glide("points", point !== null ? 1 : 0, 0.9, dt), level - tall * 0.5 * Math.cos(now / 5200 * 2 * Math.PI)],
-      uWalls: [M, M, W - M, H - M], uWall: wing ? 0 : 60 * (1 - 0.9 * quickly) * (1 - edge),
+      uWalls: [M, M, W - M, H - M], uWall: wing ? 0 : 420 * (1 - edge),       // firm however fast it comes: it lands inside, never over the edge and back
     };
     // a spring drawn tight, or a slow Mac, is taken in smaller steps, so nothing is ever thrown
     const steps = dt > 1 / 55 && (hold > 0.05 || quick > 0.05 || round > 0.05) ? 2 : 1;
@@ -351,7 +358,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     }
     sp.mid = [0, 1].map((k) => (sp.mid?.[k] || 0) * 0.5 + clamp((mid[k] - was[k]) / Math.max(dt * 3, 0.03), -2000, 2000) * 0.5 * 0);
     const wide = (q(0, 0.97) - q(0, 0.03)) / 2, high = (q(1, 0.97) - q(1, 0.03)) / 2;
-    box = { x: (q(0, 0.97) + q(0, 0.03)) / 2, y: (q(1, 0.97) + q(1, 0.03)) / 2, wide: box.wide + (wide - box.wide) * 0.15, tall: box.tall + (high - box.tall) * 0.15 };
+    box = { low: q(1, 0.97), x: (q(0, 0.97) + q(0, 0.03)) / 2, y: (q(1, 0.97) + q(1, 0.03)) / 2, wide: box.wide + (wide - box.wide) * 0.15, tall: box.tall + (high - box.tall) * 0.15 };
     // the most it has stretched to lately, at its whole size, as it rests: a place has to hold all of that
     if (hurry < 0.1 && !shape_() && !ring && !seam) { const fades = 0.5 ** (dt * 3 / 20); widest = Math.max(box.wide / sizeNow, widest * fades); tallest = Math.max(box.tall / sizeNow, tallest * fades); }
   }
@@ -375,7 +382,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // is to be there only forms as it arrives. The curve goes round the middle of the window, where the words are, given room
   let here = [homeX, homeY], going = [0, 0], flight = null, gone = [], aloft = 0;
   const FLIES = 60, LANDS = 0.62, BEHIND = 0.42;   // the least it flies for; how much of a flight is over as a shape begins; how long the body is, in seconds
-  function to(x, y) {
+  function to(...place) {
+    const [x, y] = within(...place, roomy());
     homeX = x; homeY = y;
     if (wing) return;
     const dx = x - here[0], dy = y - here[1], d = Math.hypot(dx, dy);
@@ -390,17 +398,33 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       const a = side * 0.95, c = Math.cos(a), n = Math.sin(a), go = 2.3 / (ms / 1000);
       off = [(dx * c - dy * n) * go, (dx * n + dy * c) * go];
     }
-    flight = { from: [...here], off, to: [x, y], t: performance.now(), ms };
+    // however fast it was going, or however little room there is, the curve stays inside the window
+    const way = { from: [...here], off, to: [x, y], t: performance.now(), ms }, turns = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
+    const strays = () => turns.some((u) => { const [a, b] = along(way, u), [c, d] = within(a, b); return a !== c || b !== d; });
+    for (let n = 0; n < 12 && strays(); n++) way.off = way.off.map((v) => v * 0.8);
+    flight = way;
   }
+  // where a flight is, u of the way through it
+  const along = (f, u) => { const u2 = u * u, u3 = u2 * u; return [0, 1].map((k) => (2 * u3 - 3 * u2 + 1) * f.from[k] + (u3 - 2 * u2 + u) * f.ms / 1000 * f.off[k] + (3 * u2 - 2 * u3) * f.to[k]); };
   const landed = (now) => flight ? clamp((now - flight.t) / flight.ms, 0, 1) : 1;
+  // how far its whole body, not only its middle, has to come in from the window's edges, whatever shape it is in
+  let inset = [0, 0];
+  function inward(k) {
+    const middle = (k ? box.y : box.x) - inset[k], reach = k ? box.tall : box.wide, all = k ? H : W, least = reach + 10;
+    return all < 2 * least ? all / 2 - middle : clamp(middle, least, all - least) - middle;
+  }
   function travel(now, dt) {
     const was = here;
     if (wing) { here = [mid[0], mid[1]]; flight = null; }
     else if (flight) {
-      const u = landed(now), u2 = u * u, u3 = u2 * u, s = flight.ms / 1000;
-      here = [0, 1].map((k) => (2 * u3 - 3 * u2 + 1) * flight.from[k] + (u3 - 2 * u2 + u) * s * flight.off[k] + (3 * u2 - 2 * u3) * flight.to[k]);
+      const u = landed(now);
+      here = along(flight, u);
       if (u >= 1) flight = null;
-    } else { const near = 1 - Math.exp(-dt * 7); here = [here[0] + (homeX - here[0]) * near, here[1] + (homeY - here[1]) * near]; }
+    } else {
+      const near = 1 - Math.exp(-dt * 7), free = ring || fields || figure || seam;      // those lie where the things they show are
+      inset = [0, 1].map((k) => glide(k ? "insetDown" : "insetAcross", free ? 0 : inward(k), 0.5, dt));
+      here = [homeX + inset[0], homeY + inset[1]].map((v, k) => here[k] + (v - here[k]) * near);
+    }
     going = [(here[0] - was[0]) / dt, (here[1] - was[1]) / dt];
     gone.push([now, here, going]); while (gone.length > 2 && gone[1][0] < now - BEHIND * 1000 - 40) gone.shift();
     aloft = glide("aloft", flight ? 1 : 0, flight ? 0.22 : 0.6, dt);
@@ -434,7 +458,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
 
   return {
     // flow round a box on the screen ({left, top, width, height}), or let go of it (null)
-    attend(b) {
+    attend(box) {
+      const b = box && seen(box) ? box : null;      // what is out of sight below or above is not gone to
       ring = b ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, open: !!b.open } : null;
       if (b) { to(ring.x, ring.y); rush(); }
     },
@@ -452,7 +477,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     // their hand is at [x, y]: how it answers (draws: to it, or from it below 0; turns: round it; reach, in body sizes; lasts, ms)
     hand(x, y, answer) { hand = { ...answer, x, y, t: performance.now() }; },
     // lie along a form's fields ([{left, top, width, height}], the index of the one being filled or -1), or gather again (null)
-    tend(boxes, focus = -1) {
+    tend(all, focus = -1) {
+      const boxes = all && all.filter(seen);        // only the lines they can see
+      if (all && focus >= 0) focus = boxes.indexOf(all[focus]);
       // the same lines again change nothing: they would all be given new places, and never settle
       const same = fields && boxes && filling === focus && boxes.length === fields.length && boxes.every((b, i) => ["left", "top", "width", "height"].every((k) => Math.abs(b[k] - fields[i][k]) < 1));
       if (same) return;
@@ -519,6 +546,6 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     size(s) { sizeWant = s; },
     // a share of the flock (0 to 1) is away in parts that split off, so that much of it fades here; 0 when all are home
     lend(part) { lent = part; },
-    stop() { alive = false; removeEventListener("resize", fit); dark.removeEventListener("change", inked); themed.disconnect(); probe.remove(); if (flock) flock.end(); },
+    stop() { alive = false; removeEventListener("resize", refit); dark.removeEventListener("change", inked); themed.disconnect(); probe.remove(); if (flock) flock.end(); },
   };
 };

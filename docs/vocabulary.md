@@ -85,6 +85,13 @@ How each works, where it lives in the code and the words we no longer use for it
 | **pointing** | the flock flying to where something is |
 | **formation** | a picture the flock makes for a moment |
 | **draw** | the flock becoming one thing you asked to see: an animal, a face, a logo, a word |
+| **sketch** | the picture an image model makes for a draw nobody has a picture of: a fox reading a newspaper |
+| **flight** | how the flock goes anywhere: round in a curve, banking, strung out the way it is going |
+| **underline** | the flock lying under the few words an answer turns on |
+| **gesture** | a face of motes that nods, shakes, hops or tips its head at what you said |
+| **hand** | your pointer near the flock, and how kin's mood answers it |
+| **catch** | the flock opening round something you drag in, and closing on it |
+| **count** | the flock counting a timer's last ten seconds |
 | **meeting** | the flock parting into the two things a thought is about and flying together |
 | **feeling** | how a moment feels to kin; shown, never said |
 | **temper** | how you asked the flock to move: calmer, livelier, hidden |

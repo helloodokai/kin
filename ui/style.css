@@ -766,6 +766,7 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 #stage { container: stage / inline-size; min-width: 0; }
 .laid > :not(.parts) { max-width: 640px; }
 .laid .parts { display: grid; gap: 40px 52px; margin-top: 1.4em; align-items: start; white-space: normal; }
+.laid .parts p { white-space: pre-line; }   /* two things in one day are two lines */
 .laid .parts:first-child { margin-top: 0; }
 .laid .part { min-width: 0; font-size: 16px; line-height: 1.55; overflow-wrap: break-word; }
 .laid .part > .name { margin: 0 0 .5em; font-size: 14px; font-weight: 400; letter-spacing: .01em; color: var(--soft); text-wrap: balance; }

@@ -86,6 +86,30 @@ pub fn openai_body(words: str, sides: str, alone: bool, from: str) -> str uses A
     return f"{{\"model\": \"gpt-image-2.6-flare\", \"prompt\": {json_quote(words)}, \"size\": \"{size}\", \"quality\": \"medium\", \"output_format\": \"webp\", \"background\": \"{if alone { "transparent" } else { "auto" }}\"{given}}}";
 }
 
+// ---- a sketch for the flock: something no photo shows (ADR 0075) ----
+
+// asked for as a print, black shapes and white gaps, which is what motes can hold: soft shading and fine lines are lost
+pub fn sketch_words(scene: str) -> str uses Alloc
+  example sketch_words("A cat riding a bicycle.").starts_with("A cat riding a bicycle. A bold linocut")
+{
+    let s = scene.trim();
+    return f"{if s.ends_with(".") { s } else { f"{s}." }} A bold linocut print in pure black on pure white: big solid black shapes, with clean wide white gaps cut between the parts so each reads by itself, and only the few features that make it known at a glance. Whole, large, filling the frame, seen from the side or whichever way tells it best, with a clear outline. No grey, no hatching, no texture, no fine lines, no ground, no shadow, no scenery, no border, no lettering.";
+}
+
+// the quickest and cheapest each maker has, at the least it can be asked for: a few seconds and two to four cents
+pub fn google_sketch_url() -> str { return "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent"; }
+pub fn google_sketch(scene: str) -> str uses Alloc
+  example json_str(google_sketch("A cat"), "generationConfig.imageConfig.aspectRatio", "") == "1:1"
+{
+    return f"{{\"contents\": [{{\"parts\": [{{\"text\": {json_quote(sketch_words(scene))}}}]}}], \"generationConfig\": {{\"responseModalities\": [\"IMAGE\"], \"imageConfig\": {{\"aspectRatio\": \"1:1\"}}}}}}";
+}
+
+pub fn openai_sketch(scene: str) -> str uses Alloc
+  example json_str(openai_sketch("A cat"), "size", "") == "816x816"
+{
+    return f"{{\"model\": \"gpt-image-2.6-flare\", \"prompt\": {json_quote(sketch_words(scene))}, \"size\": \"816x816\", \"quality\": \"low\", \"complexity\": \"low\", \"output_format\": \"jpeg\"}}";
+}
+
 pub fn quoted_list(ws: List[str]) -> str uses Alloc
   example quoted_list(list_of(["a", "b"])) == "[\"a\", \"b\"]"
 {

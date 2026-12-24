@@ -51,12 +51,19 @@ pub fn with_flock(block: str, a: str) -> str uses Alloc
   example with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{}") == "{\"type\": \"say\", \"text\": \"There\"}"
   example json_str(with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{\"point\": \"weather\", \"open\": true}"), "point", "") == "weather"
   example json_bool(with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{\"point\": \"weather\", \"open\": true}"), "open", false)
+  example json_str(with_flock("{\"type\": \"say\", \"text\": \"Take the 9:40\"}", "{\"mark\": \"the 9:40\"}"), "mark", "") == "the 9:40"
+  example json_str(with_flock("{\"type\": \"say\", \"text\": \"Yes\"}", "{\"gesture\": \"nod\"}"), "gesture", "") == "nod"
+  example json_str(with_flock("{\"type\": \"say\", \"text\": \"Yes\"}", "{\"gesture\": \"wink\"}"), "gesture", "") == ""
   example json_i64(with_flock("{\"type\": \"say\", \"text\": \"Fainter\"}", "{\"flock\": {\"opacity\": 40}}"), "flock.opacity", 0) == 40
 {
     if json_str(block, "type", "") != "say" { return block; }
     var more = list(str);
     let f = flock_of(a, "flock");
     if f != "" { more.push(f"\"flock\": {f}"); }
+    let mark = json_str(a, "mark", "").trim();
+    if mark != "" and mark.len <= 160 { more.push(f"\"mark\": {json_quote(mark)}"); }
+    let gesture = json_str(a, "gesture", "");
+    if gesture == "nod" or gesture == "shake" or gesture == "hop" or gesture == "tip" { more.push(f"\"gesture\": \"{gesture}\""); }
     let point = json_str(a, "point", "").trim();
     if point != "" and point.len <= 80 {
         more.push(f"\"point\": {json_quote(point)}");

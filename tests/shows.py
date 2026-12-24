@@ -45,6 +45,22 @@ try:
                 failed.append(name)
         if pictures:
             page.shot(pictures / f"{name.replace(' ', '-')}.png")
+    # the flock shows what is left of a form, the words an answer turns on, and never lays the same lines twice
+    FLOCK = {
+        "a form's empty fields": ("""stage.replaceChildren(Blocks.ask({ title: "Book it", fields: [{ name: "who", label: "Who", kind: "text" }, { name: "day", label: "Day", kind: "text" }] }, () => {}));
+            const [who] = stage.querySelectorAll("input"); who.focus(); tendForm(); const both = laid.at(-1);
+            who.value = "Sam"; stage.querySelectorAll("input")[1].focus(); tendForm(); return JSON.stringify([both, laid.at(-1)]);""", [[2, 0], [1, 0]]),
+        "a full form's button": ("""for (const i of stage.querySelectorAll("input")) i.value = "x"; tendForm();
+            return JSON.stringify([laid.at(-1), Math.round(lines.at(-1)[0].width) === Math.round(stage.querySelector("form button").getBoundingClientRect().width)]);""", [[1, -1], True]),
+        "the words that matter": ("""stage.replaceChildren(Blocks.say({ text: "The 9:12 stops everywhere. **Take the 9:40**, it is quicker." })); kin.tend(null); underline("take the 9:40");
+            const n = laid.at(-1)[0]; underline("not in it"); return JSON.stringify([n, laid.at(-1)[0], kin.tending()]);""", [1, 1, True]),
+    }
+    page.js("window.laid = []; window.lines = []; const tend = kin.tend; kin.tend = (b, f = -1) => { if (b) { laid.push([b.length, f]); lines.push(b); } tend(b, f); }; return ''")
+    for name, (js, want) in FLOCK.items():
+        got = json.loads(page.js(js))
+        print(f"{'ok  ' if got == want else 'FAIL'} the flock under {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            failed.append(name)
 finally:
     page.close()
     kin.close()

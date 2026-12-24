@@ -5081,6 +5081,7 @@ fn wants_drawn(said: str) -> f64 uses Model, Alloc
   example wants_drawn("now a Nike swoosh") > 0.6
   example wants_drawn("show me a spotify logo") > 0.6
   example wants_drawn("draw Vincent van Gogh") > 0.6
+  example wants_drawn("draw a fox reading a newspaper") > 0.6
   example wants_drawn("show me my shopping list") < 0.4
   example wants_drawn("show me how a lock works") < 0.4
   example wants_drawn("make a logo for my bakery") < 0.4
@@ -5088,7 +5089,7 @@ fn wants_drawn(said: str) -> f64 uses Model, Alloc
 {
     return decide(drawing_question(), drawing_asked(said));
 }
-fn drawing_question() -> str { return "A person is talking to kin, an assistant whose flock of dots can form a picture. Do they ask only to see one thing itself, there and then, drawn, shown or formed: an animal, an object, a plant, a building, a famous person, a logo, a sign or a word? No when they want something said or told, information, their own things, an app or a site opened, a photo or painting, something explained, designed, planned or made to use, or anything else done as well."; }
+fn drawing_question() -> str { return "A person is talking to kin, an assistant whose flock of dots can form a picture. Do they ask only to see one thing itself, there and then, drawn, shown or formed: an animal, an object, a plant, a building, a famous person, a logo, a sign or a word, on its own or doing something, real or made up? No when they want something said or told, information, their own things, an app or a site opened, a photo or painting, something explained, designed, planned or made to use, or anything else done as well."; }
 fn drawing_asked(said: str) -> str uses Alloc { return f"They said: {said}"; }
 
 // whether kin tells them of an event, for its diary line, so what it says about a reminder is true
@@ -6609,7 +6610,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let pointed = if k == "say" and not t.unasked { pointed_app(d, t, json_str(a, "text", "")) } else { 0 };
     if pointed > 0 { return show_app(d, t, pointed, json_str(a, "text", "")); }
     if is_block(a) {
-        let b = with_rhythm(with_flock(with_swatches(with_formation(to_block(a), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), a), a), a);
+        let b = with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(part_drawn(a, paints_by(d) != "")), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), json_str(a, "scene", "")), a), a), a);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -7561,6 +7562,30 @@ pub fn picture_of(thing: str, emoji: str) -> str uses Net, Model {
     let same = emoji != "" and not figure_particular(name) and is_the_thing(name, emoji) >= EMOJI_BAR;
     return figure_for(name, if same { emoji } else { "" }, kin_agent());
 }
+// something no photo shows, made for the flock by the quickest image model they gave a key for (ADR 0075): its job, or 0
+// when they gave none, or turned pictures off
+pub fn sketch(scene: str) -> i64 uses Net, Secret, Db, Alloc {
+    let d = open();
+    let by = paints_by(d);
+    let what = clip(scene.trim(), 400);
+    var job = 0;
+    if by != "" and what != "" {
+        let run = if by == "google" { http_start("POST", google_sketch_url(), list_of([f"x-goog-api-key: {secret("GEMINI_API_KEY", "generativelanguage.googleapis.com")}", "Content-Type: application/json"]), google_sketch(what)) }
+            else { http_start("POST", "https://api.openai.com/v1/images/generations", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]), openai_sketch(what)) };
+        job = put_request(d, run, "sketch", "");
+        record(d, f"Had “{clip(what, 80)}” drawn for the flock", 0);
+    }
+    db_close(d);
+    return job;
+}
+pub fn sketched(job: i64) -> str uses Db, Model {
+    let d = open();
+    let picture = painted_picture(json_str(take_job(d, job), "text", ""));
+    db_close(d);
+    let kind = if picture == "" { "" } else { image_type(base64_decode(picture)) };
+    return if kind == "" { "" } else { f"data:{kind};base64,{picture}" };
+}
+
 // whether an emoji is a picture of the very thing: models give one that is only near it (a torch for a lighthouse)
 const EMOJI_BAR: f64 = 0.35;
 fn is_the_thing(name: str, emoji: str) -> f64 uses Model, Alloc
@@ -8960,6 +8985,24 @@ fn with_rhythm(block: str, a: str) -> str uses Alloc
     let asked = json_i64(a, "rounds", 1);
     let rounds = if asked < 1 or most < 1 { 1 } else { if asked > most { most } else { asked } };
     return f"{block[0..block.len - 1]}, \"rhythm\": [{join(beats, ", ")}], \"rounds\": {rounds}}}";
+}
+
+// a scene with nothing to make it is only the thing it is of, and kin says so itself: a model says it drew the lot
+fn part_drawn(a: str, makes: bool) -> str uses Alloc
+  example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}", false), "text", "") == "Only the fox, I'm afraid. The rest takes a Google or OpenAI key, in the settings."
+  example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}", true), "text", "") == "Reading the news."
+{
+    if makes or json_str(a, "scene", "").trim() == "" { return a; }
+    return set_field(a, "text", json_quote(f"Only the {json_str(a, "thing", "").trim()}, I'm afraid. The rest takes a Google or OpenAI key, in the settings."));
+}
+
+// and what is going on in it, when they asked to see something no photo shows
+fn with_scene(block: str, scene: str) -> str uses Alloc
+  example json_str(with_scene("{\"type\": \"say\", \"held\": true}", "a fox reading"), "scene", "") == "a fox reading"
+  example with_scene("{\"type\": \"say\"}", "a fox reading") == "{\"type\": \"say\"}"
+{
+    if scene.trim() == "" or not json_bool(block, "held", false) { return block; }
+    return f"{block[0..block.len - 1]}, \"scene\": {json_quote(scene.trim())}}}";
 }
 
 // a say block with what kin's flock forms as it answers: a formation (an emoji, a word, a photo of theirs, or a drawing that

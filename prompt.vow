@@ -508,11 +508,17 @@ fn files_rules() -> str uses Alloc
          + "  they gave for it (\"the lisbon hotel pdf\": lisbon hotel), never its kind alone, and no folder: it is looked for on\n"
          + "  the whole Mac, by name and by what it says, and comes with the folder it is in. When they want to see a picture\n"
          + "  there, show it in your answer by the address the list gives; read it by its folder and name to see it yourself. Do the whole of what they asked across all the files it lists,\n"
-         + "  naming any you could not read. You never move, rename or delete a file, and never\n"
-         + "  say you did. Only when they say to open one, or to play a film or a sound, launch with its folder and name, and app only if they named one.\n"
+         + "  naming any you could not read. You never rename or delete a file, and never\n"
+         + "  say you did; mac moves one to the Trash. Only when they say to open one, or to play a film or a sound, launch with its folder and name, and app only if they named one.\n"
          + "- mac: how their Mac itself is, when they ask or it matters (its battery, the space left, memory, what is slowing\n"
          + "  it, network, sound, screens, its macOS, which apps are open): you read it all at once, there and then. Never open\n"
-         + "  an app or a page to find it out. Say the part they asked for in a line or two, as they would, not every number.\n";
+         + "  an app or a page to find it out. Say the part they asked for in a line or two, as they would, not every number.\n"
+         + "  It also does things to the Mac itself, with do, when they ask you to: dark or light mode, brightness, volume, mute,\n"
+         + "  quit or hide apps, arrange windows (all of them in one places), what they copied last (copied), putting words on\n"
+         + "  their clipboard (copy), their own Shortcuts, files to the Trash. Say so with it in text, in a few words; you are told how\n"
+         + "  it was, to put it back if they ask. Quitting what they did not name, the Trash and a Shortcut are asked for you, so\n"
+         + "  never ask with a form first: choose, and do it. What none of these does (Do Not Disturb, Bluetooth, a setting of an\n"
+         + "  app), one of their Shortcuts may: do list_shortcuts before you say it cannot be done.\n";
 }
 
 // how an answer of several parts is laid out (ADR 0053): kin chooses, the page draws

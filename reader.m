@@ -16,6 +16,7 @@
 #import <Quartz/Quartz.h>
 #import <Vision/Vision.h>
 
+#import "handle.h"
 NSDictionary *vitals(void);   // vitals.m
 
 static const NSUInteger FILES = 60, FOUND = 25, SEARCHED = 400, OPENING = 1500, OPENINGS = 24000, WHOLE = 40000;
@@ -402,8 +403,9 @@ static NSDictionary *openedFor(NSURL *place, NSString *app) {
     return wrong ? @{ @"problem": wrong } : @{ @"opened": in.lastPathComponent.stringByDeletingPathExtension };
 }
 
-// what kin wished for: the Mac's vitals, or something of a folder of theirs
+// what kin wished for: something done to the Mac itself, its vitals, or something of a folder of theirs
 static NSDictionary *granted(NSDictionary *wish) {
+    if (wish[@"do"]) return handled(wish, theirs);
     if (wish[@"mac"]) return vitals();
     NSString *(^given)(NSString *) = ^(NSString *key) { return [wish[key] isKindOfClass:NSString.class] ? wish[key] : @""; };
     NSString *name = given(@"name");

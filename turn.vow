@@ -1,6 +1,7 @@
 import "time";
 import "ability";
 import "folders";
+import "handle";
 // Pure pieces of a turn: how the person's input, a block and a document read in a step's prompt.
 
 // a submitted form as one line for the summary; the page has already kept any secret and sends "kept as NAME"
@@ -619,7 +620,7 @@ pub fn doing(a: str) -> str
     }
     if k == "read" { return "Reading closely"; }
     if k == "look" { return "Looking at your screen"; }
-    if k == "mac" { return "Checking your Mac"; }
+    if k == "mac" { return handle_doing(a); }
     if k == "folder" and json_str(a, "query", "").trim() != "" { return f"Looking for {clip(json_str(a, "query", "").trim(), 40)}"; }
     if k == "folder" { return f"{if json_str(a, "name", "") == "" { "Looking in" } else { "Reading" }} {folder_named(a)}"; }
     if k == "with" { return f"Working with {json_str(a, "app", "").trim()}"; }
@@ -963,6 +964,7 @@ pub fn send_words(a: str) -> str uses Alloc
   example send_words("{\"action\": \"fetch\", \"method\": \"post\", \"url\": \"https://api.example.com/items\", \"text\": \"\"}") == "Send something to api.example.com"
 {
     if json_str(a, "action", "") == "type" { return f"Type it into {json_str(a, "app", "").trim()}"; }
+    if json_str(a, "action", "") == "mac" { return handle_words(a); }
     if json_str(a, "action", "") == "with" { return f"Work side by side with {json_str(a, "app", "").trim()}"; }
     let said = json_str(a, "text", "").trim();
     if said != "" { return said; }

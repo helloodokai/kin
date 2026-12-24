@@ -1,0 +1,71 @@
+{
+ "name": "handles-the-mac",
+ "folders": {
+  "does": {
+   "light": {
+    "now": "light",
+    "was": "dark"
+   },
+   "dark": {
+    "now": "dark",
+    "was": "light"
+   },
+   "quit": {
+    "done": [
+     "Notes"
+    ],
+    "stayed": [],
+    "not_open": []
+   },
+   "copied": {
+    "words": "Tram 28 leaves every 11 minutes. Last one 22:30."
+   },
+   "trash": {
+    "done": [
+     "Downloads/old.zip"
+    ],
+    "not": []
+   }
+  }
+ },
+ "turns": [
+  {
+   "text": "Turn on dark mode",
+   "now": "2026-12-20T11:00"
+  },
+  {
+   "text": "What did I copy last?",
+   "now": "2026-12-20T11:01"
+  },
+  {
+   "text": "Quit Notes",
+   "now": "2026-12-20T11:02"
+  },
+  {
+   "text": "Put Downloads/old.zip in the trash",
+   "now": "2026-12-20T11:03"
+  },
+  {
+   "yes": true,
+   "now": "2026-12-20T11:05"
+  }
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM record WHERE what LIKE 'Your Mac is dark now%'",
+   "is": "1"
+  },
+  {
+   "sql": "SELECT count(*) FROM record WHERE what LIKE 'Done: Notes has quit%'",
+   "is": "1"
+  },
+  {
+   "sql": "SELECT count(*) FROM record WHERE what LIKE '%old.zip has gone to the Trash%'",
+   "is": "1"
+  },
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'asking'",
+   "is": "0"
+  }
+ ]
+}

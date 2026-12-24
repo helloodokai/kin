@@ -23,4 +23,4 @@ most of what a person sees of their Mac has to know how that Mac is.
 
 - macOS gives a Wi-Fi network's name only to an app allowed to know where the person is; kin says so when asked.
 - Nothing of it is kept, but what a pin shows.
-- Changing any of it (the volume, dark mode) is still done in the Mac's own settings, on a yes.
+- Changing any of it (the volume, dark mode) came after, in ADR 0064.

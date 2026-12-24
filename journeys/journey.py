@@ -338,7 +338,7 @@ def main():
     subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision", "-framework", "CoreImage",
                     str(KIN / "seer.m"), "-o", str(run / "kin-see")], check=True)
     subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Cocoa", "-framework", "Quartz", "-framework", "Vision", "-framework", "UniformTypeIdentifiers",
-                    "-framework", "IOKit", "-framework", "CoreAudio", "-framework", "CoreWLAN", "-framework", "SystemConfiguration", str(KIN / "reader.m"), str(KIN / "vitals.m"), "-o", str(run / "kin-read")], check=True)
+                    "-framework", "IOKit", "-framework", "CoreAudio", "-framework", "AudioToolbox", "-framework", "CoreWLAN", "-framework", "SystemConfiguration", str(KIN / "reader.m"), str(KIN / "vitals.m"), str(KIN / "journeys/stand-in-handle.m"), "-o", str(run / "kin-read")], check=True)
     kin = Doors(grow=True, env={"VOW_MODEL": os.environ.get("JOURNEY_MODEL", "ollama-cloud:glm-5.3-flash"), "VOW_DECIDE_MODEL": os.environ.get("JOURNEY_DECIDE", ""),
                      "VOW_MODEL_EXTRA": '{"reasoning_effort": "low"}', "VOW_MODEL_TIMEOUT": "180",
                      # every model answer kept beside the report, to look into a step (never replayed)

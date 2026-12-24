@@ -140,6 +140,12 @@ async function go(input, pictures = [], before = []) {
         const id = Number(await vow.send_away());
         if (id) { away(id, last); blocks = []; break; }
       }
+      // what it explains is the answer already, and the composer is theirs: what it makes goes off to be made, and opens
+      // beside these words if they are still on them
+      if (last.words && !before.length) {
+        const id = Number(await vow.send_away());
+        if (id) { away(id, last); offshoots.get(id).follows = true; blocks = [{ type: "say", text: last.words }]; break; }
+      }
       Doing.step(last);
       if (withApp && last.level !== undefined) { kin.pointAcross(null); kin.ripple(innerHeight * last.level / 100); }
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
@@ -158,7 +164,7 @@ async function go(input, pictures = [], before = []) {
       signing = false; document.body.classList.remove("signing");
       keepGist();
       // what it began to say was not the answer after all (refused, or more work): it goes
-      if (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type)) clearLive();
+      if (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && !blocks[blocks.length - 1].words) clearLive();
     }
   } catch (e) {
     blocks = broke(e);
@@ -277,6 +283,7 @@ async function present(blocks, asked = "", pictures = []) {
   roomFor(nodes);
   stage.replaceChildren(...nodes);
   settleParts(were);
+  for (const s of offshoots.values()) if (s.follows && !s.words) s.words = nodes[0];
   for (const w of stage.querySelectorAll(".ways")) waysSeen.observe(w);
   settle();
   stage.getBoundingClientRect();          // let the start state apply before fading in
@@ -2423,10 +2430,23 @@ function joined(blocks) {
 }
 // how long work waits before it asks again for an app that other work has in hand
 const TURN_AT_APP = 2000;
-// a finished offshoot comes home by itself only into an empty, quiet screen
+// whether the words an offshoot is making something for are still the answer, with nothing of theirs in front
+const still = (s) => !!s.words && stage.contains(s.words) && !Made.front();
+// the words a made thing opened over form again once it has gone
+addEventListener("front", async () => {
+  const under = !Made.front() && stage.querySelector(":scope > .under");
+  if (!under) return;
+  await wait(FADE);
+  if (Made.front() || !under.isConnected) return;
+  stage.classList.add("in");
+  under.classList.remove("under");
+  stage.getBoundingClientRect();
+  stage.classList.remove("in");
+});
+// a finished offshoot comes home by itself only into an empty, quiet screen, or to the words it was made for
 function homeWhenFree() {
   for (const [id, s] of offshoots) {
-    if (s.blocks && free() && !stage.childElementCount && !signing) { home(id); return; }
+    if (s.blocks && free() && (!stage.childElementCount || still(s)) && !signing) { home(id); return; }
   }
 }
 setInterval(homeWhenFree, 2000);
@@ -2437,8 +2457,18 @@ async function home(id) {
   if (composing.value) composerEl.classList.add("drafting");
   forget();
   leaves(id);
+  const opens = still(s) && s.blocks.every((b) => b.type === "show" && b.kind === "html");
   await Promise.all([vow.come_home(id), wait(700)]);
-  await present(s.blocks);
+  if (!opens) return present(s.blocks);
+  // what was made opens in front of the words, which are there again when it is closed
+  stage.classList.add("out");
+  await wait(FADE);
+  s.words.classList.add("under");
+  for (const b of s.blocks) await draw(b);
+  stage.classList.remove("out");
+  document.body.classList.remove("busy");
+  composerEl.classList.remove("drafting");
+  aside();
 }
 
 // kin moves the way the work does: out on the web it reaches, reading a light passes through it, writing,

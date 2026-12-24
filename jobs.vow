@@ -91,7 +91,7 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     let before = text[0..text.len - min(piece.len, text.len)];
     if kind == "make" { return news_so_far(id, written(before, "\n", LINES_TOLD), written(text, "\n", LINES_TOLD), "lines"); }
     if kind != "step" { return ""; }
-    let said = saying(text);
+    let said = worked_so_far(saying(text));
     if said != "" { return with_layout(f"{{\"job\": {id}, \"saying\": {json_quote(said)}}}", saying_layout(text)); }
     let a = begun(text);
     if a == "" { return ""; }
@@ -819,6 +819,9 @@ pub fn saying_layout(reply: str) -> str uses Alloc
     return if parts.len > 2 { parts[1] } else { "" };
 }
 
+// whether the words that come with something to make are an explanation to read, not a line on what kin is doing
+pub fn explains(text: str) -> bool { return text.trim().len >= 120; }
+
 // the words of a say, as far as they have come: "" until the reply is known to be a say, and "" while they
 // are, or may yet be, an action written out as words (it is refused, so never formed)
 pub fn saying(reply: str) -> str uses Alloc
@@ -831,12 +834,15 @@ pub fn saying(reply: str) -> str uses Alloc
   example saying("{\"action\": \"say\", \"text\": \"acti") == ""
   example saying("{\"action\": \"say\", \"text\": \"action: make\\ntitle: X") == ""
   example saying("{\"action\": \"say\", \"text\": \"Act now") == "Act now"
+  example saying("{\"action\": \"make\", \"text\": \"Making your quiz") == ""
+  example saying("{\"action\": \"make\", \"text\": \"A tide is the sea following the moon. The moon pulls hardest on the side of the Earth that faces it, and the water there").starts_with("A tide is")
 {
     let k = reply.find("\"action\"");
     if k < 0 { return ""; }
     let rest = reply[k + 8..reply.len];
     let q = rest.find("\"");
-    if q < 0 or not rest[q..rest.len].starts_with("\"say\"") { return ""; }
+    let making = q >= 0 and rest[q..rest.len].starts_with("\"make\"");
+    if q < 0 or not (making or rest[q..rest.len].starts_with("\"say\"")) { return ""; }
     let t = reply.find("\"text\"");
     if t < 0 { return ""; }
     let after = reply[t + 6..reply.len];
@@ -851,6 +857,7 @@ pub fn saying(reply: str) -> str uses Alloc
     var raw = s[0..i];
     if raw.ends_with("\\") { raw = raw[0..raw.len - 1]; }
     let words = raw.replace("\\n", "\n").replace("\\\"", "\"").replace("\\t", " ").replace("\\\\", "\\");
+    if making and not explains(words) { return ""; }
     let lead = words.trim().to_lower();
     if lead.starts_with("{") or "action:".starts_with(lead) or says_action(words) { return ""; }
     return words;

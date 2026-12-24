@@ -215,10 +215,11 @@ iframe.app.unseen { opacity: 0; pointer-events: none; }
 #scene iframe.app.unseen { pointer-events: none; }
 body.app main { position: fixed; inset: auto 0 0 0; max-height: 48vh; padding-left: 56px; padding-right: 56px; pointer-events: none; --fades: none; }
 body.app main #stage > *, body.app main #clear { pointer-events: auto; }
+#stage > .under { display: none; }
 body.app #thinking { display: none; }
 /* the app has its own name; kin's words up there are only what it is doing */
 body.app #gist { display: none; }
-body.app:has(#stage:not(:empty)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
+body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
 body.app #guess:not(.echo) { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
 body.app:not(.busy) #kin { opacity: .45; }

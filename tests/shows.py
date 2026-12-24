@@ -84,6 +84,8 @@ try:
         "a cue dragged up": ("return JSON.stringify(await drag(cuesEl, 2, 0));", [True, up, up, up, 0]),
         "a pin dragged down": ("return JSON.stringify(await drag(pinsEl, 0, 2));", [True, down, down, down, 0]),
         "a pin dragged up": ("return JSON.stringify(await drag(pinsEl, 2, 0));", [True, up, up, up, 0]),
+        "one is dragged above one held open": ("""await holdPin(pinsEl.children[2], true); await new Promise((r) => setTimeout(r, 1300)); const held = order(pinsEl); return JSON.stringify([held, ...await drag(pinsEl, 1, 0)]);""", [["lantern", "harbour", "garden"], True, *[["harbour", "lantern", "garden"]] * 3, 0]),
+        "and one held open below the rest": ("return JSON.stringify(await drag(pinsEl, 1, 2));", [True, *[["harbour", "garden", "lantern"]] * 3, 0]),
         "a press that does not move still opens it": ("""cuesEl.querySelector(".face").click(); await new Promise((n) => setTimeout(n, 100)); const n = opened; outOfMind(); return JSON.stringify(n);""", 1),
     }
     for name, (js, want) in ORDERED.items():

@@ -237,12 +237,17 @@ void main() { vec4 h = texture(uHaze, v); float a = uBody * (1. - exp(-h.x * uTh
     }
     const SOME = Math.min(count, 320), read = new Float32Array(SOME * 4);
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); made = null; });
-    canvas.addEventListener("webglcontextrestored", () => { gl.getExtension("EXT_color_buffer_float"); gl.getExtension("EXT_color_buffer_half_float"); made = make(); });
+    canvas.addEventListener("webglcontextrestored", () => { gl.getExtension("EXT_color_buffer_float"); gl.getExtension("EXT_color_buffer_half_float"); tries = 0; ready(); });
+    // the chip can go while it is being set up, before anything says so: kin opens all the same, and it is tried again
+    let tries = 0;
+    function ready() {
+      try { made = make(); } catch (e) { made = null; console.warn(e.message); if (tries++ < 8) setTimeout(ready, 1000); }
+    }
 
     return {
       count,
       // where they start: [x, y, z] for each
-      begin(placeOf) { for (let i = 0; i < count; i++) start.set([...placeOf(i), 1], i * 4); made = make(); },
+      begin(placeOf) { for (let i = 0; i < count; i++) start.set([...placeOf(i), 1], i * 4); ready(); },
       // a place for each mote in the shape it is drawn to: [x, y, z, how loosely], from the shape's middle
       shape(placeOf) {
         for (let i = 0; i < count; i++) places.set(placeOf(i), i * 4);

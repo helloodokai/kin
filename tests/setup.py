@@ -20,7 +20,7 @@ pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 
 class StandIn:
     """Ollama on this Mac, and any OpenAI-shaped service, whichever is asked: says holds what it answers to each step of
-    kin's next; every small question gets "Hello." """
+    kin's next, the last of them for as long as it is asked; every small question gets "Hello." """
     def __init__(self, models=()):
         self.says = says = []
         self.heard = heard = []   # what kin's steps asked it
@@ -38,7 +38,7 @@ class StandIn:
                 heard.append(json.dumps(q))
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
-                for o in ({"choices": [{"delta": {"content": says.pop(0) if says else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
+                for o in ({"choices": [{"delta": {"content": (says.pop(0) if len(says) > 1 else says[0]) if says else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
                     self.wfile.write(f"data: {json.dumps(o)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 

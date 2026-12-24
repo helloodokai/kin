@@ -11,6 +11,7 @@ const composing = document.getElementById("compose");
 const noteEl = document.getElementById("note");
 const threadEl = document.getElementById("thread");
 const FADE = 420;
+const SPEAKS = 160;     // the flock's breath before an answer's words: seen, never waited for
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // kin's presence: one cloud on the whole screen that comes to where it is working and steps aside after
 const kin = Presence(document.getElementById("kin"), { mark: true });
@@ -270,12 +271,11 @@ async function present(blocks, asked = "", pictures = []) {
   // with hardly any words to it, it is the answer, and takes the middle before they form
   const alone = drawn && drawn.held && !nodes.some((n) => n.textContent.length > ITS_WORDS);
   if (alone) showHeld(drawn);
-  // the answer arrives as a voice: the cloud streams into a line, then gives way to the words
-  if (nodes.length && !live) { kin.set("speaking"); await wait(600); }
+  // the answer arrives as a voice: the cloud streams toward a line, and the words are forming already as it does
+  if (nodes.length && !live) { kin.set("speaking"); await wait(SPEAKS); }
   thinking.classList.remove("on");
   kin.set("resting");
   feelNow();
-  if (!live) await wait(FADE / 2);
   stage.classList.remove("out");
   if (!live) stage.classList.add("in");
   if (live) for (const n of nodes) if (n instanceof Element) Blocks.keep([live, strip], n);
@@ -1039,7 +1039,7 @@ function formMark(icon) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   marked = icon;
   stage.classList.add("behind");
-  kin.form(Formations.mark(icon, innerWidth / 2, innerHeight * 0.42, Math.min(270, innerWidth * 0.5), 30));
+  kin.form(Formations.bigMark(icon, innerWidth / 2, innerHeight * 0.42, Math.min(290, innerWidth * 0.5)));
 }
 addEventListener("resize", () => { if (marked) formMark(marked); });
 function letMarkGo() {
@@ -1050,9 +1050,9 @@ function letMarkGo() {
 }
 function emblem(app, icon) {
   if (!icon || withApp !== app || small) return;
-  const dots = Formations.mark(icon, 46, 57, 34, 17);
+  const dots = Formations.mark(icon, 46, 57, 42, 17, true);
   if (!dots.length) return;
-  small = split("resting", 46, 57, { count: Math.min(420, dots.length * 2), scale: 0.36 });
+  small = split("resting", 46, 57, { count: Math.min(420, dots.length), scale: 0.24 });
   small.c.classList.add("emblem");
   small.p.form(dots);
   document.body.classList.add("marked");

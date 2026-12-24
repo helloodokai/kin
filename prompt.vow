@@ -2,7 +2,11 @@ import "things";
 // Each conversation is a chat (ADR 0031): its turns, this ask's header built fresh from the store, and this ask's
 // steps (kin's actions and what came of them) as messages.
 
-pub const PROMPT_MAX: i64 = 24000;
+pub const PROMPT_MAX: i64 = 32000;
+// their own words, in one go; anything longer is handed over as a document
+const SAID_MAX: i64 = 6000;
+// what is in focus and the cues have at least this much
+const ROOM_LEAST: i64 = 3000;
 const DOCS_MAX: i64 = 7500;
 // what this conversation is about (at most 7 things), with what each holds
 const FOCUS_SHOWN: i64 = 16000;
@@ -11,7 +15,7 @@ const CUES_SHOWN: i64 = 8000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, mind: str, profiles: str, front: str, paints: str, }
+pub struct Step { outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, seen: str, mind: str, profiles: str, front: str, paints: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -263,24 +267,30 @@ pub fn system_prompt() -> str {
          + "  Carry on from it; never repeat a step that worked.";
 }
 
+fn least(a: i64, b: i64) -> i64
+  example least(2, 3) == 2
+{ return if a < b { a } else { b }; }
+
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys:")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", mind: "", profiles: "", front: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", mind: "", profiles: "", front: "", paints: "", }).contains("What you noticed and are keeping")
+  example step_prompt(Step { outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", mind: "", profiles: "", front: "", paints: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", mind: "", profiles: "", front: "", paints: "", }).contains("Keys:")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", mind: "", profiles: "", front: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", seen: "", mind: "", profiles: "", front: "", paints: "", }).contains("What you noticed and are keeping")
 {
-    var p = "";
-    if s.today != "" { p += f"Now: {s.today}\n"; }
+    // when it is now
+    var now = "";
+    if s.today != "" { now += f"Now: {s.today}\n"; }
     // the weekday of each date they name, so it is never worked out in the model's head
     let named = if s.today == "" { "" } else { dates_named(s.outcome, day_of(s.today, s.today)) };
-    if named != "" { p += f"By the calendar: {named}.\n"; }
-    if days_ahead(s.today) != "" { p += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
-    if s.focus != "" { p += f"In focus (what this conversation is about; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, then one of the cues, and when two could be meant, ask which in a few words):\n{clip(s.focus, FOCUS_SHOWN)}\n"; }
-    if s.cues != "" { p += f"Cues (on their screen; what they asked you to hold on to):\n{clip(s.cues, CUES_SHOWN)}\n"; }
+    if named != "" { now += f"By the calendar: {named}.\n"; }
+    if days_ahead(s.today) != "" { now += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
+    // what kin has in mind beside it, each part short of its own accord
+    var p = "";
     if s.diary != "" { p += f"In their diary, today and the next week (what is on, when they are free; mostly what they told you to keep, so asked how you know one, say they told you, unless it came from their calendar):\n{clip(s.diary, 1200)}\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 2400)}\n"; }
     if s.watched != "" { p += f"What you noticed and are keeping (what they had in front of them in other apps, newest first; \"this\" may mean the first, and look sees it now). When they ask you to forget one, or say it was nothing, that is kept, so put its number in forget:\n{clip(s.watched, 600)}\n"; }
+    if s.seen != "" { p += f"What you noticed them at that may be what they mean (from the last two days, in other apps). Take it as known between you: answer from it when it holds the answer, saying when you saw it (\"at 8:12 it had...\"), look or search for the rest, and never ask them which one when it is plain here:\n{clip(s.seen, 1200)}\n"; }
     if s.mind != "" { p += f"On your mind, not told them yet (your own thought from what you noticed; bring it in, in passing, when it bears on what they say or they ask what you are thinking, else leave it):\n{clip(s.mind, 400)}\n"; }
     if s.front != "" { p += f"Open in front of them, an app you made: {s.front}\nIt stays until they close it, and what you say stands at its foot, one or two short sentences: never show it again, and never repeat what it shows. \"This\", \"it\" and most of what they say next are about it. Asked for something it does not do yet (add a column, sort by date, make it bigger), change the app: make with its doc, title and a brief of the change alone; what they keep in it stays. Never ask them for what they would put in it: that is what the app is for. When they are done with it, close.\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
@@ -292,9 +302,17 @@ pub fn step_prompt(s: Step) -> str
     if s.keys != "" { p += f"Keys: {clip(s.keys, 400)}\n"; }
     if s.known != "" { p += f"Known (learned before):\n{clip(s.known, 1200)}\n"; }
     if s.before != "" { p += f"Said before, earlier in this conversation or on other days (what you and they said then. When one of these bears on this, use it, and say so in passing as a friend who was there would, with when: you were leaning towards the train on Monday. Never bring one up for its own sake):\n{clip(s.before, 2000)}\n"; }
-    if s.docs != "" { p += f"Documents:\n{clip(s.docs, DOCS_MAX)}\n"; }
-    p += f"They say: {clip(s.outcome, 400)}";
-    return clip(p, PROMPT_MAX);
+    // what they say goes last and always whole: a full life never pushes their own words out. Then what they gave or asked
+    // about; what is in focus and the cues have the room that is left
+    let docs = if s.docs == "" { "" } else { f"Documents:\n{clip(s.docs, DOCS_MAX)}\n" };
+    let say = f"They say: {clip(s.outcome, SAID_MAX)}";
+    let taken = now.len + p.len + docs.len + say.len;
+    let room = if taken + ROOM_LEAST > PROMPT_MAX { ROOM_LEAST } else { PROMPT_MAX - taken };
+    var held = "";
+    if s.cues != "" { held += f"Cues (on their screen; what they asked you to hold on to):\n{clip(s.cues, least(CUES_SHOWN, room / 3))}\n"; }
+    var about = "";
+    if s.focus != "" { about += f"In focus (what this conversation is about; \"this\", \"it\", \"that\", \"him\" or \"her\" mean one of these first, then one of the cues, and when two could be meant, ask which in a few words):\n{clip(s.focus, least(FOCUS_SHOWN, room / 2))}\n"; }
+    return f"{now}{about}{held}{p}{docs}{say}";
 }
 
 // the summary with one more step, keeping only the latest part
@@ -402,8 +420,15 @@ fn ability_rules() -> str uses Alloc
          + "  Keep reading and sending in separate abilities. A key from Keys: let k = secret(\"GCAL\", \"www.googleapis.com\");\n"
          + "  (both written out), sent in a header, never returned. let r = http_request(\"GET\", url, list_of([f\"Authorization:\n"
          + "  Bearer {k}\"]), \"\"); gives r.status and r.body; when r.status >= 400 return f\"failed {r.status}: {r.body}\".\n"
-         + "  Give it at least one example, on a helper that works the data out (examples can't reach the network):\n"
-         + "  fn unread(b: str) -> i64 example unread(\"{\\\"messages\\\": [{}, {}]}\") == 2 { ... }. It is kept only once they pass.\n"
+         + "  Give it examples on a helper that works the data out (examples can't reach the network), two or three where it counts\n"
+         + "  or works something out, each one different enough to catch a slip, and each answer worked out with care first:\n"
+         + "  // add up the numbers in a text\n"
+         + "  fn total(text: str) -> i64 example total(\"2 and 40\") == 42 example total(\"none\") == 0 {\n"
+         + "    var sum = 0; for w in text.split(\" \") { sum += parse_i64(w, 0); } return sum;\n"
+         + "  }\n"
+         + "  pub fn add_up(text: str) -> str { return f\"{total(text)} in all\"; }\n"
+         + "  That is a whole one. It is kept only once its examples pass. Where a count could be taken two ways (both ends of a\n"
+         + "  span, or one), what it returns says which it took.\n"
          + "  Return short plain lines (one per item), not raw JSON. To bring their things into kin (events from their\n"
          + "  calendar, people from their mail), return {\"keep\": [{\"kind\": \"event\", \"id\": the source's own id,\n"
          + "  \"thing\": {...in that kind's shape}}], \"said\": \"a short line\"}, built with json_quote: kin checks and keeps\n"
@@ -413,7 +438,9 @@ fn ability_rules() -> str uses Alloc
          + "  i += 1, no ?: (let x = if c { a } else { b };). f\"{x}\" makes text; never put an f-string or \\\" inside\n"
          + "  another's braces: compute it with let first. Text: s.split(\",\"), s.lines(), s.contains(x), s.trim(), s[i..j],\n"
          + "  a + b, url_encode(s). Lists: var xs = list(str); xs.push(s); xs.len; for x in xs { }. JSON: json_str(b,\n"
-         + "  \"items.0.summary\", \"\"), json_i64(b, \"n\", 0), json_len(b, \"items\"). Dates: today_utc(), days_after(d, 1).\n"
+         + "  \"items.0.summary\", \"\"), json_i64(b, \"n\", 0), json_len(b, \"items\"). Dates are \"2026-05-14\": today_utc(), date_add_days(d, 1),\n"
+         + "  date_days(d) (a count of days, to take one from another), date_weekday(d) (0 is Sunday); on a day you were given, ask\n"
+         + "  date_valid(d) first, the others stop on a wrong one. Never write your own calendar.\n"
          + "  Most often refused: s.len and xs.len are fields (never len(s) or s.len()); and/or, never && or ||; a fn's\n"
          + "  examples sit between its -> type and its {, never inside the body; one character is s[i..i + 1], a str.\n"
          + "- use: call an ability you grew, with its name and input (its arguments as one JSON object).\n"         + "  To keep at it on its own (bring their new mail in every 15 minutes), put kind run {\"ability\": its name,\n"
@@ -560,4 +587,14 @@ fn layout_rules() -> str uses Alloc
          + "  games, films, places to stay): always this, never a list of bold names; main, one part that matters\n"
          + "  most, first, and the others small beside it (a plan with its costs and what to pack). A line before the first\n"
          + "  part goes above them all, with anything said of the whole; nothing follows the last part. Never for a story, an explanation, steps to follow or one short thing.\n";
+}
+
+// kin once cut the whole prompt from its end, where their words are: the fuller their life in kin, the less it heard
+example "a full life never pushes out what they say" {
+    let x = "word ".repeat(9000);
+    let said = f"{"please ".repeat(200)}find the zebra";
+    let p = step_prompt(Step { outcome: said, screen: x, docs: x, keys: x, known: x, today: "2026-12-16", about: x, apps: x, abilities: x, before: x, cues: x, focus: x, diary: x, pins: x, watched: x, seen: x, mind: x, profiles: x, front: "", paints: "", });
+    check p.ends_with(f"They say: {said}");
+    check p.contains("Documents:\n") and p.contains("In focus") and p.contains("Cues (") and p.contains("About the person:");
+    check p.len <= PROMPT_MAX + ROOM_LEAST;
 }

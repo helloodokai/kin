@@ -264,6 +264,14 @@ const Formations = (() => {
     }
     return spread(x.getImageData(0, 0, FINE, FINE).data, 1.5);
   }
+  // the same, `size` across and centred on (cx, cy), for the whole flock to form as it goes to work beside that app
+  function bigMark(icon, cx, cy, size) {
+    const dots = signalMark(icon);
+    if (!dots.length) return [];
+    const xs = dots.map((p) => p[0]), ys = dots.map((p) => p[1]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+    const k = size / Math.max(r - l, b - t, 1);
+    return dots.map(([x, y]) => [cx + (x - (l + r) / 2) * k, cy + (y - (t + b) / 2) * k]);
+  }
   // an app's own mark the same way, from its icon
   function signalMark(icon) {
     const x = sheet(), n = 60, cell = FINE / n;
@@ -293,5 +301,5 @@ const Formations = (() => {
     });
   }
 
-  return { fit, matrix, mark, face, arrow, ring, pair, signal, signalMark, FACES };
+  return { fit, matrix, mark, face, arrow, ring, pair, signal, signalMark, bigMark, FACES };
 })();

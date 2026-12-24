@@ -16,6 +16,9 @@ and went on when nobody was there.
 - **A look goes by the window's own words** where macOS already lets kin read windows, else by a picture. It runs in the
   background, so kin is never held up. A window just as it was at the last look costs nothing. Watching never brings up
   macOS's question itself: reading starts once they have asked for something that needed it.
+- **What it noticed bears on what they ask**, not only the last few minutes of it: the stretches of the two days that share
+  the request's words go with it. "How is the release looking" is never answered with "which one?". When that window is
+  gone, kin says so, says what it last saw there and when, and offers to open it; another window is never told as that one.
 - **kin knows whether they are there**: how long since the Mac was touched, whether it is locked, whether something is
   playing. It hears no key. While they are away it neither looks nor thinks.
 - **A thought** is what kin makes of what it noticed, put beside the diary, the cues and what it knows of them. It thinks

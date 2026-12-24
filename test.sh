@@ -6,22 +6,27 @@ cd "$(dirname "$0")"
 V="${VOWC:-vowc}"
 echo "check"
 "$V" check main.vow 2>&1 | grep '"severity": "error"' && { echo "check: errors"; exit 1; }
-echo "examples"
-"$V" test main.vow > .test.out 2>&1 || { grep -v '^PASS' .test.out | tail -20; rm -f .test.out; exit 1; }
-tail -1 .test.out; rm -f .test.out
-echo "store"
+# the rest do not lean on each other, so they run side by side; each keeps its words until it is done
+T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
+examples() { "$V" test "$1" > "$T/$2.all" 2>&1 || { grep -v '^PASS' "$T/$2.all" | tail -20; return 1; }; tail -1 "$T/$2.all"; }
 # the keeper: its own program and policy
-"$V" check keeper/keeper.vow 2>&1 | grep '"severity": "error"' && { echo "keeper check: errors"; exit 1; }
-"$V" test keeper/keeper.vow > .test.out 2>&1 || { grep -v '^PASS' .test.out | tail -20; rm -f .test.out; exit 1; }
-tail -1 .test.out; rm -f .test.out
-VOWC="$V" python3 tests/store.py || exit 1
-echo "first opening"
-VOWC="$V" python3 tests/first.py || exit 1
-echo "a model on this Mac"
-VOWC="$V" python3 tests/up.py || exit 1
-echo "what kin shows"
-VOWC="$V" python3 tests/shows.py || exit 1
-VOWC="$V" python3 tests/pages.py || exit 1
+keeper() { "$V" check keeper/keeper.vow 2>&1 | grep '"severity": "error"' && { echo "keeper check: errors"; return 1; }; examples keeper/keeper.vow keeper; }
+part() { name="$1"; shift; ( "$@" > "$T/$name.said" 2>&1; echo $? > "$T/$name.came" ) & }
+export VOWC="$V"
+part examples examples main.vow main
+part keeper keeper
+part store python3 tests/store.py
+part first python3 tests/first.py
+part up python3 tests/up.py
+part shows sh -c "python3 tests/shows.py && python3 tests/pages.py"
+wait
+bad=0
+for name in examples keeper store first up shows; do
+  echo "$name"; cat "$T/$name.said"
+  [ "$(cat "$T/$name.came")" = 0 ] || { echo "$name: failed"; bad=1; }
+done
+[ $bad = 0 ] || exit 1
 echo "cases"
 VOWC="$V" python3 tests/run.py || exit 1
 echo "all passed"

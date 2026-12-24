@@ -46,10 +46,15 @@ def copy_store(store, to):
     one.close(); two.close()
 
 
+# a kin under test never opens, reads or controls the apps on this Mac: macOS itself refuses it, whatever the model asks
+BOXED = ["sandbox-exec", "-p", '(version 1)(allow default)(deny lsopen)(deny appleevent-send)(deny mach-lookup'
+         ' (global-name "com.apple.tccd") (global-name "com.apple.tccd.system") (global-name-regex #"^com\\.apple\\.axserver"))']
+
+
 class Doors:
     """A fresh copy of kin (its own empty store) with its doors served over MCP."""
 
-    def __init__(self, env=None, store=None, grow=False):
+    def __init__(self, env=None, store=None, grow=False, mac=False):
         self.dir = Path(tempfile.mkdtemp(prefix="kin-"))
         self.grower = None
         self.answered = None    # told when an answer is done, for a stand-in model that settles only then
@@ -70,7 +75,8 @@ class Doors:
         # kin under test never watches: a look would see this Mac's real screen
         e = dict(os.environ, **(env or {}), **kin_model(), KIN_WATCH="off")
         e = {k: v for k, v in e.items() if v is not None}     # a None in env takes that variable away
-        self.proc = subprocess.Popen([os.environ.get("VOWC", "vowc"), "run", "main.vow", "--mcp"], cwd=self.dir, env=e,
+        # mac: a journey that is meant to work in this Mac's real apps
+        self.proc = subprocess.Popen([*([] if mac else BOXED), os.environ.get("VOWC", "vowc"), "run", "main.vow", "--mcp"], cwd=self.dir, env=e,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(self.dir / "stderr.txt", "w"),
                                      text=True, bufsize=1, start_new_session=True)
         self.lock, self.next = threading.Lock(), 0

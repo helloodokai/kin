@@ -1,6 +1,7 @@
 // Observations (ADR 0045): what kin noticed them doing on their Mac, a line each, kept two days and then gone. Lines
 // that serve one purpose make a stretch, which the look itself names, so many lines read as a few things done.
 import "store";
+import "turn";
 
 // how long a line is kept, how long a stretch can pause and still be the same one, and how long "still doing it" can
 // go unseen and still be true (minutes)
@@ -9,6 +10,10 @@ const STRETCH_PAUSE: i64 = 180;
 const STILL_PAUSE: i64 = 10;
 // how many of the latest stretches a look chooses among
 const STRETCHES_NEAR: i64 = 14;
+// and how many a request to forget one sees
+const MEANT_TOLD: i64 = 12;
+const LATEST_TOLD: i64 = 4;       // the latest stretches told whatever was said
+const BEARING_TOLD: i64 = 5;
 
 // when a line begins, and how long it was still so, in SQL
 fn line_at() -> str { return "json_extract(body, '$.at')"; }
@@ -43,6 +48,35 @@ pub fn stretches(d: i64) -> str uses Db(read), Alloc {
         + f"g AS (SELECT *, CASE WHEN (julianday(since) - julianday(lag(til) OVER (PARTITION BY lower(name) ORDER BY since, id))) * 1440 < {STRETCH_PAUSE} THEN 0 ELSE 1 END AS fresh FROM l), "
         + "s AS (SELECT *, sum(fresh) OVER (PARTITION BY lower(name) ORDER BY since, id) AS run FROM g ORDER BY since DESC, id DESC) "
         + "SELECT name, min(since) AS since, max(til) AS til, group_concat(DISTINCT app) AS apps, json_group_array(json_object('id', id, 'at', since, 'app', app, 'doing', doing)) AS lines FROM s GROUP BY lower(name), run ORDER BY max(til) DESC, max(id) DESC", list(str));
+}
+
+// what they may mean by a request to forget something kin noticed, a line each with its id: the stretches that share the
+// most words with it, and the latest few, which "that" points back to. Never all of them: two full days of someone's
+// screen drown the request itself
+pub fn stretches_meant(d: i64, said: str) -> str uses Db(read), Alloc { return stretches_like(d, said, 1, LATEST_TOLD, MEANT_TOLD); }
+
+// what kin noticed that bears on what they ask, however long ago in its two days: "how is the release looking" is about
+// the release they have had open all morning. Nothing when no stretch shares enough of their words
+pub fn stretches_bearing(d: i64, said: str) -> str uses Db(read), Alloc {
+    let n = words_of(said).len;
+    return if n == 0 { "" } else { stretches_like(d, said, if n < 3 { 1 } else { 2 }, 0, BEARING_TOLD) };
+}
+
+// a line for each stretch sharing at least so many words with this, the most first and then the latest; and the latest few
+// whatever they share. Each is told by the line of its own that is nearest
+fn stretches_like(d: i64, said: str, least: i64, latest: i64, most: i64) -> str uses Db(read), Alloc {
+    let words = join(words_of(said), "\",\"");
+    let near = "(SELECT count(DISTINCT w.value) FROM json_each(?) w WHERE instr(' ' || lower(name || ' ' || app || ' ' || doing), ' ' || w.value) > 0)";
+    let rows = db_query(d, f"WITH l AS (SELECT id, {line_at()} AS since, json_extract(body, '$.app') AS app, json_extract(body, '$.doing') AS doing, coalesce(nullif(json_extract(body, '$.stretch'), ''), 'In ' || json_extract(body, '$.app')) AS name FROM docs WHERE kind = 'noticed'), "
+        + f"n AS (SELECT *, {near} AS near FROM l), "
+        + "s AS (SELECT id, since, app, doing, name, near, max(near * 1000000000000 + id) AS best FROM n GROUP BY lower(name)), "
+        + "r AS (SELECT *, row_number() OVER (ORDER BY since DESC, id DESC) AS nth FROM s) "
+        + f"SELECT id, since, app, name, doing FROM r WHERE near >= {least} OR nth <= {latest} ORDER BY near DESC, since DESC, id DESC LIMIT {most}", list_of([if words == "" { "[]" } else { f"[\"{words}\"]" }]));
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        out.push(f"#{json_i64(rows, f"{i}.id", 0)} {json_str(rows, f"{i}.since", "")} {json_str(rows, f"{i}.app", "")}: {json_str(rows, f"{i}.name", "")}, {clip(json_str(rows, f"{i}.doing", ""), 160)}");
+    }
+    return join(out, "\n");
 }
 
 // forget these lines (a JSON list of ids) whole, no earlier copy kept; gives what they were, for put_back
@@ -105,6 +139,10 @@ example "lines become stretches" {
     check json_str(json_str(got, "1.lines", "[]"), "0.doing", "") == "looking up the way";    // latest first
     check json_len(json_str(got, "1.lines", "[]"), "") == 2;
     check stretches_near(d, "2026-12-21 09:12:00").starts_with("- Budgeting the kitchen (in Numbers, last at 09:10)");
+    let meant = stretches_meant(d, "forget that you saw me looking up the way");
+    check meant.starts_with("#") and meant.contains("looking up the way") and meant.split("\n")[0].contains("looking up the way");
+    check stretches_bearing(d, "how is the way looking up there?").contains("looking up the way");
+    check stretches_bearing(d, "what's the capital of Peru?") == "" and stretches_bearing(d, "hi") == "";
     check stretches_near(d, "2026-12-21 13:00:00") == "none yet: name the first";
     observe(d, "2026-12-21 15:00:00", "Mail", "writing to Ruth", "Planning Saturday with Ruth");
     check json_len(stretches(d), "") == 3;    // hours later, it is another stretch

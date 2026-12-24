@@ -7,6 +7,7 @@ import "prompt";
 import "action";
 import "talk";
 import "turn";
+import "sums";
 
 // A job's number is kin's own, and never comes round again. Vow gives a stream its slot (free for the next one the
 // moment it ends) and a request a count of its own, so the same number can be both, or a stream's twice in a second:
@@ -273,9 +274,11 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
 // said the same); a reply that is broken JSON, or never came, is asked for again whole, in the shape
 pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = take_job(d, id);
-    let text = json_str(j, "text", "");
+    // its sums are worked out before anything else reads it (ADR 0065)
+    let raw = json_str(j, "text", "");
+    let text = worked_out(raw);
     let a = action_of(text);
-    if a != "" { return a; }
+    if a != "" { return if raw == text { a } else { set_field(a, "summed", "true") }; }
     // an action written as lines (action: put, kind: list...), as the shape is written, is that action
     let lined = action_of(line_action(named_lines(text)));
     if lined != "" { return lined; }

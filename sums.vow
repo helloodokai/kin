@@ -1,0 +1,158 @@
+// Sums (ADR 0065): a figure kin works out is written as the sum itself, {= 250 * 12 =}, in its words or in a table's or
+// chart's figures, and worked out here, exactly, before anyone sees it. No model does arithmetic in its head.
+
+struct Reading { text: str, at: i64, ok: bool }
+
+// everything written as a sum in a reply (an action's JSON), worked out; one that cannot be is left as it was written
+pub fn worked_out(reply: str) -> str uses Alloc
+  example worked_out("{\"text\": \"About £{= 1000 * 1.5 : 0 =} in all.\"}") == "{\"text\": \"About £1,500 in all.\"}"
+  example worked_out("{\"values\": [{= 1000 * 1.5 =}, 2]}") == "{\"values\": [1500, 2]}"
+  example worked_out("{\"text\": \"{= 1 / 0 =}\"}") == "{\"text\": \"{= 1 / 0 =}\"}"
+  example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
+  example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
+{
+    let parts = reply.split("{=");
+    var out = list(str);
+    var quoted = not reply.trim().starts_with("{");
+    for i in 0..parts.len {
+        let part = parts[i];
+        let upto = if i == 0 { -1 } else { part.find("=}") };
+        if i > 0 and upto < 0 { out.push("{="); }
+        if upto >= 0 {
+            let sum = part[0..upto];
+            let figure = sum_figure(sum, quoted);
+            out.push(if figure == "" { f"{{={sum}=}}" } else { figure });
+        }
+        let rest = if upto >= 0 { part[upto + 2..part.len] } else { part };
+        out.push(rest);
+        quoted = in_words(rest, quoted);
+    }
+    return join(out, "");
+}
+
+// whether, after these characters of JSON, what comes next is inside a text
+fn in_words(json: str, before: bool) -> bool
+  example in_words("{\"text\": \"£", false)
+  example not in_words("{\"values\": [", false)
+  example in_words("say \\\"hi\\\" ", true)
+{
+    var is = before;
+    var i = 0;
+    while i < json.len {
+        let c = json[i..i + 1];
+        if c == "\\" { i += 1; }
+        else if c == "\"" { is = not is; }
+        i += 1;
+    }
+    return is;
+}
+
+// the first sum left that could not be worked out, or ""
+pub fn unworked(words: str) -> str uses Alloc
+  example unworked("It is {= 1 / 0 =}") == "1 / 0"
+  example unworked("It is 4") == ""
+{
+    let at = words.find("{=");
+    if at < 0 { return ""; }
+    let rest = words[at + 2..words.len];
+    let upto = rest.find("=}");
+    return (if upto < 0 { rest } else { rest[0..upto] }).trim();
+}
+
+// one sum's figure ("" when it is not one): "12 / 5 : 1" to one decimal place; without a place, to the penny with no
+// noughts at its end. In words, thousands are marked
+fn sum_figure(sum: str, in_text: bool) -> str uses Alloc
+  example sum_figure("12 / 5", true) == "2.4"
+  example sum_figure("12 / 5 : 2", true) == "2.40"
+  example sum_figure("36,000 + 9,200", true) == "45,200"
+  example sum_figure("20% * 80", true) == "16"
+  example sum_figure("2 ^ 3 ^ 2", true) == "512"
+  example sum_figure("-(3 - 5) × 2", true) == "4"
+  example sum_figure("sqrt(2) : 3", true) == "1.414"
+  example sum_figure("-0.001", true) == "0"
+  example sum_figure("-1234.5", true) == "-1,234.5"
+  example sum_figure("1234.5", false) == "1234.5"
+  example sum_figure("two + 2", true) == ""
+  example sum_figure("2 +", true) == ""
+{
+    let cut = sum.split(":");
+    let places = if cut.len > 1 and is_i64(cut[1].trim()) { parse_i64(cut[1].trim(), 2) } else { -1 };
+    if cut.len > 2 or places > 9 or cut[0].trim() == "" { return ""; }
+    let plain = cut[0].replace(",", "").replace("×", "*").replace("÷", "/").replace("−", "-").replace("**", "^").replace(" ", "");
+    var r = Reading { text: plain, at: 0, ok: true };
+    let v = added(r);
+    if not r.ok or r.at != plain.len or v != v or v > 1000000000000000.0 or v < -1000000000000000.0 { return ""; }
+    return figure_words(v, places, in_text);
+}
+
+fn figure_words(v: f64, places: i64, in_text: bool) -> str uses Alloc {
+    let p = if places < 0 { 2 } else { places };
+    var scale = 1;
+    for n in 0..p { scale = scale * 10; }
+    let size = if v < 0.0 { 0.0 - v } else { v };
+    if size * (scale as f64) > 1000000000000000000.0 { return ""; }
+    let all = (size * (scale as f64) + 0.5) as i64;
+    let whole = f"{all / scale}";
+    var part = if p == 0 { "" } else { f"{all % scale}" };
+    while part.len < p { part = f"0{part}"; }
+    if places < 0 { while part.ends_with("0") { part = part[0..part.len - 1]; } }
+    var head = "";
+    for i in 0..whole.len {
+        if in_text and i > 0 and (whole.len - i) % 3 == 0 { head = f"{head},"; }
+        head = f"{head}{whole[i..i + 1]}";
+    }
+    return f"{if v < 0.0 and all > 0 { "-" } else { "" }}{head}{if part == "" { "" } else { f".{part}" }}";
+}
+
+// the sum read from left to right: what is added, of what is multiplied, of what is raised, of what is one figure
+fn added(mut r: Reading) -> f64 uses Alloc {
+    var v = times(r);
+    while r.ok and (sign_at(r) == "+" or sign_at(r) == "-") {
+        let sign = sign_at(r);
+        r.at += 1;
+        let more = times(r);
+        v = if sign == "+" { v + more } else { v - more };
+    }
+    return v;
+}
+
+fn times(mut r: Reading) -> f64 uses Alloc {
+    var v = raised(r);
+    while r.ok and (sign_at(r) == "*" or sign_at(r) == "/") {
+        let sign = sign_at(r);
+        r.at += 1;
+        let by = raised(r);
+        if sign == "/" and by == 0.0 { r.ok = false; return 0.0; }
+        v = if sign == "*" { v * by } else { v / by };
+    }
+    return v;
+}
+
+fn raised(mut r: Reading) -> f64 uses Alloc {
+    if sign_at(r) == "-" { r.at += 1; return 0.0 - raised(r); }
+    var v = figure(r);
+    while sign_at(r) == "%" { r.at += 1; v = v / 100.0; }
+    if sign_at(r) != "^" { return v; }
+    r.at += 1;
+    return pow_f64(v, raised(r));
+}
+
+fn figure(mut r: Reading) -> f64 uses Alloc {
+    let root = r.text[r.at..r.text.len].starts_with("sqrt(");
+    if root { r.at += 4; }
+    if sign_at(r) == "(" {
+        r.at += 1;
+        let v = added(r);
+        if sign_at(r) != ")" { r.ok = false; return 0.0; }
+        r.at += 1;
+        if root and v < 0.0 { r.ok = false; return 0.0; }
+        return if root { pow_f64(v, 0.5) } else { v };
+    }
+    let from = r.at;
+    while sign_at(r) != "" and "0123456789.".contains(sign_at(r)) { r.at += 1; }
+    let digits = r.text[from..r.at];
+    if digits == "" or digits == "." or digits.split(".").len > 2 { r.ok = false; return 0.0; }
+    return parse_f64(digits, 0.0);
+}
+
+fn sign_at(r: Reading) -> str { return if r.at >= r.text.len { "" } else { r.text[r.at..r.at + 1] }; }

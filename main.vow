@@ -16,6 +16,7 @@ import "model";
 import "lines";
 import "signin";
 import "jobs";
+import "sums";
 import "film";
 import "things";
 import "time";
@@ -832,9 +833,17 @@ fn own_tab(d: i64, app: str) -> bool uses Db(read), Screen, Alloc {
 }
 
 // kin's own tab as it leaves it, so it knows it again
-fn left_tab(d: i64, app: str) uses Db, Screen, Alloc {
+fn left_tab(d: i64, app: str) uses Db, Screen, Clock, Alloc {
     let old = json_i64(latest_doc(d, "tab"), "id", 0);
-    put_doc(d, "tab", set_field(tab_now(app), "app", json_quote(app)));
+    // a page still arriving has the address it came from: once it holds still, that is the tab
+    var now = tab_now(app);
+    for n in 0..5 {
+        sleep_ms(300);
+        let next_look = tab_now(app);
+        if next_look == now { break; }
+        now = next_look;
+    }
+    put_doc(d, "tab", set_field(now, "app", json_quote(app)));
     if old > 0 { drop_doc(d, old); }
 }
 
@@ -965,10 +974,31 @@ pub fn went_to(read: str, url: str) -> bool uses Alloc
   example went_to("www.netflix.com/search?q=documentary\nDocumentaries", "https://www.netflix.com/search?q=documentary")
   example not went_to("firecrawl.dev/app\nDashboard", "https://www.bbc.co.uk/news")
   example not went_to("", "https://www.bbc.co.uk/news")
+  example went_to("{\"address\": \"example.co.uk/places\"}", "https://www.example.com/places")
+  example not went_to("netflix.com/browse", "https://x.com/home")
 {
     let host = url_host(url).to_lower();
     let bare = if host.starts_with("www.") { host[4..host.len] } else { host };
-    return bare != "" and read.to_lower().contains(bare);
+    let seen = read.to_lower();
+    // a site often sends you on to its own address for your country
+    let site = site_name(host);
+    return names_site(seen, bare) or (site != "" and names_site(seen, f"{site}."));
+}
+
+// whether a site is named in what was read, and not only as the end of another's name (x.com in netflix.com)
+fn names_site(read: str, site: str) -> bool uses Alloc
+  example names_site("www.x.com/home", "x.com")
+  example names_site("netflix.com, then x.com", "x.com")
+  example not names_site("netflix.com", "x.com")
+  example not names_site("anything", "")
+{
+    if site == "" { return false; }
+    let around = read.split(site);
+    for i in 0..around.len - 1 {
+        let before = around[i];
+        if (before == "" and i == 0) or (before != "" and "./\" \n(".contains(before[before.len - 1..before.len])) { return true; }
+    }
+    return false;
 }
 
 // ---- work with (ADR 0054): kin and one app side by side ----
@@ -3080,6 +3110,17 @@ const LEFT_BAR: f64 = 0.8;
 // the probability that a part of what they asked is still not done by the record of what kin did: a reply that says
 // it is done is no proof, one that says plainly it could not be done is. Its record is short on purpose: more of it,
 // and the model takes kin's word
+// kin's words are written before its sums are worked out (ADR 0065), so a verdict in them can be wrong once they are
+fn belies_sums(reply: str) -> f64 uses Model, Alloc
+  example belies_sums("Two 18-inch pizzas win, and comfortably: their area is about 509 square inches against 531 for the 26-inch.") > 0.5
+  example belies_sums("The 26-inch wins: 531 square inches against 509 for the two 18s, about 4% more.") < 0.5
+  example belies_sums("That's £46,109 after 12 years, of which £36,000 is your own money and £10,109 is interest.") < 0.5
+  example belies_sums("It crosses 100,000 in two years: by then you will have 96,987.") > 0.5
+  example belies_sums("With a 12.5% tip the total is £210.83. Split between 7 that's £30.12 each.") < 0.5
+{
+    return decide("Does this say something that its own figures show to be false (the smaller called bigger, the wrong one winning, a rise that is a fall, a mark reached that is not reached)?", reply);
+}
+
 fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
   example left_undone("Remind me to ring the bank at 10 tomorrow, and keep a note called Wifi saying hello", "keeps: event {\"title\": \"Ring the bank\", \"at\": \"2026-12-22T10:00\", \"remind\": 0}\nstored #4 event", "Set for 10 tomorrow, and I'll keep the note next.") > 0.8
   example left_undone("Remind me to ring the bank tomorrow at 10am, and keep a note called Wifi saying the password is on the fridge", "keeps: event {\"title\": \"Ring the bank\", \"at\": \"2026-12-18T10:00\", \"remind\": 0}\nstored #6 event", "Done. I'll remind you to ring the bank tomorrow at 10, and I've kept a note called Wifi with the password on the fridge.") > 0.8
@@ -6108,6 +6149,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         else if act == "press" and t.misses < 2 and missed_here(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "that is not there to press, and nothing has changed since you tried: choose a name from the parts listed, scroll, or go there another way" }
         else if (act == "say" or act == "show" or act == "ask" or act == "put") and t.misses < 2 and off_day != "" { f"{off_day}: say it with the right day" }
         else if act == "say" and t.misses < 2 and made_up != "" { picture_problem(made_up, t.read) }
+        else if act == "say" and t.misses < 2 and json_str(a, "fetch", json_str(a, "url", "")).starts_with("http") { "a step is one action: you spoke and fetched at once, and only the words would be done. Take the fetch now (action fetch, its url), and speak once you have what it brings" }
+        else if (act == "say" or act == "show") and t.misses < 2 and unworked(json_str(a, "text", "")) != "" { f"the sum {unworked(json_str(a, "text", ""))} could not be worked out: use only figures, + - * / ^ % sqrt and brackets" }
+        else if (act == "say" or act == "show" or act == "put") and t.misses < 2 and json_bool(a, "summed", false) and belies_sums(json_str(a, "text", "")) >= 0.5 { f"your sums are worked out now, and your words do not fit them: \"{clip(json_str(a, "text", ""), 700)}\". Say it again so the verdict follows from those figures" }
         else if (act == "say" or act == "show") and says_action(json_str(a, "text", "")) { "you wrote an action out as words for them to read: take it as the action itself (its JSON, the action you meant), and say in plain words only what they should read" }
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else if missing != "" { missing }

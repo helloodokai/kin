@@ -31,10 +31,15 @@ pub fn same_tab(left: str, now: str) -> bool uses Alloc
   example same_tab("{\"address\": \"bbc.co.uk\", \"title\": \"Home\"}", "{\"address\": \"bbc.co.uk\", \"title\": \"Home\"}")
   example not same_tab("{\"address\": \"bbc.co.uk\", \"title\": \"Home\"}", "{\"address\": \"bbc.co.uk\", \"title\": \"Sport\"}")
   example not same_tab("", "{\"address\": \"\", \"title\": \"New Tab\"}")
+  example same_tab("{\"address\": \"a.example/x\", \"title\": \"X\"}", "{\"address\": \"a.example/x#sort=near\", \"title\": \"X\"}")
+  example not same_tab("{\"address\": \"mail.example/#inbox/1\", \"title\": \"Lunch\"}", "{\"address\": \"mail.example/#inbox\", \"title\": \"Inbox\"}")
 {
     let a = json_str(left, "address", "");
-    if a == "" or a != json_str(now, "address", "") { return false; }
-    return a.contains("/") or json_str(left, "title", "") == json_str(now, "title", "");
+    let b = json_str(now, "address", "");
+    let titled = json_str(left, "title", "") == json_str(now, "title", "");
+    // a page changes what follows its # by itself, so there its title has to be the same as well
+    if a == "" or a.split("#")[0] != b.split("#")[0] { return false; }
+    return titled or (a == b and a.contains("/"));
 }
 
 // whether the tab kin has in hand is still the one in front, while its page may be settling: its address or its title is
@@ -155,6 +160,19 @@ pub fn tabs_in(found: str) -> i64 uses Alloc
     var n = 0;
     for i in 0..json_len(found, "") { if json_str(found, f"{i}.role", "").to_lower() == "tab" { n = n + 1; } }
     return n;
+}
+
+// a site's own name, whatever country its address is for
+pub fn site_name(host: str) -> str uses Alloc
+  example site_name("www.example.com") == "example"
+  example site_name("example.co.uk") == "example"
+  example site_name("app.example.com.au") == "example"
+  example site_name("localhost") == ""
+{
+    let parts = host.split(".");
+    if parts.len < 2 { return ""; }
+    let paired = parts.len > 2 and parts[parts.len - 1].len == 2 and " co com org net ac gov ".contains(f" {parts[parts.len - 2]} ");
+    return parts[parts.len - (if paired { 3 } else { 2 })];
 }
 
 // whether an address is the page a tab is on, however each is written

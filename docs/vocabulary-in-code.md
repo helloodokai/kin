@@ -224,7 +224,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **the whole screen** | an app or thing given the full window for as long as the work needs it, then given back | | full screen mode, fullscreen app |
 | **surface** | the app that has kin's attention taking over the whole screen, edge to edge: the room itself eases into the app's shade, and back as the screen narrows. Never a window, frame or box | `--surface`, `body.surface` | window, panel, card, frame |
 | **parts** | what the page knows how to draw, in kin's look: words, list, table, chart, form, picture, film, map, 3D object, timeline, editor, pin. The model picks and fills them; it never writes HTML. A chart is lines or bars whose values are read out where you point (ui/chart.js) | | components, widgets, elements |
-| **spot** | where a pin or part has learned to sit for this person; kept, so adapting never shuffles | | position, slot |
+| **spot** | where a pin, cue or part sits for this person; kept, so adapting never shuffles. Any cue or pin is dragged up or down into its spot, open or not; pins held open are arranged apart, above the rest (`place`), and one put back returns to its spot. A new one goes last | `spot` in a cue's and a pin's body, `cues_arranged()`, `pins_arranged()` in main.vow, `arranges()` in ui/kin.js | position, slot |
 | **map** | places from the store drawn on plain muted tiles kept through a door; a still until looked at | | |
 | **3D object** | a glTF or USDZ file kept in the store, drawn softly lit in kin's greys; turns when looked at | | model, mesh |
 | **the edge** | the left side of the window, the screen's fourth place, where the cues sit: quiet until touched or used | `#cues`, `keepCues()` | sidebar, tray, dock |

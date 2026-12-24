@@ -983,11 +983,13 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 @keyframes pin-settle { 0% { transform: none; } 30% { transform: scale(.88); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { #pins .pin.lifting .face, #pins .pin.settling .face { animation: none; } }
 #pins .pin.held + .pin:not(.held) { margin-top: 14px; }
-/* arranged by hand: a held pin shows it can be taken hold of, and while carried it comes fully forward, its icon a
-   touch larger, so it reads as lifted without a shadow */
-#pins .pin.held.on { cursor: grab; -webkit-user-select: none; user-select: none; }
-#pins .pin.held.lifted { cursor: grabbing; opacity: 1; z-index: 1; }
-#pins .pin.held.lifted .face { transform: scale(1.12); transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
+/* arranged by hand: while carried, a cue or pin comes fully forward, its icon a touch larger, so it reads as lifted
+   without a shadow */
+#pins .pin.held.on { cursor: grab; }
+#pins .pin.on, #cues .at.on { -webkit-user-select: none; user-select: none; }
+#pins .pin.lifted, #cues .at.lifted { cursor: grabbing; opacity: 1; z-index: 1; }
+#cues .at.on.lifted .words { opacity: 0; pointer-events: none; }
+#pins .pin.lifted .face, #cues .at.lifted .face { transform: scale(1.12); transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
 #pins .k { font-size: 12px; letter-spacing: .02em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #pins .v { font-size: 18px; font-weight: 300; line-height: 1.25; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #pins .pin.told .v { font-size: 15px; font-weight: 400; line-height: 1.35; white-space: normal; text-wrap: balance;

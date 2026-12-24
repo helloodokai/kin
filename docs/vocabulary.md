@@ -114,7 +114,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **peek** | the few words a pin shows under the pointer |
 | **bring to mind** | clicking a cue or pin so it opens beside itself |
 | **drop** | anything you drag or paste onto kin |
-| **spot** | where a pin or part has learned to sit |
+| **spot** | where a pin, cue or part sits: where you dragged it, or where it has learned to |
 
 ## Talking
 

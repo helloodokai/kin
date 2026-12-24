@@ -261,7 +261,9 @@ async function present(blocks, asked = "", pictures = []) {
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const drawn = blocks.find((b) => b.formation);
   drewSubject = !!drawn;
-  if (drawn) showHeld(drawn.formation, drawn.held);
+  // with hardly any words to it, it is the answer, and takes the middle before they form
+  const alone = drawn && drawn.held && !nodes.some((n) => n.textContent.length > ITS_WORDS);
+  if (alone) showHeld(drawn);
   // the answer arrives as a voice: the cloud streams into a line, then gives way to the words
   if (nodes.length && !live) { kin.set("speaking"); await wait(600); }
   thinking.classList.remove("on");
@@ -288,7 +290,7 @@ async function present(blocks, asked = "", pictures = []) {
   if (asking) outOfMind();   // nothing lies over a question
   document.querySelector("main").scrollTop = 0;
   if (!asking) composing.focus({ preventScroll: true });
-  aside();
+  if (drawn && !alone) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
   if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
   keepGist();
   keepCues(true);
@@ -2423,19 +2425,47 @@ async function home(id) {
 // kin moves the way the work does: out on the web it reaches, reading a light passes through it, writing,
 // making, learning or using what it learned it settles into a lattice, and anything else (deciding, trying
 // another way) it folds and reshapes as it thinks
-// what the answer drew: formed in the middle while the words step back. One they asked to see is large and held until
-// they move on; one kin offered itself is smaller and lets go after a few seconds, or sooner if they move on. The
-// answer carries on meanwhile, so nothing waits on it
-const OFFERED = 4200;
-async function showHeld(svg, asked) {
-  const room = Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.6, asked ? 520 : 300));
+// what the answer drew: formed beside its words, in the largest open place there is, so both are there at once. Words this
+// few leave it the middle and step back. One they asked to see is held until they move on; one kin offered itself lets go
+// after a few seconds, or sooner if they move on, and is left out when there is no open place for it. The answer carries on
+// meanwhile, so nothing waits on it
+const OFFERED = 7000, ITS_WORDS = 90;
+async function showHeld({ formation: svg, held: asked }, place = null) {
+  if (!place && !asked) return aside();
+  const across = place ? Math.min(place.room, asked ? 520 : 320) : Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.6, 520));
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
-  stage.classList.add("behind");
-  kin.form(await Formations.matrix(svg, innerWidth / 2, innerHeight / 2, room, 46));
+  stage.classList.toggle("behind", !place);
+  kin.form(await Formations.matrix(svg, place ? place.x : innerWidth / 2, place ? place.y : innerHeight / 2, across, 46));
   await (asked ? lookedOver() : Promise.race([lookedOver(), wait(OFFERED)]));
   kin.form(null);
   stage.classList.remove("behind");
   aside();
+}
+// the words come to rest, or have had long enough to: a place beside them is only known then
+async function stillWords() {
+  let was = "", same = 0;
+  for (let i = 0; i < 12 && same < 3; i++) {
+    const { top, height } = stage.getBoundingClientRect(), now = `${Math.round(top)} ${Math.round(height)}`;
+    same = now === was ? same + 1 : 0;
+    was = now;
+    await wait(100);
+  }
+}
+// the largest open square beside, over or under the words, clear of the thread, the cues, the pins and the composer:
+// its middle and how wide it is, or null when none would show a picture well
+const OPEN_ENOUGH = 180;
+function openPlace() {
+  const seen = (all) => [...document.querySelectorAll(all)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+  const words = seen("#stage > *"), m = 36;
+  if (!words.length) return null;
+  const left = Math.min(...words.map((r) => r.left)), right = Math.max(...words.map((r) => r.right));
+  const top = Math.min(...words.map((r) => r.top)), foot = Math.max(...words.map((r) => r.bottom));
+  const from = Math.max(m, ...seen("#cues .at, #gist").map((r) => r.right + m)), to = Math.min(innerWidth - m, ...seen("#pins .pin").map((r) => r.left - m));
+  const floor = Math.min(innerHeight - 90, ...seen("#composer").map((r) => r.top - m)), ceiling = 70;
+  const open = [[right + m, to, ceiling, floor], [from, left - m, ceiling, floor], [left, right, ceiling, top - m], [left, right, foot + m, floor]];
+  const [best] = open.map(([a, b, c, d]) => ({ x: (a + b) / 2, y: Math.min(Math.max((top + foot) / 2, (c + Math.min(b - a, d - c) / 2)), d - Math.min(b - a, d - c) / 2), room: Math.min(b - a, d - c) }))
+    .sort((a, b) => b.room - a.room);
+  return best.room >= OPEN_ENOUGH ? best : null;
 }
 // a formation they asked to see stays until they move on: a key, a click or a touch, after it has had a few seconds
 // to form and be seen, and never longer than LOOKED_MAX

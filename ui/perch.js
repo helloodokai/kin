@@ -36,7 +36,7 @@ function flocks(on) {
     lookingShows(!pictured);
   } else if (!on && looking) {
     looking.stop(); busy.stop(); looking = busy = null;
-    for (const c of [$("looking"), $("busy")]) { c.classList.remove("on"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
+    for (const c of [$("looking"), $("busy")]) c.classList.remove("on");
   }
 }
 function lookingShows(on) { $("looking").classList.toggle("on", on); if (looking && on) looking.to(...middleOf($("shot"))); }

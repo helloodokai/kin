@@ -452,5 +452,6 @@ const Settings = (() => {
     lack: (need) => needs[need] && needs[need].text ? needs[need] : null,
     update,
     get model() { return now && now.model; },
+    providers: PROVIDERS,
   };
 })();

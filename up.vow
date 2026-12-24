@@ -85,18 +85,6 @@ pub fn up_no(plan: str) -> str uses Alloc
     return if json_bool(plan, "enough_disk", false) { "" } else { f"It takes {gigabytes(size)}, more than this Mac has free." };
 }
 
-// kin offering to think on this Mac: what it would get and how big it is, before anything comes; or a key instead
-pub fn up_ask(said: str, plan: str) -> str uses Alloc
-  example json_str(up_ask("Hello.", "{\"choice\": {\"name\": \"Gemma 4 26B (4-bit)\", \"download_bytes\": 16081000000}}"), "submit", "") == "Get it, 16.1 GB"
-  example json_str(up_ask("Hello.", "{\"choice\": {\"name\": \"Gemma 4 26B (4-bit)\", \"download_bytes\": 16081000000}}"), "title", "").contains("Gemma 4 26B,")
-  example json_str(up_ask("Hello.", "{}"), "begin", "") == "here"
-{
-    let name = up_name(json_str(plan, "choice.name", ""));
-    let size = gigabytes(json_i64(plan, "choice.download_bytes", 0));
-    let title = f"{said} To think, I need a model. The best one this Mac can run is {name}, and it's free: what you tell me stays here. Or add a key for OpenAI, Anthropic, Google or Ollama in Settings.".trim();
-    return f"{{\"type\": \"ask\", \"begin\": \"here\", \"title\": {json_quote(title)}, \"submit\": {json_quote(f"Get it, {size}")}, \"later\": \"Open Settings\"}}";
-}
-
 // how far it has got, in a few words for the thread
 pub fn up_going(status: str) -> str uses Alloc
   example up_going("{\"state\": \"downloading\", \"step\": \"\", \"done_bytes\": 3200000000, \"total_bytes\": 16081000000}") == "Getting my model, 3.2 of 16.1 GB"

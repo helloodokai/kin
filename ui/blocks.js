@@ -686,7 +686,7 @@ const Blocks = (() => {
     // a way out: the question goes away and the line is back (Esc does the same)
     const later = el("button", "later", b.later || "Not now");
     later.type = "button";
-    later.addEventListener("click", () => b.onLater ? b.onLater() : document.dispatchEvent(new Event("kin:later")));
+    later.addEventListener("click", () => document.dispatchEvent(new Event("kin:later")));
     const foot = el("div", "foot");
     foot.append(go, later);
     form.append(foot);

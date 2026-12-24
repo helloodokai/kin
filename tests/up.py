@@ -86,9 +86,8 @@ def wait_for(what, limit=5):
 # nothing here yet
 d, turn = fresh({"state": "not_installed"})
 b = turn(event="opened")
-check("kin offers the model this Mac can run, and says how big it is", b[0].get("begin") == "here" and "Gemma 4 26B" in b[0]["title"] and b[0]["submit"] == "Get it, 16.1 GB", b)
+check("kin offers the model this Mac can run, and says how big it is", b[0].get("first") and b[0]["mac"] == "Gemma 4 26B" and b[0]["size"] == "16.1 GB", b)
 check("nothing is got before a yes", did() == "", did())
-check("or says a key can go in the settings", b[0]["later"] == "Open Settings" and "in Settings" in b[0]["title"], b)
 says("then", {"state": "downloading", "done_bytes": 3_200_000_000, "total_bytes": 16_081_000_000})
 check("their yes gets it", d.call("get_here") == "true" and wait_for(lambda: "install --yes" in did()), did())
 check("and kin says how it goes", json.loads(d.call("here"))["going"] == "Getting my model, 3.2 of 16.1 GB", d.call("here"))

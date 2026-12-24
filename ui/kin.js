@@ -1552,7 +1552,7 @@ for (const when of ["settings", "needs"]) addEventListener(when, () => {
   if (settingsOpen()) return;
   const met = [...stage.querySelectorAll("[data-need]:not([data-had])")].filter((e) => !Settings.lack(e.dataset.need));
   for (const e of met) e.dataset.had = "";
-  if (met.some((e) => e.dataset.need === "assistant")) { instead([{ type: "say", text: `Thank you. I'm thinking with ${Settings.model} now. What can I do for you?` }]).then(() => suggest()); return; }
+  if (met.some((e) => e.dataset.need === "assistant")) { First.met(); return; }
   for (const e of met) { if (e.classList.contains("also")) e.remove(); else clearAnswer(); }
 });
 
@@ -1575,8 +1575,8 @@ addEventListener("kin:newer", (ev) => {
 async function draw(b) {
   grave(b.type === "ask" && !!b.grave);
   // keeping an ability kin grew is one yes: the turn hears only which one
-  if (b.type === "ask" && b.begin === "here") { const f = Blocks.ask({ ...b, onLater: () => Settings.open("providers") }, beginHere); f.dataset.need = "assistant"; return f; }
-  if (b.getting) getting();
+  if (b.first) return First.hello(b);
+  if (b.getting) return First.coming();
   if (b.type === "ask") return Blocks.ask(b, b.keep ? () => go({ keep: b.keep }) : b.send ? () => go({ send: b.send }) : submit);
   if (b.type === "show") {
     let doc = null;
@@ -1769,22 +1769,6 @@ async function pickUp(it, el) {
   composing.focus({ preventScroll: true });
 }
 
-// what kin says in place of what is on the screen, on its first opening
-async function instead(blocks) {
-  const drawn = await Promise.all(blocks.map(draw));
-  document.body.classList.remove("busy");
-  stage.replaceChildren(...drawn);
-  stage.classList.remove("out");
-  kin.set("resting");
-  aside();
-}
-// their yes to a model on this Mac: up gets it, and kin says how it goes in the thread until it is ready
-async function beginHere() {
-  stage.classList.add("out");
-  const got = await vow.get_here().catch(() => false);
-  await instead(got ? [{ type: "say", text: "Getting it now. It comes by itself, even if you close me, and I'll say when I'm ready.", getting: true }]
-    : [{ type: "say", text: "I couldn't start that. Open me again and I'll ask once more." }]);
-}
 const WAKING = "Waking my model, up to a minute the first time";
 let cold = false;
 async function stir() {
@@ -1799,26 +1783,6 @@ document.addEventListener("kin:waking", async () => {
   }
   stir();
 });
-let coming = false;
-async function getting() {
-  if (coming) return;
-  coming = true;
-  let h = {};
-  // up answers at once with the last it knew, so a failure from before is let pass while it begins
-  for (let n = 0; ; n++) {
-    try { h = JSON.parse(await vow.here()); } catch (_) { h = {}; }
-    if (h.state === "ready" || h.has && n > 4 || ["failed", "not_installed", "none"].includes(h.state) && n > 4) break;
-    if (free()) { note(h.going || "Getting my model"); kin.set("reaching"); }
-    await wait(1500);
-  }
-  while (!free()) await wait(1000);   // never over what they are typing
-  coming = false;
-  note("");
-  await instead(h.state === "ready" ? [{ type: "say", text: `Ready. I'm thinking with ${h.name} now, right here on this Mac. The cog changes it. What can I do for you?` }]
-    : [{ type: "say", text: h.trouble || "My model didn't come. Open me again and I'll carry on from where it got to." }]);
-  if (h.state === "ready") { suggest(); stir(); }
-}
-
 // secrets go to the keychain first; the turn only hears that they were kept
 async function submit(title, values, secrets, photo) {
   stage.classList.add("out");
@@ -2133,6 +2097,8 @@ function aside(drift = false) {
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
   // in the strip an app leaves free, halfway between their line and the window's edge, so off both
   if (inFront()) return kin.to((innerWidth + document.getElementById("composer").getBoundingClientRect().right) / 2, innerHeight - 46);
+  const over = First.room();     // over the words of the first opening, in the middle, as large as there is room for
+  if (over) { const [, tall] = kin.reach(); kin.size(Math.min(flockSize, (over - 90) * 0.5 / tall)); return kin.to(innerWidth / 2, over * 0.45); }
   const rects = readable();
   if (micPart) rects.push({ left: innerWidth - 170, right: innerWidth, top: 0, bottom: 180 });   // the mic's corner
   if (HAND[mood].draws < 0 && performance.now() - pointer.at < 2500) rects.push({ left: pointer.x - 90, right: pointer.x + 90, top: pointer.y - 90, bottom: pointer.y + 90 });
@@ -2317,6 +2283,7 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
   // a key never travels as words: it goes into the key field on screen, or nowhere
   if (KEY_SHAPE.test(text)) {
     composing.value = "";
+    if (First.takes()) { First.key(text); return; }
     centre();
     const field = stage.querySelector('input[type="password"]');
     if (field) { field.value = text; field.closest("form").requestSubmit(); }
@@ -2486,7 +2453,10 @@ document.addEventListener("drop", (ev) => {
 });
 document.addEventListener("paste", (ev) => {
   const files = [...(ev.clipboardData ? ev.clipboardData.files : [])];
-  if (files.length) { ev.preventDefault(); takeAll(files); }
+  if (files.length) { ev.preventDefault(); takeAll(files); return; }
+  // a key given on the first opening is taken as it lands, so it is never seen in the line
+  const text = ev.clipboardData ? ev.clipboardData.getData("text").trim() : "";
+  if (KEY_SHAPE.test(text) && First.takes() && !settingsOpen()) { ev.preventDefault(); First.key(text); }
 });
 
 // kin starts in the middle, and the composer waits at the bottom

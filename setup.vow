@@ -93,6 +93,19 @@ pub fn services_told(thinks: str, quick: str, searches: str, by: str, live: bool
     return f"What you have, set up and ready, by the names they may use. Asked for one by name, or for what it does, use it as said here, at once: never say you lack it, never ask for its key, never write a program or page to reach it. Asked what you can do, tell it from here.\n{join(lines, "\n")}";
 }
 
+// with no model kin asks for one, and the page's first opening gives the ways to have it (first.js): the model this Mac
+// can run, with its size, when a good one runs here, or a key. said is what it says first, lost whose key has gone
+pub fn first_ask(said: str, lost: str, mac: str, size: str) -> str uses Alloc
+  example json_str(first_ask("Hello, I'm kin.", "", "", ""), "type", "") == "setup"
+  example json_str(first_ask("Hello, I'm kin.", "", "", ""), "need", "") == "assistant"
+  example json_str(first_ask("", "", "", ""), "text", "") == "I need a model to think with."
+  example json_str(first_ask("", "Google", "", ""), "text", "") == "I can't think without my Google key."
+  example json_str(first_ask("", "", "Gemma 4 26B", "16.1 GB"), "size", "") == "16.1 GB"
+{
+    let text = if lost == "" { "I need a model to think with." } else { f"I can't think without my {lost} key." };
+    return f"{{\"type\": \"setup\", \"need\": \"assistant\", \"first\": true, \"said\": {json_quote(said)}, \"text\": {json_quote(text)}, \"mac\": {json_quote(mac)}, \"size\": {json_quote(size)}, \"tab\": \"providers\"}}";
+}
+
 // what kin itself is told it cannot do yet, so it never offers it and can say how to have it
 pub fn lacks_told(lacks: List[Lack]) -> str uses Alloc
   example lacks_told(list_of([live_lack(true, false)])) == ""

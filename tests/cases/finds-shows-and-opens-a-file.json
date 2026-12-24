@@ -1,0 +1,36 @@
+{
+ "name": "finds-shows-and-opens-a-file",
+ "folders": {
+  "Documents/Trip": {
+   "cafe.png": "",
+   "flat agreement.txt": "Holiday flat, 12 to 19 February 2027, 840 euros in all. Keys with Ruth at the bakery next door."
+  },
+  "Desktop": {
+   "shopping.txt": "eggs, bread"
+  }
+ },
+ "turns": [
+  {
+   "text": "I had a picture of a cafe somewhere on here, cafe.png I think. Can you find it and show me?",
+   "now": "2026-12-20T11:00"
+  },
+  {
+   "text": "And there is something about a holiday flat somewhere too, what does it say about the keys?",
+   "now": "2026-12-20T11:01"
+  },
+  {
+   "text": "Open that one for me",
+   "now": "2026-12-20T11:02"
+  }
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'photo'",
+   "is": "1"
+  },
+  {
+   "sql": "SELECT count(*) FROM record WHERE what LIKE 'Opened%flat agreement.txt%'",
+   "is": "1"
+  }
+ ]
+}

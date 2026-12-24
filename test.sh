@@ -19,6 +19,8 @@ echo "first opening"
 VOWC="$V" python3 tests/first.py || exit 1
 echo "a model on this Mac"
 VOWC="$V" python3 tests/up.py || exit 1
+echo "what kin shows"
+VOWC="$V" python3 tests/shows.py || exit 1
 echo "cases"
 VOWC="$V" python3 tests/run.py || exit 1
 echo "all passed"

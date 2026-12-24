@@ -1,0 +1,50 @@
+"""what kin shows, drawn on the real page with no model (ADR 0013): each kind of thing it can show is kept, then presented
+as the page does it, with a line above it and without, and must be on the screen.
+
+  python3 tests/shows.py [pictures DIR]
+"""
+import json, os, sqlite3, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(HERE / "bench"), str(HERE / "journeys")]
+from doors import Doors  # noqa: E402
+from journey import Page  # noqa: E402
+
+YEAR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+SHOWN = {
+    "table": ("table", {"columns": ["Dinner", "Time", "Cost"], "rows": [["Leek soup", "25 min", "4.20"], ["Mushroom pasta", "15 min", "5.00"]]}, "Leek soup", "td"),
+    "bars": ("chart", {"type": "bar", "labels": ["Mon", "Tue", "Wed", "Thu", "Fri"], "series": [{"name": "Steps", "values": [4200, 8100, 6400, 11200, 9000]}]}, "Thu", ".chart .bar"),
+    "lines": ("chart", {"type": "line", "labels": YEAR, "series": [{"name": "Lisbon", "values": [11, 12, 14, 16, 18, 21, 23, 24, 22, 18, 14, 12]}, {"name": "Oslo", "values": [-4, -3, 1, 6, 12, 16, 18, 17, 12, 7, 1, -3]}]}, "Oslo", ".chart .line"),
+    "two bars": ("chart", {"type": "bar", "labels": ["2023", "2024", "2025"], "series": [{"name": "In", "values": [310, 420, 505]}, {"name": "Out", "values": [280, 390, 410]}]}, "Out", ".chart .bar"),
+    "a table's figures": ("chart", {"columns": ["Month", "Lisbon", "Oslo"], "rows": [[m, str(i + 10), i - 3] for i, m in enumerate(YEAR)]}, "Oslo", ".chart .line"),
+    "a month": ("chart", {"type": "line", "labels": [f"{d} December" for d in range(1, 32)], "series": [{"name": "Rain, mm", "values": [(d * 7) % 13 for d in range(31)]}]}, "Rain, mm", ".chart .line"),
+}
+
+pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
+env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
+kin = Doors(env)
+kin.call("gist")
+page = Page(kin, [])
+failed = []
+try:
+    time.sleep(2)
+    for name, (kind, body, word, part) in SHOWN.items():
+        db = sqlite3.connect(kin.dir / "kin.db")
+        doc = db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (kind, json.dumps(body))).lastrowid
+        db.commit()
+        db.close()
+        for line in ("", "Here it is."):
+            block = json.dumps({"type": "show", "kind": kind, "doc": doc, **({"text": line} if line else {})})
+            got = json.loads(page.js(f"""await present([{block}]); await new Promise((r) => setTimeout(r, {2200 if pictures else 300}));
+                const s = document.getElementById("stage"); return JSON.stringify({{ said: s.textContent, parts: s.querySelectorAll({json.dumps(part)}).length }});"""))
+            ok = word in got["said"] and got["parts"] > 0 and line in got["said"]
+            print(f"{'ok  ' if ok else 'FAIL'} {name} {'with' if line else 'without'} a line above it" + ("" if ok else f": {got}"))
+            if not ok:
+                failed.append(name)
+        if pictures:
+            page.shot(pictures / f"{name.replace(' ', '-')}.png")
+finally:
+    page.close()
+    kin.close()
+sys.exit(1 if failed else 0)

@@ -622,7 +622,7 @@ const Blocks = (() => {
       return null;     // it stands in front, and is no part of the answer
     }
     else if (b.kind === "table" && data) wrap.append(table(data));
-    else if (b.kind === "chart" && data) wrap.append(chart(data));
+    else if (b.kind === "chart" && data) wrap.append(Chart.draw(data));
     else if (b.kind === "link" && /^https?:\/\//.test(String(body).trim())) {
       wrap.append(link(site(String(body).trim()), String(body).trim()));
     } else wrap.append(rich("say", typeof data === "string" ? data : body));
@@ -803,68 +803,10 @@ const Blocks = (() => {
     return head.childElementCount > 5 ? roomy(t, head.childElementCount * 130) : t;
   }
 
-  // {labels, series: [{name, values}]} as quiet lines
-  function chart(data) {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("class", "chart");
-    svg.setAttribute("viewBox", "0 0 600 240");
-    const labels = data.labels || [], series = data.series || [];
-    const all = series.flatMap((s) => (s.values || []).map(Number)).filter((v) => !isNaN(v));
-    if (!all.length) return svg;
-    const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1;
-    const x = (i) => 40 + (i * 540) / Math.max(1, labels.length - 1);
-    const y = (v) => 200 - ((v - lo) / span) * 170;
-    const line = (x1, y1, x2, y2) => {
-      const l = document.createElementNS(NS, "line");
-      Object.entries({ x1, y1, x2, y2, class: "axis" }).forEach(([k, v]) => l.setAttribute(k, v));
-      return l;
-    };
-    svg.append(line(40, 200, 580, 200));
-    if (data.type === "bar") return bars(svg, labels, series, all, text);
-    labels.forEach((l, i) => svg.append(text(x(i), 222, l)));
-    const text = (tx, ty, s, anchor) => {
-      const t = document.createElementNS(NS, "text");
-      t.setAttribute("x", tx); t.setAttribute("y", ty); t.setAttribute("text-anchor", anchor || "middle");
-      t.textContent = String(s);
-      return t;
-    };
-
-    svg.append(text(34, y(hi) + 4, round(hi), "end"), text(34, y(lo) + 4, round(lo), "end"));
-    const colours = ["var(--accent)", "var(--soft)", "#c08a5b", "#6b7fb8"];
-    series.forEach((s, k) => {
-      const d = (s.values || []).map((v, i) => `${i ? "L" : "M"}${x(i)},${y(Number(v))}`).join(" ");
-      const p = document.createElementNS(NS, "path");
-      p.setAttribute("d", d);
-      p.setAttribute("stroke", colours[k % colours.length]);
-      svg.append(p);
-      if (s.name) svg.append(text(580, y(Number((s.values || []).slice(-1)[0])) - 8, s.name, "end"));
-    });
-    return svg;
-  }
-
-  const round = (v) => Math.round(v * 10) / 10;
-
-  // bars rise from the baseline one after another; the first series only, labelled with its values
-  function bars(svg, labels, series, all, text) {
-    const NS = "http://www.w3.org/2000/svg";
-    const hi = Math.max(...all, 0) || 1, n = labels.length || 1, slot = 540 / n, w = Math.min(56, slot * 0.5);
-    (series[0].values || []).forEach((v, i) => {
-      const h = (Number(v) / hi) * 170, x = 40 + slot * i + (slot - w) / 2;
-      const r = document.createElementNS(NS, "rect");
-      Object.entries({ x, y: 200 - h, width: w, height: h, class: "bar" }).forEach(([k, val]) => r.setAttribute(k, val));
-      r.style.animationDelay = `${i * 70}ms`;
-      svg.append(r, text(x + w / 2, 222, labels[i]), text(x + w / 2, 192 - h, short(Number(v))));
-    });
-    return svg;
-  }
-
-  const short = (v) => Math.abs(v) >= 1e9 ? round(v / 1e9) + "bn" : Math.abs(v) >= 1e6 ? round(v / 1e6) + "m" : Math.abs(v) >= 1e4 ? round(v / 1e3) + "k" : String(round(v));
-
   // a big plain number gets its thousands marked (143,394,458); years, ids and small numbers stay as they are
   const number = (v) => /^-?\d{5,}(\.\d+)?$/.test(String(v).trim()) ? Number(v).toLocaleString() : String(v);
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text, layout) => shortened(String(text || "").trim(), layout ? LAID : LONG);
-  return { say, app, ask, show, table, chart, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
+  return { say, app, ask, show, table, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
 })();

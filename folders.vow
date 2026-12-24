@@ -1,12 +1,29 @@
-// Their folders (ADR 0052): when they ask about files on their Mac, kin lists a folder or reads a file in it, there and
-// then, and keeps none of it. The reading is reader.m's, run by grow.sh; this makes the wish and says what came back.
+// Their folders (ADR 0052, 0063): when they ask about files on their Mac, kin finds them, lists a folder, reads a file or
+// opens it, there and then, and keeps none of it but a picture it shows them. The reading is reader.m's, run by grow.sh; this makes the wish and says what came back.
 
-// the wish left for the reader: the folder, one name in it or none, and whether to read how each file starts
+// the wish left for the reader: the folder, one name in it or none, whether to read how each file starts, and any words
+// to look for among all the files there and below
 pub fn folder_wish(a: str) -> str uses Alloc
-  example folder_wish("{\"action\": \"folder\", \"folder\": \"Desktop\", \"words\": true}") == "{\"folder\": \"Desktop\", \"name\": \"\", \"words\": true}"
-  example folder_wish("{\"action\": \"folder\", \"folder\": \"Documents/Trip\", \"name\": \"plan.pdf\"}") == "{\"folder\": \"Documents/Trip\", \"name\": \"plan.pdf\", \"words\": false}"
+  example folder_wish("{\"action\": \"folder\", \"folder\": \"Desktop\", \"words\": true}") == "{\"folder\": \"Desktop\", \"name\": \"\", \"words\": true, \"find\": \"\"}"
+  example json_str(folder_wish("{\"action\": \"folder\", \"folder\": \"Documents/Trip\", \"name\": \"plan.pdf\"}"), "name", "") == "plan.pdf"
+  example json_str(folder_wish("{\"action\": \"folder\", \"query\": \"lisbon hotel\"}"), "find", "") == "lisbon hotel"
 {
-    return f"{{\"folder\": {json_quote(json_str(a, "folder", "").trim())}, \"name\": {json_quote(json_str(a, "name", "").trim())}, \"words\": {if json_bool(a, "words", false) { "true" } else { "false" }}}}";
+    return f"{{\"folder\": {json_quote(json_str(a, "folder", "").trim())}, \"name\": {json_quote(json_str(a, "name", "").trim())}, \"words\": {if json_bool(a, "words", false) { "true" } else { "false" }}, \"find\": {json_quote(json_str(a, "query", "").trim())}}}";
+}
+
+// the wish to have a file or a folder opened, in the app they named or its own
+pub fn open_wish(a: str) -> str uses Alloc
+  example open_wish("{\"action\": \"launch\", \"folder\": \"Documents\", \"name\": \"plan.pdf\"}") == "{\"folder\": \"Documents\", \"name\": \"plan.pdf\", \"open\": true, \"app\": \"\"}"
+{
+    return f"{{\"folder\": {json_quote(json_str(a, "folder", "").trim())}, \"name\": {json_quote(json_str(a, "name", "").trim())}, \"open\": true, \"app\": {json_quote(json_str(a, "app", "").trim())}}}";
+}
+
+// whether a launch is of a file or folder of theirs, not of an app alone
+pub fn opens_file(a: str) -> bool uses Alloc
+  example opens_file("{\"action\": \"launch\", \"folder\": \"Documents\"}")
+  example not opens_file("{\"action\": \"launch\", \"app\": \"Notes\"}")
+{
+    return json_str(a, "folder", "").trim() != "" or (json_str(a, "name", "").trim() != "" and json_str(a, "app", "").trim() == "");
 }
 
 // where a step looks, as they would name it: the file, or the folder's own name
@@ -17,6 +34,7 @@ pub fn folder_named(a: str) -> str uses Alloc
 {
     let name = json_str(a, "name", "").trim();
     if name != "" { return name; }
+    if json_str(a, "query", "").trim() != "" { return json_str(a, "query", "").trim(); }
     let parts = json_str(a, "folder", "").trim().split("/");
     var last = "";
     for p in parts { if p != "" and p != "~" { last = p; } }
@@ -26,24 +44,83 @@ pub fn folder_named(a: str) -> str uses Alloc
 // what the reader found, in words for the next step; "" when it found nothing it could say
 pub fn folder_told(a: str, came: str) -> str uses Alloc
   example folder_told("{\"folder\": \"Desktop\"}", "{\"path\": \"/Users/sam/Desktop\", \"files\": [], \"more\": 0}") == "Desktop is empty."
-  example folder_told("{\"folder\": \"Desktop\"}", "{\"path\": \"/Users/sam/Desktop\", \"files\": [{\"name\": \"plan.pdf\", \"kind\": \"PDF document\", \"size\": 2048, \"changed\": \"2026-12-20T10:00\", \"words\": \"Lisbon\"}, {\"name\": \"Old\", \"kind\": \"folder\", \"size\": 0, \"changed\": \"2026-12-01T10:00\", \"words\": \"\"}], \"more\": 3}") == "In Desktop, newest first:\n- plan.pdf (PDF document, 2 KB, changed 2026-12-20). It starts: Lisbon\n- Old (folder, changed 2026-12-01)\nand 3 older things not listed"
+  example folder_told("{\"folder\": \"Desktop\"}", "{\"path\": \"/Users/sam/Desktop\", \"files\": [{\"name\": \"plan.pdf\", \"kind\": \"PDF document\", \"size\": 2048, \"changed\": \"2026-12-20T10:00\", \"words\": \"Lisbon\"}, {\"name\": \"Old\", \"kind\": \"folder\", \"size\": 0, \"changed\": \"2026-12-01T10:00\", \"words\": \"\"}], \"more\": 3}") == "In Desktop, newest first:\n- plan.pdf (PDF document, 2 KB, changed 2026-12-20 10:00). It starts: Lisbon\n- Old (folder, changed 2026-12-01 10:00)\nand 3 older things not listed"
   example folder_told("{\"folder\": \"Desktop\", \"name\": \"plan.pdf\"}", "{\"path\": \"/Users/sam/Desktop/plan.pdf\", \"words\": \"Lisbon\"}") == "The words of plan.pdf:\nLisbon"
+  example folder_told("{\"query\": \"lisbon\"}", "{\"found\": true, \"files\": [{\"name\": \"plan.pdf\", \"in\": \"Documents/Trip\", \"kind\": \"PDF document\", \"size\": 2048, \"changed\": \"2026-12-20T10:00\", \"words\": \"\"}], \"more\": 0}") == "Files on their Mac for lisbon, the likeliest first:\n- plan.pdf, in Documents/Trip (PDF document, 2 KB, changed 2026-12-20 10:00)"
+  example folder_told("{\"folder\": \"Desktop\"}", "{\"files\": [{\"name\": \"a.png\", \"kind\": \"PNG image\", \"size\": 2048, \"changed\": \"2026-12-20T10:00\"}], \"more\": 0}").contains("(file://Desktop/a.png \"moment\")")
+  example folder_told("{\"query\": \"lisbon\"}", "{\"found\": true, \"files\": [], \"more\": 0}").starts_with("No file of theirs")
   example folder_told("{\"folder\": \"Desktop\"}", "") == ""
 {
     if json_str(came, "words", "") != "" { return f"The words of {folder_named(a)}:\n{json_str(came, "words", "")}"; }
     if not json_has(came, "files") { return ""; }
-    if json_len(came, "files") == 0 { return f"{folder_named(a)} is empty."; }
+    if json_len(came, "files") == 0 { return if json_bool(came, "found", false) { f"No file of theirs is named with, or says, {json_str(a, "query", "")}. Try fewer or other words, once." } else { f"{folder_named(a)} is empty." }; }
     var lines = list(str);
+    var picture = "";
     for i in 0..json_len(came, "files") {
         let f = json_raw(came, f"files.{i}");
         let size = if json_str(f, "kind", "") == "folder" and json_i64(f, "size", 0) == 0 { "" } else if json_i64(f, "size", 0) < 0 { ", too much in it to count quickly" } else { f", {size_words(json_i64(f, "size", 0))}" };
         let words = json_str(f, "words", "");
-        let day = json_str(f, "changed", "").split("T")[0];
-        lines.push(f"- {json_str(f, "name", "")} ({json_str(f, "kind", "")}{size}, changed {day}){if words == "" { "" } else { f". It starts: {words}" }}");
+        let day = json_str(f, "changed", "").replace("T", " ");
+        let place = json_str(f, "in", "");
+        if picture == "" and is_picture(json_str(f, "name", "")) { picture = picture_at(if json_has(f, "in") { place } else { json_str(a, "folder", "").trim() }, json_str(f, "name", "")); }
+        lines.push(f"- {json_str(f, "name", "")}{if json_has(f, "in") { f", in {if place == "" { "~" } else { place }}" } else { "" }} ({json_str(f, "kind", "")}{size}, changed {day}){if words == "" { "" } else { f". It starts: {words}" }}");
     }
     let more = json_i64(came, "more", 0);
-    if more > 0 { lines.push(f"and {more} older things not listed"); }
-    return f"In {folder_named(a)}, newest first:\n{join(lines, "\n")}";
+    if more > 0 { lines.push(f"and {more} {if json_bool(came, "found", false) { "more" } else { "older things" }} not listed"); }
+    if picture != "" { lines.push(f"If it is a picture they asked to see, your answer must show it, by its address, on a line of its own in text, like this one: ![what it shows]({picture} \"moment\")"); }
+    let begins = if json_bool(came, "found", false) { f"Files on their Mac for {json_str(a, "query", "")}, the likeliest first" } else { f"In {folder_named(a)}, newest first" };
+    return f"{begins}:\n{join(lines, "\n")}";
+}
+
+// the pictures in kin's words that are named by where they are on this Mac, not by an address: each just as it is written
+pub fn pictures_by_place(text: str) -> List[str] uses Alloc
+  example pictures_by_place("Here:\n![a](file://Documents/a b.png \"lead\")\n![b](https://p.example/b.jpg)\n![c](photo:7)") == list_of(["file://Documents/a b.png"])
+  example pictures_by_place("![a](Desktop/a.JPG) and ![a](Desktop/a.JPG)") == list_of(["Desktop/a.JPG"])
+  example pictures_by_place("no picture").len == 0
+{
+    var out = list(str);
+    let parts = text.split("![");
+    for i in 1..parts.len {
+        let from = parts[i].find("](");
+        if from < 0 { continue; }
+        let inside = parts[i][from + 2..parts[i].len].split(")")[0].split(" \"")[0];
+        let low = inside.to_lower();
+        if low.starts_with("http") or low.starts_with("data:") { continue; }
+        if is_picture(low) and not has_place(out, inside) { out.push(inside); }
+    }
+    return out;
+}
+
+fn is_picture(name: str) -> bool uses Alloc
+  example is_picture("Cafe.PNG") and not is_picture("plan.pdf")
+{
+    for end in [".png", ".jpg", ".jpeg", ".heic", ".gif", ".webp", ".tif", ".tiff"] { if name.to_lower().ends_with(end) { return true; } }
+    return false;
+}
+
+// a file on this Mac as a picture's address, safe inside ![..](..)
+fn picture_at(folder: str, name: str) -> str uses Alloc
+  example picture_at("Documents/Trip", "a (1).png") == "file://Documents/Trip/a%20%281%29.png"
+{
+    return f"file://{if folder == "" { "~" } else { folder }}/{name}".replace(" ", "%20").replace("(", "%28").replace(")", "%29");
+}
+
+fn has_place(places: List[str], one: str) -> bool {
+    for p in places { if p == one { return true; } }
+    return false;
+}
+
+// such a picture as the step that reads it: its folder, from their home, and its name
+pub fn step_to(place: str) -> str uses Alloc
+  example step_to("file://Documents/Trip/a%20b.png") == "{\"action\": \"folder\", \"folder\": \"Documents/Trip\", \"name\": \"a b.png\"}"
+  example json_str(step_to("file://Desktop/a%20%281%29.png"), "name", "") == "a (1).png"
+  example step_to("/Users/sam/Desktop/a.png") == "{\"action\": \"folder\", \"folder\": \"/Users/sam/Desktop\", \"name\": \"a.png\"}"
+{
+    let at = place.find("://");
+    let parts = (if at >= 0 { place[at + 3..place.len] } else { place }).replace("%20", " ").replace("%28", "(").replace("%29", ")").split("/");
+    var folder = list(str);
+    for i in 0..parts.len - 1 { folder.push(parts[i]); }
+    return f"{{\"action\": \"folder\", \"folder\": {json_quote(join(folder, "/"))}, \"name\": {json_quote(parts[parts.len - 1])}}}";
 }
 
 fn size_words(bytes: i64) -> str uses Alloc

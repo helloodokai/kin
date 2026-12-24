@@ -1,0 +1,24 @@
+{
+ "about": "a file they cannot place is found, shown, read and opened. First copy journeys/media/cafe.png and flat-scan.pdf into a folder in Documents: kin never looks in a hidden one",
+ "steps": [
+  {
+   "say": "I had a picture of a cafe somewhere, cafe.png I think. Can you find it and show me?",
+   "limit": 90,
+   "store": [
+    "SELECT count(*) = 1 FROM docs WHERE kind='photo'"
+   ]
+  },
+  {
+   "say": "What does it say on the sign in it?",
+   "limit": 60
+  },
+  {
+   "say": "There's a flat-scan pdf somewhere on here too, what's it about?",
+   "limit": 90
+  },
+  {
+   "say": "Open that one for me",
+   "limit": 60
+  }
+ ]
+}

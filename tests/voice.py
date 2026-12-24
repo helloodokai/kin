@@ -14,21 +14,22 @@ from journey import Page  # noqa: E402
 STAND_IN = """
 window.T = {};
 T.sent = []; T.asks = []; T.states = [];
-T.gives = (m) => T.call.onmessage({ data: JSON.stringify(m) });
 T.after = (ms) => new Promise((r) => setTimeout(r, ms));
 T.says = (words) => T.gives({ type: "session.input_transcript.delta", delta: words });
 T.sends = (id) => T.gives({ type: "session.delegation.created", delegation: { id, type: "delegation", target: "client" } });
 T.told = (id) => T.sent.filter((m) => m.delegation_id === id && m.type !== "session.input_audio.append").map((m) => [m.type.split(".")[1], m.content]);
-const quiet = new AudioContext().createMediaStreamDestination().stream;
-MediaDevices.prototype.getUserMedia = async () => quiet; navigator.mediaDevices.getUserMedia = MediaDevices.prototype.getUserMedia;
-Voice.dial = async () => (T.call = { readyState: 1, close() { this.readyState = 3; }, send(s) { const m = JSON.parse(s); T.sent.push(m); if (m.type === "session.start") setTimeout(() => T.gives({ type: "session.started" }), 20); } });
+T.told_page = [];
+Voice.dial = () => { const tell = (o) => T.page.onmessage && T.page.onmessage({ data: JSON.stringify(o) });
+  T.tells = tell; T.gives = (m) => tell({ event: JSON.stringify(m) });
+  return (T.page = { close() { T.closed = true; }, send(s) { const m = JSON.parse(s); T.told_page.push(m); if (m.send) T.sent.push(m.send);
+    if (m.begin) setTimeout(() => T.gives({ type: "session.started" }), 20); if (m.end) setTimeout(() => tell({ over: true }), 20); } }); };
 Voice.ask = (text, taken) => { taken(); return new Promise((done) => T.asks.push({ text, done })); };
 Voice.on((s) => T.states.push(s));
 return "";
 """
 SAY = '[{ type: "say", text: "%s" }]'
 CHECKS = {
-    "a call starts, and says who it is for": ("await Voice.start(); return JSON.stringify([T.sent[0].type, T.sent[0].session.model, T.sent[0].session.input, Voice.live]);", ["session.start", "stand-in", [], True]),
+    "a call starts, and says who it is for": ("await Voice.start(); return JSON.stringify([T.told_page[0].begin, Voice.live]);", [[], True]),
     "words that come after the delegation are waited for": ("T.says('What is '); T.sends('a'); await T.after(150); T.says('on tomorrow?'); await T.after(700); return JSON.stringify(T.asks.map((a) => a.text));", ["What is on tomorrow?"]),
     "the answer is handed over as it forms": ("Voice.stream('The **dentist** at two. Then'); const early = T.told('a').length; Voice.stream('The **dentist** at two. Then tea'); T.asks[0].done(" + SAY % "The **dentist** at two. Then tea." + "); await T.after(50); return JSON.stringify([early, T.told('a')]);",
                                               [1, [["commentary", "The dentist at two."], ["commentary", "Then tea."]]]),
@@ -42,29 +43,27 @@ CHECKS = {
     # (a covered window's timers are slowed to a second, so this waits for what is seen, not for the clock)
     "both can speak at once": ("""T.states.length = 0; const loud = btoa(String.fromCharCode(...Array.from({ length: 24000 }, (_, i) => i % 2 ? 32 : 0)));
         const until = async (state, meanwhile = () => {}) => { for (let n = 0; n < 60 && T.states.at(-1) !== state; n++) { meanwhile(); await T.after(100); } return T.states.at(-1) === state; };
-        for (let n = 0; n < 6; n++) T.gives({ type: "session.output_audio.delta", delta: loud });
+        const speaks = setInterval(() => T.tells({ loud: true }), 100); setTimeout(() => clearInterval(speaks), 900);
         return JSON.stringify([await until("speaking"), await until("both", () => T.says("wait ")), await until("listening")]);""", [True, True, True]),
-    "silence is not speaking": ("""T.gives({ type: "session.output_audio.delta", delta: btoa("\\0".repeat(9600)) }); await T.after(200); return JSON.stringify(T.states.at(-1));""", "listening"),
+    "it sees only once asked, shows it, and a press stops it": ("""const pic = document.getElementById("sight"), seen = [Voice.seeing, getComputedStyle(pic).opacity];
+        Voice.see("camera"); const asked = T.told_page.at(-1); T.tells({ seeing: "camera", why: "" }); T.tells({ still: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", of: "your camera" }); await T.after(1000);
+        seen.push(asked, Voice.seeing, +getComputedStyle(pic).opacity > 0.9, pic.title); pic.click(); seen.push(T.told_page.at(-1)); T.tells({ seeing: "", why: "" }); await T.after(1000);
+        seen.push(Voice.seeing, getComputedStyle(pic).opacity, pic.querySelector("img").hasAttribute("src")); return JSON.stringify(seen);""",
+        ["", "0", {"see": "camera"}, "camera", True, "kin sees your camera. Press to stop", {"see": ""}, "", "0", False]),
+    "the call over, it sees nothing": ("""T.tells({ seeing: "screen", why: "" }); const was = Voice.seeing; Voice.stop(); const after = [was, Voice.seeing, T.told_page.at(-1)]; Voice.see("camera"); after.push(T.told_page.at(-1)); await Voice.start(); return JSON.stringify(after);""",
+        ["screen", "", {"end": True}, {"end": True}]),
     "a minute with no word, it dozes and then ends": ("""const real = Date.now, on = async (ms) => { const at = real() + ms; Date.now = () => at + 1; await T.after(300); return T.states.at(-1); };
-        const seen = [await on(30000), await on(50000)]; T.says("still here"); seen.push(await (T.after(200)).then(() => T.states.at(-1))); seen.push(await on(100000), await on(120000)); Date.now = real; return JSON.stringify([...seen, T.sent.at(-1).type]);""",
-        ["listening", "dozing", "hearing", "dozing", "off", "session.close"]),
-    "ended and begun again, it knows the talk": ("""Voice.stop(); const closed = T.sent.at(-1).type; await T.after(50); const off = Voice.live; T.sent.length = 0; await Voice.start(); const input = T.sent[0].session.input; Voice.stop();
-        return JSON.stringify([closed, off, input.length > 0, input[0].role, input[0].content[0]]);""", ["session.close", False, True, "user", {"type": "input_text", "text": "What is on tomorrow?"}]),
+        const seen = [await on(30000), await on(50000)]; T.says("still here"); seen.push(await (T.after(200)).then(() => T.states.at(-1))); seen.push(await on(100000), await on(120000)); Date.now = real; return JSON.stringify([...seen, T.told_page.at(-1)]);""",
+        ["listening", "dozing", "hearing", "dozing", "off", {"end": True}]),
+    "ended and begun again, it knows the talk": ("""Voice.stop(); const closed = T.told_page.at(-1); await T.after(60); const off = Voice.live && !T.closed; T.told_page.length = 0; await Voice.start(); const input = T.told_page[0].begin; Voice.stop();
+        return JSON.stringify([closed, off, input.length > 0, input[0].role, input[0].content[0]]);""", [{"end": True}, False, True, "user", {"type": "input_text", "text": "What is on tomorrow?"}]),
 }
-
-
-class Called(Page):
-    """the page, its call asked for by nobody's key"""
-    def answer(self, m):
-        if m["name"] == "voice_session":
-            return self.send({"reply": m["call"], "ok": True, "text": json.dumps({"session": {"model": "stand-in"}})})
-        super().answer(m)
 
 
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
 kin = Doors(env)
 kin.call("gist")
-page = Called(kin, [])
+page = Page(kin, [])
 failed = []
 try:
     time.sleep(2)

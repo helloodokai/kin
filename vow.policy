@@ -70,6 +70,9 @@ allow Reminders(read);
 // the voice (ADR 0023): the page listens through the microphone for a live call with OpenAI Realtime, which the
 // person starts and ends with the mic at the end of the line
 allow Microphone;
+// what they show it in that call, on their word (ADR 0079): the camera, and the call itself, on that page alone
+allow Camera in "ui/call.html";
+allow WebRTC in "ui/call.html";
 // the model on this Mac (ADR 0057): kin leaves a question or a wish in up/, and grow.sh runs up, which finds, gets and
 // runs the model and says how it is. Nothing is got before the person says yes
 allow Fs(read, "up");

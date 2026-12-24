@@ -1319,6 +1319,7 @@ function speakLive(text, layout) {
 // rise and dissolve toward the flock. A long message is handed over whole, softer, with the same light
 let sent = "";
 function handOver(text) {
+  if (text && spoken[spoken.length - 1] !== text) spoken.push(text);
   clearTimeout(musing);
   Corrected.clear();
   composerEl.classList.remove("drafting");
@@ -1857,7 +1858,23 @@ composing.addEventListener("keydown", (ev) => {
     guessEl.replaceChildren(); guessing = "";
     composing.dispatchEvent(new Event("input"));
   }
+  if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && sayAgain(ev.key === "ArrowUp" ? -1 : 1)) ev.preventDefault();
 });
+// what they said since kin opened, brought back into an empty line to say again or put right: Up goes further back, Down
+// comes forward and ends at an empty line. The arrows are the caret's own the moment the words are changed
+const spoken = [];
+let brought = 0;
+function sayAgain(step) {
+  if (composerEl.classList.contains("sent")) return false;
+  if (!composing.value) brought = spoken.length;
+  else if (composing.value !== spoken[brought]) return false;
+  const next = brought + step;
+  if (next < 0 || next > spoken.length) return brought < spoken.length;
+  brought = next;
+  composing.value = spoken[brought] || "";
+  composing.dispatchEvent(new Event("input"));
+  return true;
+}
 // a held arrow moves the caret as it goes, not when the key is let go
 for (const e of ["keydown", "keyup", "click", "focus", "blur"]) composing.addEventListener(e, centre);
 document.addEventListener("selectionchange", centre);

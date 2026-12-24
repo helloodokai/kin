@@ -6608,10 +6608,11 @@ fn made(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Alloc {
     let j = take_job(d, job);
     let page = page_of(json_str(j, "text", ""));
     let title = json_str(a, "title", "");
-    // the line failed, not the maker: the same page is asked for once more
-    if page == "" and not json_bool(j, "ok", true) and not json_bool(a, "again", false) {
+    // the page is asked for once more before kin turns to anything else: from the brief alone, which says all of it, as a
+    // model that lost its way over the same words loses it again
+    if page == "" and not json_bool(a, "again", false) {
         t.held = set_field(a, "again", "true");
-        t.jobs = list_of([start_making(d, t.outcome, t.now, a)]);
+        t.jobs = list_of([start_making(d, if json_str(a, "brief", "") == "" { t.outcome } else { "" }, t.now, a)]);
         return waiting_on(doing(a), "make", t.jobs);
     }
     if page == "" {

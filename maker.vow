@@ -44,12 +44,15 @@ pub fn maker_prompt() -> str uses Alloc
 pub fn maker_ask(said: str, now: str, title: str, brief: str, data: str, page: str) -> str uses Alloc
   example maker_ask("make me a globe", "", "Quakes", "A globe that turns.", "", "").contains("A globe that turns.")
   example maker_ask("bluer", "", "Sea", "The same sea, bluer.", "", "<!doctype html><p>sea</p>").contains("<p>sea</p>")
+  example maker_ask("", "", "Sea", "A calm sea.", "", "").starts_with("Make: Sea")
   example maker_ask("split a bill", "Monday 2026-12-21T07:45 (their time), in Europe/London, en-GB", "Bill", "", "", "").contains("in Europe/London, en-GB")
 {
     let given = if data == "" { "" } else { f"\n\nThe data the page reads:\n{data}" };
     let was = if page == "" { "" } else { f"\n\nThis is the page as it is. Keep what they did not ask to change, and answer with the whole page, changed:\n{page}" };
     let when = if now == "" { "" } else { f"\nNow: {now}. Money, units, dates and spelling as they are where they live, unless they say otherwise." };
-    return f"They said: {said.trim()}{when}\n\nMake: {title}\n{brief.trim()}{given}{was}";
+    let asked = if said.trim() == "" { "" } else { f"They said: {said.trim()}" };
+    let above = f"{asked}{when}".trim();
+    return f"{above}{if above == "" { "" } else { "\n\n" }}Make: {title}\n{brief.trim()}{given}{was}";
 }
 
 // a photo they gave, as the maker hears of it

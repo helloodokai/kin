@@ -161,7 +161,7 @@ async function go(input, pictures = [], before = []) {
       if (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type)) clearLive();
     }
   } catch (e) {
-    blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
+    blocks = broke(e);
   }
   if (over()) return STOPPED;
   cold = false;
@@ -180,6 +180,11 @@ async function go(input, pictures = [], before = []) {
 // Escape stops whatever kin is doing, never kin: its own work and every offshoot still working, at once. Pressed in
 // another app it is heard too, while kin is acting in one. What was stopped is told to kin, so it is never taken for
 // done. False when there was nothing to stop
+// something broke inside kin: said plainly, with why kept for the console
+const broke = (e) => {
+  console.error("kin broke:", e && e.message ? e.message : e);
+  return [{ type: "say", text: "Something broke on my side before I could finish that. Ask me again and I'll have another go." }];
+};
 const STOPPED = [{ type: "say", text: "Stopped." }];
 let stops = 0, onIt = false;
 const underWay = () => onIt || [...offshoots.values()].some((s) => !s.blocks);
@@ -2377,7 +2382,7 @@ async function away(id, last) {
       blocks = JSON.parse(await vow.turn(JSON.stringify(l.type === "signin" ? { signin: true, away: id } : { next: true, away: id })));
     }
   } catch (e) {
-    blocks = [{ type: "say", text: "Something went wrong: " + (e && e.message ? e.message : e) }];
+    blocks = broke(e);
   }
   if (offshoots.get(id) !== s) return;
   s.blocks = blocks;

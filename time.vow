@@ -143,6 +143,16 @@ fn two(n: i64) -> str uses Alloc {
     return if n < 10 { f"0{n}" } else { f"{n}" };
 }
 
+// YYYY-MM-DD, a real day
+pub fn full_date(s: str) -> bool
+  example full_date("2026-02-28")
+  example not full_date("2026-02-30")
+  example not full_date("26-02-28")
+  example not full_date("2026-MM-DD")
+{
+    return s.len == 10 and s[4] == 45u8 and s[7] == 45u8 and is_i64(s[0..4]) and is_i64(s[5..7]) and is_i64(s[8..10]) and date_from_days(date_days(s)) == s;
+}
+
 // a time `minutes` before `at` ("YYYY-MM-DDTHH:MM"); a day alone counts as 9am
 pub fn minus_minutes(at: str, minutes: i64) -> str uses Alloc
   example minus_minutes("2026-12-18T13:00", 30) == "2026-12-18T12:30"

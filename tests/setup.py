@@ -213,6 +213,28 @@ def with_a_key():
     check("turned off, it says that instead, and where", [s["need"] for s in got["setup"]] == ["pictures"] and "turned off" in got["setup"][0]["text"] and got["setup"][0]["press"] == "Choose a model", got)
 
 
+def levels():
+    # ---- how much a model can think is the provider's to say (ADR 0084): only its own levels, and a kept one it lacks put right ----
+    can = ["completion", "thinking"]
+    kin = Kin([{"name": "three", "capabilities": can, "thinking": {"values": ["low", "high", "max"]}}, {"name": "either", "capabilities": can, "thinking": {"values": [False, True]}},
+               {"name": "five", "capabilities": can, "thinking": {"values": ["low", "medium", "high", "xhigh", "max"]}}, {"name": "never", "capabilities": ["completion"]}, {"name": "silent", "capabilities": can}])
+    kin.door("set_model", name="ollama:three", thinking="low")
+    # as an older kin left it: a level this model has not got, and nothing known of the ones it has
+    with sqlite3.connect(kin.doors.dir / "kin.db") as db:
+        db.execute("DELETE FROM docs WHERE kind = 'levels'"); db.execute("""UPDATE docs SET body = '{"reasoning_effort": "medium"}' WHERE kind = 'extra'""")
+    kin.open()
+    now = json.loads(kin.door("settings"))
+    check("kin learns by itself what its model can be asked for, and a level it lacks becomes the nearest it has", (now["thinks"], now["thinking"]) == (["low", "high", "max"], "high"), now)
+    kin.js("Settings.open('models'); await new Promise((r) => setTimeout(r, 1500)); return ''")
+    shown = lambda: kin.js("await Settings.load(); await new Promise((r) => setTimeout(r, 300)); return document.getElementById('r-thinking').hidden ? 'none' : [...document.querySelectorAll('#s-thinking button')].filter((b) => !b.hidden).map((b) => b.textContent + (b.ariaPressed === 'true' ? '*' : '')).join()")
+    for name, ask, want in [("three", "high", "Low,High*,Max"), ("either", "low", "Off,On*"), ("five", "xhigh", "Low,Medium,High,Extra high*,Max"), ("never", "low", "none"), ("silent", "low", "none")]:
+        kin.door("set_model", name=f"ollama:{name}", thinking=ask); got = shown()
+        check(f"the settings offer {name} its own levels", got == want, got)
+        if name == "five":
+            rows = kin.js("return String(new Set([...document.querySelectorAll('#s-thinking button')].filter((b) => !b.hidden).map((b) => b.offsetTop)).size)")
+            check("on one line, however many", rows == "1", rows); kin.shot("levels")
+
+
 def all_there():
     # ---- everything there: the menus hold those providers and no others ----
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", ANTHROPIC_API_KEY="not-a-real-key", SUBQ_API_KEY="not-a-real-key", GEMINI_API_KEY="not-a-real-key")
@@ -449,6 +471,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(10) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, an_offshoot_and_an_app, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+with ThreadPoolExecutor(10) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

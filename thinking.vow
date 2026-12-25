@@ -1,0 +1,128 @@
+// How much a model can be asked to think (ADR 0084). It differs by provider and by model, and a word a model does not
+// have is often taken without complaint and means something else, so kin offers only what the provider says it has.
+
+// the levels a model has, least first, in kin's words, and whether that is known: told by its provider or in its docs.
+// None at all is a model that can't be told how much
+pub struct Levels { known: bool, has: List[str], }
+
+// every level there is, least first. On is all a model has that thinks or does not
+fn every_level() -> List[str] uses Alloc { return list_of(["off", "minimal", "low", "on", "medium", "high", "xhigh", "max"]); }
+
+fn place(level: str) -> i64 uses Alloc
+  example place("off") == 0
+  example place("max") == 7
+  example place("lots") == 2
+{
+    let all = every_level();
+    for i in 0..all.len { if all[i] == level { return i; } }
+    return 2;
+}
+
+// those of some that kin knows, least first
+fn in_order(some: List[str]) -> List[str] uses Alloc
+  example in_order(list_of(["max", "off", "low"]))[0] == "off"
+  example in_order(list_of(["max", "banana"])).len == 1
+{
+    var out = list(str);
+    for level in every_level() { for s in some { if s == level { out.push(level); break; } } }
+    return out;
+}
+
+// what a provider said of a model's levels: Ollama's /api/show, Anthropic's /v1/models/NAME, or OpenAI refusing a level
+// no model has, which names those it does
+pub fn levels_told(provider: str, said: str) -> Levels uses Alloc
+  example levels_told("ollama-cloud", "{\"capabilities\": [\"thinking\"], \"thinking\": {\"values\": [\"low\", \"high\", \"max\"], \"default\": \"max\"}}").has.len == 3
+  example levels_told("ollama-cloud", "{\"capabilities\": [\"thinking\"], \"thinking\": {\"values\": [false, true, \"medium\"]}}").has[1] == "on"
+  example levels_told("ollama", "{\"capabilities\": [\"completion\"]}").known
+  example levels_told("ollama", "{\"capabilities\": [\"completion\"]}").has.len == 0
+  example not levels_told("ollama", "").known
+  example not levels_told("ollama", "{\"capabilities\": [\"thinking\"]}").known
+  example levels_told("anthropic", "{\"capabilities\": {\"effort\": {\"supported\": true, \"low\": {\"supported\": true}, \"xhigh\": {\"supported\": false}, \"max\": {\"supported\": true}}}}").has.len == 2
+  example levels_told("anthropic", "{\"capabilities\": {\"effort\": {\"supported\": false}}}").known
+  example not levels_told("anthropic", "{\"error\": {}}").known
+  example levels_told("openai", "{\"error\": {\"message\": \"'x' does not support 'unk...vel'. Supported values are: 'none', 'low', and 'xhigh'.\"}}").has[2] == "xhigh"
+  example not levels_told("openai", "{\"error\": {\"message\": \"Incorrect API key provided\"}}").known
+{
+    var some = list(str);
+    if provider == "anthropic" {
+        if not json_has(said, "capabilities.effort") { return Levels { known: false, has: some, }; }
+        for level in every_level() { if json_bool(said, f"capabilities.effort.{level}.supported", false) { some.push(level); } }
+        return Levels { known: true, has: some, };
+    }
+    if provider == "openai" {
+        let why = json_str(said, "error.message", "");
+        let at = why.find("Supported values are");
+        if at < 0 { return Levels { known: false, has: some, }; }
+        let named = why[at..why.len].replace("'none'", "'off'");
+        for level in every_level() { if named.contains(f"'{level}'") { some.push(level); } }
+        return Levels { known: some.len > 0, has: some, };
+    }
+    if not json_has(said, "capabilities") { return Levels { known: false, has: some, }; }
+    if not json_has(said, "thinking.values") {
+        var thinks = false;
+        for i in 0..json_len(said, "capabilities") { if json_str(said, f"capabilities.{i}", "") == "thinking" { thinks = true; } }
+        return Levels { known: not thinks, has: some, };
+    }
+    for i in 0..json_len(said, "thinking.values") {
+        let v = json_str(said, f"thinking.values.{i}", "");
+        some.push(if v != "" and v != "true" and v != "false" { v } else if json_bool(said, f"thinking.values.{i}", false) { "on" } else { "off" });
+    }
+    return Levels { known: true, has: in_order(some), };
+}
+
+// a model's levels before its provider has said, or where it never does: Google's and SubQ's are from their docs
+// (ai.google.dev/gemini-api/docs/thinking, docs.subq.ai), read 2026-12-25
+pub fn levels_before(provider: str, model: str) -> Levels uses Alloc
+  example levels_before("google", "gemini-4-neon").has.len == 4
+  example levels_before("google", "gemini-helium").has[0] == "minimal"
+  example levels_before("google", "gemini-3.8-flash").has[0] == "low"
+  example levels_before("google", "gemini-2.5-flash").has[0] == "off"
+  example levels_before("subq", "subq-savant-1.4").has[2] == "max"
+  example not levels_before("ollama-cloud", "glm-5.3").known
+  example levels_before("anthropic", "claude-haiku-4-5-20251001").has.len == 0
+{
+    let plain = list_of(["low", "medium", "high"]);
+    if provider == "subq" { return Levels { known: true, has: list_of(["low", "high", "max"]), }; }
+    if provider == "google" {
+        if model.contains("helium") { return Levels { known: true, has: list_of(["minimal", "low", "medium", "high", "xhigh"]), }; }
+        if model.contains("neon") or model.contains("hydrogen") { return Levels { known: true, has: list_of(["low", "medium", "high", "xhigh"]), }; }
+        if model.contains("gemini-3-pro") { return Levels { known: true, has: list_of(["low", "high"]), }; }
+        if model.contains("2.5-flash") { return Levels { known: true, has: list_of(["off", "low", "medium", "high"]), }; }
+        for m in ["3.6-flash", "3.5-flash-lite", "3.1-flash-lite", "3-flash-preview"] { if model.contains(m) { return Levels { known: true, has: list_of(["minimal", "low", "medium", "high"]), }; } }
+        return Levels { known: true, has: plain, };
+    }
+    if provider == "anthropic" {
+        for old in ["claude-3", "haiku-4", "sonnet-4-5", "sonnet-4-2", "sonnet-4-0", "opus-4-1", "opus-4-2", "opus-4-0"] { if model.contains(old) { return Levels { known: true, has: list(str), }; } }
+    }
+    if provider == "openai" or provider == "anthropic" { return Levels { known: false, has: plain, }; }
+    // up's model and an Ollama one not yet asked about: these every one of them takes, if not always as itself
+    return Levels { known: provider == "up", has: if provider == "up" { list_of(["off", "on"]) } else { list_of(["off", "low", "high"]) }, };
+}
+
+// the levels the settings offer: an Ollama model's only once it has said, as they differ most; low, medium and high are
+// had by every one of OpenAI's and Anthropic's that takes any
+pub fn offered(provider: str, l: Levels) -> List[str] uses Alloc
+  example offered("ollama-cloud", levels_before("ollama-cloud", "glm-5.3")).len == 0
+  example offered("openai", levels_before("openai", "gpt-6.2-sol")).len == 3
+{
+    return if l.known or provider == "openai" or provider == "anthropic" { l.has } else { list(str) };
+}
+
+// the level a model has that is nearest the one wanted; of two as near, the one that thinks more
+pub fn nearest(level: str, has: List[str]) -> str uses Alloc
+  example nearest("medium", list_of(["low", "high", "max"])) == "high"
+  example nearest("off", list_of(["low", "high", "max"])) == "low"
+  example nearest("low", list_of(["off", "on"])) == "on"
+  example nearest("high", list_of(["off", "on"])) == "on"
+  example nearest("max", list_of(["low", "medium", "high"])) == "high"
+  example nearest("low", list(str)) == ""
+{
+    var best = "";
+    var far = 99;
+    for h in has {
+        let gap = place(h) - place(level);
+        let d = if gap < 0 { 0 - gap } else { gap };
+        if d <= far { best = h; far = d; }
+    }
+    return best;
+}

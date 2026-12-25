@@ -92,7 +92,7 @@ const Made = (() => {
       return f;
     };
     // a page tried in copies that keep nothing: each of its checks in one of its own, and one with everything in it pressed
-    // and filled. What went wrong in any of them
+    // and filled. What went wrong in any of them, and whether nothing could be seen in one
     const tried = async (html) => {
       const copy = async (how) => {
         const f = await open(html, FIRST, true), put = Lend.asked(), went = here() ? await look(f, false, how) : { wrong: [] };
@@ -103,13 +103,13 @@ const Made = (() => {
       const all = [await copy({ prove: 0 })], rest = [{ use: true }, ...Array.from({ length: Math.max(0, (all[0].checks || 1) - 1) }, (_, i) => ({ prove: i + 1 }))];
       const together = isScene(html) ? 1 : COPIES;
       while (rest.length && here() && !all.some((r) => r.blank || r.checks === undefined)) all.push(...await Promise.all(rest.splice(0, together).map(copy)));
-      return [...new Set(all.flatMap((r) => r.wrong))];
+      return { wrong: [...new Set(all.flatMap((r) => r.wrong))], blank: all.some((r) => r.blank) };
     };
     // a page run as they will get it, untouched; a new one is tried first
     const start = async (html, ms, isNew = true) => {
-      const wrong = isNew ? await tried(html) : [];
+      const { wrong, blank } = isNew ? await tried(html) : { wrong: [], blank: false };
       const f = await open(html, wrong.length ? FIRST : ms, false), went = here() ? await look(f, false) : { wrong: [] };
-      return { f, html, ...went, wrong: wrong.length ? wrong : went.wrong };
+      return { f, html, ...went, blank: blank || went.blank, wrong: wrong.length ? wrong : went.wrong };
     };
     const written = async (job) => {
       if (!job) return "";
@@ -178,7 +178,7 @@ const Made = (() => {
   // an app that did not open as it should, or that they say is not working, is put right by an offshoot while they carry on
   // (ADR 0087): out of sight, a few tries at most, and what comes of it is kept as looked over, so opening it again never
   // begins this again. `one` is the page and what is wrong with it; or `asked` writes the first cure, from what they said
-  const repairs = new Set();
+  const repairs = new Set(), unseen = new Set();     // apps being put right, and those put right that nobody has looked over yet
   async function repair({ id, title, build, one, asked, after }) {
     if (repairs.has(id)) return brief(`I'm still putting ${title} right`);
     repairs.add(id);
@@ -203,6 +203,7 @@ const Made = (() => {
       // the one they have stays when what they said is wrong could not be cured
       if (asked && now.wrong.length) { off.over(); return brief(`I couldn't put ${title} right, so it is as it was`); }
       await vow.keep_better(id, now.html, true);
+      if (!asked && !now.wrong.length) unseen.add(id);
       if (asked && front && front.id === id && front.swap) { off.over(); await front.swap(now.html); return brief(`${title} should work now`); }
       off.ready(now.wrong.length ? "Opens, but something in it still isn't right" : "Ready to open");
     } finally { host.remove(); repairs.delete(id); }
@@ -280,16 +281,16 @@ const Made = (() => {
       const report = await told;
       repair({ id, title, build, one: { html, wrong: [] }, asked: async (shop, words) => {
         words("Finding what is wrong");
-        const found = await shop.tried(html);
+        const { wrong: found } = await shop.tried(html);
         words("Putting it right");
         return shop.written(await vow.make_right(id, html, said.what || "", `As they used it:\n${report}\n\nA fresh copy, tried just now: ${found.length ? `\n${found.join("\n")}` : "it opened with no error, and passed whatever checks it has, so they do not cover what is wrong."}`, picture).catch(() => 0));
       } });
     });
     // it opened before and does now, with something wrong in it: they are told, and it is theirs to say so
     if (now.wrong.length) return brief(`Something in ${title} isn't right. The wrench has me fix it`);
-    if (!isNew) return;
+    if (!unseen.delete(id) && !isNew) return;
     // it opens as it should, so opening it again tries nothing
-    vow.keep_better(id, first, true);
+    if (isNew) vow.keep_better(id, first, true);
     await wait(SECOND - FIRST);
     // once they have pressed or typed in it, it is theirs, and nothing changes under their hands, now or
     // when it is opened again

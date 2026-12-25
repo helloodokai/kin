@@ -86,7 +86,7 @@ class Doors:
         (self.dir / "making").mkdir()       # where the maker's pictures go (grow.sh makes it in the app)
         # the folders grow.sh makes in the app. Without it nobody reads this Mac's own files, so every wish finds nothing,
         # unless the test answers for the files itself (files)
-        for f in ("folders", "spelling"):
+        for f in ("folders", "spelling", "browser"):
             (self.dir / f).mkdir()
         if not grow and not files:
             threading.Thread(target=self.no_files, daemon=True).start()

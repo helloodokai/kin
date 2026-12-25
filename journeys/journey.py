@@ -345,7 +345,7 @@ def main():
     # a journey never reads this Mac's own calendar, people or place: made-up ones stand in (journeys/media/mac)
     os.environ.update(VOW_CALENDAR_DIR=str(HERE / "media/mac"), VOW_REMINDERS_DIR=str(HERE / "media/mac"), VOW_CONTACTS_DIR=str(HERE / "media/mac"),
                       VOW_LOCATION="38.7223,-9.1393,40", KIN_SEE=str(run / "kin-see"), KIN_READ=str(run / "kin-read"))
-    subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision", "-framework", "CoreImage",
+    subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "Vision", "-framework", "CoreImage", "-framework", "CoreGraphics", "-framework", "CoreVideo",
                     str(KIN / "seer.m"), "-o", str(run / "kin-see")], check=True)
     subprocess.run(["clang", "-O2", "-fobjc-arc", "-framework", "Cocoa", "-framework", "Quartz", "-framework", "Vision", "-framework", "UniformTypeIdentifiers",
                     "-framework", "IOKit", "-framework", "CoreAudio", "-framework", "AudioToolbox", "-framework", "CoreWLAN", "-framework", "SystemConfiguration", str(KIN / "reader.m"), str(KIN / "vitals.m"), str(KIN / "here.m"), str(KIN / "journeys/stand-in-handle.m"), "-o", str(run / "kin-read")], check=True)

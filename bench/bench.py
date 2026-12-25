@@ -9,6 +9,7 @@ Every run is saved to runs/ and summarised in results.tsv, so a change is kept o
 
   python3 bench.py                 # every episode
   python3 bench.py weather memory  # episodes whose name contains any of these words
+  BENCH_FILE=hard.json python3 bench.py   # the hard ones: several parts at once, corrections, dates, sums, limits
 """
 import base64, json, os, sqlite3, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -63,7 +64,8 @@ def screen_text(doors, blocks):
 def turn(doors, inp):
     """One turn from the person's side: the blocks they end up seeing, and how many steps it took. As the page does,
     each step waits until the work it began in the background (its model call, a fetch, a search) is done."""
-    blocks = json.loads(doors.call("turn", input=json.dumps(inp)))
+    clock = {"now": time.strftime("%Y-%m-%dT%H:%M"), "day": time.strftime("%A"), "where": "Europe/London, en-GB"}
+    blocks = json.loads(doors.call("turn", input=json.dumps({**clock, **inp})))
     steps = 1
     while blocks and blocks[-1].get("type") == "working" and steps < 40:
         doors.wait_jobs(blocks[-1].get("jobs") or [])
@@ -91,8 +93,7 @@ def play_task(doors, persona, task, log):
     turns, inp = [], {"text": task["first"]}
     if task.get("give"):   # a photo given with the first words, as the page does after a drop or paste
         f = HERE / "media" / task["give"]
-        inp["given"] = int(doors.call("put", kind="photo", body=base64.b64encode(f.read_bytes()).decode()))
-        inp["photo"] = f.name
+        inp["given"] = [{"id": int(doors.call("put", kind="photo", body=base64.b64encode(f.read_bytes()).decode())), "name": f.name}]
     for _ in range(task.get("max_turns", 4)):
         t0 = time.time()
         try:
@@ -212,6 +213,8 @@ def run_episode(ep):
     lines = []
     log = lambda s: lines.append(s)
     doors = Doors(grow=bool(ep.get("grow")))
+    doors.call("set_embed", choice="mac")    # matching by meaning is done on this Mac, and searching with the model's own
+    doors.call("set_search", choice=os.environ.get("BENCH_SEARCH", "auto"))    # or ollama, firecrawl
     try:
         results = []
         for task in ep["tasks"]:
@@ -233,20 +236,21 @@ def run_episode(ep):
 
 
 def main(words):
-    eps = json.loads((HERE / "scenarios.json").read_text())
+    eps = json.loads((HERE / os.environ.get("BENCH_FILE", "scenarios.json")).read_text())
     if words:
         eps = [e for e in eps if any(w in e["name"] for w in words)]
     # a model that cannot see pictures is not asked about them
     if subq():
         eps = [e for e in eps if not any(t.get("give") for t in e["tasks"])]
-    mail = mailserver.start()
+    mail = mailserver.start() if any("127.0.0.1" in e["persona"] for e in eps) else None
     spend.reset()
     try:
         with ThreadPoolExecutor(4) as pool:
             rows = [r for rs in pool.map(run_episode, eps) for r in rs]
     finally:
         unplant()
-        mail.shutdown()
+        if mail:
+            mail.shutdown()
     stamp = time.strftime("%Y%m%d-%H%M%S")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=KIN, capture_output=True, text=True).stdout.strip()
     dirty = "+" if subprocess.run(["git", "status", "--porcelain", "--", "."], cwd=KIN, capture_output=True, text=True).stdout.strip() else ""

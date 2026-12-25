@@ -2179,9 +2179,9 @@ function aside(drift = false) {
 const WORKS = 112;
 function workHere() {
   sized();
-  const room = WORKS * flockSize, side = getComputedStyle(document.body), [x, y] = kin.at();
+  const room = WORKS * flockSize, side = getComputedStyle(document.querySelector("main")), [x, y] = kin.at();
   const within = (v, from, to) => (from > to ? (from + to) / 2 : Math.min(Math.max(v, from), to));
-  kin.to(within(x, parseFloat(side.getPropertyValue("--edge-l")) + room, innerWidth - parseFloat(side.getPropertyValue("--edge-r")) - room),
+  kin.to(within(x, parseFloat(side.paddingLeft) + room, innerWidth - parseFloat(side.paddingRight) - room),
     within(y, threadEl.getBoundingClientRect().bottom + room, composerEl.getBoundingClientRect().top - room));
 }
 // an answer that grows or shrinks (a list filling in, a picture loading) moves kin off it once it settles

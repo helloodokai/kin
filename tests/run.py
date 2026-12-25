@@ -59,6 +59,9 @@ def play(case, record):
     env.update({"HOME": tempfile.mkdtemp(prefix="kin-home-"), "VOW_MODEL_CASSETTE": None, "VOW_MODEL_MODE": None,
                 "VOW_MODEL": "ollama-cloud:glm-5.3-flash", "VOW_DECIDE_MODEL": f"subq-snap-1.3@{stand_in.url}/v1/systemone", "OLLAMA_CLOUD_URL": stand_in.url,
                 "OLLAMA_API_KEY": "stand-in",
+                # nor the Ollama on this Mac, which kin would match by meaning with: what that keeps (asked_vec) moves
+                # on the ids kin gives things, which recorded answers name, so a case would play only where there is none
+                "OLLAMA_HOST": "http://127.0.0.1:1",
                 "VOW_CONFIRM": "1"})   # nothing opens on this Mac: Vow asks at a terminal first, and there is none
     d = Doors(env, files=True)
     d.answered = stand_in.answered

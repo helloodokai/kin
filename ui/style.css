@@ -60,8 +60,9 @@ header { height: 28px; flex: none; }
 @property --foot { syntax: "<length>"; inherits: true; initial-value: 96px; }
 /* --said: how much of an app's foot what kin says over it takes (kin.js measures it); the app gives it up in a glide */
 @property --said { syntax: "<length>"; inherits: true; initial-value: 0px; }
-main { --foot: var(--line-top, 96px); }
-body.pictures main { --foot: calc(var(--line-top, 96px) + 90px); }
+/* the room a guess stands in is always kept clear, so nothing moves as one comes or goes */
+main { --foot: calc(var(--line-top, 96px) + 28px); }
+body.pictures main { --foot: calc(var(--line-top, 96px) + 118px); }
 /* --edge-l, --edge-r: where the cues and the pins end, as they are now (kin.js measures them), so an answer can use all
    the room there is between them and never runs under one */
 main { flex: 1; min-height: 0; display: flex; padding: 24px var(--edge-r, 56px) calc(var(--foot) + 54px) var(--edge-l, 56px); overflow-y: auto; }
@@ -224,7 +225,7 @@ body.app #thinking { display: none; }
 /* the app has its own name; kin's words up there are only what it is doing */
 body.app #gist { display: none; }
 body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
-body.app #guess:not(.echo), body:has(#settings.on) #guess { display: none; }
+body.app #guesses, body:has(#settings.on) :is(#guesses, #echo) { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
 body.app:not(.busy, .coming) #kin { opacity: .45; }
 /* the easel (easel.js): what they are working on in the middle, as large as there is room for, with one line and its
@@ -294,22 +295,39 @@ a { color: var(--accent); }
 /* a long message: same size, same column, wrapping left-aligned with the ordinary caret, growing downward as they
    write. Nothing about the line changes size or place as it becomes long, so the words never jump */
 #composer.long #compose { caret-color: var(--ink); transition: none; max-height: 45vh; overflow-y: auto; }
-#composer.long #caret, #composer.long #guess { display: none; }
-/* what is typed and what kin guesses sit together as one centred line; the guess forms out of blur, faint
-   and soft, and the person's caret is one crisp point under where the next letter goes */
-#guess { position: absolute; top: 0; left: 0; white-space: pre; pointer-events: none; padding: .4em 0; font: inherit; font-size: 22px; font-weight: 400; line-height: 1.45; }
-#guess { color: var(--ink); }
+#composer.long #caret, #composer.long :is(#guesses, #echo) { display: none; }
+/* their own words, handed over or said back, lie exactly where they typed them; their caret is one crisp point under
+   where the next letter goes */
+#echo { position: absolute; top: 0; left: 0; white-space: pre; pointer-events: none; padding: .4em 0; font-size: 22px; font-weight: 400; line-height: 1.45; color: var(--ink); }
+#echo span { display: inline-block; opacity: .45; }
+#echo.go span { animation: dissolve 700ms ease-in forwards; animation-delay: calc(var(--i) * 12ms); }
+/* what kin guesses stands above the line, smaller, brought by a few motes that stay beside it: never in the line, so it
+   never reads as something they typed */
+#guesses { position: absolute; bottom: calc(100% - 2px); left: 0; pointer-events: none; white-space: pre; font-size: 18px; font-weight: 400; line-height: 1.45; color: var(--ink); }
 #guess span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -5px));
-  animation: form 900ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
-/* one that finishes what they are typing keeps up with them */
+  animation: form 900ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(350ms + var(--i) * 22ms); }
+/* one they asked for with an arrow, or that finishes what they are typing, keeps up with them */
 #guess.quick span { animation-duration: 220ms; animation-delay: calc(var(--i) * 5ms); }
-#guess.echo span { opacity: .45; filter: none; transform: none; animation: none; }
 #guess.go span { animation: dissolve 700ms ease-in forwards; animation-delay: calc(var(--i) * 12ms); }
+/* they have begun to type: the words draw back into the motes, all at once */
+#guess.flee span { animation: flee 140ms ease-in forwards; animation-delay: 0s; }
+@keyframes flee { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(5px); transform: translateX(calc(-14px - var(--i, 0) * 3px)); } }
 /* the key's mark goes first, so it is never left there with no words before it */
 #guess.go .take { animation-delay: 0s; }
 /* the Tab key's mark after a guess: thin, level with the middle of the words, forming last */
 #guess .take { margin-left: 12px; --dx: -8px; --dy: 0px; }
-#guess .take svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; position: relative; top: 2px; }
+#guess .take svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; position: relative; top: 2px; }
+/* the motes: at rest they are where kin is, unseen. Across and up are eased apart, so they come round in a curve, and
+   each then turns slowly about its own place; going home they dart */
+.motes { position: absolute; left: -28px; top: 50%; width: 0; height: 0; }
+.motes i { position: absolute; opacity: 0; transform: translateX(var(--fx, 0)); translate: 0 var(--fy, 0);
+  transition: transform 150ms ease-in, translate 150ms ease-in, opacity 150ms ease-in; }
+#guesses.on .motes i { opacity: var(--l); transform: translateX(var(--x)); translate: 0 var(--y);
+  transition: transform 900ms cubic-bezier(.3, 0, .1, 1), translate 900ms cubic-bezier(.1, .7, .2, 1), opacity 300ms ease; transition-delay: calc(var(--i) * 22ms); }
+.motes b { display: block; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); border-radius: 50%; background: currentColor; transform-origin: 3px 2px; }
+#guesses.on .motes b { animation: turning var(--s) linear infinite; }
+@keyframes turning { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #guesses.on .motes b { animation: none; } .motes i, #guesses.on .motes i { transition: opacity .3s ease; } }
 /* a slip put right (ADR 0049): their line again, unseen and laid exactly over it, so the old word dissolves off the new
    one where it stands, and the undo forms after the last letter, wherever the line ends */
 #corrected { position: absolute; top: 0; left: 0; width: 100%; padding: .4em 0; font: inherit; font-size: 22px; font-weight: 400; line-height: 1.45;
@@ -339,23 +357,23 @@ body.asking #caret { top: calc(50% + 13px); }
 #compose::placeholder { color: var(--soft); }
 #composer { transition: opacity var(--fade) ease; }
 /* while kin works, what they said stays, still: no caret, no guesses; it dissolves as the answer begins */
-body.busy #composer:not(.drafting) #caret, body.busy #guess { opacity: 0; }
+body.busy #composer:not(.drafting) #caret, body.busy #echo { opacity: 0; }
 body.answered #composer { opacity: 0; }
 #compose:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
 /* handed over: the letters lift one after another as kin takes them and settle softer, then a slow light passes
    through them while kin works; as the answer begins they rise and dissolve toward the flock */
 #composer.sent:not(.long) #compose { -webkit-text-fill-color: transparent; }
-body.busy #guess.sent, body.answered #composer.sent { opacity: 1; }
-#guess.sent span { opacity: 1; filter: none; transform: none;
+body.busy #echo.sent, body.answered #composer.sent { opacity: 1; }
+#echo.sent span { opacity: 1; filter: none; transform: none;
   animation: taken 900ms cubic-bezier(.3, .7, .2, 1) forwards, mulling 2.8s ease-in-out infinite;
   animation-delay: calc(var(--i) * 18ms), calc(900ms + var(--i) * 55ms); }
-#guess.sent.gone span { animation: rise 650ms ease-in forwards; animation-delay: calc(var(--i) * 10ms); }
+#echo.sent.gone span { animation: rise 650ms ease-in forwards; animation-delay: calc(var(--i) * 10ms); }
 @keyframes taken { 0% { opacity: 1; transform: none; } 35% { opacity: 1; transform: translateY(-6px); } 100% { opacity: .4; transform: none; } }
 @keyframes mulling { 0%, 100% { opacity: .4; transform: none; } 50% { opacity: .8; transform: translateY(-1.5px); } }
 @keyframes rise { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), calc(var(--dy) * 2.5)); } }
 #composer.sent.long #compose { -webkit-text-fill-color: var(--ink); animation: mulling-whole 2.8s ease-in-out infinite; }
 @keyframes mulling-whole { 0%, 100% { opacity: .45; } 50% { opacity: .75; } }
-body.asking #compose, body.asking #guess, body.asking #corrected { font-size: 16px; }
+body.asking #compose, body.asking #echo, body.asking #corrected { font-size: 16px; }
 body.asking #composer { opacity: .5; }
 body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 
@@ -526,7 +544,7 @@ body.signing #note { pointer-events: auto; cursor: pointer; }
 body.signing #note:hover { opacity: 1; }
 /* pictures an answer brings sit apart from the words: a quiet strip of small thumbnails standing on the composer,
    as they are, with nothing happening under the pointer; a click looks closer. Until one comes, a faint place breathes. */
-#strip { position: fixed; left: 50%; bottom: calc(var(--line-top, 96px) + 14px); transform: translateX(-50%); z-index: 3; display: flex; gap: 10px;
+#strip { position: fixed; left: 50%; bottom: calc(var(--line-top, 96px) + 42px); transform: translateX(-50%); z-index: 3; display: flex; gap: 10px;
   opacity: 0; pointer-events: none; transition: opacity var(--fade) ease; }
 #strip.on { opacity: 1; pointer-events: auto; }
 /* what they are handing over, said just above the line, comes first: the pictures stand on that */

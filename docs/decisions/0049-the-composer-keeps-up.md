@@ -10,8 +10,9 @@ held arrow not until the key was let go. A slip in the words went to kin as it w
 - **The composer is always open.** Typing while kin works takes the line at once; the words handed over give way. Sent,
   the new request is taken in the same frame: the work in hand goes off as an offshoot, or, if it had just finished, its
   answer waits a moment and is shown with the next one. No answer is lost.
-- **Each key is felt.** The caret swells a little and glides to the next letter, and follows a held arrow. A guess that
-  finishes what is being typed forms at once.
+- **Each key is felt.** The caret swells a little and glides to the next letter, and follows a held arrow. What kin
+  guesses stands above the line and never in it, so it never reads as typed, and goes at the first letter; only "work
+  with" the app they were just in is offered as they type it.
 - **Two thirds of a second after a change, plain slips are put right**, once: the same line is never looked at twice,
   one look is out at a time, and a word put right and then written again stays. The word the caret is still in waits until
   1.4 seconds, as it may be half written. The old word dissolves off the new one where it stands,

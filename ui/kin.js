@@ -1454,22 +1454,21 @@ function handOver(text) {
   composerEl.classList.remove("drafting");
   composerEl.classList.add("sent");
   if (composerEl.classList.contains("long")) return;
-  guessEl.className = "sent";
-  guessEl.replaceChildren(...letters(oneLine(text)));
-  guessing = "";
+  echoEl.className = "sent";
+  echoEl.replaceChildren(...letters(oneLine(text)));
   requestAnimationFrame(centre);
 }
 function takenBack() {
   composerEl.classList.remove("sent");
-  guessEl.classList.remove("sent", "gone");
-  if (!guessEl.classList.contains("echo")) guessEl.replaceChildren();
+  echoEl.classList.remove("sent", "gone");
+  if (!echoEl.classList.contains("echo")) echoEl.replaceChildren();
 }
 function answered() {
   if (!sent || upNext) return;   // the words there now are the next thing they asked
   const was = sent;
   sent = "";
   document.body.classList.add("answered");
-  guessEl.classList.add("gone");
+  echoEl.classList.add("gone");
   setTimeout(() => {
     if (sent) { document.body.classList.remove("answered"); return; }   // they have sent something else since
     if (composing.value === was) { composing.value = ""; centre(); }
@@ -1485,7 +1484,7 @@ composing.addEventListener("beforeinput", (ev) => {
   if (!ev.isComposing) ev.preventDefault();
   sent = "";
   takenBack();
-  guessEl.replaceChildren();
+  echoEl.replaceChildren();
   document.body.classList.remove("answered");
   if (working()) composerEl.classList.add("drafting");
   composing.value = typed;
@@ -1845,12 +1844,12 @@ async function unasked(event) {
   wake();
 }
 // What they might say next forms in the composer, faint and soft: their habits for this hour when the screen is
-// empty, guesses at a follow-up after an answer. One at a time, slowly; typing that still fits a guessing sees it
-// finish the sentence, and Tab takes it. Nothing is asked until they ask.
-const guessEl = document.getElementById("guess"), caretEl = document.getElementById("caret");
-let guesses = [], which = 0, guessing = "", musing = 0;
-// how much was typed when the guess on screen was spelled: its letters start after that
-let spelledFrom = 0;
+// empty, guesses at a follow-up after an answer. One at a time, slowly, above the line, so none ever reads as something
+// they typed; Tab takes it. Nothing is asked until they ask.
+const guessesEl = document.getElementById("guesses"), guessEl = document.getElementById("guess"), caretEl = document.getElementById("caret");
+// their own words, laid where they typed them: handed over, or said back
+const echoEl = document.getElementById("echo");
+let guesses = [], which = 0, guessing = "", musing = 0, leaving = 0;
 let suggesting = 0;
 async function suggest(after = 0) {
   const mine = ++suggesting;
@@ -1865,14 +1864,14 @@ async function suggest(after = 0) {
   if (!composing.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
 }
 // guesses go; words being handed over stay until the answer takes them
-function forget() { suggesting++; guesses = []; clearTimeout(musing); if (!guessEl.classList.contains("sent")) guessEl.replaceChildren(); guessing = ""; centre(); }
+function forget() { suggesting++; guesses = []; clearTimeout(musing); leave(); if (!echoEl.classList.contains("sent")) echoEl.replaceChildren(); centre(); }
 function width(text, size) {
   if (!lineFont) { const cs = getComputedStyle(composing); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
   measure.font = lineFont.replace("SIZE", size || getComputedStyle(composing).fontSize);
   return measure.measureText(text).width;
 }
-// what is typed and the guessing sit together as one centred line, with the person's caret under the next letter.
-// Words that outgrow one line become a page of their own: wider, left-aligned, wrapping, with no guess.
+// what is typed starts at the left edge, like kin's answer above it, with the person's caret under the next letter.
+// Words that outgrow one line become a page of their own: wider, left-aligned, wrapping.
 const composerEl = document.getElementById("composer");
 function fits(text) { return width(text, "22px"); }
 // what is said back in the composer (an echo, a guess) stays on one line: cut at a word to fit, ending in an ellipsis
@@ -1895,30 +1894,18 @@ function place() {
   // staying where the one-line message was
   if (wide) { composing.style.height = "auto"; composing.style.height = `${composing.scrollHeight}px`; }
   else if (composing.style.height) composing.style.height = "";
-  if (wide) { guessEl.replaceChildren(); guessing = ""; return; }
+  if (wide) return;
   const typed = composing.value;
   const font = getComputedStyle(composing).fontSize;
-  guessEl.style.fontSize = font;
-  // their words and kin's guess are one line, starting at the left edge like kin's answer above it: what they
-  // type lands exactly on the guess, and nothing ever moves sideways
-  const typedWidth = width(typed, font);
-  if (guessEl.classList.contains("echo") || guessEl.classList.contains("sent")) guessEl.style.left = "0px";
-  else {
-    // the guess's letters already typed over give way, and the next one stays just after what is typed
-    const over = Math.max(0, typed.length - spelledFrom), all = [...guessEl.children];
-    all.forEach((s, i) => { s.style.visibility = i < over ? "hidden" : ""; });
-    guessEl.style.left = `${typedWidth - (all[over] ? all[over].offsetLeft : 0)}px`;
-  }
+  echoEl.style.fontSize = font;
   caretEl.style.translate = `${width(typed.slice(0, composing.selectionStart ?? typed.length), font) + 4}px`;
 }
 // their own words, still in the composer after an answer, before they dissolve into what they might say next
 function echo(text) {
   clearTimeout(musing);
   if (composing.value) return;   // they have started typing already: their new words, not their old ones
-  guessEl.classList.remove("go");
-  guessEl.classList.add("echo");
-  guessEl.replaceChildren(...letters(oneLine(text)));
-  guessing = "";
+  echoEl.className = "echo";
+  echoEl.replaceChildren(...letters(oneLine(text)));
   requestAnimationFrame(centre);
 }
 // the gist: a few words at the top on what you and kin are on and how it is going, only while that is worth a title
@@ -1964,17 +1951,45 @@ function takeKey(i) {
   return s;
 }
 function spell(text, quick = !!composing.value) {
-  guessEl.classList.remove("echo");
+  clearTimeout(leaving);
+  echoEl.classList.remove("echo");
+  if (!echoEl.classList.contains("sent")) echoEl.replaceChildren();
   // one that finishes what they are typing, or that they asked for with an arrow, is there at once; one kin offers by
   // itself takes its time
-  guessEl.classList.toggle("quick", quick);
-  spelledFrom = composing.value.length;
-  const rest = text.slice(spelledFrom);
-  guessEl.classList.remove("go");
-  const words = letters(oneLine(rest, fits(composing.value) + TAKE_ROOM));
+  guessEl.className = quick ? "quick" : "";
+  const words = letters(oneLine(text, TAKE_ROOM));
   guessEl.replaceChildren(...words, takeKey(words.length));
   guessing = text;
-  centre();
+  if (guessesEl.classList.contains("on")) return;
+  gather();
+  guessesEl.classList.add("on");
+}
+// a guess is brought by a few motes of the flock, which stay beside it: each has a place of its own there, and comes from
+// where kin is and goes back there
+const BRINGS = 13;
+const motesEl = guessesEl.querySelector(".motes");
+motesEl.append(...Array.from({ length: BRINGS }, (_, i) => {
+  const m = document.createElement("i"), a = i * 2.4, r = 1.5 + 7 * Math.sqrt(i / BRINGS);
+  const set = { x: `${Math.cos(a) * r}px`, y: `${Math.sin(a) * r}px`, d: `${1.6 + Math.random() * 1.8}px`, l: 0.6 + Math.random() * 0.4, i, s: `${3 + Math.random() * 3}s` };
+  for (const [name, v] of Object.entries(set)) m.style.setProperty(`--${name}`, v);
+  m.append(document.createElement("b"));
+  return m;
+}));
+function gather() {
+  const at = motesEl.getBoundingClientRect(), [x, y] = kin.at();
+  guessesEl.style.setProperty("--fx", `${Math.round(x - at.left)}px`);
+  guessesEl.style.setProperty("--fy", `${Math.round(y - at.top)}px`);
+  motesEl.getBoundingClientRect();      // they are where kin is before they set off
+}
+// the guess goes the moment they type: its words draw back into the motes and the motes dart home
+const LEAVES = 150;
+function leave() {
+  guessing = "";
+  if (!guessesEl.classList.contains("on")) return;
+  gather();
+  guessesEl.classList.remove("on");
+  guessEl.className = "flee";
+  leaving = setTimeout(() => guessEl.replaceChildren(), LEAVES);
 }
 // with something in hand the next words are about that, which no guess made before it can know
 function canGuess() { return !composing.value && guesses.length > 0 && !holding.length && !document.body.classList.contains("busy") && !document.body.classList.contains("asking"); }
@@ -1982,7 +1997,10 @@ async function muse() {
   clearTimeout(musing);
   if (!canGuess()) return;
   const turn = turns;
-  if (guessEl.childElementCount) { guessEl.classList.add("go"); await wait(700); }
+  // what they asked, said back in the line, dissolves before the first; each guess before the next, its motes staying
+  const old = [echoEl, guessEl].filter((el) => el.childElementCount);
+  for (const el of old) el.classList.add("go");
+  if (old.length) await wait(700);
   if (composing.value || !guesses.length || turn !== turns) return;
   spell(guesses[which++ % guesses.length]);
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
@@ -2009,11 +2027,14 @@ composing.addEventListener("input", () => {
   clearTimeout(musing);
   if (!Corrected.own()) beat();
   const typed = composing.value;
-  // one thing at the end of the line: while an undo stands there, no guess does
-  const fit = typed && !Corrected.standing() && [...guesses, ...(lastApp && typed.length > 5 ? [`work with ${lastApp}`] : [])].find((t) => t.toLowerCase().startsWith(typed.toLowerCase()) && t.length > typed.length);
-  if (fit && fit === guessing && typed.length >= spelledFrom) centre();
-  else if (fit) spell(fit);
-  else { guessEl.replaceChildren(); guessEl.classList.remove("echo"); guessing = ""; centre(); if (!typed) musing = setTimeout(muse, 900); }
+  echoEl.classList.remove("echo");
+  if (!echoEl.classList.contains("sent")) echoEl.replaceChildren();
+  centre();
+  // the app they were just in is offered as they begin to ask to work with one
+  const fit = lastApp && typed.length > 5 && typed.length < `work with ${lastApp}`.length && `work with ${lastApp}`.toLowerCase().startsWith(typed.toLowerCase()) ? `work with ${lastApp}` : "";
+  if (fit && fit !== guessing) spell(fit);
+  else if (!fit) leave();
+  if (!typed) musing = setTimeout(muse, 900);
 });
 composing.addEventListener("keydown", (ev) => {
   // Return sends; Shift-Return starts a new line
@@ -2021,7 +2042,6 @@ composing.addEventListener("keydown", (ev) => {
   if (ev.key === "Tab" && guessing && guessing.length > composing.value.length) {
     ev.preventDefault();
     composing.value = guessing;
-    guessEl.replaceChildren(); guessing = "";
     composing.dispatchEvent(new Event("input"));
   }
   const step = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
@@ -2087,7 +2107,7 @@ function readable() {
   // of a long answer, only what is seen: the rest is out of sight under the composer
   const foot = document.getElementById("composer").getBoundingClientRect().top;
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
-  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .part-name, #strip, #composer, #guess, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
+  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
 const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));

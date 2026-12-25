@@ -340,7 +340,7 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     if said != "" { return said; }
     let p = json_str(j, "about", "");
     if p == "" { return ""; }
-    return fitted_action(try_ask_json(system_prompt(), p, action_shape(), ""));
+    return fitted_action(worked_out(try_ask_json(system_prompt(), p, action_shape(), "")));
 }
 
 // the action written as words on a line of its own under some prose ("I'll look it up.\n\nfetch: url: https://..."), as

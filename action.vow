@@ -13,7 +13,7 @@ pub fn action_shape() -> str
 // a reply in the action's shape, however the model wrote its values, so no model needs asking twice: an object or
 // list where text goes is that JSON as text, a number written as text ("#28", "28") is the number, one thing where
 // a list goes is a list of one, "true" is true. Fields the shape does not know are kept as they came.
-pub fn action_fit(o: str) -> str uses Alloc
+pub fn action_fit(given: str) -> str uses Alloc
   example json_str(action_fit("{\"action\": \"other\"}"), "action", "") == "other"
   example action_fit("{\"action\": \"put\", \"kind\": \"person\", \"body\": {\"name\": \"Anna\"}}") == "{\"action\": \"put\", \"kind\": \"person\", \"body\": \"{\\\"name\\\": \\\"Anna\\\"}\"}"
   example json_str(action_fit("{\"action\": \"put\", \"body\": {\"items\": [1, 2]}}"), "body", "") == "{\"items\": [1, 2]}"
@@ -33,6 +33,7 @@ pub fn action_fit(o: str) -> str uses Alloc
   example json_bool(action_fit("{\"action\": \"draw\", \"text\": \"One cat.\", \"formation\": \"🐈\"}"), "held", false)
   example json_str(json_str(action_fit("{\"action\": \"put\", \"kind\": \"event\", \"event\": {\"title\": \"Bank\", \"at\": \"2026-12-20T15:00\"}}"), "body", ""), "title", "") == "Bank"
 {
+    let o = put_or_said(under_its_name(given));
     // the thing itself written where its number goes ("doc": {...}), or under its kind's name ("event": {...}), is its body
     let thing = json_raw(o, "doc").trim();
     let kind = json_str(o, "kind", "");
@@ -46,22 +47,126 @@ pub fn action_fit(o: str) -> str uses Alloc
     // drawing is saying it with the flock, held for them to see
     let drawing = json_str(o4, "action", "") == "draw";
     let o5 = if drawing { set_field(o4, "action", "\"say\"") } else { o4 };
-    let said = times_plain(kind_guessed(unwrapped(fitted(o5, json_schema(action_shape())))));
+    let said = pins_named(links_beside(times_plain(kind_guessed(unwrapped(fitted(o5, json_schema(action_shape())))))));
     let a = if drawing { set_field(said, "held", "true") } else { said };
     let text = json_str(a, "text", "");
-    let clean = without_workings(text);
+    let clean = unsigned(without_workings(text));
     return if clean == text { a } else { set_field(a, "text", json_quote(clean)) };
+}
+
+// words without the emoji some models sign off with: kin smiles with its flock. One that is the answer itself, alone or
+// after a colon, stays
+fn unsigned(text: str) -> str uses Alloc
+  example unsigned("Oat milk is on the list 🐝") == "Oat milk is on the list"
+  example unsigned("Nice one! ☀️ ") == "Nice one!"
+  example unsigned("France's flag: 🇫🇷") == "France's flag: 🇫🇷"
+  example unsigned("🐝") == "🐝"
+  example unsigned("Kept, à bientôt") == "Kept, à bientôt"
+{
+    var rest = text.trim();
+    while rest.len > 4 {
+        let four = rest[rest.len - 4] == 240u8;
+        let three = rest[rest.len - 3] == 226u8 and rest[rest.len - 2] >= 152u8 and rest[rest.len - 2] <= 157u8;
+        // the marks that join or colour the one before
+        let joined = rest.ends_with("\ufe0f") or rest.ends_with("\u200d");
+        if not four and not three and not joined { break; }
+        rest = rest[0..rest.len - (if four { 4 } else { 3 })].trim();
+    }
+    return if rest == text.trim() or rest.len < 4 or rest.ends_with(":") { text } else { rest };
+}
+
+// links written inside the thing are the put's own
+fn links_beside(a: str) -> str uses Alloc
+  example json_len(links_beside("{\"action\": \"put\", \"kind\": \"event\", \"body\": \"{\\\"title\\\": \\\"Lunch\\\", \\\"links\\\": [{\\\"to\\\": 3, \\\"how\\\": \\\"with\\\"}]}\"}"), "links") == 1
+  example json_str(links_beside("{\"action\": \"put\", \"kind\": \"event\", \"body\": \"{\\\"title\\\": \\\"Lunch\\\", \\\"links\\\": [{\\\"to\\\": 3}]}\"}"), "body", "") == "{\"title\": \"Lunch\"}"
+{
+    let body = json_str(a, "body", "");
+    if json_str(a, "action", "") != "put" or not body.trim().starts_with("{") or json_len(body, "links") == 0 { return a; }
+    var thing = "{";
+    for k in json_keys(body, "") { if k != "links" { thing += f"{if thing == "{" { "" } else { ", " }}{json_quote(k)}: {json_raw(body, k)}"; } }
+    let bare = set_field(a, "body", json_quote(f"{thing}}}"));
+    return if json_len(a, "links") > 0 { bare } else { set_field(bare, "links", json_raw(body, "links")) };
+}
+
+// every pin with its word: one given none goes by what it is asked to look up, or by the city of its clock
+fn pins_named(a: str) -> str uses Alloc
+  example json_str(pins_named("{\"pin\": [{\"ask\": \"the weather in Lisbon today\", \"value\": \"\"}]}"), "pin.0.what", "") == "weather in Lisbon today"
+  example json_str(pins_named("{\"pin\": [{\"clock\": \"America/New_York\"}]}"), "pin.0.what", "") == "New York time"
+  example pins_named("{\"pin\": [{\"what\": \"rice\", \"until\": \"2026-12-20T09:10\"}]}") == "{\"pin\": [{\"what\": \"rice\", \"until\": \"2026-12-20T09:10\"}]}"
+  example pins_named("{\"action\": \"say\"}") == "{\"action\": \"say\"}"
+{
+    var out = list(str);
+    var bare = false;
+    for i in 0..json_len(a, "pin") {
+        let p = json_raw(a, f"pin.{i}");
+        let ask = json_str(p, "ask", "").trim();
+        let zone = json_str(p, "clock", "").split("/");
+        let word = if ask != "" { if ask.to_lower().starts_with("the ") { ask[4..ask.len] } else { ask } } else if zone.len > 1 { f"{zone[zone.len - 1].replace("_", " ")} time" } else { "" };
+        if not p.trim().starts_with("{") or json_str(p, "what", "").trim() != "" or word == "" { out.push(p); continue; }
+        bare = true;
+        out.push(set_field(p, "what", json_quote(word)));
+    }
+    return if bare { set_field(a, "pin", f"[{join(out, ", ")}]") } else { a };
+}
+
+// a put of nothing, that says something and forgets, undoes, pins or learns with it, is a say that does
+fn put_or_said(o: str) -> str uses Alloc
+  example json_str(put_or_said("{\"action\": \"put\", \"forget\": [43], \"text\": \"Gone.\"}"), "action", "") == "say"
+  example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"pin\", \"pin\": [{\"what\": \"time\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
+  example json_str(put_or_said("{\"action\": \"put\", \"text\": \"Kept.\"}"), "action", "") == "put"
+  example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"list\", \"text\": \"Kept.\", \"cue\": [{\"what\": \"books\"}]}"), "action", "") == "put"
+  example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}, \"text\": \"Kept.\", \"forget\": [4]}"), "action", "") == "put"
+{
+    if json_str(o, "action", "") != "put" or json_str(o, "text", "").trim() == "" or not among(json_str(o, "kind", ""), ",pin,cue,about") { return o; }
+    for f in "body,doc,docs,edits,items,event,note,list,person".split(",") { if json_raw(o, f) != "" and json_raw(o, f) != "null" { return o; } }
+    for f in "forget,undo,pin,unpin,cue,uncue,about".split(",") { if json_len(o, f) > 0 { return set_field(o, "action", "\"say\""); } }
+    return o;
+}
+
+// an action whose fields are under its own name ({"action": "search", "search": {"query": ...}}) has them beside it; for a
+// put, the things to keep are its body, whatever name they are under (put, bodies, things)
+fn under_its_name(o: str) -> str uses Alloc
+  example json_str(under_its_name("{\"action\": \"search\", \"search\": {\"query\": \"tides\"}}"), "query", "") == "tides"
+  example json_str(under_its_name("{\"action\": \"say\", \"text\": \"Hi\", \"say\": {\"text\": \"Ho\"}}"), "text", "") == "Hi"
+  example under_its_name("{\"action\": \"say\", \"text\": \"Hi\"}") == "{\"action\": \"say\", \"text\": \"Hi\"}"
+  example json_str(puts_in(action_fit("{\"action\": \"put\", \"text\": \"Kept.\", \"put\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}]}"))[0], "kind", "") == "event"
+  example puts_in(action_fit("{\"action\": \"put\", \"put\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}, {\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}]}")).len == 2
+  example puts_in(action_fit("{\"action\": \"put\", \"text\": \"In.\", \"bodies\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}, {\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}]}")).len == 2
+  example json_str(action_fit("{\"action\": \"put\", \"put\": {\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}}"), "kind", "") == "event"
+{
+    let act = json_str(o, "action", "");
+    let within = if act == "" { "" } else { json_raw(o, act).trim() };
+    if act == "put" and json_raw(o, "body") == "" {
+        for k in json_keys(o, "") { if things_to_keep(json_raw(o, k)) { return set_field(o, "body", json_raw(o, k)); } }
+    }
+    if not within.starts_with("{") { return o; }
+    var out = o;
+    for k in json_keys(within, "") { if not json_has(o, k) { out = set_field(out, k, json_raw(within, k)); } }
+    return out;
+}
+
+// a list of things each with its kind and itself, as a put of several is
+fn things_to_keep(v: str) -> bool uses Alloc
+  example things_to_keep("[{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}]")
+  example not things_to_keep("[{\"what\": \"books\"}]")
+  example not things_to_keep("\"text\"")
+{
+    if not v.trim().starts_with("[") or json_len(v, "") == 0 { return false; }
+    for i in 0..json_len(v, "") { if not wrapped(json_raw(v, f"{i}")) { return false; } }
+    return true;
 }
 
 // a put whose body is the thing with its kind about it ({"kind": "event", "body": {...}}) is a put of that thing
 fn unwrapped(a: str) -> str uses Alloc
   example json_str(unwrapped("{\"action\": \"put\", \"text\": \"Kept.\", \"body\": \"{\\\"kind\\\": \\\"event\\\", \\\"body\\\": {\\\"title\\\": \\\"Bank\\\"}}\"}"), "kind", "") == "event"
   example json_str(json_str(unwrapped("{\"action\": \"put\", \"body\": \"{\\\"kind\\\": \\\"event\\\", \\\"body\\\": {\\\"title\\\": \\\"Bank\\\"}}\"}"), "body", ""), "title", "") == "Bank"
+  example json_len(unwrapped("{\"action\": \"put\", \"body\": \"{\\\"kind\\\": \\\"event\\\", \\\"title\\\": \\\"Lunch\\\", \\\"links\\\": [{\\\"to\\\": 3, \\\"how\\\": \\\"with\\\"}]}\"}"), "links") == 1
   example json_str(unwrapped("{\"action\": \"put\", \"kind\": \"note\", \"body\": \"{\\\"title\\\": \\\"A kind body\\\"}\"}"), "kind", "") == "note"
 {
     let b = json_str(a, "body", "");
     if json_str(a, "action", "") != "put" or not wrapped(b) { return a; }
-    return set_field(set_field(a, "kind", json_quote(json_str(b, "kind", ""))), "body", json_quote(thing_in(b)));
+    let thing = set_field(set_field(a, "kind", json_quote(json_str(b, "kind", ""))), "body", json_quote(thing_in(b)));
+    return if json_len(b, "links") > 0 { set_field(thing, "links", json_raw(b, "links")) } else { thing };
 }
 
 fn wrapped(b: str) -> bool { return b.trim().starts_with("{") and json_str(b, "kind", "") != "" and thing_in(b) != ""; }
@@ -75,7 +180,7 @@ fn thing_in(b: str) -> str uses Alloc
     if not among(json_str(b, "kind", ""), "list,note,person,place,event,money,saved") or not (json_has(b, "title") or json_has(b, "name") or json_has(b, "what")) { return ""; }
     var out = "{";
     for k in json_keys(b, "") {
-        if k == "kind" or k == "doc" { continue; }
+        if k == "kind" or k == "doc" or k == "links" { continue; }
         out += f"{if out == "{" { "" } else { ", " }}{json_quote(k)}: {json_raw(b, k)}";
     }
     return out + "}";
@@ -89,20 +194,31 @@ pub fn puts_in(a: str) -> List[str] uses Alloc
   example puts_in("{\"action\": \"put\", \"text\": \"Both in.\", \"body\": \"[{\\\"kind\\\": \\\"event\\\", \\\"body\\\": {\\\"title\\\": \\\"Bank\\\", \\\"at\\\": \\\"2026-12-29 10:00\\\"}}, {\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\"}").len == 2
   example json_str(json_str(puts_in("{\"action\": \"put\", \"text\": \"Both in.\", \"body\": \"[{\\\"kind\\\": \\\"event\\\", \\\"body\\\": {\\\"title\\\": \\\"Bank\\\", \\\"at\\\": \\\"2026-12-29 10:00\\\"}}, {\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\"}")[0], "body", ""), "at", "") == "2026-12-29T10:00"
   example json_str(puts_in("{\"action\": \"put\", \"text\": \"Both in.\", \"body\": \"[{\\\"kind\\\": \\\"event\\\", \\\"body\\\": {\\\"title\\\": \\\"Bank\\\"}}, {\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\"}")[1], "text", "") == "Both in."
+  example puts_in("{\"action\": \"put\", \"kind\": \"event\", \"body\": \"[{\\\"title\\\": \\\"Gym\\\"}, {\\\"title\\\": \\\"Standup\\\"}]\"}").len == 2
   example puts_in("{\"action\": \"put\", \"doc\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}, {\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}]}").len == 2
 {
     // the things given under doc, the field beside it, or docs, are the body
     let b = if json_str(a, "body", "") != "" { json_str(a, "body", "") } else if json_len(a, "doc") > 0 { json_raw(a, "doc") } else { json_raw(a, "docs") };
     let n = if json_str(a, "action", "") == "put" and b.trim().starts_with("[") and json_valid(b) { json_len(b, "") } else { 0 };
+    let kind = json_str(a, "kind", "");
     var out = list(str);
     for i in 0..n {
-        let one = json_raw(b, f"{i}");
+        let one = of_kind(json_raw(b, f"{i}"), kind);
         if not wrapped(one) { return list_of([a]); }
         let bare = if i == n - 1 { set_field(a, "doc", "null") } else { "{\"action\": \"put\"}" };
         let doc = json_i64(one, "doc", 0);
-        out.push(times_plain(unwrapped(set_field(if doc > 0 { set_field(bare, "doc", f"{doc}") } else { bare }, "body", json_quote(one)))));
+        out.push(links_beside(times_plain(unwrapped(set_field(if doc > 0 { set_field(bare, "doc", f"{doc}") } else { bare }, "body", json_quote(one))))));
     }
     return if out.len == 0 { list_of([a]) } else { out };
+}
+
+// a thing with no kind of its own, in a put of several of one kind (three events for tomorrow), is of that kind
+fn of_kind(one: str, kind: str) -> str uses Alloc
+  example of_kind("{\"title\": \"Gym\"}", "event") == "{\"title\": \"Gym\", \"kind\": \"event\"}"
+  example of_kind("{\"kind\": \"note\", \"title\": \"Wifi\"}", "event") == "{\"kind\": \"note\", \"title\": \"Wifi\"}"
+  example of_kind("\"eggs\"", "list") == "\"eggs\""
+{
+    return if one.trim().starts_with("{") and not json_has(one, "kind") { set_field(one, "kind", json_quote(kind)) } else { one };
 }
 
 // a time as kin keeps it, YYYY-MM-DDTHH:MM, from one written with a space or with seconds; any other is left as it is
@@ -287,10 +403,12 @@ pub fn action_problem(a: str) -> str
   example action_problem("{\"action\": \"save\", \"body\": \"# Plan\"}") == "save needs name: the file name, ending .md, .txt or .pdf"
   example action_problem("{\"action\": \"say\", \"show_kind\": \"table\", \"text\": \"Rough costs for two.\"}").starts_with("you say there is a table and gave none")
   example action_problem("{\"action\": \"say\", \"show_kind\": \"table\", \"text\": \"| a | b |\"}") == ""
+  example action_problem("{\"action\": \"say\", \"text\": \"Pinned.\", \"pin\": [{\"value\": \"\"}]}").starts_with("a pin needs what")
   example action_problem("not json") == "not a JSON object"
 {
     if not json_valid(a) or not json_has(a, "action") { return "not a JSON object"; }
     let kind = json_str(a, "action", "");
+    for i in 0..json_len(a, "pin") { if json_str(a, f"pin.{i}.what", "").trim() == "" { return "a pin needs what: the few words it goes by"; } }
     if kind == "say" {
         let text = json_str(a, "text", "");
         if text.trim() == "" { return "say needs text"; }

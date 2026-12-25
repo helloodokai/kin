@@ -263,29 +263,30 @@ pub fn thing_name(kind: str, body: str) -> str uses Alloc
     return if name == "" { article(kind) } else { name };
 }
 
-// what is wrong with a put's links, or ""; kinds_of says the kind of each id
-pub fn links_problem(kind: str, links: str, kinds_of: Map[i64, str]) -> str uses Alloc
-  example links_problem("event", "[{\"to\": 3, \"how\": \"with\"}]", map_of_kind(3, "person")) == ""
-  example links_problem("money", "[{\"to\": {\"kind\": \"place\", \"body\": {\"name\": \"Green Leaf Cafe\"}}, \"how\": \"at\"}]", map_of_kind(3, "person")) == ""
-  example links_problem("money", "[{\"to\": {\"kind\": \"shop\", \"body\": {}}, \"how\": \"at\"}]", map_of_kind(3, "person")).starts_with("link 1: to is")
-  example links_problem("event", "[{\"to\": 4, \"how\": \"with\"}]", map_of_kind(3, "person")) == "link 1: there is no thing #4 to link to"
-  example links_problem("event", "[{\"to\": 3, \"how\": \"with Anna\"}]", map_of_kind(3, "person")) == "link 1: how is one lower-case word, like with, at, for or from"
-  example links_problem("table", "[{\"to\": 3, \"how\": \"with\"}]", map_of_kind(3, "person")) == "only the person's things (list, note, person, place, event, money, saved) have links"
+// whether a link may be kept: it goes to a thing of theirs (of that kind; "" when there is none by that number), or names
+// a new one by its shape. One that may not is left off: a wrong number never holds up what they asked kin to keep
+pub fn link_holds(link: str, kind: str) -> bool uses Alloc
+  example link_holds("{\"to\": 3, \"how\": \"with\"}", "person")
+  example not link_holds("{\"to\": 4, \"how\": \"with\"}", "")
+  example not link_holds("{\"to\": 4, \"how\": \"with\"}", "table")
+  example link_holds("{\"to\": {\"kind\": \"place\", \"body\": {\"name\": \"Green Leaf Cafe\"}}, \"how\": \"at\"}", "")
+  example not link_holds("{\"to\": {\"kind\": \"shop\", \"body\": {}}, \"how\": \"at\"}", "")
+  example not link_holds("{\"to\": 3, \"how\": \"\"}", "person")
 {
-    if not thing_kind(kind) { return "only the person's things (list, note, person, place, event, money, saved) have links"; }
-    for i in 0..json_len(links, "") {
-        let to = json_i64(links, f"{i}.to", 0);
-        let named = json_raw(links, f"{i}.to").trim();
-        if named.starts_with("{") {
-            // a thing named by its shape: kept now if new, the kept one if one has that name
-            let k = json_str(named, "kind", "");
-            if not thing_kind(k) { return f"link {i + 1}: to is a thing's id, or a new thing as {{\"kind\": .., \"body\": {{..}}}}"; }
-            let shape = thing_problem(k, given_body(named));
-            if shape != "" { return f"link {i + 1}: {shape}"; }
-        } else if not thing_kind(kinds_of.get_or(to, "")) { return f"link {i + 1}: there is no thing #{to} to link to"; }
-        if not one_word(json_str(links, f"{i}.how", "")) { return f"link {i + 1}: how is one lower-case word, like with, at, for or from"; }
-    }
-    return "";
+    if link_how(link) == "" { return false; }
+    let named = json_raw(link, "to").trim();
+    if not named.starts_with("{") { return thing_kind(kind); }
+    let k = json_str(named, "kind", "");
+    return thing_kind(k) and thing_problem(k, given_body(named)) == "";
+}
+
+// how a link joins two things, as one word: "with" from "with Anna"
+pub fn link_how(link: str) -> str uses Alloc
+  example link_how("{\"to\": 3, \"how\": \"With Anna\"}") == "with"
+  example link_how("{\"to\": 3}") == ""
+{
+    let first = json_str(link, "how", "").trim().to_lower().split(" ")[0];
+    return if one_word(first) { first } else { "" };
 }
 
 // a body given as a JSON object or as a string holding one
@@ -295,12 +296,6 @@ pub fn given_body(x: str) -> str uses Alloc
 {
     let raw = json_raw(x, "body").trim();
     return if raw.starts_with("{") { raw } else { json_str(x, "body", "") };
-}
-
-fn map_of_kind(id: i64, kind: str) -> Map[i64, str] uses Alloc {
-    var m = map(i64, str);
-    m.set(id, kind);
-    return m;
 }
 
 fn one_word(s: str) -> bool
@@ -562,6 +557,19 @@ pub fn list_change(was: str, now: str) -> str uses Alloc
         if item_at(was, item_words(now, i)) < 0 { out.push(f"put on {item_words(now, i)}"); }
     }
     return join(out, "; ");
+}
+
+// how much is on a list now, told with what changed on it, so its size is never guessed; "" for anything else
+pub fn how_many(body: str) -> str uses Alloc
+  example how_many("{\"items\": [\"eggs\", {\"text\": \"milk\", \"done\": true}]}") == " (2 on it now, 1 of them ticked)"
+  example how_many("{\"items\": [\"eggs\"]}") == " (1 on it now)"
+  example how_many("{\"title\": \"Bank\"}") == ""
+{
+    let n = json_len(body, "items");
+    if n == 0 { return ""; }
+    var done = 0;
+    for i in 0..n { if json_bool(body, f"items.{i}.done", false) { done += 1; } }
+    return if done == 0 { f" ({n} on it now)" } else { f" ({n} on it now, {done} of them ticked)" };
 }
 
 fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }

@@ -8,6 +8,8 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"text\": \"About £{= 1000 * 1.5 : 0 =} in all.\"}") == "{\"text\": \"About £1,500 in all.\"}"
   example worked_out("{\"values\": [{= 1000 * 1.5 =}, 2]}") == "{\"values\": [1500, 2]}"
   example worked_out("{\"text\": \"{= 1 / 0 =}\"}") == "{\"text\": \"{= 1 / 0 =}\"}"
+  example worked_out("{\"action\": \"say\", \"text\": \"Green Leaf Cafe, £{= 31.13 : 2 =}, and €11.60\"}") == "{\"action\": \"say\", \"text\": \"Green Leaf Cafe, £31.13, and €11.60\"}"
+  example worked_out("{\"text\": \"£{= 7.40 + 8.95 + 6.50 + 3.25 + 2.83 : 2 =}, and\"}") == "{\"text\": \"£28.93, and\"}"
   example worked_out("{\"text\": \"so £{=40*1.54}. A van\"}") == "{\"text\": \"so £61.6. A van\"}"
   example worked_out("{\"text\": \"About {= 2 * 1.8 * 3 / 0.5 =} : 0} sheets\"}") == "{\"text\": \"About 22 sheets\"}"
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"

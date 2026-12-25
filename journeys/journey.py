@@ -294,6 +294,8 @@ def step_check(page, kin, s):
         if not any(w.strip().lower() in got.lower() for w in words.split("|")):
             bad.append(f"this Mac does not show {words!r}: {got[:200]!r}")
     middle = page.js("const s = document.getElementById('stage'); return s ? s.innerText : ''")
+    if "say" in s and not s.get("leave") and page.js("return document.querySelector('#stage > *, body.app, #settings.on') ? 'something' : ''") == "":
+        bad.append("they spoke, and nothing is on the screen")
     for w in s.get("answer", []):
         if not any(x.strip().lower() in middle.lower() for x in w.split("|")):
             bad.append(f"the answer does not say {w!r}")

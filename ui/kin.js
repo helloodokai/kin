@@ -2184,7 +2184,7 @@ if (typeof vow === "undefined") {
 const RECEDE = 4 * 60 * 1000;
 let idle = 0;
 // a thing kin is still making stays, and has its few minutes from when it is done
-function left() { if (Made.busy()) idle = setTimeout(left, RECEDE); else recede(); }
+function untouched() { if (Made.busy()) idle = setTimeout(untouched, RECEDE); else recede(); }
 async function recede() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
   stage.classList.add("out");
@@ -2240,7 +2240,7 @@ document.addEventListener("kin:typed", (e) => {
 const LOOSEN = 8000;
 let loosen = 0;
 const wake = () => {
-  clearTimeout(idle); idle = setTimeout(left, RECEDE);
+  clearTimeout(idle); idle = setTimeout(untouched, RECEDE);
   if (!document.body.classList.contains("busy")) kin.set("resting");
   clearTimeout(loosen); loosen = setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("idle"); }, LOOSEN);
 };

@@ -98,6 +98,7 @@ async function go(input, pictures = [], before = []) {
   onIt = true;
   Observed.close();
   Shelf.close();
+  outOfMind();    // the answer comes where they can see it
   Blocks.stopEyes();
   pin();
   forget();
@@ -1693,8 +1694,10 @@ async function pointTo(said, open) {
   hit.el.classList.add("pointed");
   kin.attend(r);
   await wait(open ? 1300 : 3000);
+  if (document.body.classList.contains("busy") || inFront()) open = false;    // they have gone on to something else
   if (open && hit.kind === "pin") pinToMind(hit.el);
   if (open && hit.kind === "cue" && recalling !== hit.el) hit.el.click();
+  if (open) document.body.classList.remove("opened");     // shown with kin's own words, which stay clear beside it
   await wait(open ? 900 : 0);
   hit.el.classList.remove("pointed");
   // then it goes back to open space, as after anything it showed
@@ -2055,6 +2058,7 @@ addEventListener("settings", () => {
 // what kin has noticed opens over the answer, or goes: the flock is quickly out of the way of the words there now
 // an app opened straight from where it is kept: they pressed it, so nothing is asked of the model
 async function openApp(id) {
+  recede();    // the last answer goes: an app has the room to itself
   aside();
   const gone = () => present([{ type: "say", text: "I can't open that one." }]);
   try { const none = await draw({ type: "show", kind: "html", doc: id }); if (none || Made.front() !== id) gone(); } catch (_) { gone(); }
@@ -2068,7 +2072,7 @@ Shelf.on(openApp, async (id) => {
 });
 addEventListener("shelved", () => { if (Shelf.open) { Observed.close(); outOfMind(); aside(); } });
 // an app opened may be a new one; closed, it goes back among the others
-addEventListener("front", () => { alongTop(); Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
+addEventListener("front", () => { alongTop(); if (Made.front()) outOfMind(); Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
 addEventListener("observing", () => { if (Observed.open) Shelf.close(); outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
 
 let pointer = { x: -999, y: -999, at: 0 };

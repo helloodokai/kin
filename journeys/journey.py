@@ -97,6 +97,10 @@ class Page:
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         kin.on_news = lambda t: self.send({"push": t})
         threading.Thread(target=self.read, daemon=True).start()
+        # a busy Mac can take a while to open the page: nothing is asked of it before it is there
+        for _ in range(150):
+            if self.js("return document.readyState + typeof present") == "completefunction": break
+            time.sleep(0.2)
 
     def send(self, o):
         with self.out_lock:

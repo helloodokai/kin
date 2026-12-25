@@ -357,6 +357,26 @@ def an_offshoot_and_an_app():
     early = kin.js("return early"); check("words on a change are not said before it is made", "put it right" not in early, early)
 
 
+def an_offshoot_tells():
+    """an offshoot at work says what it is really doing, one thing after another, and its flock keeps time"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    out = db.execute("INSERT INTO docs(kind, body) VALUES ('away', ?)", (json.dumps({"state": json.dumps({"outcome": "mend the kettle log", "active": True}), "growing": ""}),)).lastrowid
+    db.commit(); db.close()
+    kin.js(f"""window.lines = []; new MutationObserver(() => {{ const d = document.querySelector('.offshoot-word .doing')?.dataset.words; if (d && lines[lines.length - 1] !== d) lines.push(d); }})
+        .observe(document.body, {{ subtree: true, childList: true, attributes: true, attributeFilter: ['data-words'] }});
+        Doing.began = performance.now() - 70000; away({out}, {{ type: 'working', doing: 'make', text: 'Making kettle log', jobs: [987] }}); return ''""")
+    news = lambda **m: kin.page.send({"push": json.dumps({"job": 987, **m})})
+    time.sleep(2.5)
+    news(part="Laying it out", like="put"); time.sleep(1); news(so_far="about 40 lines"); time.sleep(15)
+    kin.shot("12-offshoot-tells")
+    lines = json.loads(kin.js("return JSON.stringify(lines)"))
+    check("an offshoot says its step, not its name again, then the part it is at, how much, and how long in all", [l for l in ["Making it", "Laying it out", "About 40 lines"] if l in lines] == ["Making it", "Laying it out", "About 40 lines"] and any(l.startswith("1 min") and l.endswith("so far") for l in lines) and not any("ettle" in l for l in lines), lines)
+    kin.js(f"stopAway({out}); await new Promise((r) => setTimeout(r, 2500)); return ''")
+    after = json.loads(kin.js("const n = lines.length; await new Promise((r) => setTimeout(r, 6000)); return JSON.stringify([n, lines.length, document.querySelectorAll('.offshoot-word, .offshoot').length])"))
+    check("stopped, it is gone and says no more", after[0] == after[1] and after[2] == 0, after)
+
+
 def a_page_with_nothing_in_it():
     """a page that shows nothing goes back to the maker; one that still does is said, never opened; and it is looked at by a model that sees"""
     kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}, {"name": "sees:4b", "size": 3_000_000_000, "capabilities": ["completion", "vision"]}]).open()
@@ -478,6 +498,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

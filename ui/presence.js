@@ -104,6 +104,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let sways = null;                  // how a formation moves as a whole: a nod, a shake (now => [across, down, turned])
   let figure = null, inTime = null;  // a formation: its dots in window pixels, and how open it stands as it keeps time
   let signal = null, finished = 0;   // the signal: the picture of what kin is doing, and how many steps are done
+  let timer = null;            // the timer: since when, the picture in its middle, and until when that shows
   let wing = null;             // a sweep: the wing it carries an answer away on
   let seam = null, onLeft = false, level = innerHeight / 2, tall = innerHeight * 0.6;
   let beaten = -1e9, beatBy = 0, hurry = 0, quick = 0, slow = 0;
@@ -214,6 +215,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (fields) return { key: fields, points: fieldOf, mid: home, turn: turn(1), firm: 6, clear: 0.5, few: fields.reduce((sum, b) => sum + b.width, 0) < 480 };
     if (want.shape === "gear") return { key: "gear", points: SHAPES.gear, mid: home, turn: turn(S, t * 0.12), firm: 7, clear: 0.8 };
     if (want.shape === "mic") return { key: "mic", points: SHAPES.mic, mid: home, turn: turn(S * (1 + (0.035 + 0.025 * nod) * Math.sin(breath)), nod * (0.34 + 0.07 * Math.sin(breath))), firm: 7 - 3 * nod, clear: 0.8 };
+    if (timer && !ring && !seam) return { key: timer, points: timerOf(now, t), mid: home, turn: turn(1), firm: 6, clear: 0.7, light: 1, moves: true };
     if (signal && !ring && !seam) return { key: signal, points: signalOf, mid: home, turn: turn(S * (1 + 0.025 * Math.sin(t * 2.2)), 0.05 * Math.sin(t * 1.3), 0.32 * Math.sin(t * 0.7)), firm: 5.5, clear: 0.35, light: 1 };
     if (want.shape && !ring && !seam) return { key: want.shape, points: SHAPES[want.shape], mid: home, turn: want.shape === "voice" ? turn(S) : turn(S, 0.1 * Math.sin(t * 0.3), t * 0.35), firm: want.shape === "voice" ? 5 : 3, clear: 0.2, voice: want.shape === "voice" };
     if (mark && now - born < MARK_MS && wantName === "resting" && !ring) return { key: "bank", points: bank, mid: home, turn: turn(0.35 + 0.65 * (1 - (1 - Math.min(1, (now - born) / 1600)) ** 3)), firm: 6, clear: 0.55, young: true };
@@ -236,6 +238,20 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (i % FULL >= FULL - knots * PER_KNOT) { const n = Math.floor((FULL - 1 - i % FULL) / PER_KNOT), a = Math.random() * 2 * Math.PI, r = 2.8 * Math.sqrt(Math.random()); return [(n - (knots - 1) / 2) * 13 + Math.cos(a) * r, foot + 20 + Math.sin(a) * r, 0, 0]; }
     const [x, y] = signal[Math.floor(Math.random() * signal.length)], stray = Math.random() < 0.07 ? 7 : 0;
     return [x + gauss() * 1.1, y + gauss() * 1.1, gauss() * 9, stray || 0.3];
+  };
+  // the timer, for a small flock at work: its body in the middle, a picture of the step as one begins and then a turning ball,
+  // and a ring round it that fills once a minute. A mote's place on the ring is its own; it leaves the body as the time comes
+  // round to it, and at each whole minute they all fall back in
+  const RING_SHARE = 0.4, RING_R = 21, BALL_R = 13, PICTURE_BY = 0.2, PICTURED = 3200;
+  const timerOf = (now, t) => {
+    const gone = ((now - timer.since) / 60000) % 1, places = now < timer.until ? timer.places : null;
+    return (i) => {
+      const a = hash(i + 0.5), own = hash(i * 3.7), other = hash(i * 9.1);
+      if (own < RING_SHARE && a < gone) { const r = RING_R + (other - 0.5) * 1.6, at = a * 2 * Math.PI; return [Math.sin(at) * r, -Math.cos(at) * r, 0, 0.1]; }
+      if (places) { const [x, y] = places[Math.floor(other * places.length)]; return [x * PICTURE_BY, y * PICTURE_BY, 0, 0.2]; }
+      const u = 2 * other - 1, round = a * 2 * Math.PI + t * 1.6 + u * 1.4, r = Math.sqrt(1 - u * u) * BALL_R;
+      return [Math.cos(round) * r, u * BALL_R, Math.sin(round) * r, 0.2];
+    };
   };
   let boundsOf = null, boundsAre = null;
   function bounds(list) {
@@ -266,7 +282,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (!alive) return;
     tick++;
     // left alone and at rest it needs only every other frame: slow things look the same, and the Mac rests too
-    const lively = wantName !== "resting" && wantName !== "idle" && wantName !== "watching" || figure || wing || ring || fields || signal || waves.length || quick > 0 || flight || (gl.hand || 0) > 0.02 || now - born < 9000;
+    const lively = wantName !== "resting" && wantName !== "idle" && wantName !== "watching" || figure || wing || ring || fields || signal || timer || waves.length || quick > 0 || flight || (gl.hand || 0) > 0.02 || now - born < 9000;
     if (lively) busyAt = now;
     const spare = now - busyAt > 12000;
     if (spare) setTimeout(() => requestAnimationFrame(draw), 22); else requestAnimationFrame(draw);
@@ -294,7 +310,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     nod = glide("nod", wantName === "micDozing" ? 1 : 0, wantName === "micDozing" ? 2.2 : 0.25, dt);
     const S = wing || landed(now) > LANDS ? shaped(now, t) : null, on = S && !(S.key === "bank" && !S.young);
     if (S) {
-      if (S.key !== shown) { shown = S.key; flock.shape(S.points); }
+      if (S.key !== shown || S.moves) { shown = S.key; flock.shape(S.points); }
       shape = S;
     } else if (gl.hold < 0.02) shown = "";
     const hold = glide("hold", on ? 1 : 0, S && S.key === "wing" ? 0.3 : on ? 0.75 : flight ? 0.3 : 1, dt), clear = glide("clear", on ? S.clear : 0, 0.9, dt);
@@ -530,6 +546,11 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       if (!places || !places.length) { signal = null; return; }
       signal = done === finished && signal && signal.of === places ? signal : Object.assign([...places], { of: places });
       finished = done; rush();
+    },
+    // keep time from since (performance.now's), with a picture of the step as it begins in the middle, or stop (null)
+    time(since, places = null) {
+      timer = since === null ? null : { since, places, until: performance.now() + (places ? PICTURED : 0) };
+      rush();
     },
     // draw in and open again, once: something was taken up (by about 0.4) or finished (less)
     beat(by = 0.4) { beaten = performance.now(); beatBy = by; hurry = 1; },

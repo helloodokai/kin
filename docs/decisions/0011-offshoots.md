@@ -28,6 +28,11 @@ to carry on, and see that the work is still going, without any interface for job
   waited behind it, and an offshoot waited without end. Now the person's own thread takes the app at once,
   only offshoots wait, and one that has waited about three minutes stops and says so.
 
+- An offshoot tells its progress as kin's own work does, from the same news (`tellingOf` in kin.js): what it is doing,
+  which part of a page it is at (`part_of_page`: its look, what is on it, how it works), how much is written, and how long
+  it has all taken, one after another in its line. Its flock keeps time, a ring that fills once a minute round a turning
+  ball. There is no share of the work done: kin cannot know how much is left, and never makes one up.
+
 ## Consequences
 
 - The person can ask something quick while kin works on something long. Since ADR 0012 a step's model call no

@@ -261,6 +261,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **steps so far** | what kin has done for this request, and what came of it |
 | **job** | something kin waits on in the background |
 | **offshoot** | longer work gone off with its own small flock while you talk |
+| **lap** | the ring round an offshoot that fills once a minute, so its flock keeps time |
 | **comes home / joins** | an offshoot returning done, or returning because you changed it |
 | **stop** | Escape ends whatever kin is doing, an offshoot's cross ends that one; kin stays, and knows it was not done |
 | **sum** | a figure kin writes as the sum itself, worked out exactly before you see it |

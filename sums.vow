@@ -101,13 +101,19 @@ fn sum_figure(sum: str, in_text: bool) -> str uses Alloc
   example sum_figure("1234.5", false) == "1234.5"
   example sum_figure("days(2026-12-25, 2027-01-29) / 7", true) == "5"
   example sum_figure("workdays(2026-12-28, 2027-01-29) - 2", true) == "23"
+  example sum_figure("£18,000 × 2 =", true) == "36,000"
+  example sum_figure("6 * 7 = 42", true) == "42"
+  example sum_figure("= 6 * 7 : 1", true) == "42.0"
   example sum_figure("two + 2", true) == ""
   example sum_figure("2 +", true) == ""
 {
     let cut = counted_days(sum).split(":");
     let places = if cut.len > 1 and is_i64(cut[1].trim()) { parse_i64(cut[1].trim(), 2) } else { -1 };
     if cut.len > 2 or places > 9 or cut[0].trim() == "" { return ""; }
-    let plain = cut[0].replace(",", "").replace("×", "*").replace("÷", "/").replace("−", "-").replace("**", "^").replace(" ", "");
+    // an equals sign, and what they say it comes to, are no part of the sum; nor is a currency
+    let sides = cut[0].split("=");
+    let left = if sides[0].trim() == "" and sides.len > 1 { sides[1] } else { sides[0] };
+    let plain = left.replace("£", "").replace("$", "").replace("€", "").replace("–", "-").replace(",", "").replace("×", "*").replace("÷", "/").replace("−", "-").replace("**", "^").replace(" ", "");
     var r = Reading { text: plain, at: 0, ok: true };
     let v = added(r);
     if not r.ok or r.at != plain.len or v != v or v > 1000000000000000.0 or v < -1000000000000000.0 { return ""; }

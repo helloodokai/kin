@@ -14,6 +14,7 @@ pub fn action_shape() -> str
 // list where text goes is that JSON as text, a number written as text ("#28", "28") is the number, one thing where
 // a list goes is a list of one, "true" is true. Fields the shape does not know are kept as they came.
 pub fn action_fit(o: str) -> str uses Alloc
+  example json_str(action_fit("{\"action\": \"other\"}"), "action", "") == "other"
   example action_fit("{\"action\": \"put\", \"kind\": \"person\", \"body\": {\"name\": \"Anna\"}}") == "{\"action\": \"put\", \"kind\": \"person\", \"body\": \"{\\\"name\\\": \\\"Anna\\\"}\"}"
   example json_str(action_fit("{\"action\": \"put\", \"body\": {\"items\": [1, 2]}}"), "body", "") == "{\"items\": [1, 2]}"
   example json_str(action_fit("{\"action\": \"show\", \"doc\": \"#28\"}"), "doc", "") == "28"
@@ -118,18 +119,21 @@ fn plain_time(s: str) -> str uses Alloc
     return f"{s[0..10]}T{s[11..16]}";
 }
 
-// an event put with its times as kin keeps them
+// an event or a timed ask put with its times and its repeat as kin keeps them
 fn times_plain(a: str) -> str uses Alloc
   example json_str(json_str(times_plain("{\"action\": \"put\", \"kind\": \"event\", \"body\": \"{\\\"title\\\": \\\"Sam\\\", \\\"at\\\": \\\"2026-12-29T10:00:00\\\"}\"}"), "body", ""), "at", "") == "2026-12-29T10:00"
+  example json_str(json_str(times_plain("{\"action\": \"put\", \"kind\": \"when\", \"body\": \"{\\\"at\\\": \\\"2026-12-28T08:00\\\", \\\"every\\\": \\\"weekdays\\\"}\"}"), "body", ""), "every", "") == "weekday"
   example times_plain("{\"action\": \"say\", \"text\": \"Hi\"}") == "{\"action\": \"say\", \"text\": \"Hi\"}"
 {
     let was = json_str(a, "body", "");
-    if json_str(a, "action", "") != "put" or json_str(a, "kind", "") != "event" or not json_valid(was) { return a; }
+    if json_str(a, "action", "") != "put" or not among(json_str(a, "kind", ""), "event,when") or not json_valid(was) { return a; }
     var body = was;
     for k in ["at", "until", "snoozed", "follow"] {
         let s = json_str(body, k, "");
         if plain_time(s) != s { body = set_field(body, k, json_quote(plain_time(s))); }
     }
+    let every = json_str(body, "every", "");
+    if repeat_meant(every) != every { body = set_field(body, "every", json_quote(repeat_meant(every))); }
     return if body == was { a } else { set_field(a, "body", json_quote(body)) };
 }
 
@@ -242,7 +246,7 @@ pub fn action_problem(a: str) -> str
   example action_problem("{\"action\": \"ask\", \"title\": \"Key\", \"fields\": [{\"name\": \"k\", \"label\": \"Key\", \"kind\": \"secret\"}]}") == "field k needs the host the key is for"
   example action_problem("{\"action\": \"ask\", \"title\": \"Key\", \"fields\": [{\"name\": \"\", \"label\": \"Key\", \"kind\": \"text\"}]}") == "every field needs a name"
   example action_problem("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": 4}") == ""
-  example action_problem("{\"action\": \"show\", \"show_kind\": \"table\"}") == "show needs show_kind and doc"
+  example action_problem("{\"action\": \"show\", \"show_kind\": \"table\"}") == "show needs doc, the id of the thing to show"
   example action_problem("{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"https://api.open-meteo.com/v1/forecast\"}") == ""
   example action_problem("{\"action\": \"fetch\", \"method\": \"GET\", \"url\": \"file:///etc/passwd\"}") == "fetch needs an http or https URL"
   example action_problem("{\"action\": \"fetch\", \"url\": \"https://a.example\"}") == ""
@@ -305,7 +309,7 @@ pub fn action_problem(a: str) -> str
     }
     if kind == "show" {
         if json_str(a, "show_kind", "") == "easel" and json_str(a, "name", "").trim() != "" { return ""; }
-        return if json_str(a, "show_kind", "") == "" or json_i64(a, "doc", 0) <= 0 { "show needs show_kind and doc" } else { "" };
+        return if json_i64(a, "doc", 0) <= 0 { "show needs doc, the id of the thing to show" } else { "" };
     }
     if kind == "fetch" {
         let m = json_str(a, "method", "GET");

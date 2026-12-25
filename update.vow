@@ -1,7 +1,7 @@
 // kin's own version, and whether a release on GitHub is newer. Pure.
 
 // The version of this build; the release workflow checks that the tag matches it.
-pub fn version() -> str uses Alloc { return "0.32.0"; }
+pub fn version() -> str uses Alloc { return "0.32.1"; }
 
 // GitHub's feed of releases, newest first. Not its API: that answers 60 times an hour for everyone behind one address.
 pub fn releases_url() -> str uses Alloc { return "https://github.com/helloodokai/kin/releases.atom"; }

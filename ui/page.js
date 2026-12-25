@@ -165,8 +165,9 @@ const Page = (() => {
       if (e.source === parent && e.data && e.data.dress) for (const [k, v] of Object.entries(e.data.dress)) if (/^--(bg|ink|soft|line|accent)$/.test(k)) document.documentElement.style.setProperty(k, v, "important");
       if (e.source !== parent || !e.data || !e.data.look) return;
       let blank = false;
-      if (e.data.use) {
-        await trying();
+      if (e.data.use) await trying();
+      // opened later, a drawing or a video may rightly be dark while it waits for them; a page with neither has nothing in it
+      if (e.data.use || !document.querySelector("canvas, video")) {
         blank = await empty();
         if (blank) say(`nothing can be seen: it ran for some seconds, the mouse going over it, and stayed one plain colour. ${document.querySelector("canvas") ? "Either the picture never reaches the window (a fragment shader shows only what color is set to; a canvas needs a size, and a drawing that starts), or it is out of sight: the camera inside a thing or turned away, a thing far too big, too small or off the window, no light, all of it in shadow. Work out in figures what the middle and the corners show, and change what is wrong" : "Something never came: a part left hidden, a list left empty, or work that never ended"}`);
       }
@@ -257,6 +258,25 @@ const Page = (() => {
       if (k === "pointerdown" || k === "keydown") parent.postMessage({ used: true }, "*");
       if (Date.now() - last > 1000) { last = Date.now(); parent.postMessage({ here: [e.clientX || 0, e.clientY || 0] }, "*"); }
     }, { passive: true });
+  }
+
+  // WebKit drops the click when what was pressed is written again before it is let go of, as a page that sets a button's
+  // words on every frame does: the press lands and nothing happens. The click it should have had is given to it
+  function lands() {
+    let under = [], clicked = false;
+    addEventListener("click", () => { clicked = true; }, true);
+    addEventListener("mousedown", (e) => { under = e.isTrusted && e.button === 0 ? e.composedPath().filter((n) => n instanceof Element) : []; clicked = false; }, true);
+    addEventListener("mouseup", (e) => {
+      if (!e.isTrusted || e.button !== 0) return;
+      const both = under.find((n) => n.isConnected && n.contains(e.target));
+      under = [];
+      // the browser's own click, where there is one, comes before this
+      setTimeout(() => {
+        if (clicked || !both || !both.isConnected || both.closest(":disabled")) return;
+        both.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX: e.clientX, clientY: e.clientY,
+          screenX: e.screenX, screenY: e.screenY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey }));
+      });
+    }, true);
   }
 
   // a method named and never called (d.getDate for d.getDate()) turns into its own source where words or a number belong:
@@ -686,6 +706,6 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
     return [...(/\bkin\s*\.\s*drawing\b/.test(html) ? [`(${drawingKit})()`] : []), ...used.filter((n) => Libs[n]).map((n) => `(${Libs[n]})()`), ...(await theirs(named(html))).flat()].map((s) => `<script>${s}</` + "script>").join("");
   };
   const text = (f) => `(${f})();`;
-  return { probe: text(probe), hush: text(hush), called: text(called), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };
+  return { probe: text(probe), hush: text(hush), called: text(called), lands: text(lands), open: text(open), borrow: text(borrow), kit: text(kit), opened, guarded, libs, named };
 })();
 const Libs = {};

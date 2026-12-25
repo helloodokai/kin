@@ -156,6 +156,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **app** | what it made; it can keep its own data |
 | **the shelf** | where the apps kin made are kept, each a picture of itself; opens from **the nine**, the motes in the middle of the top edge |
 | **in front** | an open app: everything but your line goes behind it until you close it |
+| **on its way** | an app you opened, before it is there: the flock stands where it will be, a window; cracked if it fails, a hammer while kin puts it right |
 | **easel** | where a photo or text file of yours stays in view while you ask for changes to it |
 | **version** (of a photo or file) | one change on the easel, kept beside the others; press it to go back |
 | **offer to edit together** | kin asking, as you hand it a Word file, whether to work on it together in Word |

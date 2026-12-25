@@ -8,6 +8,7 @@
 //        {"eval": n, "js": "..."}                              run in the page (await allowed); its value back as text
 //        {"copied": n}                                         the words the page copied, or the kinds of thing it did
 //        {"other": n, "x": .., "y": ..}                        a real press of the other button there; "menu" if the window's own would open
+//        {"press": n, "x": .., "y": ..}                        a real press of the mouse there
 //        {"shot": n, "path": "x.png"}                          the page as it looks now
 // Usage: host UI_DIR BRIDGE_JS [WIDTH HEIGHT]
 import AppKit
@@ -178,6 +179,14 @@ final class Host: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHand
                 if kind == .rightMouseDown { view.rightMouseDown(with: e) } else { view.rightMouseUp(with: e) }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { say(["done": n, "ok": true, "value": menus > before ? "menu" : ""]) }
+        } else if let n = o["press"] as? Int, let x = o["x"] as? Double, let y = o["y"] as? Double {
+            let event = { [self] (kind: NSEvent.EventType) in
+                NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: view.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            view.mouseDown(with: event(.leftMouseDown))
+            // held as long as a finger holds it: what a page does meanwhile can lose the click
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in view.mouseUp(with: event(.leftMouseUp)); say(["done": n, "ok": true, "value": ""]) }
         } else if let n = o["shot"] as? Int, let path = o["path"] as? String {
             view.takeSnapshot(with: nil) { img, err in
                 guard let img = img, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),

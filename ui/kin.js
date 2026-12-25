@@ -1629,7 +1629,8 @@ function swatchesOf(colours) {
 // how big they asked the flock to be; small while an app is in front (ADR 0056)
 let flockSize = 1;
 const inFront = () => document.body.classList.contains("app");
-const sized = () => kin.size(inFront() ? flockSize * 0.28 : flockSize);
+const onItsWay = () => document.body.classList.contains("coming");
+const sized = () => kin.size(inFront() && !onItsWay() ? flockSize * 0.28 : flockSize);
 const SIZES = { small: 0.55, medium: 0.78, standard: 1, large: 1.35 };
 const kinCanvas = document.getElementById("kin");
 let flockNow = {}, flockKnown = false, feltNow = null;
@@ -2060,10 +2061,11 @@ addEventListener("settings", () => {
 // what kin has noticed opens over the answer, or goes: the flock is quickly out of the way of the words there now
 // an app opened straight from where it is kept: they pressed it, so nothing is asked of the model
 async function openApp(id) {
+  opens("opening", 0);    // at the press, before the app is even read
   recede();    // the last answer goes: an app has the room to itself
-  aside();
-  const gone = () => present([{ type: "say", text: "I can't open that one." }]);
+  const gone = async () => { await present([{ type: "say", text: "I can't open that one." }]); gesture("shake"); };
   try { const none = await draw({ type: "show", kind: "html", doc: id }); if (none || Made.front() !== id) gone(); } catch (_) { gone(); }
+  if (!Made.coming()) opens("", 0);    // it was there already, or there is none
 }
 // one run where it stands on the shelf, only to have its picture taken
 Shelf.on(openApp, async (id) => {
@@ -2108,6 +2110,7 @@ function aside(drift = false) {
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
+  if (onItsWay()) return kin.to(innerWidth / 2, innerHeight * 0.42);   // an app on its way has nothing to see yet: kin stands where it will be
   // in the strip an app leaves free, halfway between their line and the window's edge, so off both
   if (inFront()) return kin.to((innerWidth + document.getElementById("composer").getBoundingClientRect().right) / 2, innerHeight - 46);
   const over = First.room();     // over the words of the first opening, in the middle, as large as there is room for
@@ -2934,12 +2937,24 @@ async function placesFor(picture) {
   return placesOf.get(picture);
 }
 let pictured = "";
-async function signals(picture) {
+async function signals(picture, done = Doing.done) {
   pictured = picture;
   if (!picture) return kin.signal(null);
   const places = await placesFor(picture);
   if (pictured !== picture) return;
-  kin.signal(places, Doing.done);
+  kin.signal(places, done);
+}
+
+// an app on its way, shown by the flock where the app will be: its window forms; if it fails, the window cracks and
+// shakes; then a hammer while kin puts it right, a knot under it for each try. Once it is there the flock goes to its place
+const OPENS = { opening: ["making", "window"], failed: ["waiting", "broken"], fixing: ["making", "hammer"] };
+function opens(how, tries) {
+  const [state, picture] = OPENS[how] || ["resting", ""];
+  document.body.classList.toggle("coming", !!how);
+  kin.set(state);
+  signals(picture, tries);
+  if (how === "failed") kin.shudder(); else kin.beat(0.2);
+  aside();
 }
 
 // what kin is doing now, told three ways at once: the note's words, the flock's motion and its signal. A step is told
@@ -3184,7 +3199,7 @@ function notice(target, ms = 4200) {
 
 // what kin makes says how it is going in the thread, and waits on the maker as any work waits (made.js)
 Blocks.on(hear);
-Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); }, tellBeside);
+Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); }, tellBeside, opens);
 // what an app uses of kin's is asked for as making asks (lend.js); kin doing something for it is a request like any other,
 // in the words they said yes to, and its answer goes back to the app
 Lend.on(Made.allow, hear, async (words) => (await go({ text: words })).filter((b) => b.type === "say").map((b) => b.text).join("\n"));

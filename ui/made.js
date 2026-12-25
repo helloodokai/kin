@@ -6,8 +6,10 @@ const Made = (() => {
   const FIRST = 1100, SECOND = 2600;   // when the page is asked how it goes, and when it is looked at
   const REPAIRS = 3, LOOKS = 3;        // times it is put right, and looked over, at most
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const BREAKS = 1900;                 // how long a page that failed is shown to have, before it is put right
+  const TOLD = 7000;                   // how long that something is still wrong stays said
   const layer = document.getElementById("scene");
-  let say = () => {}, hear = async () => {}, formed = () => {}, tell = () => {}, mine = 0, making = 0;
+  let say = () => {}, hear = async () => {}, formed = () => {}, tell = () => {}, goes = () => {}, mine = 0, making = 0;
 
   // a question an app brings: whether kin may get what it needs, or let it use something. true on a yes
   function allow({ title, submit, gone = () => false }) {
@@ -51,7 +53,7 @@ const Made = (() => {
   // one made thing in its place: run, put right, shown, looked at, made better. `at` is the element that stands for it
   // in the answer; when that goes, so does the thing
   const shown = new Map();     // each app's page as it was last in front of them
-  async function run(...a) { making++; try { await make(...a); } finally { making--; formed(); } }
+  async function run(...a) { making++; try { await make(...a); } finally { making--; a[0].goes("", 0); formed(); } }
   async function make(at, host, data, id, build) {
     while (document.body.classList.contains("busy")) await wait(60);   // kin finishes what it is saying first
     const here = () => at.isConnected;
@@ -131,7 +133,10 @@ const Made = (() => {
     const day = new Date(), iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`, month = day.toLocaleDateString("en", { month: "short" });
     const dated = !/\bnew\s+Date\s*\(\s*\)|\bDate\.now\b/.test(first) && new RegExp(`${iso}|\\b${day.getDate()} ${month}|\\b${month}[a-z]* ${day.getDate()}\\b`).test(first) ? "Today's date is written into the page, so it is wrong when they open it tomorrow: work out today, and any week or month round it, from new Date() each time it opens." : "";
     if (!here()) return;
-    say("Trying it out");
+    // how its opening goes, shown by the flock while there is nothing of it to see yet: "opening", "failed", "fixing",
+    // then "" once it has formed or been given up
+    say(data.looked === false ? "Trying it out" : `Opening ${data.title || "it"}`);
+    at.goes("opening", 0);
     let now = await start(first, FIRST);
     if (without) now.wrong.unshift(without);
     if (unread) now.wrong.unshift(unread);
@@ -139,13 +144,18 @@ const Made = (() => {
     // a fault that comes back after it was put right is said to have, so the same cure is not tried again
     const heard = new Set(), fault = (w) => w.replace(/[\d.]+/g, "").slice(0, 60);
     for (let i = 0; i < REPAIRS && now.wrong.length && here(); i++) {
-      say("Putting it right");
+      say("It didn't open properly");
+      at.goes("failed", i);
+      const seenToFail = wait(BREAKS).then(() => { if (here()) { say("Putting it right"); at.goes("fixing", i); } });
       const again = now.wrong.some((w) => heard.has(fault(w)));
       now.wrong.forEach((w) => heard.add(fault(w)));
       const html = await better(now.html, now.wrong.join("\n") + (again ? "\nIt reported this before, and what you changed then did not cure it: take another way, the simplest that is sure to work, or do without that part." : ""), "");
+      await seenToFail;
       if (!html || !here()) break;
       const still = await ready(html);
       if (!here()) break;
+      say("Trying it again");
+      at.goes("opening", i + 1);
       const next = await start(html, FIRST);
       if (still) next.wrong.unshift(still);
       now.f.remove();
@@ -157,11 +167,17 @@ const Made = (() => {
     // nothing in it can be seen, whatever was tried: they are told, and never handed an empty window
     if (now.blank) {
       now.f.remove();
+      at.goes("failed", REPAIRS);
+      await wait(BREAKS);
+      if (!here()) return;
       at.fails();
       return tell(await vow.came_blank(id));
     }
     await form(now);
-    if (data.looked !== false || now.wrong.length || !now.f.contentWindow) return;
+    at.goes("", 0);
+    // it opened, and what is wrong with it could not be cured: said, so a part that does nothing is no surprise
+    if (now.wrong.length) { say("Something in it still isn't right"); await wait(TOLD); if (here()) say(""); return; }
+    if (data.looked !== false || !now.f.contentWindow) return;
     await wait(SECOND - FIRST);
     // once they have pressed or typed in it, it is theirs, and nothing changes under their hands, now or
     // when it is opened again
@@ -231,9 +247,10 @@ const Made = (() => {
     const host = document.createElement("div"), was = front;
     if (!scene) host.className = "sheet";
     layer.append(host);
-    const me = front = { id, html, host, scene, waits: gives };
+    const me = front = { id, html, host, scene, waits: gives, goes: "opening" };
     gives = null;
     shape();
+    if (!me.waits && !document.body.classList.contains("busy")) goes("opening", 0);    // at once, before anything of it is had
     leave(was);
     const forms = async () => {
       if (!me.waits) return;
@@ -242,15 +259,17 @@ const Made = (() => {
       if (front !== me) return;
       if (wanted) shape(); else close();
     };
-    run({ get isConnected() { return front === me; }, forms, fails: close }, host, data, id, build);
+    run({ get isConnected() { return front === me; }, forms, fails: close, goes: (how, tries) => { if (front !== me || !how && !me.goes) return; me.goes = how; if (!me.waits) goes(how, tries); } }, host, data, id, build);
   }
   function close() {
     if (!front) return false;
-    leave(front);
+    const was = front;
+    leave(was);
     front = null;
     say("");
+    if (was.goes) goes("", 0);
     shape();
     return true;
   }
-  return { open, close, next, allow, front: () => seen() ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up, told) => { say = words; hear = jobs; formed = up; tell = told; } };
+  return { open, close, next, allow, front: () => seen() ? front.id : 0, isScene, coming: () => !!seen() && !!front.goes, busy: () => making > 0, on: (words, jobs, up, told, going) => { say = words; hear = jobs; formed = up; tell = told; goes = going; } };
 })();

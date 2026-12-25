@@ -226,7 +226,7 @@ body.app #gist { display: none; }
 body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
 body.app #guess:not(.echo), body:has(#settings.on) #guess { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
-body.app:not(.busy) #kin { opacity: .45; }
+body.app:not(.busy):not(.coming) #kin { opacity: .45; }
 /* the easel (easel.js): what they are working on in the middle, as large as there is room for, with one line and its
    versions under it. Nothing round it: no frame, no card */
 @property --r { syntax: "<percentage>"; inherits: false; initial-value: 0%; }

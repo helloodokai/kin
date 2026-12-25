@@ -360,6 +360,66 @@ def an_offshoot_and_an_app():
     early = kin.js("return early"); check("words on a change are not said before it is made", "put it right" not in early, early)
 
 
+def apps_opening():
+    """an app on its way is shown by the flock: its window, the window cracked when it fails, a hammer as kin puts it right"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    good = '<!doctype html><html class="sheet"><body><h1>Kettle log</h1><p>Three cups today.</p><button>Add one</button></body></html>'
+    bad = good.replace("</body>", "<script>pour(3)</script></body>")
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    put = lambda title, page: db.execute("INSERT INTO docs(kind, body) VALUES ('app', ?)", (json.dumps({"title": title, "html": page, "want": "a kettle log", "data": [], "looked": True}),)).lastrowid
+    fine, broken, blank = put("Kettle log", good), put("Tea log", bad), put("Night sea", "<!doctype html><html><body></body></html>"); db.commit()
+    # what the flock is asked to show: the picture each stage has
+    kin.js("""window.seen = []; const shows = signals, stage = { window: 'opening', broken: 'failed', hammer: 'fixing', '': '' }; window.opened = () => JSON.stringify(seen);
+        signals = (picture, tries) => { seen.push([stage[picture], tries]); return shows(picture, tries); }; return ''""")
+    watch = lambda: json.loads(kin.js("return opened()"))
+    kin.js("""window.says = []; new MutationObserver(() => { const t = noteEl.textContent.replaceAll('\u00a0', ' '); if (says[says.length - 1] !== t) says.push(t); }).observe(noteEl, { childList: true, subtree: true, characterData: true }); return ''""")
+    def opening(app, shot, until):
+        kin.js(f"seen.length = 0; says.length = 0; openApp({app}); return ''"); at_once = watch()
+        n = 0
+        for i in range(500):
+            now = kin.js("return JSON.stringify([seen.length, seen.length ? seen[seen.length - 1][0] : ''])"); count, how = json.loads(now)
+            if count > n and how: time.sleep(1.1); kin.shot(f"13-{shot}-{n}-{how}"); n = count
+            if until(): break
+            time.sleep(.1)
+        time.sleep(1.2); return at_once, watch(), json.loads(kin.js("return JSON.stringify(says)"))
+    front = lambda: json.loads(kin.js("return JSON.stringify([Made.front(), Made.coming(), document.body.classList.contains('coming')])"))
+    here = lambda: front()[0] and not front()[1]
+    first, went, said = opening(fine, "opens", here)
+    check("an app pressed is on its way in the same moment, before it is read", first and first[0][0] == "opening", first)
+    check("one that works opens with nothing else shown", [h for h, _ in went if h != "opening"] == [""], went)
+    check("and its name is said as it opens", any("Kettle log" in t for t in said), said)
+    kin.js(f"await openApp({fine}); return ''"); time.sleep(.5)
+    check("opened again where it stands, the flock is not left waiting for it", here() and not front()[2], front())
+    kin.js("Made.close(); return ''"); time.sleep(1.2)
+    kin.says[:] = [good]
+    _, went, said = opening(broken, "mended", here)
+    order = [h for i, (h, _) in enumerate(went) if not i or went[i - 1][0] != h]
+    check("one that fails is seen to, put right, tried again and opened", order == ["opening", "failed", "fixing", "opening", ""], went)
+    check("and each is said", [t for t in ("It didn't open properly", "Putting it right", "Trying it again") if t in said] == ["It didn't open properly", "Putting it right", "Trying it again"], said)
+    kept = sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT body FROM docs WHERE id = ?", (broken,)).fetchone()[0]
+    check("and it is kept as it was put right", "pour(3)" not in kept, kept[:200])
+    kin.js("Made.close(); return ''"); time.sleep(1.2)
+    kin.says[:] = ["<!doctype html><html><body></body></html>"] * 3
+    _, went, said = opening(blank, "hopeless", lambda: "Night sea" in kin.stage()["text"])
+    check("one that cannot be put right shows it failed, lets go, and kin says so", went[-2][0] == "failed" and went[-1][0] == "" and not any(front()) and "Night sea" in kin.stage()["text"], [went, kin.stage()])
+
+
+def presses_land():
+    """a real press, held as long as a finger holds it, is one click: also on a button whose words are written on every frame"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    page = """<!doctype html><html class="scene"><body><style>button{position:fixed;left:200px;width:120px;height:60px}</style>
+        <button id="still" style="top:120px">Still</button><button id="words" style="top:220px">Play</button><button id="inside" style="top:320px"><b>Play</b></button>
+        <button id="off" style="top:420px" disabled>Off</button><script>const got = { still: 0, words: 0, inside: 0, off: 0 };
+        for (const k in got) document.getElementById(k).onclick = () => { got[k]++; parent.postMessage({ got: { ...got } }, "*"); };
+        (function again() { words.textContent = "Play"; inside.innerHTML = "<b>Play</b>"; requestAnimationFrame(again); })()</script></body></html>"""
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    app = db.execute("INSERT INTO docs(kind, body) VALUES ('app', ?)", (json.dumps({"title": "Presses", "html": page, "want": "buttons", "data": [], "looked": True}),)).lastrowid; db.commit()
+    kin.js(f"window.got = {{}}; addEventListener('message', (e) => {{ if (e.data && e.data.got) got = e.data.got; }}); await openApp({app}); await new Promise((r) => setTimeout(r, 3500)); return ''")
+    for y in (150, 250, 350, 450) * 2: kin.page.press(260, y); time.sleep(.3)
+    got = json.loads(kin.js("return JSON.stringify(got)"))
+    check("every press is one click, and a button that is off has none", got == {"still": 2, "words": 2, "inside": 2, "off": 0}, got)
+
+
 def an_offshoot_tells():
     """an offshoot at work says what it is really doing, one thing after another, and its flock keeps time"""
     kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
@@ -502,6 +562,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, presses_land, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

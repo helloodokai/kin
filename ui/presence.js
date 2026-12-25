@@ -107,6 +107,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let timer = null;            // the timer: since when, the picture in its middle, and until when that shows
   let wing = null;             // a sweep: the wing it carries an answer away on
   let seam = null, onLeft = false, level = innerHeight / 2, tall = innerHeight * 0.6;
+  let shaken = -1e9;           // when it last shuddered
   let beaten = -1e9, beatBy = 0, hurry = 0, quick = 0, slow = 0;
   let homeX = at ? at[0] : innerWidth / 2, homeY = at ? at[1] : innerHeight / 2;
   let mid = [homeX, homeY, 0], half = [120 * scale, 90 * scale, 90 * scale], box = { x: homeX, y: homeY, wide: 90 * scale, tall: 60 * scale }, widest = 140 * scale, tallest = 80 * scale;
@@ -216,7 +217,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (want.shape === "gear") return { key: "gear", points: SHAPES.gear, mid: home, turn: turn(S, t * 0.12), firm: 7, clear: 0.8 };
     if (want.shape === "mic") return { key: "mic", points: SHAPES.mic, mid: home, turn: turn(S * (1 + (0.035 + 0.025 * nod) * Math.sin(breath)), nod * (0.34 + 0.07 * Math.sin(breath))), firm: 7 - 3 * nod, clear: 0.8 };
     if (timer && !ring && !seam) return { key: timer, points: timerOf(now, t), mid: home, turn: turn(1), firm: 6, clear: 0.7, light: 1, moves: true };
-    if (signal && !ring && !seam) return { key: signal, points: signalOf, mid: home, turn: turn(S * (1 + 0.025 * Math.sin(t * 2.2)), 0.05 * Math.sin(t * 1.3), 0.32 * Math.sin(t * 0.7)), firm: 5.5, clear: 0.35, light: 1 };
+    if (signal && !ring && !seam) return { key: signal, points: signalOf, mid: [here[0] + shudders(now), here[1], 0], turn: turn(S * (1 + 0.025 * Math.sin(t * 2.2)), 0.05 * Math.sin(t * 1.3), 0.32 * Math.sin(t * 0.7)), firm: 5.5, clear: 0.35, light: 1 };
     if (want.shape && !ring && !seam) return { key: want.shape, points: SHAPES[want.shape], mid: home, turn: want.shape === "voice" ? turn(S) : turn(S, 0.1 * Math.sin(t * 0.3), t * 0.35), firm: want.shape === "voice" ? 5 : 3, clear: 0.2, voice: want.shape === "voice" };
     if (mark && now - born < MARK_MS && wantName === "resting" && !ring) return { key: "bank", points: bank, mid: home, turn: turn(0.35 + 0.65 * (1 - (1 - Math.min(1, (now - born) / 1600)) ** 3)), firm: 6, clear: 0.55, young: true };
     return null;
@@ -232,6 +233,9 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (filling >= 0 && Math.random() < 0.55) b = fields[filling];
     return [b.left + b.width * Math.random() - homeX, b.top + b.height + 9 + gauss() * 1.3 - homeY, 0, 0.8];
   };
+  // a shake of the head by whatever picture it is: quick, side to side, and dying away
+  const SHUDDERS = 1100;
+  const shudders = (now) => { const u = (now - shaken) / SHUDDERS; return u > 0 && u < 1 ? 22 * (1 - u) * Math.sin(u * 7 * Math.PI) : 0; };
   // the signal: most in the picture, a few loose about its edge, and a small knot under it for each step finished
   const signalOf = (i) => {
     const knots = Math.min(finished, KNOTS_MOST), foot = Math.max(...bounds(signal).slice(3));
@@ -553,6 +557,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       rush();
     },
     // draw in and open again, once: something was taken up (by about 0.4) or finished (less)
+    // shake once the picture has had time to form: it did not work
+    shudder() { shaken = performance.now() + 500; rush(); },
     beat(by = 0.4) { beaten = performance.now(); beatBy = by; hurry = 1; },
     // carry a box of words away: the flock spreads into a wing as tall as it and passes over it once, from the side it is
     // nearer, in about ms; onto(x, way) hears each frame how far it has passed, over() that it is done. Then it lifts off to [x, y]

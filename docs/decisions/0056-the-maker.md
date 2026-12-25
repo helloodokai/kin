@@ -45,6 +45,13 @@ for this (`/_vow/sealed`, v0.63), whose own rules let any script run and nothing
 are shut too: it can use only abilities that never go online, and a link in it does not open the browser (Vow v0.62). A
 loop that never ends is stopped after four seconds, since the page shares its thread with kin's window.
 
+- An app opened later is run and put right the same way as one just made, and the flock shows it: opening, failed, being
+  fixed. One with nothing in it is caught then too, unless it draws or plays video, as that may rightly be dark while it
+  waits for the person.
+- The frame gives a page the clicks WebKit loses. When what was pressed is written again before it is let go of (a button
+  whose words are set on every frame), WebKit sends no click, so the button does nothing; the maker could not see why, as
+  its own trial presses are instant (`lands` in page.js).
+
 ## Consequences
 
 The first version takes about half a minute and the last a few minutes, on a small model. Each look is a model call, so a

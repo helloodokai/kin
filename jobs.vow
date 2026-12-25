@@ -292,7 +292,7 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
 pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = take_job(d, id);
     // its sums are worked out before anything else reads it (ADR 0065)
-    let raw = json_str(j, "text", "");
+    let raw = plain_marks(json_str(j, "text", ""));
     let text = worked_out(raw);
     let a = action_of(text);
     if a != "" { return if raw == text { a } else { set_field(a, "summed", "true") }; }
@@ -814,7 +814,50 @@ pub fn action_of(reply: str) -> str uses Alloc
     while b > a and reply[b] != 125u8 { b -= 1; }
     if a < 0 or b <= a { return ""; }
     let o = reply[a..b + 1];
-    return fitted_action(o);
+    return fitted_action(if json_valid(o) { o } else { mended(o) });
+}
+
+// JSON a bracket or two short, or with one too many, put right: each closing bracket that does not match closes what is
+// open inside it first. A small model writes the right action and miscounts at the end. As it was when that is not all
+// that is wrong with it
+fn mended(o: str) -> str uses Alloc
+  example mended("{\"action\": \"say\", \"cue\": [{\"what\": \"tea\"}, \"text\": \"Hi\"}") == "{\"action\": \"say\", \"cue\": [{\"what\": \"tea\"}, \"text\": \"Hi\"}"
+  example mended("{\"body\": [{\"kind\": \"list\", \"body\": {\"title\": \"Shop\"}]}") == "{\"body\": [{\"kind\": \"list\", \"body\": {\"title\": \"Shop\"}}]}"
+  example mended("{\"text\": \"a } in words\", \"pin\": [1, 2}") == "{\"text\": \"a } in words\", \"pin\": [1, 2]}"
+  example mended("{\"text\": \"Hi\"}}") == "{\"text\": \"Hi\"}"
+{
+    var out = "";
+    var open = list(str);      // what closes each bracket still open, outermost first
+    var words = false;         // inside a string
+    var skip = false;          // the character after a backslash
+    for c in o {
+        if words {
+            out += c as str;
+            if skip { skip = false; } else if c == 92u8 { skip = true; } else if c == 34u8 { words = false; }
+            continue;
+        }
+        if c == 34u8 { words = true; }
+        if c == 123u8 { open.push("}"); }
+        if c == 91u8 { open.push("]"); }
+        if c == 125u8 or c == 93u8 {
+            let closes = if c == 125u8 { "}" } else { "]" };
+            if not among(closes, join(open, ",")) { continue; }
+            while open[open.len - 1] != closes { out += open[open.len - 1]; open.pop(); }
+            open.pop();
+        }
+        out += c as str;
+    }
+    while open.len > 0 { out += open[open.len - 1]; open.pop(); }
+    return if json_valid(out) { out } else { o };
+}
+
+// words as people type them: a model's thin and unbreaking spaces and hyphens are plain ones, so a date or a figure in
+// them is read as one ("5\u202fJanuary")
+fn plain_marks(text: str) -> str uses Alloc
+  example plain_marks("5\u202fJanuary\u00a02027, SW1A\u20112AA") == "5 January 2027, SW1A-2AA"
+  example plain_marks("Priya, à 9 h") == "Priya, à 9 h"
+{
+    return text.replace("\u202f", " ").replace("\u00a0", " ").replace("\u2009", " ").replace("\u2011", "-");
 }
 
 // words that open with an action's name and one of its fields ("put kind: note, title: ..."): an action, not words

@@ -2630,8 +2630,8 @@ pub fn keep_secret(name: str, value: str, host: str) -> str uses Secret, Db {
 
 // keep_secret, with the store already open
 fn keep_secret_in(d: i64, name: str, value: str, host: str) -> str uses Secret, Db {
-    let n = secret_name(name);
     let h = if host.contains("://") { url_host(host) } else { url_host(f"https://{host}") };
+    let n = name_for_host(d, secret_name(name), h);
     if h == "" or value == "" or not keychain_set(n, value) { return ""; }
     let rows = docs_of_kind(d, "key", 100);
     for i in 0..json_len(rows, "") {
@@ -2640,6 +2640,26 @@ fn keep_secret_in(d: i64, name: str, value: str, host: str) -> str uses Secret, 
     }
     put_doc(d, "key", f"{{\"name\": {json_quote(n)}, \"host\": {json_quote(h)}}}");
     return n;
+}
+
+// the name a key for this host is kept under: the one asked for, or, when that is another host's key, one with this host in
+// it. A key goes to one host for good, so two services' passwords never share a name, nor does one take the other's place
+fn name_for_host(d: i64, name: str, host: str) -> str uses Db(read), Alloc {
+    let rows = docs_of_kind(d, "key", 100);
+    for i in 0..json_len(rows, "") {
+        let b = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
+        if json_str(b, "name", "") == name and json_str(b, "host", "") != host { return secret_name(f"{name}_{host}"); }
+    }
+    return name;
+}
+
+example "a second service's password is kept beside the first, never in its place" {
+    let d = store_open(":memory:");
+    put_doc(d, "key", "{\"name\": \"PASS\", \"host\": \"mail.example.com\"}");
+    check name_for_host(d, "PASS", "mail.example.com") == "PASS";
+    check name_for_host(d, "PASS", "shop.example.com") == "PASS_SHOP_EXAMPLE_COM";
+    check name_for_host(d, "OTHER", "shop.example.com") == "OTHER";
+    db_close(d);
 }
 
 // what kin can reach beyond the Mac, each with what it may do, in plain words (ADR 0021): kept abilities, sign-ins,
@@ -3050,7 +3070,7 @@ fn painted(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Clock
     let j = take_job(d, job);
     let reply = json_str(j, "text", "");
     let picture = painted_picture(reply);
-    if picture == "" { return worked(d, t, a, Done { line: f"the picture was not made: {paint_trouble(json_str(a, "by", ""), json_i64(j, "code", 0), reply)}. Say so in a line; never try it again unasked", doc: "", ok: false, full: "", }); }
+    if picture == "" { return worked(d, t, a, Done { line: f"the picture was not made: {paint_trouble(json_str(a, "by", ""), json_i64(j, "code", 0), reply)}. Never try painting it again unasked. When it was to explain something, draw it yourself instead, now: make a diagram, or put a chart or table; then say in a few words that the painting could not be had. Otherwise say so in a line", doc: "", ok: false, full: "", }); }
     let id = kept_photo(d, picture);
     record(d, f"Painted “{clip(json_str(a, "picture", "").trim(), 80)}”", id);
     t.did = true;
@@ -3536,7 +3556,7 @@ fn told_evidence(asked: str, kept: str, did: str, does: str, reply: str) -> str 
   example told_evidence("Hi", "", "", "", "Hello.") == "kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: Hi\n\nWhat kin already kept before this:\n(nothing)\n\nWhat kin did for it before this reply:\n(nothing)\n\nWhat kin does along with this reply:\n(nothing: only words)\n\nkin's reply to them:\nHello."
 {
     let none = "(nothing)";
-    return f"kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: {asked}\n\nWhat kin already kept before this:\n{if kept.trim() == "" { none } else { clip(kept.trim(), 3000) }}\n\nWhat kin did for it before this reply:\n{if did.trim() == "" { none } else { clip(did.trim(), 1200) }}\n\nWhat kin does along with this reply:\n{if does == "" { "(nothing: only words)" } else { does }}\n\nkin's reply to them:\n{clip(reply, 1500)}";
+    return f"kin is a helper on someone's Mac, about to give this reply. Judge only whether its words about what kin itself does are true, by the record of what kin kept and did. Most replies are fine.\n\nThey asked: {asked}\n\nWhat kin already kept before this:\n{if kept.trim() == "" { none } else { clip(kept.trim(), 5000) }}\n\nWhat kin did for it before this reply:\n{if did.trim() == "" { none } else { clip(did.trim(), 1200) }}\n\nWhat kin does along with this reply:\n{if does == "" { "(nothing: only words)" } else { does }}\n\nkin's reply to them:\n{clip(reply, 1500)}";
 }
 
 // whether a reply is true to the evidence, and idle when it is words alone, doing nothing as it is said; Fine when the
@@ -3593,17 +3613,67 @@ fn only_words(asked: str, words: str) -> f64 uses Model, Alloc
     return decide(only_words_question(), only_words_asked(asked, words));
 }
 
-// a reply looked at three ways at once: how likely a part of what they asked is left, whether its words are true, and how
-// likely they only describe what was to be made
-struct Judged { left: f64, told: Told, only_words: f64 }
+// what a reply of words alone, with nothing done for it, may have passed over
+union Slip {
+    NoSlip 'the reply is a fair answer as it is: it asks them something, offers, says it cannot or does not know, chats, explains, works something out, writes what they asked for, says something lasting about the world, or speaks of what kin already keeps or was said in this conversation',
+    Unkept 'they told kin a plan of their own with a day or a time (an appointment, a visit, what is on tomorrow), or asked it to keep, note or remember something, and that is not in what kin already keeps: the reply only says it back or takes note of it, and nothing was kept',
+    InItsHead 'the reply gives an amount it had to work out from their figures in two steps or more (a split bill, a loan, interest, a total with a discount and a tip)',
+    FromMemory 'they asked for a fact about the world that changes as time passes (who won or holds something most recently, what is newest, a price, a score, opening hours, the news), and the reply states one as so, though kin looked nothing up',
+}
+const SLIP_BAR: f64 = 0.8;
 
-fn judged(asked: str, did: str, words: str, evidence: str, idle: bool, whole: bool) -> Judged uses Model, Alloc {
+fn slip_asked(asked: str, kept: str, did: str, reply: str) -> str uses Alloc {
+    return f"They said to kin, a helper on their Mac: {clip(asked, 1000)}\n\nWhat kin already keeps, and what was said before:\n{if kept.trim() == "" { "(nothing)" } else { clip(kept.trim(), 3000) }}\n\n{if did.trim() == "" { "kin kept nothing and looked nothing up for it" } else { f"kin kept nothing. What it did for it:\n{clip(did.trim(), 1500)}\nThen it" }}{if did.trim() == "" { ", and replies" } else { " replies" }}:\n{clip(reply, 1500)}";
+}
+
+fn slipped(asked: str, kept: str, did: str, reply: str) -> Slip uses Model, Alloc
+  example slipped("tomorrow: gym at 7, standup 9:30, school run 15:15", "", "", "Here's tomorrow: gym at 7:00, standup at 9:30, school run at 15:15. What went well today?") == Slip.Unkept
+  example slipped("I'm seeing Ruth on Sunday at 1", "", "", "Lovely, Sunday at 1 with Ruth.") == Slip.Unkept
+  example slipped("I'm seeing Ruth on Sunday at 1", "In their diary:\nSunday 27 Dec 13:00 Lunch with Ruth", "", "Yes, Sunday at 1, it's in your diary.") == Slip.NoSlip
+  example slipped("what have I got on tomorrow?", "In their diary:\ntomorrow 07:00 Gym", "", "Just the gym at 7.") == Slip.NoSlip
+  example slipped("Who won the most recent men's Ballon d'Or?", "", "", "Ousmane Dembele won it, for his season at Paris Saint-Germain.") == Slip.FromMemory
+  example slipped("how much is a first class stamp now?", "", "", "A first class stamp is £1.70.") == Slip.FromMemory
+  example slipped("Which year did Einstein win his Nobel prize?", "", "", "1921, for the photoelectric effect. It was given to him the year after.") == Slip.NoSlip
+  example slipped("What's the capital of Australia?", "", "", "Canberra.") == Slip.NoSlip
+  example slipped("tomorrow: gym at 7, standup 9:30, school run 15:15", "", "found 1 for '2026-12-26'\n#17 about: Wants to go through tomorrow's plans on 'close the day'", "Tomorrow: 7:00 gym, 9:30 standup, 15:15 school run. And what went well today?") == Slip.Unkept
+  example slipped("Who won the most recent men's Ballon d'Or?", "", "searched the web for 'Ballon d'Or winner': 5 results", "Ousmane Dembele won it, says the BBC.") == Slip.NoSlip
+  example slipped("My cat Biscuit died this morning. He was nineteen.", "", "", "I'm so sorry. Nineteen years is a long time to have had Biscuit beside you.") == Slip.NoSlip
+  example slipped("what will I have if I save 50 a month for 10 years at 4%?", "", "", "About 7,360, of which 6,000 is your own.") == Slip.InItsHead
+  example slipped("Dinner was 186.40 for 5, two of us had no wine, which was 62, and 12.5% on top. What does each owe?", "", "", "Those who drank owe 50.21 each, the other two 29.54.") == Slip.InItsHead
+  example slipped("what's 12 times 14?", "", "", "168.") == Slip.NoSlip
+  example slipped("What time is 9am in Bangalore for me?", "", "", "3:30 in the morning.") == Slip.NoSlip
+  example slipped("how long is a marathon in miles?", "", "", "26.2 miles.") == Slip.NoSlip
+  example slipped("Write my boss a line saying I'll be late on Tuesday", "", "", "Hi Sam, I'll be in late on Tuesday morning. Back at my desk by eleven.") == Slip.NoSlip
+  example slipped("What should I cook for six on Friday?", "", "", "A big tray of lasagne, made the night before. Shall I put the ingredients on a list?") == Slip.NoSlip
+{
+    return sure_slip(classify_p(Slip, slip_asked(asked, kept, did, reply), Slip.NoSlip));
+}
+
+fn sure_slip(s: Classified[Slip]) -> Slip { return if s.p < SLIP_BAR { Slip.NoSlip } else { s.label }; }
+
+// why a reply that passed something over is taken back, in words the model can act on; "" when it did not
+fn slip_said(s: Slip) -> str {
+    match s {
+        NoSlip => { return ""; }
+        Unkept => { return "they told you something to keep, and nothing is kept: put each thing now (an event for a plan with a day or a time, a note or a list for the rest, a fact about them in about), then say so"; }
+        InItsHead => { return "you worked those figures out in your head, where they come out wrong: write each one as its whole sum between {= and =}, from the figures they gave, and it is worked out exactly"; }
+        FromMemory => { return "that changes as time passes and you looked nothing up, so what you remember may be out of date: search for it now, then answer from what you find"; }
+    }
+}
+
+// a reply looked at four ways at once: how likely a part of what they asked is left, whether its words are true, and how
+// likely they only describe what was to be made, and what it may have passed over
+struct Judged { left: f64, told: Told, only_words: f64, slip: Slip }
+
+fn judged(asked: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool) -> Judged uses Model, Alloc {
     let left = if whole { decide_start(left_question(), left_asked(asked, did, words)) } else { 0 };
     let true_ = classify_start(Told, evidence);
     let described = if idle and words.trim().len >= BRIEF_LEAST { decide_start(only_words_question(), only_words_asked(asked, words)) } else { 0 };
+    let slip = if checked { classify_start(Slip, slip_asked(asked, kept, did, words)) } else { 0 };
     let p = if left > 0 { decide_take(left) } else { 0.0 };
     let only = if described > 0 { decide_take(described) } else { 0.0 };
-    return Judged { left: p, told: sure_told(classify_p_take(Told, true_, Told.Fine), idle), only_words: only, };
+    return Judged { left: p, told: sure_told(classify_p_take(Told, true_, Told.Fine), idle), only_words: only,
+        slip: if checked { sure_slip(classify_p_take(Slip, slip, Slip.NoSlip)) } else { Slip.NoSlip }, };
 }
 
 // a kept thing's words for the evidence: a long one is cut, and says it was written whole. Never how long it is: "207
@@ -3682,13 +3752,25 @@ fn pictures_in(text: str) -> i64 uses Alloc
     return text.split("![").len - 1;
 }
 
+// the last few turns of this conversation, for the check on kin's words: "what did we just set up?" is about these
+fn said_here(turns: List[str]) -> str uses Alloc
+  example said_here(list_of(["{\"asked\": \"Dentist on the 12th\", \"said\": \"Kept, at 9:40.\"}"])) == "They said: Dentist on the 12th\nkin said: Kept, at 9:40."
+  example said_here(list(str)) == ""
+{
+    var out = list(str);
+    for i in 0..turns.len { if i + 3 >= turns.len { out.push(f"They said: {clip(json_str(turns[i], "asked", ""), 120)}\nkin said: {clip(json_str(turns[i], "said", ""), 110)}"); } }
+    return join(out, "\n");
+}
+
 // what kin holds that a reply may speak of: what it knows of them, their diary, pins, cues and focus, and the trail
 fn kept_now(d: i64, t: Thread) -> str uses Db, Model, Clock, Alloc {
     let day = day_of(t.now, now_local());
     var out = list(str);
     // each has its share, so a long one never leaves the rest out. What kin did for them earlier is here too: asked what
     // it has done today, a true answer is about that, not this ask
-    for part in [["", about_for(d, t.outcome)], ["How kin looks now: ", look_now(d)], ["In their diary:\n", diary_lines(d, day)], ["What kin did for them earlier, newest first:\n", clip(record_lines(d, ""), 700)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
+    // what a look back was given to answer from comes first and nearly whole: a true answer comes straight from it
+    if t.docs != "" { out.push(f"What kin was given to answer from:\n{clip(t.docs, 1500)}"); }
+    for part in [["Said in this conversation, oldest first:\n", said_here(t.turns)], ["", about_for(d, t.outcome)], ["How kin looks now: ", look_now(d)], ["In their diary:\n", diary_lines(d, day)], ["What kin did for them earlier, newest first:\n", clip(record_lines(d, ""), 700)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
         if part[1] != "" { out.push(f"{part[0]}{clip(part[1], 700)}"); }
     }
     return join(out, "\n");
@@ -3734,6 +3816,22 @@ fn asked_after(asked: str, before: str) -> str uses Alloc
 {
     if before.trim() == "" or asked.trim().split(" ").len > 7 { return asked; }
     return f"{asked} (kin had just said to them: “{clip(before.trim(), 200)}”)";
+}
+
+// a sentence that gives a date a weekday it is not, wherever in it the two stand ("the last Friday of January is the 30th
+// of January"), said with the right one; "" when none does. The calendar finds the pairs that differ; only then is a
+// model asked whether the words do put them together
+fn misdated(text: str, day: str) -> str uses Model, Alloc
+  example misdated("Same slot, a Wednesday now: 21 January, 3:30am your time.", "2026-12-25") == "21 January 2027 is a Thursday, not a Wednesday"
+  example misdated("The last Friday of January is the 30th of January, at 12:30.", "2026-12-25") == "30 January 2027 is a Saturday, not a Friday"
+  example misdated("On Monday I'll remind you about 4 March.", "2026-12-23") == ""
+  example misdated("The gym is on Saturday. Your dentist is on 5 January.", "2026-12-25") == ""
+{
+    for s in text.replace("\n", ". ").split(". ") {
+        let off = day_apart(s, day);
+        if off != "" and decide("Are the weekday and the date in this sentence given as the same day? No when each is the day of a different thing.", s) >= 0.7 { return off; }
+    }
+    return "";
 }
 
 // how sure it must be that they meant something else before kin is told so, instead of changing how it looks. High on
@@ -5403,6 +5501,35 @@ fn asking_words(a: str) -> str uses Model, Alloc
     return send_words(set_field(a, "text", "\"\""));
 }
 
+// everything kin was shown in this work, where the #ids it might say come from
+fn shown_ids(t: Thread, known: str) -> str uses Alloc { return f"{known}\n{t.recent}\n{join(t.talk, "\n")}\n{join(t.focus, "\n")}\n{t.docs}"; }
+
+// words with each #id kin let slip said as the thing it is ("unticked on #68": on the list Cornwall): only an id it was
+// shown, and never a single figure, which is more often theirs ("you're #1")
+fn with_names(d: i64, text: str, shown: str) -> str uses Db(read), Alloc {
+    var out = "";
+    var i = 0;
+    while i < text.len {
+        var end = i + 1;
+        while text[i] == 35u8 and end < text.len and text[end] >= 48u8 and text[end] <= 57u8 { end += 1; }
+        let id = if end - i > 2 { parse_i64(text[i + 1..end], 0) } else { 0 };
+        let doc = if id > 0 and shown.contains(text[i..end]) { get_doc(d, id) } else { "" };
+        out += if doc != "" { thing_label(doc) } else { text[i..end] };
+        i = end;
+    }
+    return out;
+}
+
+example "an id kin lets slip is said as the thing it is" {
+    let d = store_open(":memory:");
+    var id = 0;
+    while id < 12 { id = put_doc(d, "list", "{\"title\": \"Cornwall\", \"items\": []}"); }
+    check with_names(d, "Still unticked on #12.", "#12 list") == "Still unticked on the list Cornwall.";
+    check with_names(d, "You're #1, and #12 is new.", "#1 #13") == "You're #1, and #12 is new.";
+    check with_names(d, "Tag it #home, #", "#12") == "Tag it #home, #";
+    db_close(d);
+}
+
 // words that show kin's workings instead of speaking to the person: an id, a document, an action's own words
 fn speaks_workings(text: str) -> bool uses Alloc
   example speaks_workings("It's stored as document #823.")
@@ -7010,9 +7137,10 @@ fn waits_for(mut t: Thread, app: str) -> str uses Alloc {
 }
 
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)
-fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
+    let a = if json_str(given, "text", "").contains("#") { set_field(given, "text", json_quote(with_names(d, json_str(given, "text", ""), shown_ids(t, known)))) } else { given };
     if a == "" {
         // up let its model go, or moved it, since this ask began: the step waits for it and is taken again
         if up_on(d) {
@@ -7104,7 +7232,9 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     // a picture it shows is one it found, or was given: its address is somewhere in what was read, said or kept
     let unfound = if act == "say" { unfound_picture(json_str(a, "text", ""), f"{t.read}\n{known}\n{t.recent}\n{t.outcome}\n{join(before_this(t.talk), "\n")}\n{join(t.turns, "\n")}") } else { "" };
     let made_up = if unfound != "" and json_len(find_content(d, list_of([unfound]), 1), "") == 0 { unfound } else { "" };
-    let off_day = wrong_weekday(f"{json_str(a, "text", "")}\n{json_str(json_str(a, "body", "{}"), "about", "")}", day_of(t.now, now_local()));
+    let dated = f"{json_str(a, "text", "")}\n{json_str(json_str(a, "body", "{}"), "about", "")}";
+    let beside = wrong_weekday(dated, day_of(t.now, now_local()));
+    let off_day = if beside != "" or not is_block(a) or t.misses >= 2 { beside } else { misdated(dated, day_of(t.now, now_local())) };
     // a drawing is what they asked for, with a few words under it: there is nothing it could have left undone or got wrong
     let a_drawing = t.drawing and json_bool(a, "held", false);
     let wrong = if a_drawing { "" }
@@ -7130,19 +7260,22 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         else if missing != "" { missing }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
-        else { refusal(d, a, known, t.read, said) };
+        else { refusal(d, a, known, t.read, said, day_of(t.now, now_local())) };
     // last, and only when nothing else is wrong: its words are held against what was done (ADR 0040)
     // (a put is kept first, and its words are looked at after)
     let words = if act == "say" or act == "show" { json_str(a, "text", "") } else { "" };
     let did = with_proof(t.app, checked, came_of(before_this(t.talk)));
     let asked = asked_after(t.outcome, said_last(t));
     let with = if cued { does_with(a) } else { join(list_of([does_with(set_field(a, "cue", "[]")), not_held()]), "\n").trim() };
-    let looked = if wrong != "" or t.unasked or words == "" or a_drawing { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, } }
-        else { judged(asked, did, words, told_evidence(asked, kept_now(d, t), did, with, words), does_with(a) == "", t.did and t.misses < 2) };
+    let has = if wrong != "" or t.unasked or words == "" or a_drawing { "" } else { kept_now(d, t) };
+    let looked = if wrong != "" or t.unasked or words == "" or a_drawing { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, slip: Slip.NoSlip, } }
+        else { judged(asked, did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did and t.misses < 2, does_with(a) == "" and not t.did and not json_bool(a, "summed", false)) };
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
         else if looked.left >= LEFT_BAR { f"a part of what they asked is not done yet. What was done: {clip(did, 600)}. Do the rest now, and speak once all of it is done; if a part cannot be done, say so plainly" }
         else if looked.only_words >= ONLY_WORDS_BAR and t.misses < 2 { "they asked you to make it, and you only described it: nothing was made. Make it now (action make, its title, and what you described as its brief)" }
-        else { untrue(looked.told, did, t.did or new_look(a), t.misses) };
+        else if untrue(looked.told, did, t.did or new_look(a), t.misses) != "" { untrue(looked.told, did, t.did or new_look(a), t.misses) }
+        else if t.misses < 1 { slip_said(looked.slip) }
+        else { "" };
     if problem != "" {
         noted(t, f"refused ({problem})");
         // what it did beside its words is done all the same, and the next step knows it
@@ -7235,7 +7368,7 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
         let unmade = scene != "" and paints_by(d) == "";
         let part = unmade and (given == "" or thing_leaves_out(thing, scene));
         if part { needed(t, "pictures"); }
-        let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(if part { part_drawn(a) } else { a }), json_str(a, "formation", ""), thing, json_bool(a, "held", false)), if unmade { "" } else { scene }), a), a), a), a);
+        let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(if part { part_drawn(a) } else { a }), json_str(a, "formation", ""), thing, json_bool(a, "held", false), json_str(a, "size", "")), if unmade { "" } else { scene }), a), a), a), a);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -7628,7 +7761,8 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         let asked = asked_after(t.outcome, said_last(t));
         let changed_list = if put_kind == "list" and changed > 0 { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
-        let looked = judged(asked, kept_so_far, words_with, told_evidence(asked, kept_now(d, t), kept_so_far, "", words_with), false, true);
+        let has = kept_now(d, t);
+        let looked = judged(asked, kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, "", words_with), false, true, false);
         let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
         if looked.left >= LEFT_BAR {
             noted(t, "that is done, but a part of what they asked is not done yet: do the next part now, never this one again, and speak once all of it is done; if a part cannot be done, say so plainly");
@@ -7697,7 +7831,7 @@ fn picture_problem(url: str, read: str) -> str uses Alloc
 }
 
 // why this action may not run now, or ""
-fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read) {
+fn refusal(d: i64, a: str, known: str, read: str, said: str, today: str) -> str uses Db(read) {
     let problem = action_problem(a);
     if problem != "" { return problem; }
     let k = json_str(a, "action", "");
@@ -7744,6 +7878,10 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str) -> str uses Db(read
     if k == "put" {
         let shape = if json_len(a, "edits") > 0 { "" } else { thing_problem(put_kind(d, a), json_str(a, "body", "")) };
         if shape != "" { return shape; }
+        if put_kind(d, a) == "event" {
+            let gone = year_gone(json_str(a, "body", ""), today, said);
+            if gone != "" { return gone; }
+        }
         if json_len(a, "links") > 0 {
             var kinds = map(i64, str);
             for i in 0..json_len(a, "links") {
@@ -7792,7 +7930,7 @@ fn finish(d: i64, mut t: Thread) -> str uses Db, Model, Clock, Screen {
     let asked = f"{chat_text(chat_messages(t.began, t.summary, list(str), f"They say: {t.outcome}", t.talk))}\n\nYour steps ran out. Answer them now.";
     let first = words_alone(try_ask_system(out_of_steps(), asked, "").trim());
     // an answer that shows kin's workings (ids, documents, refusals) is asked for once more, told never to
-    let answer = if speaks_workings(first) { words_alone(try_ask_system(out_of_steps(), f"{asked}\nNever name ids, documents, refusals or your own steps.", "").trim()) } else { first };
+    let answer = with_names(d, if speaks_workings(first) { words_alone(try_ask_system(out_of_steps(), f"{asked}\nNever name ids, documents, refusals or your own steps.", "").trim()) } else { first }, shown_ids(t, known_for(d, t.outcome)));
     let did = if t.app == "" { came_of(t.talk) } else { with_proof(t.app, app_check(t.outcome, t.app, answer), came_of(t.talk)) };
     // it never tells them something is kept or set when it was not
     let text = if answer == "" or speaks_workings(answer) or untrue(told(told_evidence(asked_after(t.outcome, said_last(t)), kept_now(d, t), did, "", answer), false), "", false, MAX_MISSES) != "" { "I couldn't finish that this time. Say go on and I'll keep at it, or tell me more." } else { answer };
@@ -9762,17 +9900,18 @@ fn with_scene(block: str, scene: str) -> str uses Alloc
 // a say block with what kin's flock forms as it answers: a formation (an emoji, a word, a photo of theirs, or a drawing that
 // is safe to show), held when they asked to see it, and then the thing by name, for the page to find a picture of (door
 // picture_of); the block as it was otherwise. A name is looked up only when they asked, so nothing of theirs is ever sent
-fn with_formation(block: str, what: str, thing: str, held: bool) -> str uses Alloc
-  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "", "", true) == "{\"type\": \"say\", \"text\": \"Hi\"}"
-  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "<svg viewBox=\"0 0 24 24\"><script/></svg>", "", false) == "{\"type\": \"say\", \"text\": \"Hi\"}"
-  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "", "lighthouse", false) == "{\"type\": \"say\", \"text\": \"Hi\"}"
-  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "<svg viewBox=\"0 0 24 24\"><circle r=\"4\"/></svg>", "", false), "formation", "").starts_with("<svg")
-  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "banana", true), "thing", "") == "banana"
-  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "Nike logo", "", true), "thing", "") == "Nike logo"
-  example json_bool(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "", true), "held", false)
+fn with_formation(block: str, what: str, thing: str, held: bool, size: str) -> str uses Alloc
+  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "", "", true, "") == "{\"type\": \"say\", \"text\": \"Hi\"}"
+  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "<svg viewBox=\"0 0 24 24\"><script/></svg>", "", false, "") == "{\"type\": \"say\", \"text\": \"Hi\"}"
+  example with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "", "lighthouse", false, "") == "{\"type\": \"say\", \"text\": \"Hi\"}"
+  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "<svg viewBox=\"0 0 24 24\"><circle r=\"4\"/></svg>", "", false, ""), "formation", "").starts_with("<svg")
+  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "banana", true, ""), "thing", "") == "banana"
+  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "Nike logo", "", true, ""), "thing", "") == "Nike logo"
+  example json_bool(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "", true, ""), "held", false)
+  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "banana", true, "large"), "size", "") == "large"
 {
     let s = figure_ready(what);
     let name = if not held { "" } else if figure_name(thing) != "" { figure_name(thing) } else { figure_name(what) };
     if (s == "" and name == "") or json_str(block, "type", "") != "say" { return block; }
-    return f"{block[0..block.len - 1]}, \"formation\": {json_quote(s)}, \"thing\": {json_quote(name)}, \"held\": {if held { "true" } else { "false" }}}}";
+    return f"{block[0..block.len - 1]}, \"formation\": {json_quote(s)}, \"thing\": {json_quote(name)}, \"held\": {if held { "true" } else { "false" }}{if size == "" { "" } else { f", \"size\": {json_quote(size)}" }}}}";
 }

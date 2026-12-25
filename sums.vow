@@ -99,10 +99,12 @@ fn sum_figure(sum: str, in_text: bool) -> str uses Alloc
   example sum_figure("-0.001", true) == "0"
   example sum_figure("-1234.5", true) == "-1,234.5"
   example sum_figure("1234.5", false) == "1234.5"
+  example sum_figure("days(2026-12-25, 2027-01-29) / 7", true) == "5"
+  example sum_figure("workdays(2026-12-28, 2027-01-29) - 2", true) == "23"
   example sum_figure("two + 2", true) == ""
   example sum_figure("2 +", true) == ""
 {
-    let cut = sum.split(":");
+    let cut = counted_days(sum).split(":");
     let places = if cut.len > 1 and is_i64(cut[1].trim()) { parse_i64(cut[1].trim(), 2) } else { -1 };
     if cut.len > 2 or places > 9 or cut[0].trim() == "" { return ""; }
     let plain = cut[0].replace(",", "").replace("×", "*").replace("÷", "/").replace("−", "-").replace("**", "^").replace(" ", "");
@@ -110,6 +112,39 @@ fn sum_figure(sum: str, in_text: bool) -> str uses Alloc
     let v = added(r);
     if not r.ok or r.at != plain.len or v != v or v > 1000000000000000.0 or v < -1000000000000000.0 { return ""; }
     return figure_words(v, places, in_text);
+}
+
+// a sum with its days counted: days(from, to) is how many days on the second is, workdays(from, to) how many Mondays to
+// Fridays there are from the first to the second, both counted. One with a day that is not one is left, and is no sum
+fn counted_days(sum: str) -> str uses Alloc
+  example counted_days("days(2026-12-25, 2026-12-31) + 1") == "6 + 1"
+  example counted_days("workdays(2026-12-25,2026-12-31)") == "5"
+  example counted_days("workdays(2026-12-26, 2026-12-27)") == "0"
+  example counted_days("days(2027-01-05, 2026-12-31)") == "-5"
+  example counted_days("days(today, 2026-12-31)") == "days(today, 2026-12-31)"
+  example counted_days("12 / 5") == "12 / 5"
+{
+    var out = sum;
+    while true {
+        let at = out.find("days(");
+        if at < 0 { return out; }
+        let from = if at >= 4 and out[at - 4..at] == "work" { at - 4 } else { at };
+        let rest = out[at + 5..out.len];
+        let close = rest.find(")");
+        if close < 0 { return out; }
+        let ends = rest[0..close].split(",");
+        if ends.len != 2 or not date_valid(ends[0].trim()) or not date_valid(ends[1].trim()) { return out; }
+        let first = days_since_1970(ends[0].trim());
+        let last = days_since_1970(ends[1].trim());
+        var n = last - first;
+        if from < at {
+            n = 0;
+            if last - first > 40000 { return out; }
+            for d in first..last + 1 { let w = date_weekday(date_from_days(d)); if w > 0 and w < 6 { n += 1; } }
+        }
+        out = f"{out[0..from]}{n}{rest[close + 1..rest.len]}";
+    }
+    return out;
 }
 
 fn figure_words(v: f64, places: i64, in_text: bool) -> str uses Alloc {

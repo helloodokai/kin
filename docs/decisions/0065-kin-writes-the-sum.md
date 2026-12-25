@@ -14,6 +14,8 @@ said about 45,200; it is 46,109. A figure that looks right and is wrong is worse
   goes, in words or in a table's or chart's figures. The number after the colon is how many decimal places.
 - **It is worked out where the step is read**, before anything else sees it, so there is no extra call and no wait. In words
   thousands are marked; in a figure of its own it stays a plain number.
+- **Days are counted the same way**: `days(from, to)` and `workdays(from, to)` inside a sum, from the calendar. A model asked
+  for the working days in five weeks said 25 where there were 23.
 - **A sum that cannot be worked out goes back to kin**, never to the person.
 - **The words are held against the figures.** kin writes "the two smaller ones win" before it knows; the decision model
   asks whether what it says is belied by its own figures, and if so it is said again with them in hand. Only a reply with a

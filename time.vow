@@ -187,7 +187,9 @@ pub fn minus_minutes(at: str, minutes: i64) -> str uses Alloc
   example minus_minutes("2026-12-18T00:10", 20) == "2026-12-17T23:50"
   example minus_minutes("2026-12-18", 0) == "2026-12-18T09:00"
   example minus_minutes("2026-12-18T13:00", 1440) == "2026-12-17T13:00"
+  example minus_minutes("", 30) == ""
 {
+    if at.len != 10 and at.len < 16 { return at; }
     let full = if at.len == 10 { f"{at}T09:00" } else { at };
     let total = days_since_1970(full[0..10]) * 1440 + parse_i64(full[11..13], 0) * 60 + parse_i64(full[14..16], 0) - minutes;
     let day = date_from_days(total / 1440);
@@ -243,9 +245,13 @@ pub fn event_due(body: str, now: str, quiet: bool) -> str uses Alloc
 }
 
 // minutes from a to b (negative when b is before a); a day alone counts as 9am
-pub fn minutes_between(a: str, b: str) -> i64 uses Alloc {
+pub fn minutes_between(a: str, b: str) -> i64 uses Alloc
+  example minutes_between("2026-12-18T13:00", "2026-12-18T14:30") == 90
+  example minutes_between("", "2026-12-18T14:30") == 0
+{
     let x = minus_minutes(a, 0);
     let y = minus_minutes(b, 0);
+    if x.len < 16 or y.len < 16 { return 0; }
     return (days_since_1970(y[0..10]) - days_since_1970(x[0..10])) * 1440 + (parse_i64(y[11..13], 0) - parse_i64(x[11..13], 0)) * 60 + parse_i64(y[14..16], 0) - parse_i64(x[14..16], 0);
 }
 
@@ -568,12 +574,14 @@ pub fn day_said(at: str, now: str) -> str uses Alloc
 }
 
 // a weekday put beside a date it is not ("4 March, which falls on a Monday"), said with the right one; "" when every
-// one is right. A date with no year is the last one or the next: either's weekday will do
+// one is right. A date with no year is the last one or the next: the last one's weekday will do too, unless the next is
+// nearer (in December "Monday 12 January" is last January's weekday, for a day three weeks off)
 pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
   example wrong_weekday("4 March, which falls on a Monday, in 71 days", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
   example wrong_weekday("Monday the 4th of March", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
   example wrong_weekday("Thursday 4 March, and Monday 28 December", "2026-12-23") == ""
   example wrong_weekday("It was Thursday 17 December", "2026-12-23") == ""
+  example wrong_weekday("Your doctor's appointment is on Monday, 12 January", "2026-12-25") == "12 January 2027 is a Tuesday, not a Monday"
   example wrong_weekday("They married on Saturday 5 June 1967", "2026-12-23") == "5 June 1967 is a Monday, not a Saturday"
   example wrong_weekday("On Monday I'll remind you about 4 March", "2026-12-23") == ""
   example wrong_weekday("You may have 31 on Monday", "2026-12-23") == ""
@@ -602,11 +610,70 @@ pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
         let next = if on_date(this_year, m, n) < day { this_year + 1 } else { this_year };
         let year = if given > 1800 { given } else { next };
         let right = day_of_week(on_date(year, m, n));
-        if said == right or (given <= 1800 and said == day_of_week(on_date(year - 1, m, n))) { continue; }
+        if said == right or (given <= 1800 and not nearer_ahead(on_date(year - 1, m, n), day) and said == day_of_week(on_date(year - 1, m, n))) { continue; }
         let name = months[m - 1];
         return f"{n} {name[0..1].to_upper()}{name[1..name.len]} {year} is a {days[right]}, not a {days[said]}";
     }
     return "";
+}
+
+// the same day a year on: 29 February is the 28th in a year without one
+fn year_on(day: str) -> str uses Alloc
+  example year_on("2026-01-12") == "2027-01-12"
+  example year_on("2028-02-29") == "2029-02-28"
+{
+    return month_day(add_months(day, 12), parse_i64(day[8..10], 1));
+}
+
+// the one date in a sentence and the one weekday, when the calendar does not put them together; "" when it does, or when
+// the sentence has none or more than one of either
+pub fn day_apart(sentence: str, day: str) -> str uses Alloc
+  example day_apart("Same slot, a Wednesday now: 21 January", "2026-12-25") == "21 January 2027 is a Thursday, not a Wednesday"
+  example day_apart("The last Friday of January is 29 January", "2026-12-25") == ""
+  example day_apart("Gym on Monday and Tuesday, dentist 5 January", "2026-12-25") == ""
+  example day_apart("Nothing on Friday", "2026-12-25") == ""
+{
+    let named = dates_named(sentence, day);
+    if named == "" or named.contains(", ") { return ""; }
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    var said = "";
+    for w in plain_words(sentence) {
+        let k = weekday_of(w);
+        if k < 0 or days[k] == said { continue; }
+        if said != "" { return ""; }
+        said = days[k];
+    }
+    if said == "" or named.ends_with(f" is a {said}") { return ""; }
+    return f"{named}, not a {said}";
+}
+
+// whether a day gone by comes round again sooner than it went ("2026-01-12" on Christmas Day 2026)
+fn nearer_ahead(gone: str, day: str) -> bool uses Alloc
+  example nearer_ahead("2026-01-12", "2026-12-25")
+  example not nearer_ahead("2026-12-17", "2026-12-23")
+  example not nearer_ahead("2027-01-12", "2026-12-25")
+  example not nearer_ahead("2019-01-12", "2026-12-25")
+{
+    let ago = days_since_1970(day) - days_since_1970(gone);
+    return ago > 0 and ago < 367 and days_since_1970(year_on(gone)) - days_since_1970(day) < ago;
+}
+
+// an event put on a day gone by when the next one is nearer: a model writes the year it is in for a day in the next. Said
+// with the day it should be; "" when the date is right, they said the year themselves, or it is marked as past
+pub fn year_gone(body: str, day: str, said: str) -> str uses Alloc
+  example year_gone("{\"title\": \"Doctor\", \"at\": \"2026-01-12T09:40\"}", "2026-12-25", "el 12 de enero a las 9:40").contains("2027-01-12, a Tuesday")
+  example year_gone("{\"title\": \"Doctor\", \"at\": \"2027-01-12T09:40\"}", "2026-12-25", "12 January") == ""
+  example year_gone("{\"title\": \"Dinner\", \"at\": \"2026-12-20\"}", "2026-12-25", "we had dinner on Sunday") == ""
+  example year_gone("{\"title\": \"Wedding\", \"at\": \"2026-01-12\"}", "2026-12-25", "we married on 12 January 2026") == ""
+  example year_gone("{\"title\": \"Wedding\", \"at\": \"2026-01-12\", \"past\": true}", "2026-12-25", "we married in January") == ""
+  example year_gone("{\"title\": \"Rent\", \"at\": \"2026-01-12\", \"every\": \"month\"}", "2026-12-25", "rent on the 12th") == ""
+{
+    let at = json_str(body, "at", "");
+    if at.len < 10 or day.len < 10 or json_has(body, "past") or json_str(body, "every", "") != "" or said.contains(at[0..4]) { return ""; }
+    if not nearer_ahead(at[0..10], day) { return ""; }
+    let next = year_on(at[0..10]);
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    return f"{at[0..10]} has gone by: the next one is {next}, a {days[day_of_week(next)]}. Put it then, and say that day; only if they truly mean the one gone by, put it as it was with \"past\": true in the body";
 }
 
 fn on_date(y: i64, m: i64, d: i64) -> str uses Alloc

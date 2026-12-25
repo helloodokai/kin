@@ -27,6 +27,9 @@ reply to write.
   go on those words. A fact the model replaces with nothing is one to forget, so it is asked about too.
 - **Some things end.** A fact may have a last day (`until`). Once that is past, kin no longer knows it as so,
   and for a month says it is over, since the talk so far may still speak of it as now.
+- **News of someone else leaves their own facts alone.** "My friend Priya is vegetarian" took "Eats meat again" from
+  someone who does. A line that does not name the one the news is of is held only against what they told of themselves
+  (`said_of()`).
 - **What they told beats a guess.** A guess never replaces something they said.
 - **If settling comes to nothing**, because it failed or found nothing, the facts the answer learned are kept as they
   were before this. A reply cut short is asked for once more first.

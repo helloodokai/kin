@@ -727,14 +727,20 @@ pub fn wrong_until(text: str, now: str) -> str uses Alloc
   example wrong_until("The 1pm train gets you there in 20 minutes.", "2026-12-19T08:10") == ""
   example wrong_until("Tomorrow at 9am, in 25 hours.", "2026-12-19T08:00") == ""
   example wrong_until("The oven is hot in 20 minutes.", "2026-12-19T08:10") == ""
+  example wrong_until("Mum's coming at 1, so in about twenty minutes.", "2026-12-19T08:12") == "1 is 4 hours 48 minutes from now, not 20 minutes"
+  example wrong_until("Mum's coming at 1, so in about five hours.", "2026-12-19T08:12") == ""
+  example wrong_until("Look at 3 in 20 minutes or so.", "2026-12-19T14:40") == ""
 {
     if now.len < 16 { return ""; }
     let w = text.replace("\n", " ").split(" ");
     for i in 0..w.len {
-        let at = clock_minutes(bare_word(w[i]));
+        // "at 1" is the next one, morning or afternoon
+        let hour = if i > 0 and bare_word(w[i - 1]) == "at" { parse_i64(bare_word(w[i]), 0) } else { 0 };
+        let bare = hour > 0 and hour < 13;
+        let at = if bare { hour * 60 } else { clock_minutes(bare_word(w[i])) };
         if at < 0 { continue; }
-        let day = 1440;
-        let off = (at - minutes_between(f"{now[0..10]}T00:00", now) + day) % day;
+        let day = if bare { 720 } else { 1440 };
+        let off = (at - minutes_between(f"{now[0..10]}T00:00", now) + 1440) % day;
         for k in 0..w.len {
             if bare_word(w[k]) != "in" or (k > i and not only_between(w, i + 1, k)) { continue; }
             let span = span_after(w, k + 1);
@@ -779,6 +785,21 @@ fn clock_minutes(word: str) -> i64 uses Alloc
     return (if half { h % 12 + (if word.ends_with("pm") { 12 } else { 0 }) } else { h }) * 60 + m;
 }
 
+// a small number, in figures or in words; 0 for any other word
+fn count_of(word: str) -> i64 uses Alloc
+  example count_of("20") == 20
+  example count_of("twenty") == 20
+  example count_of("five") == 5
+  example count_of("forty") == 40
+  example count_of("few") == 0
+{
+    let ones = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+    for i in 0..ones.len { if ones[i] == word { return i; } }
+    let tens = "thirty forty fifty sixty".split(" ");
+    for i in 0..tens.len { if tens[i] == word { return 30 + i * 10; } }
+    return parse_i64(word, 0);
+}
+
 // how long some words say ("about 20 minutes", "half an hour", "an hour"), and the word after them
 struct Span { minutes: i64, end: i64 }
 fn span_after(w: List[str], from: i64) -> Span uses Alloc {
@@ -786,7 +807,7 @@ fn span_after(w: List[str], from: i64) -> Span uses Alloc {
     while i < w.len and " about around just under over roughly only nearly ".contains(f" {bare_word(w[i])} ") { i += 1; }
     if i + 2 < w.len and bare_word(w[i]) == "half" and w[i + 1] == "an" and bare_word(w[i + 2]) == "hour" { return Span { minutes: 30, end: i + 3 }; }
     if i + 1 >= w.len { return Span { minutes: 0, end: i }; }
-    let n = if w[i] == "an" { 1 } else { parse_i64(w[i], 0) };
+    let n = if w[i] == "an" { 1 } else { count_of(bare_word(w[i])) };
     let unit = bare_word(w[i + 1]);
     let each = if unit == "hour" or unit == "hours" { 60 } else if unit == "minute" or unit == "minutes" or unit == "mins" { 1 } else { 0 };
     return Span { minutes: if n > 0 { n * each } else { 0 }, end: i + 2 };
@@ -861,6 +882,28 @@ pub fn last_day_ahead(until: str, today: str) -> str uses Alloc
 {
     if not full_date(until) or not full_date(today) or until >= today { return until; }
     return if year_on(until) >= today { year_on(until) } else { "" };
+}
+
+// a date written with the year before the one they meant: they said "Friday the 8th", and it is a Friday only a year on
+pub fn year_meant(text: str, said: str) -> str uses Alloc
+  example year_meant("Tamsin is coming to stay from 2026-01-08", "Tamsin is coming to stay on Friday the 8th of January") == "Tamsin is coming to stay from 2027-01-08"
+  example year_meant("Tamsin is coming on 2027-01-08.", "Tamsin is coming on Friday the 8th") == "Tamsin is coming on 2027-01-08."
+  example year_meant("Saw Tamsin on 2026-01-08", "I saw Tamsin on 8 January") == "Saw Tamsin on 2026-01-08"
+{
+    var out = text;
+    for w in text.split(" ") {
+        let day = bare_word(w);
+        if not full_date(day) or not full_date(year_on(day)) { continue; }
+        var here = false;
+        var later = false;
+        for s in said.split(" ") {
+            let named = weekday_by_date(bare_word(s));
+            if named >= 0 and named == day_of_week(day) { here = true; }
+            if named >= 0 and named == day_of_week(year_on(day)) { later = true; }
+        }
+        if later and not here { out = out.replace(day, year_on(day)); }
+    }
+    return out;
 }
 
 // the day of the month they said it comes on ("the last Friday of every month"), when it was put to come on the same

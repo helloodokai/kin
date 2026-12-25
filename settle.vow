@@ -166,6 +166,25 @@ pub fn with_meaning(said: str, told: List[str]) -> str uses Alloc
     return if told.len == 0 { said } else { f"{clip(said, 1500)}\nThey mean: {join(told, "; ")}" };
 }
 
+// their words as they bear on one kept line: news of someone the line never names makes nothing of it untrue ("my friend
+// Priya is vegetarian" beside "Eats meat again"), so only what they told of themselves is left; "" when that is nothing
+pub fn said_of(said: str, told: List[str], kept: str) -> str uses Alloc
+  example said_of("My friend Priya has moved to Leeds and she's vegetarian", list_of(["Has a friend named Priya", "Priya is vegetarian"]), "Eats meat again") == "Has a friend named Priya"
+  example said_of("Actually Tom lives in York now", list_of(["Tom lives in York"]), "Lives in Leeds") == ""
+  example said_of("Actually Tom lives in York now", list_of(["Tom lives in York"]), "Tom lives in Leeds") == "Actually Tom lives in York now\nThey mean: Tom lives in York"
+  example said_of("We finally moved to Bath", list_of(["Lives in Bath"]), "Lives in Leeds") == "We finally moved to Bath\nThey mean: Lives in Bath"
+  example said_of("Hi", list(str), "Lives in Leeds") == "Hi"
+{
+    var own = list(str);
+    for f in told {
+        let who = f.trim().split(" ")[0].replace("'s", "");
+        let named = who.len > 1 and who[0] >= 65u8 and who[0] <= 90u8 and said.contains(f" {who}");
+        if named and kept.contains(who) { return with_meaning(said, told); }
+        if not named { own.push(f); }
+    }
+    return if own.len == told.len { with_meaning(said, told) } else { join(own, "; ") };
+}
+
 // the probability that what they said makes this line about them untrue
 pub fn stale_now(said: str, kept: str) -> f64 uses Model, Alloc
   example stale_now("Had an amazing steak last night, so glad I eat meat again", "Vegetarian and dislikes coriander") > 0.7

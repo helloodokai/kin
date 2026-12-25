@@ -559,6 +559,18 @@ pub fn list_change(was: str, now: str) -> str uses Alloc
     return join(out, "; ");
 }
 
+// what a change to a thing did: to what is on a list, or to when an event is
+pub fn thing_change(kind: str, was: str, now: str) -> str uses Alloc
+  example thing_change("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30T15:00\"}", "{\"title\": \"Dentist\", \"at\": \"2026-12-31T15:00\"}") == "from Wednesday 30 December at 3pm to Thursday 31 December at 3pm"
+  example thing_change("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30\"}", "{\"title\": \"Hygienist\", \"at\": \"2026-12-30\"}") == ""
+  example thing_change("list", "{\"items\": [\"eggs\", \"milk\"]}", "{\"items\": [\"eggs\"]}") == "took off milk"
+{
+    if kind == "list" { return list_change(was, now); }
+    let from = json_str(was, "at", "");
+    let to = json_str(now, "at", "");
+    return if kind == "event" and from.len >= 10 and to != "" and from != to { f"from {when_words(from, from[0..4])} to {when_words(to, from[0..4])}" } else { "" };
+}
+
 // how much is on a list now, told with what changed on it, so its size is never guessed; "" for anything else
 pub fn how_many(body: str) -> str uses Alloc
   example how_many("{\"items\": [\"eggs\", {\"text\": \"milk\", \"done\": true}]}") == " (2 on it now, 1 of them ticked)"

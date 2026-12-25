@@ -2589,7 +2589,6 @@ function leaves(id) {
   for (const w of [...waiters]) w(null);
   s.label.classList.remove("on");
   s.tells?.over();
-  s.p.time(null);
   rejoin(s);
   setTimeout(() => s.label.remove(), 1400);
   alongTop();
@@ -2635,7 +2634,7 @@ function offshootTells(s, began, atWork) {
       s.p.set(state);
       const places = picture ? await placesFor(picture) : null;
       if (atWork()) s.p.time(began, places);
-    }, atWork),
+    }, atWork, () => s.p.time(null)),
     beat: () => s.p.beat(0.2),
     signin: () => "Waiting for you to sign in",
     off: began,
@@ -2669,7 +2668,6 @@ async function away(id, last) {
   if (offshoots.get(id) !== s) return;
   s.blocks = blocks;
   tells.over();
-  s.p.time(null);
   s.p.set("waiting");
   // done, it says what it was about, and under it that it is ready: a quiet way to bring it home
   const about = await awayAbout(id);
@@ -2904,8 +2902,9 @@ function lookedOver() {
 // the work's motion, held a moment: a step that comes quickly after another does not reshape the flock at once, so a
 // run of quick steps reads as one calm piece of work, never a flicker of shapes
 const HOLD = 1400;
-// shows(state, picture) is how one flock shows a step; it is asked only while that flock is at work
-function steadily(shows, atWork) {
+// shows(state, picture) is how one flock shows a step; it is asked only while that flock is at work. rests is how it
+// lets the last one go
+function steadily(shows, atWork, rests) {
   let held = { state: "", picture: "", at: 0, next: 0 };
   const api = {
     show(state, picture = "") {
@@ -2917,7 +2916,7 @@ function steadily(shows, atWork) {
     },
     begin() { clearTimeout(held.next); held = { state: "", picture: "", at: 0, next: 0 }; api.show("thinking"); held.at = 0; },   // the first thing it does is shown at once
     again() { if (held.state) shows(held.state, held.picture); },
-    over() { clearTimeout(held.next); },
+    over() { clearTimeout(held.next); rests(); },
   };
   return api;
 }
@@ -3003,13 +3002,13 @@ function tellingOf({ line, moves, beat, signin, off = 0 }) {
       if (m.part || m.so_far) tell();
       if (m.saying) { stop(); say(""); moves.show("thinking"); }
     },
-    over() { stop(); text = part = soFar = ""; moves.over(); },
+    over() { stop(); text = part = soFar = ""; line([]); moves.over(); },
   };
   return api;
 }
 const Doing = tellingOf({
   line: (facts) => note(facts.join(" · ")),
-  moves: steadily((state, picture) => { kin.set(state); signals(picture); }, () => document.body.classList.contains("busy")),
+  moves: steadily((state, picture) => { kin.set(state); signals(picture); }, () => document.body.classList.contains("busy"), () => signals("")),
   beat: () => kin.beat(0.2),
   signin: (b) => `${b.text}, or click here to stop waiting`,
 });

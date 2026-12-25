@@ -28,6 +28,14 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   The question names the evidence as the proof, not the reply: "both done" with one of them missing is not done, and a
   plain "I couldn't do the other" is an answer.
   A say or a show after a change is asked the same.
+- **What a reply passes over.** One that keeps and changes nothing is asked a last question (`slipped()`, `SLIP_BAR`): did it
+  only say a plan back to them and keep nothing, state a fact that changes with time without looking it up, or give a figure
+  it worked out in its head? Then kin is told which, and does it; once at most, as the first miss of the ask. It is asked
+  beside the others, so it adds no wait.
+- **What was read is evidence.** The things kin was given to answer from, and what was said in this conversation, stand in
+  the evidence with what is kept: without them a true answer about earlier was taken back until kin gave up.
+- **A day of the month and its weekday are held against the calendar** (`misdated()`): only a mismatch the calendar finds is
+  asked about, so a right date costs nothing.
 - The diary kin is shown gives each thing's #id, and a removal names what went. Without the id kin could not forget a
   reminder it could see, and said it had.
 - In the evidence a refused step kept nothing, so only its refusal is told.

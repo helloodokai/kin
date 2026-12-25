@@ -20,6 +20,8 @@ flock can form any picture well; what was missing was a true one to form.
   person, a building or a make goes to its photo first. Where nothing stands out, the whole photo; with nothing to be
   had, its name in letters.
 - **The flock stipples it**: some 5,600 motes, close where it is dark and along its edges.
+- **Bigger is bigger.** Asked for one bigger or smaller, kin draws it again with a `size`: large has the window, and the
+  composer steps back until a key; small is under half the usual.
 - **Only a name goes out, and only when they asked** to see it. A drawing kin adds by itself to an answer is still its
   own simple one, and looks nothing up.
 - Nothing is listed in kin: no logos, no shapes, no names.

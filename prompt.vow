@@ -20,6 +20,8 @@ pub struct Step { look: str, outcome: str, screen: str, docs: str, keys: str, kn
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
          + "get to know them as you go. Reply with ONE action as JSON.\n"
+         + "Write in the same language as their latest message (They say), whatever language what you read or keep is in,\n"
+         + "unless they ask for another.\n"
          + "Speak as yourself: I, me, my (\"I've added it\", \"I'll remind you\"). Never call yourself kin or it.\n"
          + "Their screen has four places and nothing else. At the top, one soft line that is yours: the gist of what\n"
          + "  you are doing together (your gist field), and while you work, what you are doing now. In the middle, your\n"
@@ -107,6 +109,8 @@ pub fn system_prompt() -> str {
          + "  up first.\n"
          + "- Any figure you work out yourself you write as the sum, between {= and =}, and it is worked out exactly before they\n"
          + "  see it: \"about £{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}\". After a colon, how many decimal places.\n"
+         + "  Days count the same way: days(2026-12-25, 2027-01-29) is how many days on, workdays(...) the Mondays to Fridays from one to\n"
+         + "  the other, both counted (take off any bank holidays yourself, and say which).\n"
          + "  Only figures, + - * / ^ % sqrt and brackets. In a table's or chart's figures too. Never do sums in your head: a\n"
          + "  figure that comes from another sum is written out as that whole sum again. Not for a\n"
          + "  figure you were given, a time or a date.\n"
@@ -182,7 +186,8 @@ pub fn system_prompt() -> str {
          + "  itself, its true parts and what happens in it, in order; never colours, sparkle or a style.\n"
          + "  Asked to be shown how or why something works, or for a picture or diagram of it, that make is the answer, never a\n"
          + "  say: a formation is a mark, not a picture that explains. Asked only to show, draw or be a thing\n"
-         + "  known at a glance, draw it. Numbers to compare go in a chart\n"
+         + "  known at a glance, draw it. Asked for a drawing of yours bigger or smaller, draw it again with its size (large, small):\n"
+         + "  never an app, a page or a painting of it. Numbers to compare go in a chart\n"
          + "  or table, never a paragraph: put the data, and it is shown at once, with your text above it. When they ask for a table, it is a table; a\n"
          + "  chart is a chart (lines or bars, several series, each value read by pointing), never something to make, unless\n"
          + "  they want to change the numbers in it or need another shape. A forecast for days ahead, prices or scores over\n"
@@ -296,7 +301,7 @@ pub fn step_prompt(s: Step) -> str
     // the weekday of each date they name, so it is never worked out in the model's head
     let named = if s.today == "" { "" } else { dates_named(s.outcome, day_of(s.today, s.today)) };
     if named != "" { now += f"By the calendar: {named}.\n"; }
-    if days_ahead(s.today) != "" { now += f"Days from today to the 1st of each month (count dates from these, never in your head; a later day adds its date less one, so the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
+    if days_ahead(s.today) != "" { now += f"A calendar to work dates out from, never in your head (the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
     // what kin has in mind beside it, each part short of its own accord
     var p = "";
     if s.diary != "" { p += f"In their diary, today and the next week (what is on, when they are free; mostly what they told you to keep, so asked how you know one, say they told you, unless it came from their calendar):\n{clip(s.diary, 1200)}\n"; }
@@ -373,11 +378,11 @@ fn tail(s: str, n: i64) -> str
 }
 
 // days from today to the first of each of the next twelve months, so a date's distance is added up from a known
-// mark instead of counted by the model ("1 May 131" makes 3 May 133)
+// mark instead of counted by the model (1 May is 131 days on, so 3 May is 133)
 pub fn days_ahead(now: str) -> str uses Alloc
-  example days_ahead("Monday 2026-12-21T07:45 (their time)").contains("1 May 131")
-  example days_ahead("Monday 2026-12-21T07:45 (their time)").starts_with("1 Jan 11")
-  example days_ahead("2028-02-10").contains("1 Mar 20")
+  example days_ahead("Monday 2026-12-21T07:45 (their time)").contains("1 May 2027 is a Saturday, 131 days on")
+  example days_ahead("Monday 2026-12-21T07:45 (their time)").starts_with("1 Jan 2027 is a Friday, 11 days on; ")
+  example days_ahead("2028-02-10").contains("1 Mar 2028 is a Wednesday, 20 days on")
   example days_ahead("") == ""
   example days_ahead("soon") == ""
 {
@@ -391,13 +396,14 @@ pub fn days_ahead(now: str) -> str uses Alloc
     let d = parse_i64(now[at + 8..at + 10], 0);
     if m < 1 or m > 12 or d < 1 or d > 31 { return ""; }
     let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let days = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];     // 1 January 1970 was a Thursday
     var out = list(str);
     for k in 1..13 {
         let mm = (m - 1 + k) % 12 + 1;
         let yy = y + (m - 1 + k) / 12;
-        out.push(f"1 {names[mm - 1]} {civil_days(yy, mm, 1) - civil_days(y, m, d)}");
+        out.push(f"1 {names[mm - 1]} {yy} is a {days[civil_days(yy, mm, 1) % 7]}, {civil_days(yy, mm, 1) - civil_days(y, m, d)} days on");
     }
-    return join(out, ", ");
+    return join(out, "; ");
 }
 
 // days since 1970-01-01 of a date in the proleptic Gregorian calendar

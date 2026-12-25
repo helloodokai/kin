@@ -395,6 +395,8 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 270px); gap: 6px 32px; align-items: center; padding: 13px 0; }
 #settings .what b { display: block; font-size: 16px; line-height: 22px; font-weight: 500; }
 #settings .what span { display: block; font-size: 13px; line-height: 18px; color: var(--soft); margin-top: 1px; overflow-wrap: anywhere; }
+/* some models have five levels, which stay on one line */
+#settings #r-thinking { grid-template-columns: minmax(0, 1fr) auto; }
 #settings .how { font-size: 15px; justify-self: end; display: flex; justify-content: flex-end; width: 100%; }
 .choices, #settings .acts { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; align-items: baseline; }
 #settings button.quiet, .choices button { font: inherit; font-size: 15px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; transition: color .3s ease; }
@@ -467,7 +469,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
   #settings .sheet { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 92px; align-content: start; }
   #settings .version { position: static; justify-content: space-between; margin-bottom: 24px; }
   #settings .tabs { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px 22px; }
-  #settings .row { grid-template-columns: minmax(0, 1fr); }
+  #settings .row, #settings #r-thinking { grid-template-columns: minmax(0, 1fr); }
   #settings .how, .choices, #settings .acts { justify-content: flex-start; justify-self: start; }
 }
 

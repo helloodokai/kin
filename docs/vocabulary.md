@@ -289,6 +289,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **what kin needs** | kin saying it has no model or key for what you asked, and the way straight to where you add one |
 | **first opening** | kin finding a model, or asking for one: this Mac's, or a key you paste |
 | **switch** | choosing what kin runs on |
+| **levels** | how much a model can be asked to think: its own, as its provider says |
 | **This Mac** | running kin on the model up keeps here; no key, and nothing you say leaves |
 | **up** | the program that finds, gets and runs the best model for this Mac, one copy for every app |
 | **decision model** | the model that makes the quick yes-or-no choices; Classification in the settings |

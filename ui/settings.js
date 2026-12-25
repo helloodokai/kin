@@ -38,13 +38,19 @@ const Settings = (() => {
     needs = now.needs;
     show();
     dispatchEvent(new Event("needs"));
-    if (!panel.classList.contains("on")) return;
+    // what its model can be asked for is learned once by itself, and looked at again whenever the settings open
+    const open = panel.classList.contains("on");
+    if (open || !now.thinks_known) levels();
+    if (!open) return;
     reach();
     lookHere();
     if (performance.now() - looked > 3600000) lookNewer();
     checkKeys();
     lists = JSON.parse(await vow.models());
     show();
+  }
+  async function levels() {
+    if (await vow.learn_levels().catch(() => false)) { now = JSON.parse(await vow.settings()); models(); }
   }
   function show() {
     providers(); models(); looks();
@@ -267,8 +273,8 @@ const Settings = (() => {
     mainIs(main, mine, "Choose one");
     lacking("r-main", "assistant", !main.length);
     const by = providerOf(now.name);
-    // only what this model can be asked for: some never stop thinking, a few old ones can't be told how much
-    $("r-thinking").hidden = !!needs.assistant.text || !now.thinks.length;
+    // only the levels this model has (ADR 0084); one, or none, is nothing to choose
+    $("r-thinking").hidden = !!needs.assistant.text || now.thinks.length < 2;
     for (const b of $("s-thinking").querySelectorAll("button")) b.hidden = !now.thinks.includes(b.dataset.v);
     press("s-thinking", now.thinking);
 

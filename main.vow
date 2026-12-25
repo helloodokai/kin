@@ -15,6 +15,7 @@ import "keys";
 import "voice";
 import "turn";
 import "model";
+import "thinking";
 import "lines";
 import "signin";
 import "jobs";
@@ -157,7 +158,7 @@ fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
     }
     // a step its model is still only thinking about is let go too, and asked again without (carry_out)
     let name = model_setting("model");
-    if unthinking(name, model_setting("extra")) == "" { return; }
+    if unthinking(name, model_setting("extra"), levels_of(d, name).has) == "" { return; }
     for j in lost_in_thought(d) {
         chat_stream_stop(json_i64(job_body(d, j), "run", 0));
         tell(job_end(d, j, false, 0, "the model thought for too long"));
@@ -169,7 +170,7 @@ fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
 // settings then show
 fn think_no_more(d: i64) uses Db, Env, Model, Secret, Alloc {
     let name = model_setting("model");
-    let plain = unthinking(name, model_setting("extra"));
+    let plain = unthinking(name, model_setting("extra"), levels_of(d, name).has);
     if answered_plainly(d, name) and plain != "" { put_doc(d, "extra", plain); use_settings(d); }
 }
 
@@ -1898,7 +1899,7 @@ fn settings_in(d: i64) -> str uses Model, Secret, Db {
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
     let paints = paint_choice(d);
-    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra")))}, \"thinks\": {thinks_json(model_setting("model"))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}, \"google\": {has_secret("GEMINI_API_KEY")}}}, \"needs\": {needs_json(d)}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra"), levels_of(d, model_setting("model")).has))}, \"thinks_known\": {if levels_of(d, model_setting("model")).known { "true" } else { "false" }}, \"thinks\": {thinks_json(offered(model_provider(model_setting("model")), levels_of(d, model_setting("model"))))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}, \"google\": {has_secret("GEMINI_API_KEY")}}}, \"needs\": {needs_json(d)}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 // what each of the four things kin rests on still needs (setup.vow)
@@ -1919,10 +1920,58 @@ fn services_of(d: i64) -> str uses Model, Secret, Db(read), Alloc {
     return services_told(m.model, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), has_secret("FIRECRAWL_API_KEY"));
 }
 
-fn thinks_json(model: str) -> str uses Alloc {
+fn thinks_json(some: List[str]) -> str uses Alloc {
     var out = list(str);
-    for level in thinks_in(model) { out.push(json_quote(level)); }
+    for level in some { out.push(json_quote(level)); }
     return f"[{join(out, ", ")}]";
+}
+
+// how much a model can be asked to think: as its provider last said, or what kin knows before it has
+fn levels_of(d: i64, name: str) -> Levels uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'levels' AND json_extract(body, '$.model') = ? ORDER BY id DESC LIMIT 1", list_of([name]));
+    let p = model_provider(name);
+    if json_len(rows, "") == 0 { return levels_before(p, if name.len > p.len { name[p.len + 1..name.len] } else { "" }); }
+    let body = json_str(rows, "0.body", "{}");
+    var has = list(str);
+    for i in 0..json_len(body, "has") { has.push(json_str(body, f"has.{i}", "")); }
+    return Levels { known: true, has: has, };
+}
+
+// a provider asked what levels one of its models has; "" where it never says, or at an address of their own
+fn asked_levels(d: i64, p: str, model: str) -> str uses Net, Model, Secret, Db(read), Alloc timeout 8 {
+    if p == "ollama" { return shown_model(ollama_host(d), model); }
+    if address_of(d, p) != "" { return ""; }
+    if p == "ollama-cloud" { return shown_model("https://ollama.com", model); }
+    if p == "anthropic" and has_secret("ANTHROPIC_API_KEY") {
+        return http_request("GET", f"https://api.anthropic.com/v1/models/{model}", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01"]), "").body;
+    }
+    // OpenAI's list does not say, but a level no model has is refused, unbilled, naming the ones this one does
+    if p == "openai" and openai_own(d) {
+        return http_request("POST", "https://api.openai.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]),
+            f"{{\"model\": {json_quote(model)}, \"messages\": [{{\"role\": \"user\", \"content\": \"hi\"}}], \"max_completion_tokens\": 1, \"reasoning_effort\": \"which\"}}").body;
+    }
+    return "";
+}
+
+// what a model's provider says of its levels now, kept when it is new; whether it was
+fn learn_levels_in(d: i64, name: str) -> bool uses Net, Model, Secret, Db, Alloc {
+    let p = model_provider(name);
+    if p == "" or name.len <= p.len { return false; }
+    let told = levels_told(p, asked_levels(d, p, name[p.len + 1..name.len]));
+    if not told.known { return false; }
+    let was = levels_of(d, name);
+    if was.known and join(was.has, ",") == join(told.has, ",") { return false; }
+    put_doc(d, "levels", f"{{\"model\": {json_quote(name)}, \"has\": {thinks_json(told.has)}}}");
+    return true;
+}
+
+// the levels of the model kin is on, asked for again: models change. True when they had, and kin then keeps to them
+pub fn learn_levels() -> bool uses Net, Db, Env, Model, Secret {
+    let d = open();
+    let new = learn_levels_in(d, model_setting("model"));
+    if new { use_settings(d); }
+    db_close(d);
+    return new;
 }
 
 fn needs_json(d: i64) -> str uses Model, Secret, Db(read), Alloc {
@@ -2025,7 +2074,7 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Secret, Alloc {
     let model = latest_doc(d, "model");
     let name = json_str(model, "body", "");
     let up = if model_provider(name) == "up" { up_kept(d) } else { "" };
-    let s = model_settings(name, json_str(latest_doc(d, "extra"), "body", ""), address_of(d, model_provider(if name == "" { "openai:" } else { name })));
+    let s = model_settings(name, json_str(latest_doc(d, "extra"), "body", ""), address_of(d, model_provider(if name == "" { "openai:" } else { name })), levels_of(d, if name == "" { "openai:gpt-6.2-sol" } else { name }).has);
     give("model", "VOW_MODEL", if up_on(d) { up_model(up) } else { s.model });
     give("url", "VOW_MODEL_URL", s.url);
     give("extra", "VOW_MODEL_EXTRA", s.extra);
@@ -2336,6 +2385,12 @@ pub fn their_screen() -> str uses Screen, Alloc {
     return f"{{\"app\": {json_quote(app)}, \"picture\": {json_quote(base64_encode(screen_shot(app, 1440)))}}}";
 }
 
+// where the Ollama kin uses answers: the address they set, the one it was given, or this Mac's
+fn ollama_host(d: i64) -> str uses Model, Db(read), Alloc {
+    let at = address_of(d, "ollama");
+    return if at != "" { at } else if model_setting("ollama_host") != "" { model_setting("ollama_host") } else { own_address("ollama") };
+}
+
 // the models each provider that is there offers: Ollama's from this Mac, its cloud's, OpenAI's, Anthropic's,
 // Google's and SubQ's when their key is kept (each key goes only to its own host)
 pub fn models() -> str uses Net, Model, Secret, Db {
@@ -2343,9 +2398,8 @@ pub fn models() -> str uses Net, Model, Secret, Db {
     var oa = list(str);
     let d = open();
     let own = openai_own(d);
-    let at = address_of(d, "ollama");
+    let host = ollama_host(d);
     db_close(d);
-    let host = if at != "" { at } else if model_setting("ollama_host") != "" { model_setting("ollama_host") } else { own_address("ollama") };
     let tags = http_get(f"{host}/api/tags");
     if own {
         let r = http_request("GET", "https://api.openai.com/v1/models", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}"]), "");
@@ -2370,8 +2424,9 @@ pub fn models() -> str uses Net, Model, Secret, Db {
 }
 
 // the model and how much it thinks, used from the next call on; false if it is not one the settings offer
-pub fn set_model(name: str, thinking: str) -> bool uses Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
+pub fn set_model(name: str, thinking: str) -> bool uses Fs(read, "up"), Fs(write, "up"), Net, Db, Env, Model, Secret {
     let d = open();
+    if choosable(name) and not levels_of(d, name).known { let new = learn_levels_in(d, name); }
     let r = set_model_in(d, name, thinking);
     if r { use_settings(d); }
     // the one there may be asleep, stopped, or have been started by an older up with less room than kin needs
@@ -2384,7 +2439,7 @@ pub fn set_model(name: str, thinking: str) -> bool uses Fs(read, "up"), Fs(write
 fn set_model_in(d: i64, name: str, thinking: str) -> bool uses Db {
     if not choosable(name) { return false; }
     put_doc(d, "model", name);
-    put_doc(d, "extra", thinking_extra(name, thinking));
+    put_doc(d, "extra", thinking_extra(name, thinking, levels_of(d, name).has));
     return true;
 }
 
@@ -7477,7 +7532,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
         return act(d, t, fitted_action(said));
     }
     // a drawing's small question is asked again when its first answer comes to nothing, as now and then it does
-    t.jobs = list_of([if t.drawing and t.count <= 2 { start_drawing(d, t.outcome, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "asked", "") } else { "" }) } else { start_step(d, m, if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra")) } else { "" }) }]);
+    t.jobs = list_of([if t.drawing and t.count <= 2 { start_drawing(d, t.outcome, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "asked", "") } else { "" }) } else { start_step(d, m, if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra"), levels_of(d, model_setting("model")).has) } else { "" }) }]);
     return waiting_on("", "think", t.jobs);
 }
 

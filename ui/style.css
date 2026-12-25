@@ -210,7 +210,7 @@ iframe.app.unseen { opacity: 0; pointer-events: none; }
   -webkit-mask-image: var(--under); mask-image: var(--under);
   --under: linear-gradient(to top, transparent calc(var(--clear, 0px) + var(--said, 0px)), #000 calc(var(--clear, 0px) + var(--said, 0px) + var(--soften, 0px))); }
 #scene > div.sheet { --clear: var(--foot); --soften: 54px; pointer-events: auto; overflow-y: auto; display: grid; padding: 88px 48px calc(var(--foot) + 60px); }
-#scene > div.going { opacity: 0; pointer-events: none; }
+#scene > div.going, #scene > div.off { opacity: 0; pointer-events: none; }
 #scene iframe.app { pointer-events: auto; }
 #scene > div:not(.sheet) > iframe.app { position: absolute; inset: 0; height: 100%; }
 #scene > .sheet > iframe.app { grid-area: 1 / 1; width: min(980px, 100%); margin: auto; }
@@ -226,7 +226,7 @@ body.app #gist { display: none; }
 body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
 body.app #guess:not(.echo), body:has(#settings.on) #guess { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
-body.app:not(.busy, .coming, .mending) #kin { opacity: .45; }
+body.app:not(.busy, .coming) #kin { opacity: .45; }
 /* the easel (easel.js): what they are working on in the middle, as large as there is room for, with one line and its
    versions under it. Nothing round it: no frame, no card */
 @property --r { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
@@ -1119,7 +1119,7 @@ body.seeing #part { right: 352px; }
 body.app.with { --shut: 60px; }
 body.app.with.talking { --shut: 148px; }
 body.app.with.seeing { --shut: 388px; }
-body.app #shut, body.app:not(.easel, .coming, .mending) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
+body.app #shut, body.app:not(.easel, .coming) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
 body:has(#settings.on) :is(#shut, #amiss) { opacity: 0; pointer-events: none; }
 body.with #part { visibility: visible; opacity: .7; filter: none;
   transition: opacity .5s ease, filter .5s ease, right .6s cubic-bezier(.4, 0, .2, 1); }

@@ -110,7 +110,7 @@ async function go(input, pictures = [], before = []) {
   document.body.classList.add("busy");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
   // the offshoots that are out go with it: what they say may change what one is doing, and then it joins them
-  if (input.text) input = { ...input, out: [...offshoots.keys()] };
+  if (input.text) input = { ...input, out: [...offshoots.keys()].filter((id) => id > 0) };
   const asking = vow.turn(JSON.stringify(input)).then((r) => joined(JSON.parse(r)));
   asking.catch(() => {});
   stage.classList.add("out");
@@ -1198,7 +1198,7 @@ function cameBack() {
   if (!elsewhere) return;
   elsewhere = false;
   document.body.classList.remove("away");
-  note("");
+  note(making);
   if (!withApp && !document.body.classList.contains("busy")) { kin.set("speaking"); setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("resting"); }, 1400); }
 }
 addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) goneAway(); }, 400));
@@ -1207,7 +1207,7 @@ function looked(m) {
   if (m.fresh) Observed.saw(kin.at());
   if (m.app) lastApp = m.app;
   if (!elsewhere || withApp) return;
-  if (m.watched) note(`watching · ${m.watched}${m.app ? `, in ${m.app}` : ""}`);
+  if (m.watched && !making) note(`watching · ${m.watched}${m.app ? `, in ${m.app}` : ""}`);
   if (m.pin) keepPins();
 }
 
@@ -1495,6 +1495,8 @@ function clearLive() {
   if (liveEl) { liveEl.remove(); liveEl = null; }
 }
 
+// what kin is saying of an app on its way: said again once something else said over it goes
+let making = "";
 // the words under kin cross-fade from one step to the next
 let told = Promise.resolve(), newest = "";
 // what kin is doing now, in the thread under the gist; one note at a time, each forming as the last dissolves
@@ -2061,11 +2063,11 @@ addEventListener("settings", () => {
 // what kin has noticed opens over the answer, or goes: the flock is quickly out of the way of the words there now
 // an app opened straight from where it is kept: they pressed it, so nothing is asked of the model
 async function openApp(id) {
-  opens("opening", 0);    // at the press, before the app is even read
+  opens("opening");    // at the press, before the app is even read
   recede();    // the last answer goes: an app has the room to itself
   const gone = async () => { await present([{ type: "say", text: "I can't open that one." }]); gesture("shake"); };
   try { const none = await draw({ type: "show", kind: "html", doc: id }); if (none || Made.front() !== id) gone(); } catch (_) { gone(); }
-  if (!Made.coming()) opens("", 0);    // it was there already, or there is none
+  if (!Made.coming()) opens("");    // it was there already, or there is none
 }
 // one run where it stands on the shelf, only to have its picture taken
 Shelf.on(openApp, async (id) => {
@@ -2192,10 +2194,11 @@ let idle = 0;
 function untouched() { if (Made.busy()) idle = setTimeout(untouched, RECEDE); else recede(); }
 async function recede() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
+  const was = [...stage.children];     // what goes; a question asked as it fades stays
   stage.classList.add("out");
   await wait(FADE);
   stage.classList.remove("out");
-  gone([...stage.children]);
+  gone(was);
   aside();
 }
 // what was on screen is away, and the composer is theirs; an answer that came meanwhile stays
@@ -2602,7 +2605,7 @@ function leaves(id) {
 function stopAway(id) {
   if (!offshoots.has(id)) return;
   leaves(id);
-  vow.stop_away(id).catch(() => {});
+  if (id > 0) vow.stop_away(id).catch(() => {});     // an app being put right is the page's own work
 }
 // an offshoot's line, set as the thread is: what it is off doing, firm in ink, and under it what it is doing now;
 // each part's words dissolve and form again as they change, as the gist's do
@@ -2679,6 +2682,29 @@ async function away(id, last) {
   s.label.classList.add("ready");
   homeWhenFree();
 }
+// an app that did not open as it should is put right by an offshoot (made.js), told as any other is: the page does that work
+// itself, so its number is the app's, below nothing. `after` is what the app was waiting for before it formed over the words
+// it was made for: it comes back to them
+function mends(app, title, after) {
+  const id = -app, s = sprout(id, "Putting it right", "making"), on = () => offshoots.get(id) === s, tells = offshootTells(s, performance.now(), on);
+  if (after) s.words = stage.firstElementChild;
+  s.tells = tells;
+  tells.about(title);
+  return {
+    on,
+    step: (text) => { if (on()) tells.step({ type: "working", doing: "make", text, jobs: [0] }); },
+    heard: (m) => { if (on()) tells.heard(m); },
+    over: () => { if (on()) leaves(id); },
+    ready(words) {
+      s.blocks = [{ type: "show", kind: "html", doc: app }];
+      tells.over();
+      s.p.set("waiting");
+      offshootSays(s.label, title, words);
+      s.label.classList.add("ready");
+      homeWhenFree();
+    },
+  };
+}
 // what they said changed what an offshoot is doing: it flies back into kin, and the work goes on in the middle
 function joined(blocks) {
   for (const b of blocks.filter((x) => x.type === "joined")) {
@@ -2718,7 +2744,7 @@ async function home(id) {
   forget();
   leaves(id);
   const opens = still(s) && s.blocks.every(makes);
-  await Promise.all([vow.come_home(id), wait(700)]);
+  await Promise.all([id > 0 && vow.come_home(id), wait(700)]);
   Voice.news(s.blocks.filter((b) => b.type === "say").map((b) => String(b.text || "")).join("\n\n"));
   if (!opens) return present(s.blocks);
   // what was made is tried and put right behind the words, and they give way as it forms; closed, they are there again
@@ -2947,14 +2973,13 @@ async function signals(picture, done = Doing.done) {
 }
 
 // an app on its way, shown by the flock where the app will be: its window forms; if it fails, the window cracks and
-// shakes; then a hammer while kin puts it right, a knot under it for each try. Once it is there the flock goes to its place
-const OPENS = { opening: ["making", "window"], failed: ["waiting", "broken"], fixing: ["making", "hammer"], mending: ["making", "hammer"] };
-function opens(how, tries) {
+// shakes, and it goes off with an offshoot to be put right. Once it is there the flock goes to its place
+const OPENS = { opening: ["making", "window"], failed: ["waiting", "broken"] };
+function opens(how) {
   const [state, picture] = OPENS[how] || ["resting", ""];
-  document.body.classList.toggle("mending", how === "mending");      // the one they have stays in their hands meanwhile
-  document.body.classList.toggle("coming", !!how && how !== "mending");
+  document.body.classList.toggle("coming", !!how);
   kin.set(state);
-  signals(picture, tries);
+  signals(picture);
   if (how === "failed") kin.shudder(); else kin.beat(0.2);
   aside();
 }
@@ -3201,7 +3226,7 @@ function notice(target, ms = 4200) {
 
 // what kin makes says how it is going in the thread, and waits on the maker as any work waits (made.js)
 Blocks.on(hear);
-Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); }, tellBeside, opens);
+Made.on((words) => { making = words; note(words); }, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); }, tellBeside, opens, mends, () => kin.shudder());
 // what an app uses of kin's is asked for as making asks (lend.js); kin doing something for it is a request like any other,
 // in the words they said yes to, and its answer goes back to the app
 Lend.on(Made.allow, hear, async (words) => (await go({ text: words })).filter((b) => b.type === "say").map((b) => b.text).join("\n"));

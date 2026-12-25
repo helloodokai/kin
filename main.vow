@@ -1304,7 +1304,7 @@ fn begin_thought(d: i64) uses Db, Clock, Model, Alloc {
     save_watch(d, set_field(set_field(set_field(st, "thought_at", f"{clock_secs(now)}"), "unthought", "0"), "back", "0"));
     if lines == "" { return; }
     let p = think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", json_i64(st, "back", 0), about_lines(d), lines, diary_lines(d, now[0..10]), cue_lines(d), thought_lines(d, 8));
-    let job = put_stream(d, chat_stream(chat_add(chat_new(think_system()), "user", p)), "thought", noticed_ids(d));
+    let job = put_stream(d, light_stream(d, chat_add(chat_new(think_system()), "user", p)), "thought", noticed_ids(d));
 }
 
 // what came of it: thoughts that no longer hold are let go, and one worth telling is kept. One that cannot wait is told
@@ -1924,17 +1924,6 @@ fn thinks_json(some: List[str]) -> str uses Alloc {
     var out = list(str);
     for level in some { out.push(json_quote(level)); }
     return f"[{join(out, ", ")}]";
-}
-
-// how much a model can be asked to think: as its provider last said, or what kin knows before it has
-fn levels_of(d: i64, name: str) -> Levels uses Db(read), Alloc {
-    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'levels' AND json_extract(body, '$.model') = ? ORDER BY id DESC LIMIT 1", list_of([name]));
-    let p = model_provider(name);
-    if json_len(rows, "") == 0 { return levels_before(p, if name.len > p.len { name[p.len + 1..name.len] } else { "" }); }
-    let body = json_str(rows, "0.body", "{}");
-    var has = list(str);
-    for i in 0..json_len(body, "has") { has.push(json_str(body, f"has.{i}", "")); }
-    return Levels { known: true, has: has, };
 }
 
 // a provider asked what levels one of its models has; "" where it never says, or at an address of their own
@@ -6657,7 +6646,7 @@ fn next_in(d: i64, now: str, clear: bool) -> str uses Db, Model {
         if i >= NEXT_KEPT - 1 { drop_doc(d, json_i64(kept, f"{i}.id", 0)); }
     }
     // asked for behind what they do next: the page hears the end of the job and takes them (guessed)
-    if a == "" { return f"{{\"job\": {put_stream(d, chat_stream(chat_add(chat_new(next_system()), "user", p)), "next", key)}}}"; }
+    if a == "" { return f"{{\"job\": {put_stream(d, light_stream(d, chat_add(chat_new(next_system()), "user", p)), "next", key)}}}"; }
     return guesses_in(a);
 }
 

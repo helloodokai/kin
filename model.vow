@@ -174,7 +174,26 @@ fn ollama_can(tags: str, i: i64, can: str) -> bool uses Alloc
     return false;
 }
 
-// what the extra setting becomes for a model and how much it thinks, of the levels it has (thinking.vow). Anthropic's take
+// how much a model thinks when nobody has chosen: enough to work something out, or its nearest to that. One on this Mac
+// not at all, as it answers in seconds without and in a minute with (ADR 0084)
+pub fn usual_level(provider: str) -> str
+  example usual_level("ollama-cloud") == "medium"
+  example usual_level("up") == "off"
+{
+    return if provider == "ollama" or provider == "up" { "off" } else { "medium" };
+}
+
+// the extra setting for a model asked something small: what it has, or low where that is more
+pub fn lightly(name: str, extra: str, has: List[str]) -> str uses Alloc
+  example lightly("ollama-cloud:glm-5.3", "{\"reasoning_effort\": \"high\"}", list_of(["low", "high", "max"])) == "{\"reasoning_effort\": \"low\"}"
+  example lightly("ollama-cloud:kimi-k3", "{\"reasoning_effort\": \"none\"}", list_of(["off", "low", "high"])) == "{\"reasoning_effort\": \"none\"}"
+  example lightly("anthropic:claude-haiku-4-5", "", list(str)) == ""
+{
+    if thinking(extra) == "off" { return extra; }
+    return thinking_extra(name, "low", has);
+}
+
+// what the extra setting becomes for a model and how much it thinks ("" for as much as it usually does), of the levels it has (thinking.vow). Anthropic's take
 // it as effort; a model on this Mac is capped, as a thinking one can run the GPU for minutes. One that only thinks or does
 // not is asked to with any level
 pub fn thinking_extra(name: str, level: str, has: List[str]) -> str uses Alloc
@@ -187,8 +206,10 @@ pub fn thinking_extra(name: str, level: str, has: List[str]) -> str uses Alloc
   example thinking_extra("up:best", "off", list_of(["off", "on"])) == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
   example thinking_extra("anthropic:claude-sonnet-5-6", "high", list_of(["low", "medium", "high"])) == "{\"output_config\": {\"effort\": \"high\"}}"
   example thinking_extra("anthropic:claude-haiku-4-5-20251001", "high", list(str)) == ""
+  example thinking_extra("ollama-cloud:gpt-oss:120b", "", list_of(["low", "medium", "high"])) == "{\"reasoning_effort\": \"medium\"}"
+  example thinking_extra("ollama-cloud:glm-5.3", "", list_of(["low", "high", "max"])) == "{\"reasoning_effort\": \"high\"}"
 {
-    let of_it = nearest(level, has);
+    let of_it = nearest(if level == "" { usual_level(model_provider(name)) } else { level }, has);
     if of_it == "" { return ""; }
     let effort = if of_it == "off" { "none" } else if of_it == "on" { "low" } else { of_it };
     if model_provider(name) == "anthropic" { return f"{{\"output_config\": {{\"effort\": \"{effort}\"}}}}"; }
@@ -217,27 +238,26 @@ pub fn thinking_level(extra: str, has: List[str]) -> str uses Alloc
   example thinking_level("{\"reasoning_effort\": \"low\"}", list_of(["off", "on"])) == "on"
   example thinking_level("{\"reasoning_effort\": \"medium\"}", list_of(["low", "high", "max"])) == "high"
   example thinking_level("{\"output_config\": {\"effort\": \"xhigh\"}}", list_of(["low", "high", "xhigh"])) == "xhigh"
-  example thinking_level("", list_of(["low", "high"])) == "low"
   example thinking_level("", list(str)) == ""
 {
-    return nearest(if extra == "" { "low" } else { thinking(extra) }, has);
+    return nearest(thinking(extra), has);
 }
 
 // the model settings kin gives the runtime, from what the settings chose and the levels the model has: the model ("" for none, which is
-// gpt-6.2-sol), its thinking ("" for none, which is low), the decision model (when one was chosen at all; "" is
+// gpt-6.2-sol), its thinking ("" for none, which is what it usually does), the decision model (when one was chosen at all; "" is
 // kin's own model; none is SubQ Snap) and the address set for the model's provider ("" for its own). An Ollama
 // model, or OpenAI's at another address, keeps the trail's embeddings on this Mac
 pub struct ModelSettings { model: str, url: str, extra: str, embed: str, ollama_host: str, }
 
 pub fn model_settings(chosen: str, extra: str, at: str, has: List[str]) -> ModelSettings uses Alloc
   example model_settings("", "", "", list_of(["low", "high"])).model == "openai:gpt-6.2-sol"
-  example model_settings("", "", "", list_of(["low", "high"])).extra == "{\"reasoning_effort\": \"low\"}"
+  example model_settings("", "", "", list_of(["low", "medium", "high"])).extra == "{\"reasoning_effort\": \"medium\"}"
   example model_settings("openai:gpt-6.2-sol", "{\"reasoning_effort\": \"none\"}", "", list_of(["low", "high"])).extra == "{\"reasoning_effort\": \"low\"}"
   example model_settings("openai:gpt-6.2-sol", "", "https://llm.example.org/v1", list_of(["low", "high"])).url == "https://llm.example.org/v1/chat/completions"
   example model_settings("openai:gpt-6.2-sol", "", "https://llm.example.org/v1", list_of(["low", "high"])).embed == "ollama:nomic-embed-text"
   example model_settings("openai:gpt-6.2-sol", "", "", list_of(["low", "high"])).embed == ""
   example model_settings("anthropic:claude-sonnet-5-5", "", "https://proxy.example.org/v1", list_of(["low", "high"])).url == "https://proxy.example.org/v1/messages"
-  example model_settings("anthropic:claude-sonnet-5-6", "", "", list_of(["low", "high"])).extra == "{\"output_config\": {\"effort\": \"low\"}}"
+  example model_settings("anthropic:claude-sonnet-5-6", "", "", list_of(["low", "medium", "high"])).extra == "{\"output_config\": {\"effort\": \"medium\"}}"
   example model_settings("google:gemini-helium", "{\"reasoning_effort\": \"none\"}", "", list_of(["low", "high"])).extra == "{\"reasoning_effort\": \"low\"}"
   example model_settings("subq:subq-savant-1.4", "", "https://proxy.example.org/v1", list_of(["low", "high"])).url == "https://proxy.example.org/v1/chat/completions"
   example model_settings("up:best", "", "", list_of(["off", "on"])).extra == "{\"reasoning_effort\": \"none\", \"max_tokens\": 1500}"
@@ -251,7 +271,7 @@ pub fn model_settings(chosen: str, extra: str, at: str, has: List[str]) -> Model
     let model = if chosen == "" { "openai:gpt-6.2-sol" } else { chosen };
     let p = model_provider(model);
     // a level kept from another model, or from before kin knew this one's, becomes the nearest it has
-    let x = thinking_extra(model, if extra != "" { thinking(extra) } else if p == "ollama" or p == "up" { "off" } else { "low" }, has);
+    let x = thinking_extra(model, if extra == "" { "" } else { thinking(extra) }, has);
     let url = if at == "" { "" } else if p == "openai" or p == "google" or p == "subq" { f"{at}/chat/completions" } else if p == "anthropic" { f"{at}/messages" } else { "" };
     let local = p == "ollama" or p == "ollama-cloud" or (p == "openai" and at != "" and not at.starts_with("https://api.openai.com"));
     return ModelSettings { model: model, url: url, extra: x,

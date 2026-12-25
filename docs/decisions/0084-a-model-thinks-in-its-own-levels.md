@@ -25,6 +25,13 @@ on "medium" it thought more than on "high", for far longer. Some models only thi
   high on GLM 5.3. So it is when they change model, and for a level kept from before.
 - **An older kin's choice is put right by itself:** kin asks once, soon after it opens, if it has never been told.
 
+- **Medium, when nobody has chosen,** or the nearest a model has. It was low, which is quick but poor at anything that has
+  to be worked out: on four long programs (`bench/effort_code.py`) low got 4 of 29 fully right, and the best level of each
+  model 14 of 29. On everyday asks it is 5 or 6 points better and a few seconds slower (`bench/effort.py`). A model on
+  this Mac still does not think unless asked to.
+- **kin's own work thinks only a little, whatever is chosen:** watching, thoughts, settling, guesses and the small
+  question of a drawing. Nobody waits on their depth, and they are most of the calls.
+
 ## As they were on 2026-12-25
 
 | Model | Levels |
@@ -43,6 +50,10 @@ on "medium" it thought more than on "high", for far longer. Some models only thi
 | subq-savant | low, high, max |
 
 ## Left out
+
+A level chosen for each request by a small model ("auto"). It chose well, in 0.3 s, but there was little to win: GLM 5.3 on
+high already thinks little about an easy ask, and on gpt-oss medium did as well for less. Worth trying again on a model
+where high is dear for easy asks too.
 
 One list kept in kin for every model: it would be wrong by the next release. Asking before each request: they change
 rarely. A model that thinks but does not say its levels (mistral-large-4, ergo) is asked for low, and offers no choice.

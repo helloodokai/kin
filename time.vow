@@ -188,6 +188,17 @@ fn weekday_of(word: str) -> i64 {
     return -1;
 }
 
+// a weekday in full or as it is shortened beside a date ("Sat 25 Dec"): there alone, as "sat" and "sun" are words too
+fn weekday_by_date(word: str) -> i64
+  example weekday_by_date("sat") == 6
+  example weekday_by_date("tues") == 2
+  example weekday_by_date("dec") == -1
+{
+    let short = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    for i in 0..7 { if word == short[i] { return i; } }
+    return if word == "tues" { 2 } else if word == "thur" or word == "thurs" { 4 } else { weekday_of(word) };
+}
+
 fn weekend(day: str) -> bool
   example weekend("2026-12-19")
   example not weekend("2026-12-18")
@@ -637,6 +648,8 @@ pub fn day_said(at: str, now: str) -> str uses Alloc
 // one is right. A date with no year is the last one or the next: the last one's weekday will do too, unless the next is
 // nearer (in December "Monday 12 January" is last January's weekday, for a day three weeks off)
 pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
+  example wrong_weekday("{ columns : [ Date , Sky ],  rows : [[ Sat 25 Dec , Clear ], [ Sun 26 Dec , Fog ]]}", "2026-12-26") != ""
+  example wrong_weekday("{ rows : [[ Fri 25 Dec , Clear ], [ Sat 26 Dec , Fog ]]}", "2026-12-26") == ""
   example wrong_weekday("4 March, which falls on a Monday, in 71 days", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
   example wrong_weekday("Monday the 4th of March", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
   example wrong_weekday("Thursday 4 March, and Monday 28 December", "2026-12-23") == ""
@@ -660,17 +673,19 @@ pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
         let n = day_number(w[at]);
         if n == 0 { continue; }
         // the weekday straight before ("monday 4 march", "monday the 4th"), or after as "a monday"
-        var said = if at > 0 { weekday_of(w[at - 1]) } else { -1 };
-        if said < 0 and at > 1 and w[at - 1] == "the" { said = weekday_of(w[at - 2]); }
+        var said = if at > 0 { weekday_by_date(w[at - 1]) } else { -1 };
+        if said < 0 and at > 1 and w[at - 1] == "the" { said = weekday_by_date(w[at - 2]); }
         for j in i + 1..i + 6 {
             if said < 0 and j + 2 < w.len and " is on s be ".contains(f" {w[j]} ") and w[j + 1] == "a" { said = weekday_of(w[j + 2]); }
         }
         if said < 0 { continue; }
         let given = if i + 1 < w.len and w[i + 1].len == 4 { parse_i64(w[i + 1], 0) } else { 0 };
         let next = if on_date(this_year, m, n) < day { this_year + 1 } else { this_year };
-        let year = if given > 1800 { given } else { next };
+        // a day that has only just gone is the one meant, not next year's
+        let just_gone = on_date(next - 1, m, n) >= date_add_days(day, -14);
+        let year = if given > 1800 { given } else if just_gone { next - 1 } else { next };
         let right = day_of_week(on_date(year, m, n));
-        if said == right or (given <= 1800 and not nearer_ahead(on_date(year - 1, m, n), day) and said == day_of_week(on_date(year - 1, m, n))) { continue; }
+        if said == right or (given <= 1800 and not just_gone and not nearer_ahead(on_date(year - 1, m, n), day) and said == day_of_week(on_date(year - 1, m, n))) { continue; }
         let name = months[m - 1];
         return f"{n} {name[0..1].to_upper()}{name[1..name.len]} {year} is a {days[right]}, not a {days[said]}";
     }
@@ -700,6 +715,105 @@ fn wrong_nth(w: List[str], day: str) -> str uses Alloc
         if not fits and next != "" { return f"the {w[i]}, {next}, is a {days[day_of_week(next)]}, not a {days[said]}"; }
     }
     return "";
+}
+
+// a time of day and how far off it is, side by side ("at 1pm, in about 20 minutes"), that do not agree, said with the
+// true one; "" when they do. now is YYYY-MM-DDTHH:MM
+pub fn wrong_until(text: str, now: str) -> str uses Alloc
+  example wrong_until("She's here at 1pm today, in about 20 minutes, for lunch.", "2026-12-19T08:10") == "1pm is 4 hours 50 minutes from now, not 20 minutes"
+  example wrong_until("She's here at 1pm today, in about 5 hours.", "2026-12-19T08:10") == ""
+  example wrong_until("Your call is in half an hour, at 14:30.", "2026-12-19T14:02") == ""
+  example wrong_until("Your call is in an hour, at 14:30.", "2026-12-19T14:02") == "14:30 is 28 minutes from now, not 1 hour"
+  example wrong_until("The 1pm train gets you there in 20 minutes.", "2026-12-19T08:10") == ""
+  example wrong_until("Tomorrow at 9am, in 25 hours.", "2026-12-19T08:00") == ""
+  example wrong_until("The oven is hot in 20 minutes.", "2026-12-19T08:10") == ""
+{
+    if now.len < 16 { return ""; }
+    let w = text.replace("\n", " ").split(" ");
+    for i in 0..w.len {
+        let at = clock_minutes(bare_word(w[i]));
+        if at < 0 { continue; }
+        let day = 1440;
+        let off = (at - minutes_between(f"{now[0..10]}T00:00", now) + day) % day;
+        for k in 0..w.len {
+            if bare_word(w[k]) != "in" or (k > i and not only_between(w, i + 1, k)) { continue; }
+            let span = span_after(w, k + 1);
+            if span.minutes == 0 or (k < i and not only_between(w, span.end, i)) { continue; }
+            let gap = if span.minutes % day > off { span.minutes % day - off } else { off - span.minutes % day };
+            if gap > 10 and gap * 5 > off { return f"{bare_word(w[i])} is {span_said(off)} from now, not {span_said(span.minutes)}"; }
+        }
+    }
+    return "";
+}
+
+// whether only words that join a time to how far off it is stand from one word to another
+fn only_between(w: List[str], from: i64, to: i64) -> bool uses Alloc {
+    for i in from..to { if not " at by today this morning afternoon evening tonight so that's thats which is ".contains(f" {bare_word(w[i])} ") { return false; } }
+    return true;
+}
+
+fn bare_word(w: str) -> str uses Alloc
+  example bare_word("1pm,") == "1pm"
+  example bare_word("(14:30).") == "14:30"
+{
+    var b = w.to_lower();
+    while b != "" and "(\"*".contains(b[0..1]) { b = b[1..b.len]; }
+    while b != "" and ".,;:!?)\"*".contains(b[b.len - 1..b.len]) { b = b[0..b.len - 1]; }
+    return b;
+}
+
+// a time of day as minutes into it ("1pm", "9:30am", "14:30"); -1 for any other word
+fn clock_minutes(word: str) -> i64 uses Alloc
+  example clock_minutes("1pm") == 780
+  example clock_minutes("12:15am") == 15
+  example clock_minutes("14:30") == 870
+  example clock_minutes("20") == -1
+  example clock_minutes("spam") == -1
+{
+    let half = word.ends_with("am") or word.ends_with("pm");
+    let parts = (if half { word[0..word.len - 2] } else { word }).replace(".", ":").split(":");
+    if parts.len > 2 or not is_i64(parts[0]) or (parts.len == 1 and not half) or (parts.len == 2 and (parts[1].len != 2 or not is_i64(parts[1]))) or (word.contains(".") and not half) { return -1; }
+    let h = parse_i64(parts[0], -1);
+    let m = if parts.len == 2 { parse_i64(parts[1], -1) } else { 0 };
+    if h < 0 or m < 0 or m > 59 or h > 23 or (half and (h > 12 or h == 0)) { return -1; }
+    return (if half { h % 12 + (if word.ends_with("pm") { 12 } else { 0 }) } else { h }) * 60 + m;
+}
+
+// how long some words say ("about 20 minutes", "half an hour", "an hour"), and the word after them
+struct Span { minutes: i64, end: i64 }
+fn span_after(w: List[str], from: i64) -> Span uses Alloc {
+    var i = from;
+    while i < w.len and " about around just under over roughly only nearly ".contains(f" {bare_word(w[i])} ") { i += 1; }
+    if i + 2 < w.len and bare_word(w[i]) == "half" and w[i + 1] == "an" and bare_word(w[i + 2]) == "hour" { return Span { minutes: 30, end: i + 3 }; }
+    if i + 1 >= w.len { return Span { minutes: 0, end: i }; }
+    let n = if w[i] == "an" { 1 } else { parse_i64(w[i], 0) };
+    let unit = bare_word(w[i + 1]);
+    let each = if unit == "hour" or unit == "hours" { 60 } else if unit == "minute" or unit == "minutes" or unit == "mins" { 1 } else { 0 };
+    return Span { minutes: if n > 0 { n * each } else { 0 }, end: i + 2 };
+}
+
+fn span_said(minutes: i64) -> str uses Alloc
+  example span_said(290) == "4 hours 50 minutes"
+  example span_said(60) == "1 hour"
+{
+    let h = minutes / 60;
+    let m = minutes % 60;
+    let hours = if h == 0 { "" } else { f"{h} hour{if h == 1 { "" } else { "s" }}" };
+    return if m == 0 and h > 0 { hours } else { f"{hours}{if h > 0 { " " } else { "" }}{m} minute{if m == 1 { "" } else { "s" }}" };
+}
+
+// whether some words plainly say when, by a figure, a day or a time of day; others may too, in words of their own
+pub fn says_when(said: str) -> bool uses Alloc
+  example says_when("dentist tues at three")
+  example says_when("lunch on the 3rd")
+  example says_when("ring Jo tonight")
+  example not says_when("remind me to renew my passport sometime")
+{
+    for w in plain_words(said) {
+        if weekday_of(w) >= 0 or (w[0] >= 48u8 and w[0] <= 57u8) { return true; }
+        for k in "mon,tue,tues,wed,weds,thu,thur,thurs,fri,sat,sun,today,tonight,tomorrow,morning,afternoon,evening,noon,midnight,lunchtime,weekend,week,month,january,february,march,april,may,june,july,august,september,october,november,december,christmas,easter".split(",") { if w == k { return true; } }
+    }
+    return false;
 }
 
 // an event in the coming week put on another weekday than any they named ("mum's birthday sat" kept for the Sunday); ""

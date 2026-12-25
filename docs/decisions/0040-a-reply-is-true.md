@@ -29,9 +29,18 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   plain "I couldn't do the other" is an answer.
   A say or a show after a change is asked the same.
 - **What a reply passes over.** One that keeps and changes nothing is asked a last question (`slipped()`, `SLIP_BAR`): did it
-  only say a plan back to them and keep nothing, state a fact that changes with time without looking it up, or give a figure
+  only say a plan back to them and keep nothing, or give a figure
   it worked out in its head? Or does it take its own answer back ("9:30... no wait, 3:30")? Then kin is told which, and does it; once at most, as the first miss of the ask. It is asked
   beside the others, so it adds no wait.
+  It is asked too whether the reply speaks of a list or a plan that is nowhere to be seen, says kin cannot do what it
+  can, or explains in words what they asked to see as a picture.
+- **An old memory told as now.** Whether an answer given with nothing looked up states what may have changed since the
+  model learned it (who won most recently, a price) is a question of its own (`from_memory()`), and turns first on what
+  they asked: a model asked whether its own answer was a slip believes its answer.
+- **Never going round.** Told again and again that a part is left, a nervous model makes up more to do. It is told no more
+  once it only changes what this same ask had just kept, puts a thing again as it was, or has been told four times
+  (`going_round()`); and what was done is told to it short and to its end (`done_short()`). A reply that only promises
+  the rest never ends a job half done.
 - **What was read is evidence.** The things kin was given to answer from, and what was said in this conversation, stand in
   the evidence with what is kept: without them a true answer about earlier was taken back until kin gave up.
 - **A day of the month and its weekday are held against the calendar** (`misdated()`): only a mismatch the calendar finds is

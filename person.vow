@@ -47,7 +47,7 @@ pub fn best(scores: List[f64], n: i64) -> List[i64] uses Alloc
 // how near by meaning a line must be to bear on a request (cosine, text-embedding-3-small; unrelated text sits
 // near 0.1-0.2)
 pub const TRAIL_BAR: f64 = 0.3;
-pub const FACTS_SHOWN: i64 = 12;      // facts in a step's prompt
+pub const FACTS_SHOWN: i64 = 40;      // facts in a step's prompt: until there are more, all of them, since one left out is one kin denies
 const ABOUT_NEWEST: i64 = 4;      // of them, always the newest few
 const WHO_MAX: i64 = 8;           // people and places in a step's prompt
 
@@ -87,6 +87,7 @@ pub fn about_text(facts: str, who: str, q: []f64, outcome: str, n: i64, floor: f
     }
     var out = list(str);
     for k in best(scores, n) { out.push(lines[k]); }
+    if lines.len > out.len { out.push(f"({lines.len - out.len} more kept about them are not here: recall finds them)"); }
     var names = list(str);
     var near_who = list(f64);
     for i in 0..json_len(who, "") {
@@ -127,7 +128,8 @@ example "a few lines, however much is kept" {
     for i in 0..1000 { who.push(f"{{\"id\": {i + 3000}, \"kind\": \"person\", \"body\": {json_quote(f"{{\"name\": \"Contact {i}\"}}")}}}"); }
     who.push("{\"id\": 7, \"kind\": \"person\", \"body\": \"{\\\"name\\\": \\\"Anna\\\", \\\"relation\\\": \\\"sister\\\"}\"}");
     let text = about_text(f"[{join(facts, ", ")}]", f"[{join(who, ", ")}]", json_vec("[]", ""), "what can my sister not eat? peanuts?", FACTS_SHOWN, 0.0);
-    check text.len < 1500;
+    check text.len < 4000;
+    check text.contains("more kept about them are not here");
     check text.contains("#5 Is allergic to peanuts");
     check text.contains("#7 Anna (sister)");
     check text.contains("#2000 Fact number 0");          // the newest always

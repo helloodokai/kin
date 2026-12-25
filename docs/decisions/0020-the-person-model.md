@@ -19,8 +19,10 @@ can't scale to the people, places and facts of a real life, nor tell "my sister"
   kept (store step 5).
 - **Each line says how kin knows it**: `#12 Lives in Bath (they told you, 2026-12-17)`, and a guess says
   "say it as a guess". Asked how it knows, kin answers from `fact_how`: "You told me on 2026-12-17: ...".
-- **Only what bears on a request**: each step sees the 12 facts nearest the request by meaning (embedding kept
-  with the fact) or shared words, the newest 4 always among them; and the 8 people and places it names or who
+- **What bears on a request**: each step sees up to 40 facts, so all of them until there are more; then those nearest the
+  request by meaning (embedding kept with the fact) or shared words, the newest 4 always among them, and a line saying how
+  many are left out. It was 12, and only those near enough: asked "what don't I eat?", kin was not shown "Dislikes
+  coriander" and said nothing was ruled out. It also sees the 8 people and places it names or who
   are someone to the person (a relation, a place of their own). However much is kept, it is a few lines: an
   example proves it with 1,000 facts and 1,000 contacts.
 - **People are things.** "My sister" is the person kept with relation sister; the prompt says so.

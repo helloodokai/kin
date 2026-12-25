@@ -22,6 +22,8 @@ window.send = (words) => { composing.value = words; composerEl.requestSubmit(); 
 window.says = (text) => answer([{ type: "say", text }]);
 return ''"""
 CHECKS = {
+    "with no cue or pin ever measured, the flock works in view": ("""document.body.style.removeProperty("--edge-l"); document.body.style.removeProperty("--edge-r"); workHere(); const [x, y] = kin.at();
+        return JSON.stringify([x > 100 && x < innerWidth - 100, y > 100 && y < innerHeight - 100]);""", [True, True]),
     "sent, the line is theirs again and the words are on their way, in the same frame": ("""send(LONG); const a = echoEl.getAnimations().length;
         return JSON.stringify([composing.value, echoEl.textContent === LONG, a > 0]);""", ["", True, True]),
     "while kin works a long one keeps to one line, its note under it": ("""await rest(1600); const e = echoEl.getBoundingClientRect(), n = noteEl.getBoundingClientRect();

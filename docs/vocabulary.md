@@ -144,6 +144,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **more** | the rest of a long answer |
 | **ways** | PDF, Markdown and Text, under a long answer |
 | **save** | kin writing a file to your Downloads when you ask |
+| **take** | the other mouse button on a picture or a link: copy it, save it, copy its link or open it |
 | **files** | what kin has put in your Downloads |
 | **make** | kin building something you can use, from its own brief |
 | **maker** | the part of kin that writes the page, runs it, looks at it and betters it |

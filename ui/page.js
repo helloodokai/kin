@@ -235,6 +235,20 @@ const Page = (() => {
       if (keys || window.onkeydown || document.onkeydown || document.body.onkeydown || t.isContentEditable || (t.matches && t.matches("input, textarea, select"))) return;
       parent.postMessage({ typed: e.key }, "*");
     });
+    // the window's own menu can do little here: a picture or a link is kin's to give (take.js), unless the page has a menu
+    // of its own; where they type, and on words they chose, it stays
+    let chosen = false;
+    addEventListener("pointerdown", () => { chosen = !getSelection().isCollapsed; }, true);
+    addEventListener("contextmenu", (e) => {
+      const t = e.target, img = t.closest("img"), a = t.closest("a[href]"), r = (img || a || t).getBoundingClientRect();
+      if (!e.isTrusted || e.defaultPrevented || t.closest("input, textarea, [contenteditable]") || (chosen && !getSelection().isCollapsed)) return;
+      e.preventDefault();
+      getSelection().removeAllRanges();
+      const c = document.createElement("canvas");
+      let src = "";
+      if (img) try { c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0); src = c.toDataURL("image/png"); } catch (_) { /* not one that can be read */ }
+      if (src || a) parent.postMessage({ take: { src, words: img ? img.alt : "", url: a ? a.href : "", at: [r.left, r.top, r.width, r.height] } }, "*");
+    });
     // busy in the page is busy with kin; Escape is kin's
     let last = 0;
     for (const k of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(k, (e) => {

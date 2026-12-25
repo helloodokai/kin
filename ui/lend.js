@@ -35,7 +35,7 @@ const Lend = (() => {
     const ctx = new AudioContext();
     const over = () => { for (const t of heard.getTracks()) t.stop(); ctx.close().catch(() => {}); };
     try {
-      await ctx.audioWorklet.addModule("mic.js");
+      await ctx.audioWorklet.addModule("ear.js");
       const ear = new AudioWorkletNode(ctx, "ear"), quiet = new GainNode(ctx, { gain: 0 });
       ear.port.onmessage = (e) => { if (!send({ sound: e.data, rate: ctx.sampleRate }, [e.data.buffer])) over(); };
       ctx.createMediaStreamSource(heard).connect(ear).connect(quiet).connect(ctx.destination);

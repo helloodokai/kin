@@ -536,6 +536,7 @@ fn app_rules() -> str uses Alloc
          + "  that in about, so you never ask again.\n"
          + "- fill: type into a field of an app, with app, name (exactly as the fields you read list it) and text; enter\n"
          + "  presses Return after, to search. A search field is filled freely; any other field is asked first.\n"
+         + "  Look a thing up by the name it goes by where it is, not your translation of it (a place by its local name).\n"
          + "- then: when a go, fill, keys or press is the last step of what they asked (the place looked up, the page opened,\n"
          + "  the sum put in), give then with it: the line you will tell them, in your own voice, with nothing in it you would\n"
          + "  have to read there first. It is said only once the app shows it done, so they wait for no more thinking. Leave it\n"

@@ -707,15 +707,33 @@ pub fn last_named(found: str, name: str) -> i64 uses Alloc
 // record the reply is held against, so a true reply is not taken back for want of proof
 fn app_check(d: i64, outcome: str, app: str, words: str) -> Checked uses Screen, Model, Db(read), Alloc {
     // its title comes first: a browser's says whose profile it is, which the page itself never does
-    let window = titled(front_title(app), ui_text(app));
-    let parts = pressable(front_window(ui_find(app, "")));
+    let found = ui_find(app, "");
+    let window = titled(front_title(app), without_searched(ui_text(app), found));
+    let parts = pressable(front_window(found));
     let unseen = Checked { left: "", now: "" };
     if window == "" and parts == "" { return unseen; }
-    let got = ask_lightly(d, "You see what an app on someone's Mac shows now, what they asked their assistant kin to do in it, and what kin is about to say to them. Would they, looking at the app and hearing those words, say they got what they asked for? Yes when the app shows what they named, on the simplest reading of their words, even if more could be done next: a place on the map is them taken to it, a film's page is it found. No when the app shows something else, shows it still to be done (words typed but not sent when they asked to send, a player whose button says Play when they asked it to play: a control is named for what it would do), or when kin's words claim what the app does not show. What they asked to be told is answered by kin's words, and need not be in the app.", f"They asked: {outcome}\n\n{app} now, its text:\n{if window == "" { "(none it gives now)" } else { clip(window, 30000) }}\n\nIts controls (role: name):\n{parts}\n\nkin is about to say to them:\n{clip(words, 2000)}", "now: str 'how things stand in the app now, from its text and its controls, in a short sentence', done: bool 'whether they got what they asked for', missing: str 'when not, what is still not done, in a few words; else empty'", "{\"done\": true}");
+    let got = ask_lightly(d, "You see what an app on someone's Mac shows now, what they asked their assistant kin to do in it, and what kin is about to say to them. Would they, looking at the app and hearing those words, say they got what they asked for? Yes when the app shows the very thing they named, on the simplest reading of their words, even if more could be done next: the place itself on the map is them taken to it, a film's page is it found. No when the app shows something else, or only something that shares a word of its name (the street called after a station when they asked for the station, a song with the band's name in it when they asked for the band), shows it still to be done (words typed but not sent when they asked to send, a player whose button says Play when they asked it to play: a control is named for what it would do), or when kin's words claim what the app does not show. What they asked to be told is answered by kin's words, and need not be in the app.", f"They asked: {outcome}\n\n{app} now, its text:\n{if window == "" { "(none it gives now)" } else { clip(window, 30000) }}\n\nIts controls (role: name):\n{parts}\n\nkin is about to say to them:\n{clip(words, 2000)}", "now: str 'how things stand in the app now, from its text and its controls, in a short sentence', done: bool 'whether they got what they asked for', missing: str 'when not, what is still not done, in a few words; else empty'", "{\"done\": true}");
     let now = json_str(got, "now", "").trim();
     if json_bool(got, "done", true) { return Checked { left: "", now: now }; }
     let missing = json_str(got, "missing", "").trim();
     return Checked { left: if missing == "" { "what they asked for has not happened yet" } else { missing }, now: now };
+}
+
+// a window's text without what stands in its search field: that is what was looked for, never what was found
+fn without_searched(text: str, found: str) -> str uses Alloc
+  example without_searched("Harbour, Porto\nRua do Porto", "[{\"role\": \"search text field\", \"name\": \"Harbour, Porto\"}]") == "Rua do Porto"
+  example without_searched("Porto\nRecents\nPorto", "[{\"role\": \"search text field\", \"name\": \"Porto\"}]") == "Recents\nPorto"
+  example without_searched("Dear Sam\nHello", "[{\"role\": \"text field\", \"name\": \"Dear Sam\"}]") == "Dear Sam\nHello"
+{
+    var out = split(text, "\n");
+    for i in 0..json_len(found, "") {
+        if not json_str(found, f"{i}.role", "").contains("search") { continue; }
+        let typed = json_str(found, f"{i}.name", "").trim();
+        var kept = list(str); var gone = typed == "";
+        for line in out { if not gone and line.trim() == typed { gone = true; } else { kept.push(line); } }
+        out = kept;
+    }
+    return join(out, "\n");
 }
 
 // a window's text led by its title, when it has one
@@ -1282,6 +1300,8 @@ fn with_said(d: i64, input: str) -> str uses Db(read), Screen, Open, Model, Allo
     let said = json_str(input, "text", "").trim();
     if said == "" or said.len > 200 or json_len(input, "given") > 0 { return ""; }
     let on = with_now(d);
+    let next = next_after(said, on);
+    if next != "" { return with_block("", "", next); }
     if done_with_said(said, on) or finished_with(said, on) { return with_block("", "", ""); }
     let w = work_with_said(said);
     if w == "" { return ""; }
@@ -7493,9 +7513,10 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
         if keeps_up(ask) and not json_has(input, "form") and json_len(input, "given") == 0 { t = keep_up(d, t, typed, json_str(input, "now", "")); }
         if ahead.meant > 0 { keep_asked_vec(d, typed, embed_take(ahead.meant)); }
         begin(d, t, input, if t.began == before.began { ahead.follow } else { 0 });
-        // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing
+        // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
+        // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR;
-        t.drawing = drawn and t.fresh and not json_has(input, "form") and json_len(input, "given") == 0;
+        t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form") and json_len(input, "given") == 0;
         if t.docs == "" and before.turns.len > 0 and before.began != t.began { t.docs = just_before(before); }
         // whatever they type is settled while kin answers: "remember I'm vegetarian" can sound like a question of memory
         if typed != "" { t.settling = settle_begin(d, t, typed, changes(ask)); }
@@ -7957,7 +7978,7 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
     // the step that finishes the job in an app can carry the words for it: said now, with no second model call, once the app
     // itself shows it done. When it does not, they are refused as any words are, and the work goes on
     let words = closing_words(shown);
-    if words == "" or t.unasked or t.pin != "" or t.misses != misses or t.jobs.len > 0 or not out.contains("\"type\": \"working\"") { return out; }
+    if words == "" or t.unasked or t.pin != "" or t.misses > misses or t.jobs.len > 0 or not out.contains("\"type\": \"working\"") { return out; }
     return carry_out(d, t, f"{{\"action\": \"say\", \"text\": {json_quote(words)}}}", false);
 }
 

@@ -24,7 +24,9 @@ never seen together. Working on something in an app for a while meant going back
 - **What they ask is about that app** unless it is plainly about something else: its window is read with every ask, a blank screen or not. An app can
   take seconds to give its words the first time, so kin asks for them as the two come together (`ready_with`).
 - **Done with it** in words ("all done", "come back", "stop working with Spotify", or their own way of saying it), by the cross or in the perch puts both windows back; one they have moved since stays where they
-  put it. An app they close is done with. kin opened again carries on if the app is still there.
+  put it. An app they close is done with. kin opened again carries on if the app is still there. kin comes to the front as
+  they part, and does what they asked in the same breath: "Done with Maps. Draw me a ship" (`next_after`).
+- **"Show me" is the app's to do.** With Maps beside kin, "show me Lisbon" is the map going there, not the flock drawing it.
 - **The flock leans on the seam** (docs/look.html), and the pins (or the cues, with kin on the right) step back from it.
 - **It shows which app.** The flock forms the app's mark as they come together, and a small one stays by the thread. The mark
   is found in the app's own icon, read by `kin-read` beside kin, so it works for any app and kin keeps no logos.

@@ -51,7 +51,9 @@ their Mac, not only a browser: Music, Spotify, Mail, Notes, Finder, Slack.
 - System Settings can be worked when they name it: a press in its sidebar only goes somewhere; any other is asked first,
   working side by side or not, as a setting changes the whole Mac.
 - The check before kin says it is done asks whether they would say they got what they asked for: a place shown on a map is
-  "take me to" it done, and words typed are not a message sent.
+  "take me to" it done, and words typed are not a message sent. It must be the very thing: the street named after the docks
+  is not the docks. What stands in a search field is what kin typed, not what it found, so the check never sees it
+  (`without_searched`).
 - **Near real time.** The step that finishes the job carries its closing words (`then`), said once that check passes, so
   there is no model call just to speak. Which keys are kept is asked of macOS once a request (`holds`), not dozens of times
   a step.

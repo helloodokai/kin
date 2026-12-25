@@ -70,6 +70,20 @@ pub fn done_with_said(said: str, app: str) -> bool uses Alloc
     return false;
 }
 
+// what they ask for in the same breath as being done with it: "Done with Maps. Draw me a ship"; "" when that is not what they said
+pub fn next_after(said: str, app: str) -> str uses Alloc
+  example next_after("Done with Maps. Draw me a ship", "Maps") == "Draw me a ship"
+  example next_after("done with Spotify and tell me a joke", "Spotify") == "tell me a joke"
+  example next_after("done with Maps", "Maps") == ""
+  example next_after("Draw me a ship. Then a boat", "Maps") == ""
+{
+    for mark in [". ", "! ", " and "] {
+        let at = said.find(mark);
+        if at > 0 and done_with_said(said[0..at], app) { return said[at + mark.len..said.len].trim(); }
+    }
+    return "";
+}
+
 // of the apps on screen ("Notes, Google Chrome"), the one they named: exactly, or the only one its name is part of; "" when
 // none is, or it could be more than one
 pub fn app_meant(named: str, apps: str) -> str uses Alloc

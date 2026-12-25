@@ -44,7 +44,7 @@ const First = (() => {
     forget();
     if (stage.childElementCount) { stage.classList.add("out"); await wait(420); }
     if (mine !== turn) return false;
-    document.body.classList.remove("busy", "answered");
+    document.body.classList.remove("busy");
     stage.replaceChildren(step(hint, needs, make));
     stage.classList.remove("out");
     aside(); wake();
@@ -85,16 +85,14 @@ const First = (() => {
   async function tried(text, id) {
     const mine = turn, p = who(id);
     // hidden from its first frame: dots in the line, which rise into the flock as it is tried
-    composing.value = ""; forget();
-    composerEl.classList.add("sent"); echoEl.className = "sent";
-    echoEl.replaceChildren(...letters("•".repeat(18)));
+    forget();
+    composing.value = "•".repeat(18); composing.disabled = true;
     kin.set("thinking"); kin.beat(0.5);
     const asked = vow[thinks ? "set_model_key" : "first_key"](p.key, text).catch(() => "{}");
     await show("", false, () => [words("h1", owner(text) === id ? `That's ${/^[AEIOU]/.test(p.name) ? "an" : "a"} ${p.name} key. Trying it.` : `Trying it with ${p.name}.`)]);
     const [got] = await Promise.all([asked, wait(900)]), r = JSON.parse(got);
-    echoEl.classList.add("gone");
-    await wait(600);
-    takenBack();
+    await composing.animate([{ opacity: 0, filter: "blur(8px)", transform: "translateY(-8px)" }], 600).finished;
+    composing.value = ""; composing.disabled = false; composing.focus({ preventScroll: true }); centre();
     kin.set("resting");
     if (mine !== turn) return;
     if (!r.kept || r.said) {

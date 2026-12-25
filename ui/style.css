@@ -43,11 +43,25 @@ header { height: 28px; flex: none; }
    it works, what it is doing now, just beneath it. It sits in the top left, set firm, so its words can change
    length without anything seeming to slide off the middle. Letters form and dissolve. */
 #thread { position: fixed; top: 46px; left: 28px; right: 28vw; margin: 0; display: grid; justify-items: start;
-  font-size: 13px; letter-spacing: .01em; color: var(--soft); pointer-events: none; z-index: 4; white-space: nowrap; overflow: hidden; }
+  font-size: 13px; letter-spacing: .01em; color: var(--soft); pointer-events: none; z-index: 4; white-space: nowrap; overflow-x: clip; }
 /* the gist: what the whole conversation is about, in kin's ink and a firm weight, only while it is worth a title */
-#gist { grid-column: 1; grid-row: 1; font-size: 17px; font-weight: 600; letter-spacing: -.005em; color: var(--ink); }
-#note { grid-column: 1; grid-row: 2; margin-top: .35em; font-size: 13px; font-weight: 500; color: var(--ink); opacity: .55; }
-#thread:has(#gist:empty) #note { grid-row: 1; margin-top: 0; }
+#gist { font-size: 17px; font-weight: 600; letter-spacing: -.005em; color: var(--ink); }
+#note { margin-top: .35em; font-size: 13px; font-weight: 500; color: var(--ink); opacity: .55; }
+#gist:empty + .echo, #thread:has(#gist:empty):has(#echo[hidden]) #note { margin-top: 0; }
+/* the echo: what they just asked. It has two lines, the second fading off when there is more, and glides open under the
+   pointer; while kin works it keeps to one and the note has the other, so the two never take more room than after */
+.echo { max-width: min(300px, 100%); padding: 0; border: 0; margin: 4px 0 0; background: none; font: inherit; font-weight: 500; line-height: 20px; letter-spacing: 0; text-align: left; color: var(--soft);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40px; overflow: hidden; pointer-events: auto; cursor: pointer; transform-origin: 0 0; transition: color .25s ease, opacity .4s ease, max-height .5s cubic-bezier(.2, .7, .2, 1); }
+.echo[hidden] { display: none; }
+.echo.old { position: fixed; z-index: 4; margin: 0; pointer-events: none; }
+.echo.over:not(.open) { mask: linear-gradient(#000, #000) 0 0 / 100% 20px no-repeat, linear-gradient(to right, #000 55%, transparent 96%) 0 20px / 100% 20px no-repeat; }
+body.busy .echo:not(.open) { max-height: 20px; }
+body.busy .echo.long:not(.open) { mask: linear-gradient(to right, #000 70%, transparent); }
+.echo.open { max-height: min(var(--all), 60vh); overflow-y: auto; scrollbar-width: none; }
+.echo:hover, .echo:focus-visible { color: var(--ink); outline: none; }
+.echo + #note { margin-top: 0; line-height: 20px; }
+body:has(.echo.over.open) #cues { opacity: .12; filter: blur(4px); }
+@media (prefers-reduced-motion: reduce) { .echo { transition: none; } }
 #thread span span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -4px));
   animation: gist-in 1200ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
 #thread .go span { animation: gist-out 600ms ease-in both; animation-delay: calc(var(--i) * 8ms); }
@@ -224,8 +238,9 @@ body.app main #stage > *, body.app main #clear { pointer-events: auto; }
 body.app #thinking { display: none; }
 /* the app has its own name; kin's words up there are only what it is doing */
 body.app #gist { display: none; }
+body.app:not(.busy, .easel) .echo { opacity: 0; pointer-events: none; }
 body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
-body.app #guesses, body:has(#settings.on) :is(#guesses, #echo) { display: none; }
+body.app #guesses, body:has(#settings.on) #guesses { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
 body.app:not(.busy, .coming) #kin { opacity: .45; }
 /* the easel (easel.js): what they are working on in the middle, as large as there is room for, with one line and its
@@ -295,12 +310,7 @@ a { color: var(--accent); }
 /* a long message: same size, same column, wrapping left-aligned with the ordinary caret, growing downward as they
    write. Nothing about the line changes size or place as it becomes long, so the words never jump */
 #composer.long #compose { caret-color: var(--ink); transition: none; max-height: 45vh; overflow-y: auto; }
-#composer.long #caret, #composer.long :is(#guesses, #echo) { display: none; }
-/* their own words, handed over or said back, lie exactly where they typed them; their caret is one crisp point under
-   where the next letter goes */
-#echo { position: absolute; top: 0; left: 0; white-space: pre; pointer-events: none; padding: .4em 0; font-size: 22px; font-weight: 400; line-height: 1.45; color: var(--ink); }
-#echo span { display: inline-block; opacity: .45; }
-#echo.go span { animation: dissolve 700ms ease-in forwards; animation-delay: calc(var(--i) * 12ms); }
+#composer.long #caret, #composer.long #guesses { display: none; }
 /* what kin guesses stands above the line, smaller, brought by a few motes that stay beside it: never in the line, so it
    never reads as something they typed */
 #guesses { position: absolute; bottom: calc(100% - 2px); left: 0; pointer-events: none; white-space: pre; font-size: 18px; font-weight: 400; line-height: 1.45; color: var(--ink); }
@@ -356,24 +366,8 @@ a { color: var(--accent); }
 body.asking #caret { top: calc(50% + 13px); }
 #compose::placeholder { color: var(--soft); }
 #composer { transition: opacity var(--fade) ease; }
-/* while kin works, what they said stays, still: no caret, no guesses; it dissolves as the answer begins */
-body.busy #composer:not(.drafting) #caret, body.busy #echo { opacity: 0; }
-body.answered #composer { opacity: 0; }
 #compose:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
-/* handed over: the letters lift one after another as kin takes them and settle softer, then a slow light passes
-   through them while kin works; as the answer begins they rise and dissolve toward the flock */
-#composer.sent:not(.long) #compose { -webkit-text-fill-color: transparent; }
-body.busy #echo.sent, body.answered #composer.sent { opacity: 1; }
-#echo.sent span { opacity: 1; filter: none; transform: none;
-  animation: taken 900ms cubic-bezier(.3, .7, .2, 1) forwards, mulling 2.8s ease-in-out infinite;
-  animation-delay: calc(var(--i) * 18ms), calc(900ms + var(--i) * 55ms); }
-#echo.sent.gone span { animation: rise 650ms ease-in forwards; animation-delay: calc(var(--i) * 10ms); }
-@keyframes taken { 0% { opacity: 1; transform: none; } 35% { opacity: 1; transform: translateY(-6px); } 100% { opacity: .4; transform: none; } }
-@keyframes mulling { 0%, 100% { opacity: .4; transform: none; } 50% { opacity: .8; transform: translateY(-1.5px); } }
-@keyframes rise { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), calc(var(--dy) * 2.5)); } }
-#composer.sent.long #compose { -webkit-text-fill-color: var(--ink); animation: mulling-whole 2.8s ease-in-out infinite; }
-@keyframes mulling-whole { 0%, 100% { opacity: .45; } 50% { opacity: .75; } }
-body.asking #compose, body.asking #echo, body.asking #corrected { font-size: 16px; }
+body.asking #compose, body.asking #corrected { font-size: 16px; }
 body.asking #composer { opacity: .5; }
 body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 
@@ -817,7 +811,7 @@ body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); poin
 #cues { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); z-index: 4; pointer-events: none; }
 /* more than fit scroll, with no bar: they thin away at the end where there are more */
 #cues .col { position: relative; display: flex; flex-direction: column; gap: 18px; align-items: flex-start;
-  max-height: calc(100vh - 220px); overflow: hidden auto; scrollbar-width: none; --over: 0px; --under: 0px;
+  max-height: calc(100vh - 264px); overflow: hidden auto; scrollbar-width: none; --over: 0px; --under: 0px;
   mask-image: linear-gradient(transparent, #000 var(--over), #000 calc(100% - var(--under)), transparent); }
 #cues .col.above { --over: 56px; }
 #cues .col.below { --under: 56px; }

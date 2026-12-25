@@ -223,7 +223,10 @@ def levels():
     with sqlite3.connect(kin.doors.dir / "kin.db") as db:
         db.execute("DELETE FROM docs WHERE kind = 'levels'"); db.execute("""UPDATE docs SET body = '{"reasoning_effort": "medium"}' WHERE kind = 'extra'""")
     kin.open()
-    now = json.loads(kin.door("settings"))
+    for _ in range(60):   # it asks once the page is up: soon, or a while on a busy Mac
+        now = json.loads(kin.door("settings"))
+        if now["thinks_known"]: break
+        time.sleep(.25)
     check("kin learns by itself what its model can be asked for, and a level it lacks becomes the nearest it has", (now["thinks"], now["thinking"]) == (["low", "high", "max"], "high"), now)
     # what they ask is thought about as chosen; kin's own work around it only a little
     kin.model.heard.clear(); kin.ask("What is the capital of Peru?"); time.sleep(2)
@@ -475,6 +478,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(10) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

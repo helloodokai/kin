@@ -83,8 +83,11 @@ pub fn start_step(d: i64, messages: List[str]) -> i64 uses Model, Db, Alloc {
 // the one small question a drawing takes (ADR 0074): what the thing is, never how it looks, as kin finds its picture. With
 // so little to read, any model is quick and sure at it
 fn drawing_system() -> str uses Alloc {
-    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}";
+    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}\n\nWhen they ask for anything but to see a thing itself (an answer, a change to a plan or to something you told them, something explained or made to use), do not draw: reply only {drawing_not()}";
 }
+
+// what the small question answers when it was never a drawing they asked for: the whole of kin takes it up instead
+pub fn drawing_not() -> str { return "{\"action\": \"other\"}"; }
 
 fn drawing_shape() -> str {
     return "{\"action\": \"draw\", \"thing\": \"its plain name in English, exact, as an encyclopedia has it (stegosaurus, Fender Stratocaster, Vincent van Gogh), and the whole of the name when a short one means other things too (European robin, not robin); with the word logo, sign or symbol after it when it is one (Nike logo, infinity symbol); \\\"\\\" for a word or letters\", \"scene\": \"only when they ask for something there is no true picture of (a fox reading a newspaper, a teapot with wings, two of them dancing): all of it in one plain line, who, doing what, with what; the thing is then who or what it is of; else empty\", \"formation\": \"the emoji of that very thing when there is one, never of one like it (a robin is not just a bird); for a word or letters, the word inside double quotes, as \\\"hello\\\"; else empty\", \"text\": \"a few plain words to stand under it, as a friend would say them: only what you are sure is true, no dashes, nothing about how it was made\"}";
@@ -104,6 +107,7 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     let kind = json_str(j, "for", "");
     let text = json_str(j, "text", "");
     let before = text[0..text.len - min(piece.len, text.len)];
+    if kind == "make" and before == "" and json_i64(j, "heard", 0) - json_i64(j, "job", 0) < PROMPT { found_prompt(d); }
     if kind == "make" { return news_so_far(id, written(before, "\n", LINES_TOLD), written(text, "\n", LINES_TOLD), "lines"); }
     if kind != "step" { return ""; }
     // words that come with a change to the app they have open are of work not done yet
@@ -225,6 +229,30 @@ pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, 
 }
 
 fn now_ms() -> str { return "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"; }
+
+// how long a page's first word may take, in milliseconds: from most models it comes at once, and a line silent past that
+// is a lost one. A model that thinks at length before it writes, or one on this Mac, is given longer
+pub const PROMPT: i64 = 60000;
+pub const PATIENT: i64 = 240000;
+
+// a model let go before its first word may only have been thinking: it is given longer from then on, until it is prompt
+pub fn slow_to_begin(d: i64, model: str) -> bool uses Db(read) { return json_str(latest_doc(d, "slow"), "body", "") == model; }
+
+pub fn found_slow(d: i64, model: str) uses Db { if not slow_to_begin(d, model) { put_doc(d, "slow", model); } }
+
+fn found_prompt(d: i64) uses Db { db_exec(d, "DELETE FROM docs WHERE kind = 'slow'", list(str)); }
+
+example "a model that thinks at length is waited for, until it answers promptly" {
+    let d = store_open(":memory:");
+    check not slow_to_begin(d, "thinker");
+    found_slow(d, "thinker");
+    check slow_to_begin(d, "thinker");
+    check not slow_to_begin(d, "another");
+    let page = put_stream(d, 1, "make", "");
+    job_piece(d, page, "<!doctype html>");
+    check not slow_to_begin(d, "thinker");
+    db_close(d);
+}
 
 // the pages being written that will never be done: one gone quiet, and one the model writes in circles, the same words
 // over and over, which only its limit would end

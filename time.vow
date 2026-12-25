@@ -17,6 +17,34 @@ pub fn repeat_ok(every: str) -> bool
     return w.len == 2 and nth(w[0]) != 0 and weekday_of(w[1]) >= 0;
 }
 
+// a repeat as kin keeps it from one written another way ("every weekday", "weekly", "last Friday of the month"); one
+// it does not know is left as it is
+pub fn repeat_meant(every: str) -> str uses Alloc
+  example repeat_meant("weekdays") == "weekday"
+  example repeat_meant("Every weekday") == "weekday"
+  example repeat_meant("weekly") == "week"
+  example repeat_meant("every Friday") == "week"
+  example repeat_meant("fortnightly") == "2 weeks"
+  example repeat_meant("last Friday of every month") == "last friday"
+  example repeat_meant("daily") == "day"
+  example repeat_meant("once") == ""
+  example repeat_meant("2 weeks") == "2 weeks"
+  example repeat_meant("now and then") == "now and then"
+{
+    var w = every.trim().to_lower();
+    for lead in ["every ", "each ", "on the ", "the "] { if w.starts_with(lead) { w = w[lead.len..w.len].trim(); } }
+    if w.contains(" of ") { w = w[0..w.find(" of ")].trim(); }
+    if weekday_of(w) >= 0 or (w.ends_with("s") and weekday_of(w[0..w.len - 1]) >= 0) { return "week"; }
+    let means = [
+        ["daily", "day"], ["days", "day"], ["everyday", "day"], ["weekdays", "weekday"], ["workday", "weekday"], ["workdays", "weekday"],
+        ["monday to friday", "weekday"], ["weekly", "week"], ["1 week", "week"], ["fortnight", "2 weeks"], ["fortnightly", "2 weeks"],
+        ["biweekly", "2 weeks"], ["two weeks", "2 weeks"], ["other week", "2 weeks"], ["monthly", "month"], ["yearly", "year"],
+        ["annually", "year"], ["once", ""], ["none", ""], ["never", ""],
+    ];
+    for m in means { if w == m[0] { return m[1]; } }
+    return if repeat_ok(w) { w } else { every };
+}
+
 // the first time after `after` that a thing at `at` repeating `every` comes again, at the same time of day;
 // "" when it does not repeat. Months keep their day, or the month's last day when it is shorter.
 pub fn next_at(at: str, every: str, after: str) -> str uses Alloc
@@ -56,11 +84,12 @@ pub fn on_its_day(at: str, every: str, now: str) -> str uses Alloc
   example on_its_day("2026-12-21T09:00", "first monday", "2026-12-21T10:00") == "2027-01-04T09:00"
   example on_its_day("2027-01-04T09:00", "first monday", "2027-01-04T09:00") == "2027-01-04T09:00"
   example on_its_day("2027-01-05T09:00", "week", "2026-12-21T10:00") == "2027-01-05T09:00"
+  example on_its_day("2026-12-31T19:00", "2 weeks", "2026-12-25T10:00") == "2026-12-31T19:00"
   example on_its_day("2027-01-0", "first monday", "2026-12-21T10:00") == "2027-01-0"
   example on_its_day("soon", "first monday", "2026-12-21T10:00") == "soon"
 {
     let w = every.words();
-    if not repeat_ok(every) or w.len != 2 or at.len < 10 { return at; }
+    if w.len != 2 or nth(w[0]) == 0 or not repeat_ok(every) or at.len < 10 { return at; }
     let first = f"{at[0..8]}01";
     let here = f"{weekday_in_month(first, nth(w[0]), weekday_of(w[1]))}{at[10..at.len]}";
     return if here >= now { here } else { f"{weekday_in_month(add_months(first, 1), nth(w[0]), weekday_of(w[1]))}{at[10..at.len]}" };
@@ -625,6 +654,35 @@ fn year_on(day: str) -> str uses Alloc
     return month_day(add_months(day, 12), parse_i64(day[8..10], 1));
 }
 
+// a last day, when the one given has gone by, a year on: a model writes the year it is in for March said in December
+pub fn last_day_ahead(until: str, today: str) -> str uses Alloc
+  example last_day_ahead("2026-03-31", "2026-12-25") == "2027-03-31"
+  example last_day_ahead("2027-03-31", "2026-12-25") == "2027-03-31"
+  example last_day_ahead("", "2026-12-25") == ""
+  example last_day_ahead("2024-03-31", "2026-12-25") == ""
+{
+    if not full_date(until) or not full_date(today) or until >= today { return until; }
+    return if year_on(until) >= today { year_on(until) } else { "" };
+}
+
+// the day of the month they said it comes on ("the last Friday of every month"), when it was put to come on the same
+// date each month instead; "" when nothing is wrong
+pub fn repeat_said(every: str, said: str) -> str uses Alloc
+  example repeat_said("month", "Team lunch is the last Friday of every month at 12:30.") == "last friday"
+  example repeat_said("last friday", "the last Friday of every month") == ""
+  example repeat_said("month", "rent on the 1st of every month, first Monday I'm paid") == ""
+  example repeat_said("month", "rent is monthly") == ""
+{
+    if every != "month" and every != "week" { return ""; }
+    let w = said.to_lower().replace(",", "").replace(".", "").words();
+    for i in 0..w.len {
+        if i + 4 > w.len or nth(w[i]) == 0 or weekday_of(w[i + 1]) < 0 { continue; }
+        if (w[i + 2] == "of" or w[i + 2] == "in") and (w[i + 3] == "every" or w[i + 3] == "each" or w[i + 3] == "the") { return f"{w[i]} {w[i + 1]}"; }
+        if w[i + 2] == "every" or w[i + 2] == "each" { return f"{w[i]} {w[i + 1]}"; }
+    }
+    return "";
+}
+
 // the one date in a sentence and the one weekday, when the calendar does not put them together; "" when it does, or when
 // the sentence has none or more than one of either
 pub fn day_apart(sentence: str, day: str) -> str uses Alloc
@@ -632,13 +690,14 @@ pub fn day_apart(sentence: str, day: str) -> str uses Alloc
   example day_apart("The last Friday of January is 29 January", "2026-12-25") == ""
   example day_apart("Gym on Monday and Tuesday, dentist 5 January", "2026-12-25") == ""
   example day_apart("Nothing on Friday", "2026-12-25") == ""
+  example day_apart("Wed 21 January, 3:30am for you", "2026-12-25") == "21 January 2027 is a Thursday, not a Wednesday"
 {
     let named = dates_named(sentence, day);
     if named == "" or named.contains(", ") { return ""; }
     let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     var said = "";
     for w in plain_words(sentence) {
-        let k = weekday_of(w);
+        let k = weekday_of(if w == "mon" or w == "fri" { f"{w}day" } else if w == "tue" { "tuesday" } else if w == "wed" { "wednesday" } else if w == "thu" { "thursday" } else { w });
         if k < 0 or days[k] == said { continue; }
         if said != "" { return ""; }
         said = days[k];

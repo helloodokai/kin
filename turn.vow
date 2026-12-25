@@ -70,14 +70,17 @@ pub fn shown_kind(screen: str) -> str
 pub fn when_line(body: str) -> str uses Alloc
   example when_line("{\"at\": \"2026-12-17T15:00\", \"every\": \"weekday\", \"ask\": \"Remind me to stretch\"}") == "Set: Remind me to stretch, every weekday at 15:00, first on Thu 17 Dec."
   example when_line("{\"at\": \"2027-01-05T09:30\", \"ask\": \"Call Mum\"}") == "Set: Call Mum, on Tue 5 Jan at 09:30."
+  example when_line("{\"at\": \"2027-01-01T16:30\", \"every\": \"week\", \"until\": \"2027-02-28\", \"ask\": \"Look back on the week\"}") == "Set: Look back on the week, every week at 16:30, first on Fri 1 Jan, until Sun 28 Feb."
 {
     let at = json_str(body, "at", "");
     let every = json_str(body, "every", "");
     let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     let day = f"{names[day_of_week(at[0..10])]} {short_time(at[0..10])}";
+    let until = json_str(body, "until", "");
+    let last = if full_date(until) { f", until {names[day_of_week(until)]} {short_time(until)}" } else { "" };
     let ask = json_str(body, "ask", "").trim();
     if every == "" { return f"Set: {ask}, on {day} at {at[11..16]}."; }
-    return f"Set: {ask}, every {every} at {at[11..16]}, first on {day}.";
+    return f"Set: {ask}, every {every} at {at[11..16]}, first on {day}{last}.";
 }
 
 // whether a "when" body is one kin can keep: {"at": "YYYY-MM-DDTHH:MM", "every": "" | "day" | "week", "ask": "..."}
@@ -87,6 +90,10 @@ pub fn when_problem(body: str) -> str
   example when_problem("{\"at\": \"3pm\", \"ask\": \"x\"}") != ""
   example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"hour\", \"ask\": \"x\"}") != ""
   example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"first monday\", \"ask\": \"x\"}") == ""
+  example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"week\", \"until\": \"2027-02-28\", \"ask\": \"x\"}") == ""
+  example when_problem("{\"at\": \"2026-12-16T15:00\", \"until\": \"2027-02-28\", \"ask\": \"x\"}") != ""
+  example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"week\", \"until\": \"February\", \"ask\": \"x\"}") != ""
+  example when_problem("{\"at\": \"2026-12-16T15:00\", \"every\": \"week\", \"until\": \"2026-12-01\", \"ask\": \"x\"}") != ""
 {
     let at = json_str(body, "at", "");
     let every = json_str(body, "every", "");
@@ -94,6 +101,9 @@ pub fn when_problem(body: str) -> str
         return "a when needs at as YYYY-MM-DDTHH:MM in their time";
     }
     if every != "" and not repeat_ok(every) { return "every is day, weekday, week, 2 weeks, month, year, a day like first monday, or left out"; }
+    let until = json_str(body, "until", "");
+    if until != "" and (not full_date(until) or until < at[0..10]) { return "until is the last day it may come, as YYYY-MM-DD, not before at, or left out"; }
+    if until != "" and every == "" { return "a when with until needs every too: how often it comes before then (day, weekday, week...)"; }
     if json_str(body, "ask", "").trim() == "" { return "a when needs ask: what to do then, as they would ask it"; }
     return "";
 }

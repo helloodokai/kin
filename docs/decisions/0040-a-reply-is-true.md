@@ -30,7 +30,7 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   A say or a show after a change is asked the same.
 - **What a reply passes over.** One that keeps and changes nothing is asked a last question (`slipped()`, `SLIP_BAR`): did it
   only say a plan back to them and keep nothing, state a fact that changes with time without looking it up, or give a figure
-  it worked out in its head? Then kin is told which, and does it; once at most, as the first miss of the ask. It is asked
+  it worked out in its head? Or does it take its own answer back ("9:30... no wait, 3:30")? Then kin is told which, and does it; once at most, as the first miss of the ask. It is asked
   beside the others, so it adds no wait.
 - **What was read is evidence.** The things kin was given to answer from, and what was said in this conversation, stand in
   the evidence with what is kept: without them a true answer about earlier was taken back until kin gave up.

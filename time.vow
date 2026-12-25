@@ -504,20 +504,18 @@ pub fn timer_end(until: str, said: str, clock: str) -> str uses Alloc
   example timer_end("2026-12-18T09:06", "a 1 minute timer for the tea", "2026-12-18 09:06:01") == "2026-12-18T09:07:01"
   example timer_end("2026-12-18T11:05:00", "set a timer for 2 hours", "2026-12-18 09:05:31") == "2026-12-18T11:05:31"
   example timer_end("2026-12-18T09:15:00", "10min timer", "2026-12-18 09:05:31") == "2026-12-18T09:15:31"
+  example timer_end("2026-12-18T09:11:00", "Eggs are in. Six minutes, please", "2026-12-18 09:05:31") == "2026-12-18T09:11:31"
+  example timer_end("2026-12-18T09:35:00", "tell me in half an hour", "2026-12-18 09:05:31") == "2026-12-18T09:35:31"
+  example timer_end("2026-12-18T10:05:00", "an hour, for the bread", "2026-12-18 09:05:31") == "2026-12-18T10:05:31"
+  example timer_end("2026-12-18T11:05:00", "2 hrs on the slow cooker", "2026-12-18 09:05:31") == "2026-12-18T11:05:31"
   example timer_end("2027-01-01T00:00:00", "count down to New Year", "2026-12-18 09:05:31") == "2027-01-01T00:00:00"
   example timer_end("2026-12-18T17:00", "tell me when it is 5, I have 30 minutes of work", "2026-12-18 09:05:31") == "2026-12-18T17:00"
 {
     if until.len < 16 or clock.len < 19 { return until; }
     let w = plain_words(said);
     for i in 0..w.len {
-        // "25 minutes", or "10min" in one
-        var digits = 0;
-        while digits < w[i].len and w[i][digits] >= 48u8 and w[i][digits] <= 57u8 { digits += 1; }
-        if digits == 0 or digits > 3 { continue; }
-        let unit = if digits < w[i].len { w[i][digits..w[i].len] } else if i + 1 < w.len { w[i + 1] } else { "" };
-        let each = if unit.starts_with("min") { 1 } else if unit.starts_with("hour") or unit == "hr" or unit == "hrs" { 60 } else { 0 };
-        if each == 0 { continue; }
-        let long = parse_i64(w[i][0..digits], 0) * each;
+        let long = span_at(w, i);
+        if long == 0 { continue; }
         let now = minute_of(clock);
         // the minute may have turned while it was thinking
         for turned in 0..2 {
@@ -824,9 +822,30 @@ fn span_after(w: List[str], from: i64) -> Span uses Alloc {
     if i + 2 < w.len and bare_word(w[i]) == "half" and w[i + 1] == "an" and bare_word(w[i + 2]) == "hour" { return Span { minutes: 30, end: i + 3 }; }
     if i + 1 >= w.len { return Span { minutes: 0, end: i }; }
     let n = if w[i] == "an" { 1 } else { count_of(bare_word(w[i])) };
-    let unit = bare_word(w[i + 1]);
-    let each = if unit == "hour" or unit == "hours" { 60 } else if unit == "minute" or unit == "minutes" or unit == "mins" { 1 } else { 0 };
-    return Span { minutes: if n > 0 { n * each } else { 0 }, end: i + 2 };
+    return Span { minutes: if n > 0 { n * unit_minutes(bare_word(w[i + 1])) } else { 0 }, end: i + 2 };
+}
+
+// how many minutes one of a unit is; 0 for any other word
+fn unit_minutes(unit: str) -> i64
+  example unit_minutes("hrs") == 60
+  example unit_minutes("min") == 1
+  example unit_minutes("days") == 0
+{
+    if unit == "hour" or unit == "hours" or unit == "hr" or unit == "hrs" { return 60; }
+    return if unit == "minute" or unit == "minutes" or unit == "min" or unit == "mins" { 1 } else { 0 };
+}
+
+// how long the words from here say, in minutes: "six minutes", "half an hour", or "10min" in one; 0 when they do not
+fn span_at(w: List[str], from: i64) -> i64 uses Alloc
+  example span_at(list_of(["10min", "timer"]), 0) == 10
+  example span_at(list_of(["six", "minutes"]), 0) == 6
+  example span_at(list_of(["six", "eggs"]), 0) == 0
+{
+    let word = w[from];
+    var digits = 0;
+    while digits < word.len and word[digits] >= 48u8 and word[digits] <= 57u8 { digits += 1; }
+    if digits > 0 and digits < word.len { return parse_i64(word[0..digits], 0) * unit_minutes(word[digits..word.len]); }
+    return span_after(w, from).minutes;
 }
 
 fn span_said(minutes: i64) -> str uses Alloc

@@ -1406,6 +1406,11 @@ pub fn save_file(name: str, body: str) -> str uses Fs(read, "Downloads"), Fs(wri
     return path;
 }
 
+// a picture they took out of kin (take.js), in their Downloads as it is and not opened: they were looking at it already
+pub fn save_picture(name: str, picture: str) -> str uses Fs(read, "Downloads"), Fs(write, "Downloads"), Alloc {
+    return if picture.starts_with("data:image/") { put_in_downloads(name, picture) } else { "" };
+}
+
 fn put_in_downloads(name: str, body: str) -> str uses Fs(read, "Downloads"), Fs(write, "Downloads"), Alloc {
     // a picture, a sound or any other file that is not words comes as a data address, and is written as what it holds
     let held = if body.starts_with("data:") { body[0..min(body.len, 200)].find(";base64,") } else { -1 };

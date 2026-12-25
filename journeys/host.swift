@@ -6,6 +6,8 @@
 //   in:  {"reply": n, "ok": bool, "text": "..."}               a door's answer
 //        {"push": "..."}                                       kin's news, as vow.on hears it
 //        {"eval": n, "js": "..."}                              run in the page (await allowed); its value back as text
+//        {"copied": n}                                         the words the page copied, or the kinds of thing it did
+//        {"other": n, "x": .., "y": ..}                        a real press of the other button there; "menu" if the window's own would open
 //        {"shot": n, "path": "x.png"}                          the page as it looks now
 // Usage: host UI_DIR BRIDGE_JS [WIDTH HEIGHT]
 import AppKit
@@ -27,6 +29,36 @@ let sealedPolicy = "sandbox allow-scripts; default-src 'none'; script-src 'unsaf
 let sealedPage = "<!doctype html><script>addEventListener('message', function once(e) {"
     + "if (e.source !== parent || typeof e.data !== 'string') return; removeEventListener('message', once);"
     + "document.open(); document.write(e.data); document.close(); });</script>"
+
+// The clipboard a page copies to here is this window's own, never the person's: every way WebKit has of asking for theirs
+// is given this one
+let board = NSPasteboard.withUniqueName()
+extension NSPasteboard {
+    @objc class func ownGeneral() -> NSPasteboard { board }
+    @objc class func ownNamed(_ name: NSPasteboard.Name) -> NSPasteboard { board }
+}
+func ownClipboard() {
+    for (theirs, own) in [(#selector(getter: NSPasteboard.general), #selector(NSPasteboard.ownGeneral)),
+                          (#selector(NSPasteboard.init(name:)), #selector(NSPasteboard.ownNamed(_:)))] {
+        guard let a = class_getClassMethod(NSPasteboard.self, theirs), let b = class_getClassMethod(NSPasteboard.self, own) else { fatalError("no clipboard of its own") }
+        method_exchangeImplementations(a, b)
+    }
+}
+
+// The window's own menu never opens on the person's screen: it is only told that it would have
+var menus = 0
+extension NSMenu {
+    @objc func wouldOpen(_ item: NSMenuItem?, at: NSPoint, in view: NSView?) -> Bool { menus += 1; return false }
+    @objc class func wouldOpen(_ menu: NSMenu, with event: NSEvent, for view: NSView) { menus += 1 }
+}
+func noMenus() {
+    guard let a = class_getInstanceMethod(NSMenu.self, #selector(NSMenu.popUp(positioning:at:in:))),
+          let b = class_getInstanceMethod(NSMenu.self, #selector(NSMenu.wouldOpen(_:at:in:))),
+          let c = class_getClassMethod(NSMenu.self, #selector(NSMenu.popUpContextMenu(_:with:for:))),
+          let d = class_getClassMethod(NSMenu.self, #selector(NSMenu.wouldOpen(_:with:for:))) else { fatalError("menus could open") }
+    method_exchangeImplementations(a, b)
+    method_exchangeImplementations(c, d)
+}
 
 final class Files: NSObject, WKURLSchemeHandler {
     let ui: URL
@@ -136,6 +168,16 @@ final class Host: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHand
                 case .failure(let e): say(["done": n, "ok": false, "value": "\(e)"])
                 }
             }
+        } else if let n = o["copied"] as? Int {
+            say(["done": n, "ok": true, "value": board.string(forType: .string) ?? (board.types ?? []).map(\.rawValue).joined(separator: " ")])
+        } else if let n = o["other"] as? Int, let x = o["x"] as? Double, let y = o["y"] as? Double {
+            let before = menus
+            for kind in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
+                let e = NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: view.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                if kind == .rightMouseDown { view.rightMouseDown(with: e) } else { view.rightMouseUp(with: e) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { say(["done": n, "ok": true, "value": menus > before ? "menu" : ""]) }
         } else if let n = o["shot"] as? Int, let path = o["path"] as? String {
             view.takeSnapshot(with: nil) { img, err in
                 guard let img = img, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
@@ -155,6 +197,8 @@ guard a.count >= 3, let bridge = try? String(contentsOfFile: a[2], encoding: .ut
 }
 let size = a.count >= 5 ? NSSize(width: Double(a[3]) ?? 1280, height: Double(a[4]) ?? 800) : NSSize(width: 1280, height: 800)
 let app = NSApplication.shared
+ownClipboard()
+noMenus()
 app.setActivationPolicy(.prohibited)          // no Dock icon, never takes focus
 let host = Host(ui: URL(fileURLWithPath: a[1], isDirectory: true), bridge: bridge, size: size)
 Thread.detachNewThread {

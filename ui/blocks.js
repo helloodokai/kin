@@ -329,7 +329,7 @@ const Blocks = (() => {
       view = el("div"); view.id = "look"; document.body.append(view);
       view.addEventListener("click", unlook);
     }
-    const img = el("img"); img.src = fig.querySelector("img").src; img.alt = fig.querySelector("img").alt;
+    const img = el("img"); img.src = fig.querySelector("img").src; img.alt = fig.querySelector("img").alt; img.dataset.src = fig.dataset.src;
     view.replaceChildren(img, el("p", null, img.alt));
     looking = fig;
     document.body.classList.add("looking");
@@ -801,6 +801,11 @@ const Blocks = (() => {
       const k = ev.data.keep;
       if (typeof ev.data.ask === "number" && id && k && typeof k.kind === "string" && typeof k.thing === "string" && k.thing.length <= 200000) {
         vow.app_keep(id, k.kind, k.thing, k.id || 0).then((r) => reply(JSON.parse(r)));
+      }
+      const t = ev.data.take;
+      if (t && Array.isArray(t.at) && t.at.every(Number.isFinite)) {
+        const r = f.getBoundingClientRect(), src = /^data:image\/png;base64,/.test(t.src) ? t.src : "", url = /^https?:\/\//.test(t.url) ? String(t.url) : "";
+        if (src || url) Take.show({ src, words: String(t.words || ""), url }, new DOMRect(r.left + t.at[0], r.top + t.at[1], t.at[2], t.at[3]));
       }
       const file = ev.data.file;
       if (file && typeof file.name === "string" && typeof file.text === "string" && file.text.length <= 30000000) vow.save_file(file.name, file.text);

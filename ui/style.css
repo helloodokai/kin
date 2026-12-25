@@ -549,6 +549,16 @@ body.looking #strip { opacity: 0; }
 #look.on img { filter: none; transform: none; }
 #look p { margin: 0; font-size: 13px; letter-spacing: .02em; color: var(--soft); }
 body.looking main { opacity: 0; transition: opacity var(--fade) ease; }
+/* taking a picture or a link out of kin: it stays where it is, its ways form under it, and the rest steps back */
+#take { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 97%, transparent); opacity: 0; transition: opacity .28s ease; }
+#take.on { opacity: 1; }
+#take:not(.on) { pointer-events: none; }
+#take > * { position: absolute; margin: 0; }
+#take img { object-fit: cover; border-radius: 4px; }
+#take .ways { flex-wrap: nowrap; white-space: nowrap; }
+#take .way { animation-delay: calc(var(--i, 0) * 50ms); animation-duration: .4s; }
+#take .where { max-width: min(560px, calc(100vw - 48px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 24px; color: var(--ink); }
+#take .note { width: 160px; text-align: center; font-size: 13px; line-height: 20px; color: var(--soft); }
 /* films: a still with a plain play mark, sitting where pictures sit; a file has no still, so a quiet frame */
 figure.film { position: relative; cursor: pointer; }
 figure.film .play { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;

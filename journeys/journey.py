@@ -137,7 +137,7 @@ class Page:
         with self.cv:
             self.n += 1
             n = self.n
-        self.send({"eval": n, "js": o["js"]} if "js" in o else {"shot": n, "path": o["path"]})
+        self.send({"eval": n, "js": o["js"]} if "js" in o else {"shot": n, "path": o["path"]} if "path" in o else {"other": n, **o} if "x" in o else {"copied": n})
         with self.cv:
             if not self.cv.wait_for(lambda: n in self.done, timeout):
                 raise TimeoutError(f"the page did not answer: {o}")
@@ -148,6 +148,14 @@ class Page:
 
     def js(self, code, timeout=60):
         return self.ask({"js": code}, timeout)
+
+    def other(self, x, y):
+        """a real press of the mouse's other button there: "menu" if the window's own menu would have opened"""
+        return self.ask({"x": float(x), "y": float(y)})
+
+    def copied(self):
+        """the words the page last copied, or the kinds of thing; never what is on the person's own clipboard"""
+        return self.ask({})
 
     def shot(self, path):
         # WebKit now and then fails a snapshot mid-fade; one more try, then the step goes on without its picture

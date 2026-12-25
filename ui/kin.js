@@ -1087,6 +1087,7 @@ async function workWith(app, page = "") {
   const late = icon ? null : await iconOf(app);
   if (late) formMark(late);
   setTimeout(() => { letMarkGo(); emblem(app, icon || late); }, icon ? Math.max(900, 2600 - (performance.now() - at)) : 2400);
+  vow.ready_with(app).catch(() => {});
   return "";
 }
 // the app's own mark, found in its icon: as the two come together the whole flock forms it in the middle, then flows to the

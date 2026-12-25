@@ -141,7 +141,6 @@ const Corrected = (() => {
 
   return {
     own: () => own,
-    standing: () => fixes.length > 0,
     // the words were sent or cleared
     clear() { clearTimeout(timer); asked++; fixes = []; text = seen = ""; again = false; changed.clear(); over.replaceChildren(); },
   };

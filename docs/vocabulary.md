@@ -49,7 +49,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **corrected** | a slip kin put right as you paused; **undo** after the last letter puts your word back |
 | **echo** | what you just asked, kept in the composer for a moment |
 | **say again** | Shift and the Up arrow, in an empty composer, bringing back what you said before; Up alone when there are no guesses |
-| **guesses** | what you might say next, faint in the composer; Up and Down go round them, Tab takes one |
+| **guesses** | what you might say next, faint above the composer beside a few motes, gone as you type; Up and Down go round them, Tab takes one |
 | **the edge** | the left side, where cues sit |
 | **form / dissolve** | how words arrive and leave |
 | **recede** | an answer fading by itself after a few quiet minutes |

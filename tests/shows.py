@@ -124,6 +124,10 @@ try:
         "Shift and Up is what they said": ("""fresh("one", "two", "three"); return JSON.stringify([press("ArrowUp", true), press("ArrowUp"), press("ArrowDown")]);""", ["add tea to the list", "what's on today", "add tea to the list"]),
         "with no guesses Up is what they said": ("""fresh(); return JSON.stringify([press("ArrowUp"), press("ArrowUp")]);""", ["add tea to the list", "what's on today"]),
         "nor with only the one showing": ("""fresh("one"); await muse(); return JSON.stringify([press("ArrowUp")]);""", ["add tea to the list"]),
+        "a guess stands above the line, never in it": ("""fresh("one"); press("ArrowDown"); const g = guessEl.getBoundingClientRect(), c = composing.getBoundingClientRect();
+            return JSON.stringify([g.height > 0 && g.bottom <= c.top + 4, guessesEl.classList.contains("on"), echoEl.textContent]);""", [True, True, ""]),
+        "a letter typed sends it off at once": ("""fresh("one"); press("ArrowDown"); composing.value = "o"; composing.dispatchEvent(new Event("input")); const now = [guessing, guessesEl.classList.contains("on")];
+            await after(200); return JSON.stringify([...now, guessEl.childElementCount, composing.value]);""", ["", False, 0, "o"]),
         "words of their own keep the arrows": ("""fresh("one", "two"); composing.value = "hello"; return JSON.stringify([press("ArrowUp"), press("ArrowDown")]);""", ["hello", "hello"]),
     }
     page.js("window.after = (ms) => new Promise((r) => setTimeout(r, ms)); return ''")

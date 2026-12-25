@@ -86,13 +86,13 @@ const First = (() => {
     const mine = turn, p = who(id);
     // hidden from its first frame: dots in the line, which rise into the flock as it is tried
     composing.value = ""; forget();
-    composerEl.classList.add("sent"); guessEl.className = "sent";
-    guessEl.replaceChildren(...letters("•".repeat(18)));
+    composerEl.classList.add("sent"); echoEl.className = "sent";
+    echoEl.replaceChildren(...letters("•".repeat(18)));
     kin.set("thinking"); kin.beat(0.5);
     const asked = vow[thinks ? "set_model_key" : "first_key"](p.key, text).catch(() => "{}");
     await show("", false, () => [words("h1", owner(text) === id ? `That's ${/^[AEIOU]/.test(p.name) ? "an" : "a"} ${p.name} key. Trying it.` : `Trying it with ${p.name}.`)]);
     const [got] = await Promise.all([asked, wait(900)]), r = JSON.parse(got);
-    guessEl.classList.add("gone");
+    echoEl.classList.add("gone");
     await wait(600);
     takenBack();
     kin.set("resting");

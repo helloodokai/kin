@@ -39,7 +39,7 @@ pub fn think_prompt(now: str, back: i64, about: str, lines: str, diary: str, hol
     return f"It is {now}.{break_line}\nWhat you know of them:\n{or_none(about)}\n\nWhat you noticed them doing, oldest first (the stretch each was part of in brackets):\n{or_none(lines)}\n\nTheir diary:\n{or_none(diary)}\n\nWhat you are holding on to for them:\n{or_none(holding)}\n\nYour thoughts so far:\n{or_none(had)}";
 }
 
-fn or_none(t: str) -> str { return if t.trim() == "" { "none" } else { t.trim() }; }
+pub fn or_none(t: str) -> str { return if t.trim() == "" { "none" } else { t.trim() }; }
 
 // whether they are away: the screen locked, or nothing touched for a while and nothing playing
 pub fn is_away(here: str) -> bool

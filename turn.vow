@@ -1008,6 +1008,15 @@ pub fn pictures_read(read: str, max: i64) -> str uses Alloc
     return join(out, "\n");
 }
 
+// whether a window is big enough to be one to work in: Calculator is 230 across, a badge or a menu bar item far less
+pub fn window_big(width: i64, height: i64) -> bool
+  example window_big(230, 408)
+  example not window_big(40, 22)
+  example not window_big(320, 60)
+{
+    return width >= 200 and height >= 160;
+}
+
 // the window kin looks at: the frontmost one of another app, big enough to hold something (not a menu-bar item
 // or a palette), never kin's own; -1 when there is none
 pub fn seen_window(ws: str) -> i64
@@ -1019,7 +1028,7 @@ pub fn seen_window(ws: str) -> i64
 {
     for i in 0..json_len(ws, "") {
         let app = json_str(ws, f"{i}.app", "");
-        if not system_window(app) and json_i64(ws, f"{i}.width", 0) >= 240 and json_i64(ws, f"{i}.height", 0) >= 160 { return i; }
+        if not system_window(app) and window_big(json_i64(ws, f"{i}.width", 0), json_i64(ws, f"{i}.height", 0)) { return i; }
     }
     return -1;
 }
@@ -1086,7 +1095,7 @@ pub fn send_words(a: str) -> str uses Alloc
     let said = json_str(a, "text", "").trim();
     if said != "" { return said; }
     if json_str(a, "action", "") == "press" { return f"Press {json_str(a, "name", "").trim()} in {json_str(a, "app", "").trim()}"; }
-    if json_str(a, "action", "") == "fill" { return f"Type into {json_str(a, "name", "").trim()} in {json_str(a, "app", "").trim()}"; }
+    if json_str(a, "action", "") == "fill" { return f"Type into {json_str(a, "name", "").replace("search text field: ", "")} in {json_str(a, "app", "").trim()}"; }
     if json_str(a, "action", "") == "keys" { return f"Press {json_str(a, "keys", "").trim()} in {json_str(a, "app", "").trim()}"; }
     if json_str(a, "action", "") == "use" { return f"Use {json_str(a, "name", "").replace("_", " ")}"; }
     if json_str(a, "action", "") == "put" {
@@ -1121,21 +1130,68 @@ pub fn keys_problem(keys: str) -> str uses Alloc
   example keys_problem("mod+f") == ""
   example keys_problem("down down enter") == ""
   example keys_problem("shift+tab") == ""
+  example keys_problem("3 4 7 * 2 8 =") == ""
+  example keys_problem("1 + 2") == ""
+  example keys_problem("mod+*") == "no key mod+*"
+  example keys_problem("mod") == "no key mod"
+  example keys_problem("a+b") == "no key a+b"
   example keys_problem("mod+q") == "kin never quits, closes or hides an app with keys"
   example keys_problem("") == "keys needs keys, e.g. mod+f or down enter"
-  example keys_problem("hyper+x") == "no key hyper"
+  example keys_problem("hyper+x") == "no key hyper+x"
 {
     if keys.trim() == "" { return "keys needs keys, e.g. mod+f or down enter"; }
-    let known = ",mod,cmd,ctrl,alt,option,shift,enter,return,tab,space,escape,backspace,delete,home,end,pageup,pagedown,left,right,up,down,f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,";
     for combo in keys.to_lower().split(" ") {
-        if combo == "" { continue; }
+        // a character by itself is typed when it has no key, so any will do
+        if combo.len <= 1 or not combo_like(combo) { continue; }
         if combo == "mod+q" or combo == "mod+w" or combo == "mod+h" or combo == "mod+m" or combo == "cmd+q" or combo == "cmd+w" { return "kin never quits, closes or hides an app with keys"; }
-        for k in combo.split("+") {
-            if k.len == 1 { continue; }
-            if not known.contains(f",{k},") { return f"no key {k}"; }
-        }
+        if not real_keys(combo) { return f"no key {combo}"; }
     }
     return "";
+}
+
+// a combination or a key's name, not one character that takes several bytes (€)
+fn combo_like(combo: str) -> bool uses Alloc
+  example combo_like("mod+f")
+  example not combo_like("€")
+{
+    return combo.contains("+") or "abcdefghijklmnopqrstuvwxyz".contains(combo[0..1]);
+}
+
+// whether Vow can press this combination. One it does not know stops the whole program, so none is ever passed on
+fn real_keys(combo: str) -> bool uses Alloc
+  example real_keys("mod+shift+s")
+  example real_keys("return")
+  example real_keys("mod+,")
+  example not real_keys("mod+*")
+{
+    let parts = combo.split("+");
+    for i in 0..parts.len - 1 { if not among(parts[i], "mod,cmd,command,ctrl,control,alt,option,shift") { return false; } }
+    let key = parts[parts.len - 1];
+    return if key.len == 1 { "abcdefghijklmnopqrstuvwxyz0123456789-=[];',./\\`".contains(key) } else { among(key, "enter,return,tab,space,escape,backspace,delete,home,end,pageup,pagedown,left,right,up,down,f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12") };
+}
+
+// keys as they are given to an app: each a combination to press, or a word to type at once. Figures and signs are pressed
+// one by one, since an app like Calculator listens for keys and never hears typed text; a sign on a shifted key is that
+pub fn key_strokes(keys: str) -> List[str] uses Alloc
+  example join(key_strokes("3 4 7 * 2 8 ="), " ") == "3 4 7 shift+8 2 8 ="
+  example join(key_strokes("1 + €"), "|") == "1|shift+=|type:€"
+  example join(key_strokes("mod+f t i d e space 2 return"), "|") == "mod+f|type:tide 2|enter"
+  example join(key_strokes("j"), "|") == "j"
+  example join(key_strokes("cmd+l down space"), "|") == "mod+l|down|space"
+{
+    var out = list(str);
+    var run = "";
+    // one more, with nothing in it, so what is still in hand at the end is given too
+    for k in f"{keys.trim().to_lower()} ".split(" ") {
+        let letter = k.len == 1 and "abcdefghijklmnopqrstuvwxyz".contains(k);
+        if letter or (run != "" and (k == "space" or k.len == 1)) { run = f"{run}{if k == "space" { " " } else { k }}"; continue; }
+        if run != "" { out.push(if run.len == 1 { run } else { f"type:{run}" }); run = ""; }
+        let at = if k.len == 1 { "!$%^&*()_+:<>?".find(k) } else { -1 };
+        if at >= 0 { out.push(f"shift+{"14567890-=;,./"[at..at + 1]}"); continue; }
+        if k != "" and not real_keys(k) { out.push(f"type:{k}"); continue; }
+        if k != "" { out.push(k.replace("command", "mod").replace("cmd", "mod").replace("return", "enter")); }
+    }
+    return out;
 }
 
 // whether keys could send, submit or delete something where the cursor is, so they are asked first

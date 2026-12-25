@@ -135,7 +135,7 @@ pub fn frames_of(ws: str, app: str) -> List[str] uses Alloc
     var out = list(str);
     for i in 0..json_len(ws, "") {
         let w = json_raw(ws, f"{i}");
-        if json_str(w, "app", "").to_lower() != app.to_lower() or json_i64(w, "width", 0) < 240 or json_i64(w, "height", 0) < 160 { continue; }
+        if json_str(w, "app", "").to_lower() != app.to_lower() or not window_big(json_i64(w, "width", 0), json_i64(w, "height", 0)) { continue; }
         out.push(frame_of(w));
     }
     return out;

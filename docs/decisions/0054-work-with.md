@@ -7,7 +7,7 @@ never seen together. Working on something in an app for a while meant going back
 
 ## Decision
 
-- **Side by side.** kin takes a third of the screen the app is on, on the left or the right as they chose in settings, never narrower than its window goes, and the app the
+- **Side by side.** kin takes a third of its own screen (the app comes to it from any other), on the left or the right as they chose in settings, never narrower than its window goes, and the app the
   rest. An app that will not go that narrow keeps its width and kin takes what is left. Where both were is kept.
 - **Said outright, it just happens.** "work with Calendar", "work with Chrome: notion.so", "work with notion.so" (a slash
   first is fine) are taken with no model and no question, and so is one click in the perch. An app that is not open is opened;
@@ -21,7 +21,8 @@ never seen together. Working on something in an app for a while meant going back
   question; the decision model judges the rest, and with no judgement it asks. (Judged alone, it once let a message go to
   another assistant with a yes in it the person never gave.) kin writes for them only what they told it to say.
 - **A question stands over everything,** here and anywhere: cues and pins step back and cannot cover it or dim it.
-- **What they ask is about that app** unless it is plainly about something else: its window is read with every ask.
+- **What they ask is about that app** unless it is plainly about something else: its window is read with every ask, a blank screen or not. An app can
+  take seconds to give its words the first time, so kin asks for them as the two come together (`ready_with`).
 - **Done with it** in words ("all done", "come back", "stop working with Spotify", or their own way of saying it), by the cross or in the perch puts both windows back; one they have moved since stays where they
   put it. An app they close is done with. kin opened again carries on if the app is still there.
 - **The flock leans on the seam** (docs/look.html), and the pins (or the cues, with kin on the right) step back from it.

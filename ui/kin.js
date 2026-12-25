@@ -2758,15 +2758,18 @@ async function showAlone(drawn) {
   const turn = drawing, { what, print } = await drawnFrom(drawn);
   if (turn !== drawing || document.body.classList.contains("busy")) return;   // they asked something else while it was found
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
-  const words = stage.getBoundingClientRect(), foot = document.getElementById("composer").getBoundingClientRect().top - 40;
-  const room = foot - CEILING - UNDER - words.height;
-  const dots = await Formations.picture(what, 0, 0, Math.max(160, Math.min(innerWidth * 0.6, room, 560)), print);
+  // asked for large, it has the window: the composer steps back until a key, as the caption stands where it was
+  const large = drawn.size === "large", ceiling = large ? 28 : CEILING;
+  const words = stage.getBoundingClientRect(), foot = large ? innerHeight - 28 : document.getElementById("composer").getBoundingClientRect().top - 40;
+  const room = foot - ceiling - UNDER - words.height, usual = Math.min(innerWidth * 0.6, room, 560);
+  const dots = await Formations.picture(what, 0, 0, Math.max(160, large ? Math.min(innerWidth * 0.85, room) : drawn.size === "small" ? usual * 0.45 : usual), print);
   if (!dots.length) return aside();
   let high = 0;
   for (const [, y] of dots) high = Math.max(high, Math.abs(y));
-  const top = CEILING + (room - 2 * high) / 2, x = innerWidth / 2;
+  const top = ceiling + (room - 2 * high) / 2, x = innerWidth / 2;
   stage.style.setProperty("--under", `${Math.round(top + 2 * high + UNDER - words.top)}px`);
   stage.classList.add("caption");
+  document.body.classList.toggle("large", large);
   kin.form(dots.map(([a, b]) => [a + x, b + top + high]));
   await lookedOver();
   if (turn !== drawing) return;
@@ -2778,6 +2781,7 @@ function letDrawingGo() {
   drawing++;
   if (!stage.classList.contains("caption")) return;
   stage.classList.remove("caption");
+  document.body.classList.remove("large");
   kin.form(null);
 }
 // a rhythm (ADR 0070): the flock is a ring that opens, holds and closes in time with them, the word for each beat standing

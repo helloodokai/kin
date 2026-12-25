@@ -130,7 +130,9 @@ void main() {
     a = mix(a, w * w * (to - p) - 2. * w * v + a * .06, hold);
   }
   // the window's edges: they turn away before them, none ever leaves
-  a.x += uWall * (max(0., uWalls.x - p.x) - max(0., p.x - uWalls.z)); a.y += uWall * (max(0., uWalls.y - p.y) - max(0., p.y - uWalls.w));
+  // each at a depth of its own, so a flock that comes close thins out toward the edge and is never pressed flat on it
+  float keeps = .7 * uR * aSeed.z * aSeed.z * (1. - hold);
+  a.x += uWall * (max(0., uWalls.x + keeps - p.x) - max(0., p.x + keeps - uWalls.z)); a.y += uWall * (max(0., uWalls.y + keeps - p.y) - max(0., p.y + keeps - uWalls.w));
   v += a * uDt;
   float top = uSpeed * 3.2 + uR * (1. + 30. * uQuick) + 1400. * hold + 2600. * uFly; go = length(v); if (go > top) v *= top / go;
   p += v * uDt;

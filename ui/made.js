@@ -43,6 +43,7 @@ const Made = (() => {
 
   // one made thing in its place: run, put right, shown, looked at, made better. `at` is the element that stands for it
   // in the answer; when that goes, so does the thing
+  const shown = new Map();     // each app's page as it was last in front of them
   async function run(...a) { making++; try { await make(...a); } finally { making--; formed(); } }
   async function make(at, host, data, id, build) {
     while (document.body.classList.contains("busy")) await wait(60);   // kin finishes what it is saying first
@@ -58,9 +59,10 @@ const Made = (() => {
       if (await Lend.settled()) await wait(Math.max(ms, FIRST));
       return f;
     };
+    // one they have had in front of them as it is now comes straight back. Any other is
     // tried first in a copy that keeps nothing, everything in it pressed and filled; then the one they get, untouched
     const start = async (html, ms) => {
-      if (data.looked === false) {
+      if (data.looked === false && shown.get(id) !== html) {
         const t = await open(html, FIRST, true);
         const went = here() ? await look(t, false, true) : { wrong: [] };
         t.remove();
@@ -89,7 +91,7 @@ const Made = (() => {
         return await vow.later_better(job);
       } catch (_) { return true; }     // no judge to be had: it ran and it shows something
     };
-    const form = async (one) => { await at.forms(); if (!here()) return; one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
+    const form = async (one) => { await at.forms(); if (!here()) return; shown.set(id, one.html); one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
 
     // a library it needs from npm is got on the person's yes, once; without it, the page is written again to do without
     const agreed = new Set();

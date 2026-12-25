@@ -1068,6 +1068,8 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 /* while the flock holds a formation they asked to see, the words step back */
 #stage.caption { transform: translateY(var(--under)); }
 #stage.caption .say { text-align: center; }
+body.large #composer { opacity: 0; }
+body.large main { -webkit-mask-image: none; mask-image: none; }
 #stage.behind { opacity: .08; filter: blur(2px); }
 /* a key being pasted: the field takes the room, Save stays on one line beside it */
 

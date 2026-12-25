@@ -215,7 +215,9 @@ iframe.app.unseen { opacity: 0; pointer-events: none; }
 #scene > div:not(.sheet) > iframe.app { position: absolute; inset: 0; height: 100%; }
 #scene > .sheet > iframe.app { grid-area: 1 / 1; width: min(980px, 100%); margin: auto; }
 #scene iframe.app.unseen { pointer-events: none; }
-body.app main { position: fixed; inset: auto 0 0 0; max-height: 48vh; padding-left: 56px; padding-right: 56px; pointer-events: none; --fades: none; }
+body.app main { position: fixed; inset: auto 0 0 0; max-height: 52vh; padding-left: 56px; padding-right: 56px; pointer-events: none;
+  /* a long answer scrolls between the app and the line they type on, over neither */
+  --fades: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - var(--foot) - 54px), transparent calc(100% - var(--foot))); }
 body.app main #stage > *, body.app main #clear { pointer-events: auto; }
 #stage > .under { display: none; }
 body.app #thinking { display: none; }
@@ -910,6 +912,7 @@ body:has(#settings.on) #cues { opacity: 0; pointer-events: none; }
 .laid .part { min-width: 0; font-size: 16px; line-height: 1.55; overflow-wrap: break-word; }
 .laid .part > .name { margin: 0 0 .5em; font-size: 14px; font-weight: 400; letter-spacing: .01em; color: var(--soft); text-wrap: balance; }
 .laid .part > :last-child { margin-bottom: 0; }
+.laid > .foot { margin: 1.8em 0 0; font-size: 14px; color: var(--soft); }   /* about all of the parts, under them all */
 .laid .part table { font-size: 14px; }
 .laid .part ul, .laid .part ol { padding-left: 1.1em; }
 .laid.two .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

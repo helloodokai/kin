@@ -10,7 +10,7 @@ const Made = (() => {
   const BREAKS = 1900;                 // how long a page that failed is shown to have, before it is put right
   const TOLD = 7000;                   // how long that something is still wrong stays said
   const layer = document.getElementById("scene");
-  let say = () => {}, hear = async () => {}, formed = () => {}, tell = () => {}, goes = () => {}, mine = 0, making = 0;
+  let say = () => {}, hear = async () => {}, formed = () => {}, tell = () => {}, goes = () => {}, sends = null, shudder = () => {}, mine = 0, making = 0;
 
   // a question about an app, over it: what they filled in, or null when they would rather not
   function asks({ title, submit, fields = [], gone = () => false }) {
@@ -45,7 +45,10 @@ const Made = (() => {
         if (ev.source !== f.contentWindow || !ev.data) return;
         if (ev.data.looked === n) { dress(f, ev.data.shade); end(ev.data); }
       };
-      const late = setTimeout(() => end({ wrong: ["the page stopped answering: something in it never ends, or is far too slow"] }), use || prove >= 0 ? 14000 : picture ? 9000 : 5000);
+      const most = use || prove >= 0 ? 14000 : picture ? 9000 : 5000;
+      // while they are reading a question of its, it waits as they do
+      const tooLong = () => { if (Lend.asking()) late = setTimeout(tooLong, most); else end({ wrong: ["the page stopped answering: something in it never ends, or is far too slow"] }); };
+      let late = setTimeout(tooLong, most);
       addEventListener("message", on);
       f.contentWindow.postMessage({ look: n, picture, use, prove }, "*");
     });
@@ -70,13 +73,13 @@ const Made = (() => {
 
   const libraries = (names) => allow({ title: `To make this I need ${names.join(names.length > 2 ? ", " : " and ")}, from npm, where people share code. It runs sealed off: it can use nothing you have not said yes to. Shall I get it?`, submit: "Yes, get it" });
 
-  // one made thing in its place: run, put right, shown, looked at, made better. `at` is the element that stands for it
-  // in the answer; when that goes, so does the thing
-  const shown = new Map();     // each app's page as it was last in front of them
-  async function run(...a) { making++; try { await make(...a); } finally { making--; a[0].goes("", 0); formed(); } }
-  async function make(at, host, data, id, build) {
-    while (document.body.classList.contains("busy")) await wait(60);   // kin finishes what it is saying first
-    const here = () => at.isConnected;
+  // it runs, and only its checks say no
+  const unproven = (one) => one.wrong.every((w) => /^check /.test(w));
+  const drop = (one) => { if (one.f) one.f.remove(); };
+
+  // where an app's page is run, tried and put right: in `host`, for as long as `here`, saying how it goes. The app in front
+  // has one, and so has each that is being put right out of the way
+  function workshop({ here, host, id, build, words, heard = () => {}, asking = true }) {
     const open = async (html, ms, trial) => {
       const f = await build(html, trial);
       f.classList.add("unseen");
@@ -91,30 +94,127 @@ const Made = (() => {
     // a page tried in copies that keep nothing: each of its checks in one of its own, and one with everything in it pressed
     // and filled. What went wrong in any of them
     const tried = async (html) => {
-      const copy = async (how) => { const f = await open(html, FIRST, true), went = here() ? await look(f, false, how) : { wrong: [] }; f.remove(); return went; };
+      const copy = async (how) => {
+        const f = await open(html, FIRST, true), put = Lend.asked(), went = here() ? await look(f, false, how) : { wrong: [] };
+        await Lend.settled();     // a question goes with the page that asked it, so it stays until they have answered
+        f.remove();
+        return Lend.asked() > put && here() ? copy(how) : went;      // it stopped to ask them something: now it is answered, it is tried through
+      };
       const all = [await copy({ prove: 0 })], rest = [{ use: true }, ...Array.from({ length: Math.max(0, (all[0].checks || 1) - 1) }, (_, i) => ({ prove: i + 1 }))];
       const together = isScene(html) ? 1 : COPIES;
       while (rest.length && here() && !all.some((r) => r.blank || r.checks === undefined)) all.push(...await Promise.all(rest.splice(0, together).map(copy)));
       return [...new Set(all.flatMap((r) => r.wrong))];
     };
-    // one they have had in front of them as it is now comes straight back. Any other is tried first; then the one they
-    // get, untouched
-    let fresh = data.looked === false;
-    const start = async (html, ms) => {
-      if (fresh && shown.get(id) !== html) {
-        const wrong = await tried(html);
-        if (wrong.length) { const f = await open(html, FIRST, false); return { f, html, ...(here() ? await look(f, false) : {}), wrong }; }
-      }
-      const f = await open(html, ms, false);
-      return { f, html, ...(here() ? await look(f, false) : { wrong: [] }) };
+    // a page run as they will get it, untouched; a new one is tried first
+    const start = async (html, ms, isNew = true) => {
+      const wrong = isNew ? await tried(html) : [];
+      const f = await open(html, wrong.length ? FIRST : ms, false), went = here() ? await look(f, false) : { wrong: [] };
+      return { f, html, ...went, wrong: wrong.length ? wrong : went.wrong };
     };
-    const better = async (html, wrong, picture, stop = () => !here()) => {
-      let job = 0;
-      try { job = await vow.make_better(id, html, wrong, picture); } catch (_) { return ""; }
+    const written = async (job) => {
       if (!job) return "";
-      await hear([job], () => {}, stop);
+      await hear([job], heard, () => !here());
       return vow.made_better(job).catch(() => "");
     };
+    const better = async (html, wrong, picture) => written(await vow.make_better(id, html, wrong, picture).catch(() => 0));
+
+    // a library it needs from npm is got on the person's yes, once; without it, the page is written again to do without
+    const agreed = new Set();
+    const ready = async (html) => {
+      const missing = [];
+      for (const n of Page.named(html)) if (!(await vow.library(n))) missing.push(n);
+      if (!missing.length || !here()) return "";
+      // a yes is to the package: another file of the same one is not asked about again
+      const pack = (n) => n.split("/").slice(0, n[0] === "@" ? 2 : 1).join("/").replace(/(.)@.*$/, "$1");
+      const fresh = missing.filter((n) => !agreed.has(pack(n)));
+      if (fresh.length && !asking) return `The person cannot be asked about ${fresh.join(" or ")} now: do the same without.`;
+      if (fresh.length && !(await libraries(fresh))) return `The person did not want ${missing.join(" or ")}: do the same without.`;
+      for (const n of fresh) agreed.add(pack(n));
+      const wrong = [];
+      for (const n of missing) {
+        words(`Getting ${n}`);
+        const job = await vow.library_get(n);
+        if (job) await hear([job], () => {}, () => !here());
+        const why = job ? await vow.library_keep(n, job) : `npm has no ${n}`;
+        const files = why && await vow.library_files(n);
+        if (files) await hear([files], () => {}, () => !here());
+        if (why) wrong.push((files && await vow.library_holds(n, files)) || why);
+      }
+      return wrong.length ? `${wrong.join("; ")}: use another, or do without.` : "";
+    };
+    // put right for as long as something is wrong with it, a few times at most, each tried again. A fault that comes back is
+    // said to have, so the same cure is not tried again
+    const cured = async (one) => {
+      const known = new Set(), fault = (w) => w.replace(/[\d.]+/g, "").slice(0, 60);
+      for (let i = 0; i < REPAIRS && one.wrong.length && here(); i++) {
+        // what it does not do yet, in the words of the check that says so
+        const [, what] = /^check "([^"]+)"/.exec(one.wrong.find((w) => /^check /.test(w)) || "") || [];
+        words(what ? `Not right yet: ${what}` : "Putting it right");
+        const again = one.wrong.some((w) => known.has(fault(w)));
+        const html = await better(one.html, one.wrong.join("\n") + (again ? "\nIt reported this before, and what you changed then did not cure it: take another way, the simplest that is sure to work, or do without that part." : ""), "");
+        if (!here()) break;
+        if (!html) continue;      // the model stalled, or gave no whole page: asked again
+        one.wrong.forEach((w) => known.add(fault(w)));
+        const still = await ready(html);
+        if (!here()) break;
+        words("Trying it again");
+        const next = await start(html, FIRST);
+        if (still) next.wrong.unshift(still);
+        // one with more wrong with it than the last is no better: the maker goes on from the best there has been
+        if (next.wrong.length > one.wrong.length && !one.blank) { drop(next); continue; }
+        drop(one);
+        one = next;
+      }
+      return one;
+    };
+    return { start, tried, ready, better, cured, written };
+  }
+
+  // something said about an app for a while, unless something else is said
+  let saying = "";
+  const tells = (words) => { saying = words; say(words); };
+  const brief = (words) => { tells(words); setTimeout(() => { if (saying === words) tells(""); }, TOLD); };
+
+  // an app that did not open as it should, or that they say is not working, is put right by an offshoot while they carry on
+  // (ADR 0087): out of sight, a few tries at most, and what comes of it is kept as looked over, so opening it again never
+  // begins this again. `one` is the page and what is wrong with it; or `asked` writes the first cure, from what they said
+  const repairs = new Set();
+  async function repair({ id, title, build, one, asked, after }) {
+    if (repairs.has(id)) return brief(`I'm still putting ${title} right`);
+    repairs.add(id);
+    const off = sends(id, title, after), host = document.createElement("div");
+    host.className = isScene(one.html) ? "off" : "sheet off";
+    layer.append(host);
+    try {
+      const shop = workshop({ here: off.on, host, id, build, words: off.step, heard: off.heard, asking: false });
+      let now = one;
+      if (asked) {
+        const html = await asked(shop, off.step);
+        if (!off.on()) return;
+        if (!html) { off.over(); return brief(`I couldn't find what is wrong with ${title}`); }
+        const without = await shop.ready(html);
+        off.step("Trying it out");
+        now = await shop.start(html, SECOND);
+        if (without) now.wrong.unshift(without);
+      }
+      now = await shop.cured(now);
+      if (!off.on()) return;
+      if (now.blank) { off.over(); return tell(await vow.came_blank(id)); }
+      // the one they have stays when what they said is wrong could not be cured
+      if (asked && now.wrong.length) { off.over(); return brief(`I couldn't put ${title} right, so it is as it was`); }
+      await vow.keep_better(id, now.html, true);
+      if (asked && front && front.id === id && front.swap) { off.over(); await front.swap(now.html); return brief(`${title} should work now`); }
+      off.ready(now.wrong.length ? "Opens, but something in it still isn't right" : "Ready to open");
+    } finally { host.remove(); repairs.delete(id); }
+  }
+
+  // one made thing in front: run, shown, looked at, made better. `at` stands for it; when that goes, so does the thing
+  const shown = new Map();     // each app's page as it was last in front of them
+  async function run(...a) { making++; try { await make(...a); } finally { making--; a[0].goes(""); formed(); } }
+  async function make(at, host, data, id, build) {
+    while (document.body.classList.contains("busy")) await wait(60);   // kin finishes what it is saying first
+    const here = () => at.isConnected, title = data.title || "it";
+    const { start, tried, ready, better } = workshop({ here, host, id, build, words: tells });
     // whether a scene changed is better than it was, from a picture of each, the later one below
     const gained = async (was, is) => {
       if (!was || !is) return true;
@@ -129,179 +229,117 @@ const Made = (() => {
       } catch (_) { return true; }     // no judge to be had: it ran and it shows something
     };
     const form = async (one) => { await at.forms(); if (!here()) return; shown.set(id, one.html); one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); if (one.f.scene) follows(one.f); setTimeout(formed, 500); };
+    let now;
+    const takes = async (next) => {
+      const was = now;
+      await form(next);
+      was.f.classList.add("unseen");
+      now = next;
+      setTimeout(() => was.f.remove(), 1400);
+    };
 
-    // a library it needs from npm is got on the person's yes, once; without it, the page is written again to do without
-    const agreed = new Set();
-    const ready = async (html) => {
-      const missing = [];
-      for (const n of Page.named(html)) if (!(await vow.library(n))) missing.push(n);
-      if (!missing.length || !here()) return "";
-      // a yes is to the package: another file of the same one is not asked about again
-      const pack = (n) => n.split("/").slice(0, n[0] === "@" ? 2 : 1).join("/").replace(/(.)@.*$/, "$1");
-      const fresh = missing.filter((n) => !agreed.has(pack(n)));
-      if (fresh.length && !(await libraries(fresh))) return `The person did not want ${missing.join(" or ")}: do the same without.`;
-      for (const n of fresh) agreed.add(pack(n));
-      const wrong = [];
-      for (const n of missing) {
-        say(`Getting ${n}`);
-        const job = await vow.library_get(n);
-        if (job) await hear([job], () => {}, () => !here());
-        const why = job ? await vow.library_keep(n, job) : `npm has no ${n}`;
-        const files = why && await vow.library_files(n);
-        if (files) await hear([files], () => {}, () => !here());
-        if (why) wrong.push((files && await vow.library_holds(n, files)) || why);
-      }
-      return wrong.length ? `${wrong.join("; ")}: use another, or do without.` : "";
-    };
-    // put right for as long as something is wrong with it, a few times at most, each tried again. A fault that comes back is
-    // said to have, so the same cure is not tried again
-    const unproven = (one) => one.wrong.every((w) => /^(check |The page has no checks)/.test(w));      // it runs, and only its checks say no
-    const cured = async (one, tells) => {
-      const heard = new Set(), fault = (w) => w.replace(/[\d.]+/g, "").slice(0, 60);
-      for (let i = 0; i < REPAIRS && one.wrong.length && here(); i++) {
-        say(unproven(one) ? "It opens, but doesn't do all it should yet" : "It didn't open properly");
-        tells("failed", i);
-        const seenToFail = wait(BREAKS).then(() => { if (here()) { say("Putting it right"); tells("fixing", i); } });
-        const again = one.wrong.some((w) => heard.has(fault(w)));
-        const html = await better(one.html, one.wrong.join("\n") + (again ? "\nIt reported this before, and what you changed then did not cure it: take another way, the simplest that is sure to work, or do without that part." : ""), "");
-        await seenToFail;
-        if (!here()) break;
-        if (!html) continue;      // the model stalled, or gave no whole page: asked again
-        one.wrong.forEach((w) => heard.add(fault(w)));
-        const still = await ready(html);
-        if (!here()) break;
-        say("Trying it again");
-        tells("opening", i + 1);
-        const next = await start(html, FIRST);
-        if (still) next.wrong.unshift(still);
-        // one with more wrong with it than the last is no better: the maker goes on from the best there has been
-        if (next.wrong.length > one.wrong.length && !one.blank) { next.f.remove(); continue; }
-        one.f.remove();
-        one = next;
-        if (!one.wrong.length) vow.keep_better(id, one.html, false);
-      }
-      return one;
-    };
-    const first = String(data.html), ids = Array.isArray(data.data) ? data.data : [];
-    const without = await ready(first);
-    // a page that never reads what it was given has made its figures up
-    const unread = ids.length && !/kin\s*\.\s*fetched/.test(first) ? "The page never reads the data it was given (await kin.fetched(id)): every real figure in it must come from there." : "";
-    // one that never asks what day it is, with today written into it, is wrong from tomorrow
-    const day = new Date(), iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`, month = day.toLocaleDateString("en", { month: "short" });
-    // one with something to use has to say how it is known to work
-    const unproved = data.looked === false && !/kin\s*\.\s*check\s*\(/.test(first) && /<(button|input|select|textarea)\b|addEventListener\s*\(\s*["'`](key|pointer|mouse|click|touch)|\.on(click|key|pointer|mouse)/i.test(first)
-      ? "The page has no checks, so nobody knows whether it does its job: add a kin.check for each thing it is for." : "";
-    const dated = !/\bnew\s+Date\s*\(\s*\)|\bDate\.now\b/.test(first) && new RegExp(`${iso}|\\b${day.getDate()} ${month}|\\b${month}[a-z]* ${day.getDate()}\\b`).test(first) ? "Today's date is written into the page, so it is wrong when they open it tomorrow: work out today, and any week or month round it, from new Date() each time it opens." : "";
+    // one they have had in front of them as it is now, or that is being put right, comes straight back; any other is new
+    const first = String(data.html), isNew = data.looked === false && shown.get(id) !== first && !repairs.has(id);
+    const wrong = [await ready(first), ...(isNew ? faults(first, data) : [])].filter(Boolean);
     if (!here()) return;
-    // how its opening goes, shown by the flock while there is nothing of it to see yet: "opening", "failed", "fixing",
-    // then "" once it has formed or been given up
-    say(data.looked === false ? "Trying it out" : `Opening ${data.title || "it"}`);
-    at.goes("opening", 0);
-    let now = await start(first, FIRST);
-    if (without) now.wrong.unshift(without);
-    if (unread) now.wrong.unshift(unread);
-    if (dated) now.wrong.unshift(dated);
-    if (unproved) now.wrong.push(unproved);
-    now = await cured(now, at.goes);
-    say("");
-    if (!here()) return now.f.remove();
-    // nothing in it can be seen, whatever was tried: they are told, and never handed an empty window
-    if (now.blank) {
-      now.f.remove();
-      at.goes("failed", REPAIRS);
+    // how its opening goes, shown by the flock while there is nothing of it to see yet: "opening", then "failed", or "" once
+    // it has formed
+    tells(isNew ? `Trying ${title} out` : `Opening ${title}`);
+    at.goes("opening");
+    now = await start(first, FIRST, isNew);
+    now.wrong.unshift(...wrong);
+    if (!here()) return drop(now);
+    // it did not open as it should: they see that, are told, and have their screen back while it is put right
+    if (now.blank || isNew && now.wrong.length) {
+      drop(now);
+      at.goes("failed");
+      tells(unproven(now) ? `${title} opens, but doesn't do all it should yet` : `${title} didn't open properly`);
       await wait(BREAKS);
       if (!here()) return;
-      at.fails();
-      return tell(await vow.came_blank(id));
+      const after = at.fails();
+      brief("I'm putting it right, so carry on");
+      repair({ id, title, build, one: now, after });
+      return;
     }
     await form(now);
-    at.goes("", 0);
+    at.goes("");
+    tells("");
+    at.swaps(async (html) => { const next = await start(html, SECOND, false); if (here()) await takes(next); else drop(next); });
     // they say it is not working (ADR 0086): what it saw of its own use and the window as it stands are had first, then what
     // they would say of it, then a fresh copy is tried; the maker has all of it. The one they have stays in their hands
-    // until another does all its checks
-    let theirs = false, mending = false;
-    const mend = async () => {
-      if (mending) return;
-      mending = theirs = true;
-      const tells = (how, i) => at.goes(how && "mending", i), over = (words) => { mending = false; tells("", 0); say(words); if (words) setTimeout(() => { if (here() && !mending) say(""); }, TOLD); };
-      tells("failed", 0);
-      say("");
-      const one = now, told = witnessed(one.f), seen = Promise.race([vow.seen_now(1280).catch(() => ""), wait(900).then(() => "")]), picture = await seen;
+    let theirs = false, telling = false;
+    at.mends(async () => {
+      if (telling) return;
+      if (repairs.has(id)) return brief(`I'm already putting ${title} right`);
+      telling = theirs = true;
+      shudder();
+      const html = now.html, told = witnessed(now.f), picture = await Promise.race([vow.seen_now(1280).catch(() => ""), wait(900).then(() => "")]);
       const said = await asks({ title: "What isn't working?", submit: "Put it right", fields: [{ name: "what", label: "Say what you expected, if you like", kind: "text" }], gone: () => !here() });
-      if (!said || !here()) return over("");
-      say("Finding what is wrong");
-      const wrong = await tried(one.html);
-      if (!here()) return;
-      say("Putting it right");
-      const report = `As they used it:\n${await told}\n\nA fresh copy, tried just now: ${wrong.length ? `\n${wrong.join("\n")}` : "it opened with no error, and passed whatever checks it has, so they do not cover what is wrong."}`;
-      const job = await vow.make_right(id, one.html, said.what || "", report, picture).catch(() => 0);
-      if (job) await hear([job], () => {}, () => !here());
-      const html = job ? await vow.made_better(job).catch(() => "") : "";
-      if (!here()) return;
-      if (!html) return over("I couldn't find what is wrong");
-      const without = await ready(html);
-      if (!here()) return;
-      say("Trying it out");
-      fresh = true;
-      let next = await start(html, SECOND);
-      if (without) next.wrong.unshift(without);
-      next = await cured(next, tells);
-      if (!here()) return;
-      if (next.wrong.length) { next.f.remove(); return over("I couldn't put it right, so it is as it was"); }
-      await form(next);
-      now = next;
-      one.f.classList.add("unseen");
-      setTimeout(() => one.f.remove(), 1400);
-      await vow.keep_better(id, now.html, true);
-      over("It should work now");
-    };
-    at.mends(async () => { making++; try { await mend(); } finally { making--; formed(); } });
-    // it opened, and what is wrong with it could not be cured: said, so a part that does nothing is no surprise
-    // One that runs is kept as it is, so opening it again does not begin all this again
-    if (now.wrong.length && unproven(now)) vow.keep_better(id, now.html, true);
-    if (now.wrong.length) { say("Something in it still isn't right"); await wait(TOLD); if (here() && !mending) say(""); return; }
-    if (data.looked !== false || !now.f.contentWindow) return;
+      telling = false;
+      if (!said) return;
+      const report = await told;
+      repair({ id, title, build, one: { html, wrong: [] }, asked: async (shop, words) => {
+        words("Finding what is wrong");
+        const found = await shop.tried(html);
+        words("Putting it right");
+        return shop.written(await vow.make_right(id, html, said.what || "", `As they used it:\n${report}\n\nA fresh copy, tried just now: ${found.length ? `\n${found.join("\n")}` : "it opened with no error, and passed whatever checks it has, so they do not cover what is wrong."}`, picture).catch(() => 0));
+      } });
+    });
+    // it opened before and does now, with something wrong in it: they are told, and it is theirs to say so
+    if (now.wrong.length) return brief(`Something in ${title} isn't right. The wrench has me fix it`);
+    if (!isNew) return;
+    // it opens as it should, so opening it again tries nothing
+    vow.keep_better(id, first, true);
     await wait(SECOND - FIRST);
     // once they have pressed or typed in it, it is theirs, and nothing changes under their hands, now or
     // when it is opened again
     const used = (ev) => { if (ev.source === now.f.contentWindow && ev.data && ev.data.used) theirs = true; };
     addEventListener("message", used);
     for (let i = 0; i < LOOKS && here() && !theirs; i++) {
-      const seen = await look(now.f, true);
-      if (!here()) break;
-      say("Looking it over");
+      const seen = await look(now.f, true), unproved = i ? "" : uncheckedYet(first);
+      if (!here() || theirs) break;
+      tells("Looking it over");
+      const amiss = [...seen.wrong, unproved].filter(Boolean).join("\n");
       // the window as they see it, words and all, where it can be had; else the page's own drawings
-      const whole = seen.wrong.length ? "" : await vow.seen_now(1280).catch(() => "");
-      if (!here()) break;
-      const html = await better(now.html, seen.wrong.join("\n"), seen.wrong.length ? "" : whole || seen.picture, () => !here() || mending);
-      if (!html || !here()) break;     // nothing left to put right
+      const whole = amiss ? "" : await vow.seen_now(1280).catch(() => "");
+      if (!here() || theirs) break;
+      const html = await better(now.html, amiss, amiss ? "" : whole || seen.picture);
+      if (!html || !here() || theirs) break;     // nothing left to put right
       const without = await ready(html);
       if (!here()) break;
       let next = await start(html, SECOND);
       if (without) next.wrong.unshift(without);
-      if (next.wrong.length && here()) {
-        const right = await better(html, next.wrong.join("\n"), "", () => !here() || mending);
-        next.f.remove();
+      if (next.wrong.length && here() && !theirs) {
+        const right = await better(html, next.wrong.join("\n"), "");
+        drop(next);
         if (!right || !here()) break;
         next = await start(right, SECOND);
       }
       // the better one takes its place only when it runs and shows something
-      if (!here() || theirs || next.wrong.length) { next.f.remove(); break; }
+      if (!here() || theirs || next.wrong.length) { drop(next); break; }
       // and a scene, only when it is the better of the two to look at
-      if (next.f.scene && !seen.wrong.length && !(await gained(seen.picture, (await look(next.f, true)).picture)) || !here() || theirs) { next.f.remove(); break; }
-      await form(next);
-      const was = now;
-      was.f.classList.add("unseen");
-      now = next;
-      vow.keep_better(id, now.html, false);
+      if (next.f.scene && !amiss && !(await gained(seen.picture, (await look(next.f, true)).picture)) || !here() || theirs) { drop(next); break; }
+      await takes(next);
+      vow.keep_better(id, now.html, true);
       await wait(1400);
-      was.f.remove();
     }
     removeEventListener("message", used);
-    if (mending) return;
-    say("");
-    if (here()) vow.keep_better(id, now.html, true);
+    if (saying === "Looking it over") tells("");
   }
+  // what is wrong with a new page as it is written, before it is run
+  function faults(html, data) {
+    const ids = Array.isArray(data.data) ? data.data : [];
+    // a page that never reads what it was given has made its figures up
+    const unread = ids.length && !/kin\s*\.\s*fetched/.test(html) ? "The page never reads the data it was given (await kin.fetched(id)): every real figure in it must come from there." : "";
+    // one that never asks what day it is, with today written into it, is wrong from tomorrow
+    const day = new Date(), iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`, month = day.toLocaleDateString("en", { month: "short" });
+    const dated = !/\bnew\s+Date\s*\(\s*\)|\bDate\.now\b/.test(html) && new RegExp(`${iso}|\\b${day.getDate()} ${month}|\\b${month}[a-z]* ${day.getDate()}\\b`).test(html) ? "Today's date is written into the page, so it is wrong when they open it tomorrow: work out today, and any week or month round it, from new Date() each time it opens." : "";
+    return [unread, dated];
+  }
+  // one with something to use has to say how it is known to work. That is no reason to keep it from them: it is asked for as
+  // the page is looked over
+  const uncheckedYet = (html) => !/kin\s*\.\s*check\s*\(/.test(html) && /<(button|input|select|textarea)\b|addEventListener\s*\(\s*["'`](key|pointer|mouse|click|touch)|\.on(click|key|pointer|mouse)/i.test(html)
+    ? "The page has no checks, so nobody knows whether it does its job: add a kin.check for each thing it is for." : "";
 
   // the app in front: one at a time, over everything of kin's but the line they type into. It is no part of the answer, so
   // nothing kin says takes its place; it goes when they close it, or for another. Opened again as it is, it stays put
@@ -333,7 +371,7 @@ const Made = (() => {
     const me = front = { id, html, host, scene, waits: gives, goes: "opening" };
     gives = null;
     shape();
-    if (!me.waits && !document.body.classList.contains("busy")) goes("opening", 0);    // at once, before anything of it is had
+    if (!me.waits && !document.body.classList.contains("busy")) goes("opening");    // at once, before anything of it is had
     leave(was);
     const forms = async () => {
       if (!me.waits) return;
@@ -342,17 +380,17 @@ const Made = (() => {
       if (front !== me) return;
       if (wanted) shape(); else close();
     };
-    run({ get isConnected() { return front === me; }, forms, fails: close, mends: (how) => { me.mend = how; }, goes: (how, tries) => { if (front !== me || !how && !me.goes) return; me.goes = how; if (!me.waits) goes(how, tries); } }, host, data, id, build);
+    run({ get isConnected() { return front === me; }, forms, fails: () => { const after = me.waits; close(); return after; }, mends: (how) => { me.mend = how; }, swaps: (how) => { me.swap = async (html) => { me.html = html; await how(html); }; }, goes: (how) => { if (front !== me || !how && !me.goes) return; me.goes = how; if (!me.waits) goes(how); } }, host, data, id, build);
   }
   function close() {
     if (!front) return false;
     const was = front;
     leave(was);
     front = null;
-    say("");
-    if (was.goes) goes("", 0);
+    tells("");
+    if (was.goes) goes("");
     shape();
     return true;
   }
-  return { open, close, next, allow, mend: () => { if (seen() && front.mend) front.mend(); }, front: () => seen() ? front.id : 0, isScene, coming: () => !!seen() && !!front.goes, busy: () => making > 0, on: (words, jobs, up, told, going) => { say = words; hear = jobs; formed = up; tell = told; goes = going; } };
+  return { open, close, next, allow, mend: () => { if (seen() && front.mend) front.mend(); }, front: () => seen() ? front.id : 0, isScene, coming: () => !!seen() && !!front.goes, busy: () => making > 0, on: (words, jobs, up, told, going, off, shakes) => { say = words; hear = jobs; formed = up; tell = told; goes = going; sends = off; shudder = shakes; } };
 })();

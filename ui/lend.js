@@ -8,12 +8,12 @@ const Lend = (() => {
     contacts: "read your Contacts", reminders: "read your Reminders", mac: "see how your Mac is doing",
   };
   const PIECE_MOST = 30000000, WORDS_MOST = 600;
-  let allow = async () => false, hear = async () => {}, act = async () => "", line = Promise.resolve(), open = 0, using = 0;
+  let allow = async () => false, hear = async () => {}, act = async () => "", line = Promise.resolve(), open = 0, using = 0, put = 0;
   const asked = new Map();     // app and thing: the answer, or the question still on screen. A no holds while the app is open
 
   // one question at a time, and one for each thing however often it is asked for. It goes with the app that asked it: nobody is asked for one they have closed
   function question(app, title, submit) {
-    open++;
+    open++; put++;
     // never over kin's own work or a question of its own
     const free = async () => { while (["busy", "asking"].some((c) => document.body.classList.contains(c))) await new Promise((r) => setTimeout(r, 120)); };
     const answer = line.then(free).then(() => !app.gone() && allow({ title, submit, gone: app.gone }));
@@ -107,7 +107,9 @@ const Lend = (() => {
         const came = JSON.parse(await vow.app_web_came(r.job));
         return came.status ? came : { no: `No answer from ${new URL(url).host}` };
       }
-      if (again || !asks || !await may(app, r.host)) return refused(r.host);
+      // nobody is asked about a copy out of sight: its maker hears why, and they are asked when they open the app
+      if (!asks) return { no: `Nobody has been asked yet whether this page may reach ${r.host}, so it cannot be while the page is tried. They are asked when they open it: that is no fault, but no check can rest on it` };
+      if (again || !await may(app, r.host)) return refused(r.host);
     }
   }
 
@@ -145,7 +147,7 @@ const Lend = (() => {
     }
     async function give(m) {
       const what = m.lend;
-      if (what === "web") return trial && m.method !== "GET" ? { status: 200, body: btoa("{}") } : web(app, m, trial !== "still");   // one only sitting for its picture never asks
+      if (what === "web") return trial && m.method !== "GET" ? { status: 200, body: btoa("{}") } : web(app, m, trial !== "still" && !f.closest(".off"));   // one sitting for its picture, or being put right out of sight, never asks
       if (what === "see") return see(String(m.picture || ""));
       if (trial && what === "embed") return { value: m.texts.map((t) => Array.from({ length: 16 }, (_, i) => Math.sin(i + 1 + [...t].reduce((n, c) => n * 31 + c.charCodeAt(0) | 0, 7)))) };
       if (trial) return what in pretend ? { value: pretend[what], pretend: true } : { value: true, pretend: true };
@@ -217,6 +219,9 @@ const Lend = (() => {
     using: () => using > 0,
     // an app closed: what it was refused may be asked for again when it is next open
     closed: (id) => { for (const k of asked.keys()) if (k.startsWith(`${id} `)) asked.delete(k); },
+    // whether a question of an app's is waiting for them, and how many there have been
+    asking: () => open > 0,
+    asked: () => put,
     // once no question of an app's is on screen: whether there was one
     settled: async () => { const was = open > 0; while (open) await line; return was; },
     on: (questions, jobs, doing) => { allow = questions; hear = jobs; act = doing; },

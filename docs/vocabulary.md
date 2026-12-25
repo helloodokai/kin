@@ -156,13 +156,13 @@ How each works, where it lives in the code and the words we no longer use for it
 | **app** | what it made; it can keep its own data |
 | **the shelf** | where the apps kin made are kept, each a picture of itself; opens from **the nine**, the motes in the middle of the top edge |
 | **in front** | an open app: everything but your line goes behind it until you close it |
-| **on its way** | an app you opened, before it is there: the flock stands where it will be, a window; cracked if it fails, a hammer while kin puts it right |
+| **on its way** | an app you opened, before it is there: the flock stands where it will be, a window; cracked if it fails, and then an offshoot puts it right while you carry on |
 | **easel** | where a photo or text file of yours stays in view while you ask for changes to it |
 | **version** (of a photo or file) | one change on the easel, kept beside the others; press it to go back |
 | **offer to edit together** | kin asking, as you hand it a Word file, whether to work on it together in Word |
 | **shared things** | an app reading and keeping your things through kin |
 | **check** | what the maker wrote to prove one thing an app is for; run in a copy nobody sees before you get it |
-| **not working** | the small icon beside an open app's cross: kin looks at what happened as you used it, and puts it right |
+| **not working** | the small icon beside an open app's cross: kin looks at what happened as you used it, and an offshoot puts it right |
 | **agent** | a model an app sets to work by itself, with the app's own tools |
 | **lend / lent** | kin letting one app use what kin can use (the microphone, where you are, your calendar, a site, your models), on your yes |
 | **parts** | what kin can draw: words, list, table, chart, form, map... |

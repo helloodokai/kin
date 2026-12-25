@@ -29,6 +29,8 @@ PAGES = {
     "words beside words on a canvas": (TIMER.format(top="70%"), ""),
     "a narrow body sits in the middle": ("""<!doctype html><html class="sheet"><style>body{margin:0;max-width:420px}</style><body id="it"><p>Bill</p>"""+MIDDLE, ""),
     "a narrow part sits in the middle": ("""<!doctype html><html class="sheet"><style>main{max-width:420px}</style><body><main id="it"><p>Bill</p></main>"""+MIDDLE, ""),
+    "words on the words round them": ("""<!doctype html><html class="sheet"><table><tr><td><span style="position:relative"><b style="position:absolute;left:0">0/7</b></span>Water</td></tr></table></html>""", "run into each other"),
+    "a badge beside its words": ("""<!doctype html><html class="sheet"><p>Water <span style="display:inline-block">0/7</span></p></html>""", ""),
     "words on words": ("""<!doctype html><html class="sheet"><p style="position:absolute;margin:0">One thing</p><div><p style="margin:0">Another</p></div></html>""", "run into each other"),
     "a shader that never sets its colour": (SCENE.format(body="<script>kin.shader(`void main(){vec3 c=vec3(gl_FragCoord.xy/size,1.);kFilm(c);}`);</script>"), NOTHING),
     "a shader that is black all over, with a word on it": (SCENE.format(body="<p style='color:#fff'>Drag to turn</p><script>kin.shader(`void main(){color=vec4(kFilm(vec3(0)),1);}`);</script>"), NOTHING),

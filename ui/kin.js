@@ -2618,12 +2618,18 @@ async function awayAbout(id) {
 // much is done, how long that has taken
 const EACH_FACT = 5000;
 function offshootTells(s, began, atWork) {
-  let about = "", step = "", from = 0;
+  let about = "", step = "", from = 0, turn = -1, said = -HOLD;
   return Object.assign(tellingOf({
     line(facts) {
       if (!facts.length) return;
-      if (facts[0] !== step) { step = facts[0]; from = performance.now(); }
-      offshootSays(s.label, about, sentence(facts[Math.floor((performance.now() - from) / EACH_FACT) % facts.length]));
+      const now = performance.now();
+      if (now - said < HOLD) return;   // what was only just said is read first; this is asked again each second
+      if (facts[0] !== step) { step = facts[0]; from = now; turn = -1; }
+      // a thing keeps its words for its whole turn, however fast the work goes
+      const next = Math.floor((now - from) / EACH_FACT);
+      if (next === turn) return;
+      turn = next; said = now;
+      offshootSays(s.label, about, sentence(facts[turn % facts.length]));
     },
     moves: steadily(async (state, picture) => {
       s.p.set(state);

@@ -41,3 +41,5 @@ without a word, so something the person had asked kin to hold could be pushed ou
 - Every cue is named in every prompt, the five newest with what they hold; the list is cut only past 8000 characters,
   the oldest first.
 - Letting a cue go never removes the thing: a reminder let go of still reminds.
+- When a model lets a cue go, the decision model is asked whether they meant it (`asked_to_let_go()`): a weak model let
+  go of a cue because it had just been spoken of.

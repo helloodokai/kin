@@ -11,6 +11,9 @@ flock can form any picture well; what was missing was a true one to form.
 ## Decision
 
 - **Whether they want a thing drawn is one quick question**, asked beside the others before a reply (`wants_drawn`).
+  It hears what is pinned, and for a few words the ask before too: "take Tokyo down" beside a Tokyo clock drew the city
+  falling, and "and New York" drew New York.
+- **A drawing may stand with no words.** Held for them to look at, it says enough.
 - **The model only says what it is.** A drawing gets its own small prompt: the thing's plain name, its emoji if there
   is one, a few words to stand under it. Any model is quick and sure at that. The same is an action, `draw`, for a
   drawing in the middle of other work.

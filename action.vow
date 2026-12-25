@@ -132,9 +132,23 @@ fn under_its_name(o: str) -> str uses Alloc
   example json_str(puts_in(action_fit("{\"action\": \"put\", \"text\": \"Kept.\", \"put\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}]}"))[0], "kind", "") == "event"
   example puts_in(action_fit("{\"action\": \"put\", \"put\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}, {\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}]}")).len == 2
   example puts_in(action_fit("{\"action\": \"put\", \"text\": \"In.\", \"bodies\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}, {\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}]}")).len == 2
+  example json_str(puts_in(action_fit("{\"action\": \"say\", \"put\": [{\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}], \"text\": \"Kept.\"}"))[0], "kind", "") == "note"
+  example json_str(puts_in(action_fit("{\"action\": \"say\", \"put\": {\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}, \"text\": \"Kept.\"}"))[0], "kind", "") == "note"
+  example puts_in(action_fit("{\"action\": \"put\", \"kind\": \"person\", \"body\": \"{\\\"name\\\": \\\"Tamsin\\\"}\", \"put\": [{\"kind\": \"event\", \"body\": {\"title\": \"Tamsin staying\"}}]}")).len == 2
+  example json_str(action_fit("{\"action\": \"say\", \"put\": [], \"text\": \"Hi\"}"), "action", "") == "say"
   example json_str(action_fit("{\"action\": \"put\", \"put\": {\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}}"), "kind", "") == "event"
 {
     let act = json_str(o, "action", "");
+    // what is to be kept, given beside the words of a say, is a put with those words
+    let beside = if act == "say" { json_raw(o, "put").trim() } else { "" };
+    if things_to_keep(beside) { return set_field(set_field(o, "action", "\"put\""), "body", beside); }
+    if beside.starts_with("{") and wrapped(beside) { return set_field(set_field(o, "action", "\"put\""), "body", json_quote(beside)); }
+    // a put of one thing with more to keep listed beside it is a put of them all
+    let more = if act == "put" { json_raw(o, "put").trim() } else { "" };
+    if things_to_keep(more) and json_str(o, "kind", "") != "" and json_raw(o, "body") != "" and json_raw(o, "body") != "null" {
+        let own = f"{{\"kind\": {json_quote(json_str(o, "kind", ""))}, \"body\": {json_str(o, "body", json_raw(o, "body"))}}}";
+        return set_field(o, "body", f"[{own}, {more[1..more.len]}");
+    }
     let within = if act == "" { "" } else { json_raw(o, act).trim() };
     if act == "put" and json_raw(o, "body") == "" {
         for k in json_keys(o, "") { if things_to_keep(json_raw(o, k)) { return set_field(o, "body", json_raw(o, k)); } }
@@ -354,6 +368,7 @@ fn fitted(v: str, part: str) -> str uses Alloc {
 pub fn action_problem(a: str) -> str
   example action_problem("{\"action\": \"say\", \"text\": \"Hi\"}") == ""
   example action_problem("{\"action\": \"say\"}") == "say needs text"
+  example action_problem("{\"action\": \"say\", \"thing\": \"frog\", \"formation\": \"🐸\", \"held\": true}") == ""
   example action_problem("{\"action\": \"say\", \"text\": \"[Download it](data:text/markdown,%23%20Hi)\"}") == file_link_problem()
   example action_problem("{\"action\": \"say\", \"text\": \"[Source](https://bbc.co.uk/news)\"}") == ""
   example action_problem("{\"action\": \"ask\", \"title\": \"Books\", \"fields\": [{\"name\": \"t\", \"label\": \"Title\", \"kind\": \"text\"}]}") == ""
@@ -411,7 +426,8 @@ pub fn action_problem(a: str) -> str
     for i in 0..json_len(a, "pin") { if json_str(a, f"pin.{i}.what", "").trim() == "" { return "a pin needs what: the few words it goes by"; } }
     if kind == "say" {
         let text = json_str(a, "text", "");
-        if text.trim() == "" { return "say needs text"; }
+        // what the flock becomes, held for them to look at, says enough
+        if text.trim() == "" and not (json_bool(a, "held", false) and json_str(a, "formation", "") != "") { return "say needs text"; }
         if text.contains("](data:") or text.contains("](blob:") or text.contains("](file:") { return file_link_problem(); }
         let kind_said = json_str(a, "show_kind", "");
         if (kind_said == "table" or kind_said == "chart") and not text.contains("|") { return f"you say there is a {kind_said} and gave none: put it now (kind {kind_said}, its rows in body), with these words in text, and it is shown"; }

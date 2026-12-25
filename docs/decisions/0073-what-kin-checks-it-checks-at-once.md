@@ -14,6 +14,12 @@ full store that was a second or more of nothing but waiting.
 - Questions that do not need each other's answers start together (Vow v0.81: `classify_start`, `decide_start`,
   `embed_start`, each taken when it is needed). `asked_ahead()` does it before a reply, `judged()` after one.
 - The answer's own call goes first. Settling starts after it, and guesses are asked behind everything.
+- **A step lost in thought is let go.** Some models think for minutes however little they are asked to. A step that has said
+  nothing in 25 seconds, from a model asked to think only a little that can be asked not to, is stopped and asked again
+  without. Answered then twice in an hour, the model is set to think no more, as the settings show. Someone's choice of
+  medium or high is never touched, and a silent retry is held against nobody: the service may be down. Hy4 went from no
+  answer in four minutes to one in three seconds.
+- **A step that never came is not asked again whole.** That second call held kin still for a minute more.
 - Nothing is skipped to be quick: the same questions are asked, in the same words, with the same bars. The recordings
   made for them one at a time still replay.
 

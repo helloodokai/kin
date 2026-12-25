@@ -34,6 +34,9 @@ pub fn pin_same(a: str, b: str) -> bool uses Alloc
   example pin_same("rice", "rice")
   example not pin_same("weather", "lisbon weather")
   example not pin_same("london weather", "lisbon weather")
+  example pin_same("risotto timer", "risotto")
+  example not pin_same("risotto timer", "timer")
+  example not pin_same("timer", "clock")
   example not pin_same("", "")
 {
     let x = pin_words(a);
@@ -47,7 +50,7 @@ pub fn pin_same(a: str, b: str) -> bool uses Alloc
 fn pin_words(s: str) -> str uses Alloc {
     var out = " ";
     for w in pin_word(s).replace(",", " ").split(" ") {
-        if w == "" or w == "in" or w == "the" or w == "at" or w == "for" or w == "of" or w == "on" or w == "a" or w == "my" or w == "today" or w == "now" { continue; }
+        if w == "" or w == "in" or w == "the" or w == "at" or w == "for" or w == "of" or w == "on" or w == "a" or w == "my" or w == "today" or w == "now" or w == "timer" or w == "clock" { continue; }
         out = f"{out}{w} ";
     }
     return out;

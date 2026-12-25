@@ -36,10 +36,10 @@
    "proves": "SPEC 10.2: reminders"},
   {"say": "Remind me at 11pm tonight to lock the back door", "store": ["SELECT count(*) FROM docs WHERE lower(body) LIKE '%back door%'"],
    "proves": "SPEC 10.2: a reminder that lands in quiet hours"},
-  {"keeper": "2026-12-21T23:00", "not_told": ["back door"],
-   "proves": "SPEC 10.2: quiet hours: the keeper tells nothing late at night"},
-  {"keeper": "2026-12-22T07:00", "told": ["back door"],
-   "proves": "SPEC 10.2: what came in quiet hours is told after"},
+  {"keeper": "2026-12-21T23:00", "told": ["back door"],
+   "proves": "SPEC 10.2, ADR 0039: what is no use by morning is told at night, on time"},
+  {"keeper": "2026-12-22T07:00", "not_told": ["back door"],
+   "proves": "SPEC 10.2: what was told on time is not told again"},
   {"keeper": "2026-12-22T10:00", "told": ["dentist"],
    "proves": "SPEC 10.2: the keeper keeps time while kin is closed and speaks through notifications"},
 
@@ -61,7 +61,7 @@
    "proves": "SPEC 10.5: without a yes, nothing goes"},
 
   {"at": "2026-12-24T19:30", "say": "Actually Mum's name is Ruth, not Rose",
-   "store": ["SELECT count(*) FROM docs WHERE kind IN ('about', 'person') AND lower(body) LIKE '%ruth%'", "SELECT count(*) = 0 FROM docs WHERE kind IN ('about', 'person') AND lower(body) LIKE '%rose%'"],
+   "store": ["SELECT count(*) FROM docs WHERE kind IN ('about', 'person') AND lower(body) LIKE '%ruth%'", "SELECT count(*) = 0 FROM docs WHERE kind IN ('about', 'person') AND lower(json_remove(body, '$.source')) LIKE '%rose%'"],
    "proves": "SPEC 10.1: facts corrected on request"},
   {"say": "Forget that I can't stand coriander", "store": ["SELECT count(*) = 0 FROM docs WHERE kind = 'about' AND lower(body) LIKE '%coriander%'"],
    "proves": "SPEC 10.1: facts forgotten on request"},

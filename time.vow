@@ -392,6 +392,22 @@ pub fn when_waiting(body: str, now: str) -> bool uses Alloc
     return at.len == 16 and minutes_between(at, now) >= 2 and json_str(body, "told", "") != at;
 }
 
+// a reminder due in quiet hours that does not say whether it can wait: when it would come, so what kin tells them of it
+// is so; "" for any other
+pub fn hush_unsaid(body: str, from: str, to: str) -> str uses Alloc
+  example hush_unsaid("{\"title\": \"Holiday\", \"at\": \"2026-12-21T23:00\", \"remind\": 0}", "22:00", "07:00").starts_with("23:00 is in their quiet hours")
+  example hush_unsaid("{\"title\": \"Train\", \"at\": \"2026-12-21T07:15\", \"remind\": 30}", "22:00", "07:00").starts_with("06:45 is in their quiet hours")
+  example hush_unsaid("{\"title\": \"Holiday\", \"at\": \"2026-12-21T23:00\", \"remind\": 0, \"urgent\": false}", "22:00", "07:00") == ""
+  example hush_unsaid("{\"title\": \"Holiday\", \"at\": \"2026-12-21T23:00\", \"remind\": 0, \"done\": true}", "22:00", "07:00") == ""
+  example hush_unsaid("{\"title\": \"Party\", \"at\": \"2026-12-21T23:00\"}", "22:00", "07:00") == ""
+  example hush_unsaid("{\"title\": \"Dentist\", \"at\": \"2026-12-21T09:30\", \"remind\": 30}", "22:00", "07:00") == ""
+{
+    if not json_has(body, "remind") or json_has(body, "urgent") or json_bool(body, "done", false) { return ""; }
+    let due = minus_minutes(json_str(body, "at", ""), json_i64(body, "remind", 0));
+    if due.len < 16 or not quiet_at(due[11..16], from, to) { return ""; }
+    return f"{due[11..16]} is in their quiet hours: put it again with urgent true if it is no use by morning or they must not miss it, and it comes at {due[11..16]}; or with urgent false if it can wait, and say to them that it comes at {to}, when their quiet hours end, not at {due[11..16]}";
+}
+
 // the quiet hours a person keeps ({"from": "22:00", "to": "07:00"}), or 22:00 to 07:00 when they have said none
 pub fn quiet_hours(body: str) -> List[str] uses Alloc
   example quiet_hours("") == list_of(["22:00", "07:00"])

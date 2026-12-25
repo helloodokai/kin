@@ -3861,6 +3861,7 @@ fn came_of(talk: List[str]) -> str uses Alloc
   example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"kind\\\": \\\"note\\\", \\\"body\\\": \\\"{}\\\"}\"}", "{\"role\": \"user\", \"text\": \"stored #4 note\"}"])) == "keeps: note {}\nstored #4 note"
   example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"kind\\\": \\\"note\\\", \\\"body\\\": \\\"{}\\\"}\"}", "{\"role\": \"user\", \"text\": \"refused (no such thing)\"}"])) == "refused (no such thing)"
   example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{}\"}"])) == ""
+  example came_of(list_of(["{\"role\": \"user\", \"text\": \"They asked you to forget something you keep: put its id in forget\"}", "{\"role\": \"user\", \"text\": \"removed #24 (Dislikes coriander)\"}"])) == "removed #24 (Dislikes coriander)"
   example came_of(list_of(["{\"role\": \"user\", \"text\": \"refused (what you say is not what was done. What was done for this: nothing)\"}"])) == ""
   example came_of(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"say\\\", \\\"text\\\": \\\"About 355\\\"}\"}", "{\"role\": \"user\", \"text\": \"refused (you worked that out in your head)\"}"])) == ""
 {
@@ -3870,7 +3871,9 @@ fn came_of(talk: List[str]) -> str uses Alloc
         let refused = i + 1 < talk.len and json_str(talk[i + 1], "text", "").starts_with("refused");
         // a reply taken back is not something kin did: quoted here, each one would hold the last
         let words = i > 0 and text.starts_with("refused") and json_str(json_str(talk[i - 1], "text", ""), "action", "") == "say";
-        let line = if words or text.starts_with("refused (what you say is not what was done") { "" } else if json_str(talk[i], "role", "") == "user" { clip(text, 400) } else if refused { "" } else { does_with(text) };
+        // how to go about what they asked, told to the model as the turn began, is nothing done
+        let told = i == 0 and has_any(text, "They ask,They want an earlier,You are back in");
+        let line = if words or told or text.starts_with("refused (what you say is not what was done") { "" } else if json_str(talk[i], "role", "") == "user" { clip(text, 400) } else if refused { "" } else { does_with(text) };
         if line != "" { out.push(line); }
     }
     return join(out, "\n");
@@ -5801,6 +5804,23 @@ fn thing_label(doc: str) -> str uses Alloc
     return clip(if name == "" { f"a {k}" } else { f"the {k} {name}" }, 80);
 }
 
+// their words a forgotten or corrected fact came from go with it: other facts told in the same breath no longer quote them
+fn unquote(d: i64, source: str) uses Db {
+    if source != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.source', '') WHERE kind = 'about' AND json_extract(body, '$.source') = ?", list_of([source])); }
+}
+
+example "a thing forgotten is not quoted behind another" {
+    let d = store_open(":memory:");
+    let said = "My mum's vegetarian and I can't stand coriander";
+    let mum = put_doc(d, "about", fact_body("Mother is vegetarian", "told", "2026-12-21", said));
+    let bath = put_doc(d, "about", fact_body("Lives in Bath", "told", "2026-12-21", "I live in Bath"));
+    unquote(d, said);
+    unquote(d, "");
+    check fact_how(json_str(get_doc(d, mum), "body", "")) == "You told me on 2026-12-21";
+    check fact_how(json_str(get_doc(d, bath), "body", "")).contains("I live in Bath");
+    db_close(d);
+}
+
 fn forget_ids(d: i64, mut t: Thread, a: str) uses Db, Model {
     for i in 0..json_len(a, "forget") {
         let id = json_i64(a, f"forget.{i}", 0);
@@ -5822,6 +5842,7 @@ fn forget_ids(d: i64, mut t: Thread, a: str) uses Db, Model {
         }
         if k != "" and (k == "recipe" or k == "learned" or not internal_kind(k)) and drop_doc(d, id) {
             let b = json_str(doc, "body", "");
+            if k == "about" { unquote(d, json_str(b, "source", "")); }
             record(d, if k == "about" { f"Forgot that {json_str(b, "fact", b)}" } else { record_words("Removed", k, b) }, id);
             noted(t, f"removed #{id} ({thing_label(doc)}); it can be brought back with undo [{id}]"); t.did = true;
         }
@@ -8522,6 +8543,9 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str, today: str) -> str 
             if days != "" { return f"they said it comes on the {days}: every is \"{days}\", and kin finds the date"; }
             let gone = year_gone(json_str(a, "body", ""), today, said);
             if gone != "" { return gone; }
+            let q = quiet_hours(json_str(latest_doc(d, "quiet"), "body", ""));
+            let hush = hush_unsaid(json_str(a, "body", ""), q[0], q[1]);
+            if hush != "" { return hush; }
         }
     }
     if k == "put" and json_i64(a, "doc", 0) > 0 {
@@ -9762,7 +9786,7 @@ fn learn_about(d: i64, given: str, settling: i64, said: str, on: str) uses Db, M
         let kept = get_doc(d, old);
         let goes = old > 0 and json_str(kept, "kind", "") == "about" and (from != "guessed" or json_str(json_str(kept, "body", "{}"), "from", "told") == "guessed");
         if old > 0 and not goes and from == "guessed" { continue; }
-        if goes { drop_doc(d, old); }
+        if goes { drop_doc(d, old); unquote(d, json_str(json_str(kept, "body", "{}"), "source", "")); }
         learn_fact(d, Fact { fact: fact, until: "", }, from, on, said, goes);
     }
 }
@@ -9940,7 +9964,9 @@ fn keep_what_holds(d: i64, lines: List[Still], stale: List[i64]) uses Db, Model 
         let b = json_str(doc, "body", "{}");
         if among(json_str(doc, "kind", ""), "person,place,event") {
             if l.still.len == 1 and l.still[0] == note_line(doc) { continue; }
-            replace_doc(d, l.id, set_field(b, "about", json_quote(join(l.still, ", "))));
+            // the line was shown with whose it is, which is no part of the note
+            let whose = note_line(set_field("{}", "body", json_quote(set_field(b, "about", "\"\""))));
+            replace_doc(d, l.id, set_field(b, "about", json_quote(join(l.still, ", ").replace(whose, ""))));
             record(d, record_words("Changed", json_str(doc, "kind", ""), b), l.id);
             continue;
         }

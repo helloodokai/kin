@@ -469,6 +469,37 @@ pub fn minute_of(clock: str) -> str uses Alloc
     return f"{clock[0..10]}T{clock[11..16]}";
 }
 
+// when a timer of so long ends, to the second: a model knows only the minute it is, so its "25 minutes from now" is up to a
+// minute short. As given when it is not that long from now, or they never said how long
+pub fn timer_end(until: str, said: str, clock: str) -> str uses Alloc
+  example timer_end("2026-12-18T09:30:00", "Start a 25 minute focus timer", "2026-12-18 09:05:31") == "2026-12-18T09:30:31"
+  example timer_end("2026-12-18T09:06", "a 1 minute timer for the tea", "2026-12-18 09:05:58") == "2026-12-18T09:06:58"
+  example timer_end("2026-12-18T09:06", "a 1 minute timer for the tea", "2026-12-18 09:06:01") == "2026-12-18T09:07:01"
+  example timer_end("2026-12-18T11:05:00", "set a timer for 2 hours", "2026-12-18 09:05:31") == "2026-12-18T11:05:31"
+  example timer_end("2026-12-18T09:15:00", "10min timer", "2026-12-18 09:05:31") == "2026-12-18T09:15:31"
+  example timer_end("2027-01-01T00:00:00", "count down to New Year", "2026-12-18 09:05:31") == "2027-01-01T00:00:00"
+  example timer_end("2026-12-18T17:00", "tell me when it is 5, I have 30 minutes of work", "2026-12-18 09:05:31") == "2026-12-18T17:00"
+{
+    if until.len < 16 or clock.len < 19 { return until; }
+    let w = plain_words(said);
+    for i in 0..w.len {
+        // "25 minutes", or "10min" in one
+        var digits = 0;
+        while digits < w[i].len and w[i][digits] >= 48u8 and w[i][digits] <= 57u8 { digits += 1; }
+        if digits == 0 or digits > 3 { continue; }
+        let unit = if digits < w[i].len { w[i][digits..w[i].len] } else if i + 1 < w.len { w[i + 1] } else { "" };
+        let each = if unit.starts_with("min") { 1 } else if unit.starts_with("hour") or unit == "hr" or unit == "hrs" { 60 } else { 0 };
+        if each == 0 { continue; }
+        let long = parse_i64(w[i][0..digits], 0) * each;
+        let now = minute_of(clock);
+        // the minute may have turned while it was thinking
+        for turned in 0..2 {
+            if until[0..16] == minus_minutes(now, turned - long) { return f"{minus_minutes(now, 0 - long)}:{clock[17..19]}"; }
+        }
+    }
+    return until;
+}
+
 // the day in a time as the page gives it ("Thursday 2026-12-17T09:00 (their time)"), or the clock's day ("2026-12-17
 // 09:05:31") when it has none
 pub fn day_of(said: str, clock: str) -> str uses Alloc
@@ -643,7 +674,60 @@ pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
         let name = months[m - 1];
         return f"{n} {name[0..1].to_upper()}{name[1..name.len]} {year} is a {days[right]}, not a {days[said]}";
     }
+    return wrong_nth(w, day);
+}
+
+// "Saturday the 3rd", with no month: last month's, this month's or the next's, whichever fits; else the next 3rd's own day
+fn wrong_nth(w: List[str], day: str) -> str uses Alloc
+  example wrong_nth(plain_words("Mum's birthday on Saturday the 3rd"), "2026-12-28") == "the 3rd, 2027-01-03, is a Sunday, not a Saturday"
+  example wrong_nth(plain_words("Dentist moved to Thursday the 31st at 3"), "2026-12-28") == ""
+  example wrong_nth(plain_words("Gym on Friday, for the 3rd time"), "2026-12-28") == ""
+  example wrong_nth(plain_words("It was Thursday the 3rd"), "2026-12-28") == ""
+{
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    for i in 1..w.len {
+        let n = day_number(w[i]);
+        if n == 0 or f"{n}" == w[i] { continue; }
+        let said = weekday_of(if w[i - 1] == "the" and i > 1 { w[i - 2] } else { w[i - 1] });
+        if said < 0 { continue; }
+        var fits = false;
+        var next = "";
+        for k in 0..3 {
+            let on = month_day(add_months(day, k - 1), n);
+            if day_of_week(on) == said { fits = true; }
+            if next == "" and on >= day { next = on; }
+        }
+        if not fits and next != "" { return f"the {w[i]}, {next}, is a {days[day_of_week(next)]}, not a {days[said]}"; }
+    }
     return "";
+}
+
+// an event in the coming week put on another weekday than any they named ("mum's birthday sat" kept for the Sunday); ""
+// when it fits, when they named none, or when they gave the day some other way as well (tomorrow, a date, the day after)
+pub fn off_their_day(body: str, said: str, day: str) -> str uses Alloc
+  example off_their_day("{\"title\": \"Mum's birthday\", \"at\": \"2027-01-03\"}", "dentist on wed at 3, mums birthday sat", "2026-12-28") == "2027-01-03 is a Sunday, and the days they named are Wednesday 2026-12-30, Saturday 2027-01-02"
+  example off_their_day("{\"title\": \"Mum's birthday\", \"at\": \"2027-01-02\"}", "dentist on wed at 3, mums birthday sat", "2026-12-28") == ""
+  example off_their_day("{\"title\": \"Ring Jo\", \"at\": \"2026-12-29T10:00\"}", "remind me tomorrow to ring Jo about Saturday", "2026-12-28") == ""
+  example off_their_day("{\"title\": \"Lunch\", \"at\": \"2027-01-01\"}", "lunch on 1 January, not Saturday", "2026-12-28") == ""
+  example off_their_day("{\"title\": \"Lunch\", \"at\": \"2027-01-01\"}", "lunch with Sam", "2026-12-28") == ""
+{
+    let at = json_str(body, "at", "");
+    if at.len < 10 or day.len < 10 or json_str(body, "every", "") != "" { return ""; }
+    let ahead = days_since_1970(at[0..10]) - days_since_1970(day);
+    if ahead < 0 or ahead > 7 or dates_named(said, day) != "" { return ""; }
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    var named = list(str);
+    for w in plain_words(said) {
+        if " today tonight tomorrow tomorrows before after later in ".contains(f" {w} ") or day_number(w) > 0 and f"{day_number(w)}" != w { return ""; }
+        let short = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+        for k in 0..7 {
+            if w != short[k] and weekday_of(w) != k { continue; }
+            if day_of_week(at[0..10]) == k { return ""; }
+            let off = (k - day_of_week(day) + 7) % 7;
+            named.push(f"{days[k]} {days_after(day, if off == 0 { 7 } else { off })}");
+        }
+    }
+    return if named.len == 0 { "" } else { f"{at[0..10]} is a {days[day_of_week(at[0..10])]}, and the days they named are {join(named, ", ")}" };
 }
 
 // the same day a year on: 29 February is the 28th in a year without one

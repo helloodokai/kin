@@ -123,9 +123,11 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
             else if e.kind == "model" { tell(job_piece(d, stream_job(d, e.id), e.text)); }
             else if e.kind == "model_end" or e.kind == "http" {
                 let j = if e.kind == "http" { request_job(d, e.id) } else { stream_job(d, e.id) };
-                tell(job_end(d, j, e.ok, e.code, e.text));
+                // a stream's end says why when it failed, and nothing else tells it from one that came with no words
+                let came = e.ok and (e.kind == "http" or e.text == "");
+                tell(job_end(d, j, came, e.code, e.text));
                 let what = json_str(job_body(d, j), "for", "");
-                if e.ok and json_bool(job_body(d, j), "plain", false) { think_no_more(d); }
+                if came and json_bool(job_body(d, j), "plain", false) and json_str(job_body(d, j), "text", "") != "" { think_no_more(d); }
                 if what == "settle" { take_settling(d, j); }
                 if what == "stir" { let let_go = take_job(d, j); }
                 if what == "glance" { let came = take_job(d, j); came_of_look(d, end_glance(d, json_str(came, "about", ""), json_str(came, "text", ""))); }
@@ -7740,9 +7742,9 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
             if not up_ready(up_look(d)) or model_setting("model") != was { return working("Waking my model", "wait"); }
         }
         if not has_mind() { t.active = false; return f"[{mind_ask(d, "")}]"; }
-        // one that was only busy is asked once more; a key it won't take, or no credit, is said at once
+        // one that was only busy, or gave nothing, is asked twice more; a key it won't take, or no credit, is said at once
         let why = why_unanswered(d);
-        if t.misses == 0 and not why.refused and why.word != "No credit" { t.misses = 1; return working("Asking my model again", "wait"); }
+        if t.misses < MAX_MISSES - 1 and not why.refused and why.word != "No credit" { t.misses += 1; return working("Asking my model again", "wait"); }
         t.active = false;
         return f"[{say_block(unanswered_for(why, unanswered_now()))}]";
     }

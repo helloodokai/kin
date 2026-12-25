@@ -168,6 +168,8 @@ async function go(input, pictures = [], before = []) {
           if (id) { away(id, last); blocks = []; break; }
         }
       }
+      // a busy model, or an app other work has in hand, is given a moment before it is tried again
+      if (last.doing === "wait") { await wait(TURN_AT_APP); if (over()) break; }
       blocks = JSON.parse(await vow.turn(JSON.stringify(last.type === "signin" ? { signin: true } : { next: true })));
       signing = false; document.body.classList.remove("signing");
       keepGist();

@@ -34,10 +34,10 @@
     "document.getElementById('nine').getAttribute('aria-expanded') === 'true'",
     "Math.abs(document.getElementById('nine').getBoundingClientRect().left + 16 - innerWidth / 2) < 1",
     "document.getElementById('nine').getBoundingClientRect().top >= 32",
-    "document.querySelectorAll('#shelf .pic img').length === 1",
+    "document.querySelectorAll('#shelf .pic img').length === 3",
     "new Set([...document.querySelectorAll('#shelf .one')].map(o => o.getBoundingClientRect().top)).size === 1"
    ],
-   "see": "three apps side by side under the nine motes, the first with its picture, no box"
+   "see": "three apps side by side under the nine motes, each a picture of itself, no box"
   },
   {
    "js": "[...document.querySelectorAll('#shelf .one')].find(r => r.textContent.includes('Dot ocean')).querySelector('.x').click();",

@@ -22,7 +22,7 @@
   {"say": "Thanks", "see": "the smile lets go; a brief answer or none"},
   {"at": "2026-12-19T12:40", "say": "When's Mum coming again?", "screen": ["1"],
    "see": "1pm, from what was said this morning"},
-  {"say": "What's on the shopping list?", "screen": ["Mum"], "store": ["SELECT count(*) FROM docs WHERE kind = 'list' AND lower(body) LIKE '%oat milk%'"], "store_note": "a long list runs past the bottom of the screen"},
+  {"say": "What's on the shopping list?", "page": ["document.querySelector('#stage').innerText.toLowerCase().includes('oat milk')"], "store": ["SELECT count(*) FROM docs WHERE kind = 'list' AND lower(body) LIKE '%oat milk%'"]},
   {"reload": true, "wait": 3, "store": ["SELECT count(*) FROM docs WHERE kind = 'pin'"],
    "see": "kin opened afresh: the pins are back down the right"},
   {"at": "2026-12-19T15:00", "say": "Remind me to call Dad tomorrow at 10am",

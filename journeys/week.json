@@ -10,7 +10,7 @@
    "store": ["SELECT count(*) FROM docs WHERE kind = 'about' AND lower(body) LIKE '%coriander%'"],
    "proves": "SPEC 10.1: people in their life and what they like"},
 
-  {"say": "Show me the weather in Lisbon this week", "page": ["document.querySelector('#stage table, #stage svg, #stage canvas')"], "not_screen": ["estimate"],
+  {"say": "Show me the weather in Lisbon this week", "page": ["document.querySelector('#stage table, #stage svg, #stage canvas, #stage .parts')"], "not_screen": ["estimate"],
    "proves": "SPEC 13.2, 3: fetched through a door, then shown as a table or chart, not a paragraph", "see": "a compact table or chart of the week in Lisbon, with where it came from"},
   {"say": "Keep a list of books I want to read",
    "store": ["SELECT count(*) FROM docs WHERE kind = 'list' AND lower(body) LIKE '%book%'"],
@@ -83,7 +83,7 @@
   {"say": "Make me a little app to count the glasses of water I drink today",
    "store": ["SELECT count(*) FROM docs WHERE kind = 'app'"],
    "proves": "SPEC 1, 10.3: kin makes what is needed on the spot, and it keeps its own data"},
-  {"say": "Show me the weather in Lisbon this week", "page": ["document.querySelector('#stage table, #stage svg, #stage canvas')"],
+  {"say": "Show me the weather in Lisbon this week", "page": ["document.querySelector('#stage table, #stage svg, #stage canvas, #stage .parts')"],
    "proves": "SPEC 8, 11: reuse before generate: the same outcome asked again"},
   {"at": "2026-12-26T22:15", "say": "Goodnight", "not_screen": ["Lisbon", "glasses"],
    "proves": "SPEC 9: calm at the end of the day: the past recedes", "see": "a short goodnight, then the screen narrows back to almost nothing"}

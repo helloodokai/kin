@@ -17,6 +17,10 @@ promise, and a true answer about a meeting was refused as a claim, so kin kept t
   done, and the model takes another step.
 - A promise is taken back twice at most. A claim that is not so never stands.
 - Exact checks stay in code: an action written as words, ids and kin's own workings.
+- **Describing a thing is not making it.** A model now and then writes the brief of a make as its words, and they would
+  stand: they claim nothing. So when a long reply comes and nothing was done, the decision model is also asked whether it
+  only describes what they asked to have made (`only_words()`, `ONLY_WORDS_BAR`). If so kin is told nothing was made, and
+  makes it; twice at most, as with a promise.
 - **A thing kept is not the whole answer while a part is left.** A put may say what to tell them once it is kept,
   which ends the ask. Before it does, the model is asked whether a part of what they asked is still not done
   (`left_undone()`, `LEFT_BAR`); if so the thing stays kept and kin goes on to the next part. Its evidence is short on

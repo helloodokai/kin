@@ -1,0 +1,21 @@
+{
+ "name": "makes-what-it-only-described",
+ "turns": [
+  {
+   "text": "Build me a town at night I can fly over, full screen",
+   "now": "2026-12-22T21:00"
+  }
+ ],
+ "screen": [
+  "interactive page"
+ ],
+ "not_screen": [
+  "says: flying over a town"
+ ],
+ "store": [
+  {
+   "sql": "SELECT json_extract(body, '$.title') FROM docs WHERE kind = 'app'",
+   "is": "Night flight"
+  }
+ ]
+}

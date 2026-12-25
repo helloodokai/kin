@@ -3576,14 +3576,34 @@ fn sure_told(t: Classified[Told], idle: bool) -> Told {
     }
 }
 
-// a reply looked at both ways at once: how likely a part of what they asked is left, and whether its words are true
-struct Judged { left: f64, told: Told }
+// what they asked to have made, put in words instead: a model now and then writes the brief of a make where the make
+// should be, and those words, true in themselves, would be all they got
+const ONLY_WORDS_BAR: f64 = 0.7;
+const BRIEF_LEAST: i64 = 160;     // shorter than this is no brief: it is kin talking
+fn only_words_question() -> str { return "Do kin's words only describe a thing they asked it to make, as it would be, in place of making it? Yes when they asked for something to use, play with or look at (an app, a game, a tool, a page, a scene) and the words are its description or plan. No when what they said is a question (how, what, which: they want an answer), when they asked for words (a story, a plan, a pitch, an explanation, ideas), or when kin asks them something or says it cannot."; }
+fn only_words_asked(asked: str, words: str) -> str uses Alloc { return f"They asked kin, a helper on their Mac: {clip(asked, 1000)}\n\nkin gave them these words and nothing else:\n{clip(words, 1500)}"; }
+
+fn only_words(asked: str, words: str) -> f64 uses Model, Alloc
+  example only_words("Build me a town at night I can fly over, full screen", "Flying over a town at night.\n\nA full-screen night flight over an endless town. You glide above the rooftops, steering with the mouse, banking as you turn. Thousands of lit windows stretch to the horizon.") > 0.7
+  example only_words("I want a little game to learn the capitals", "A quiz of capitals. A country shows in the middle with four cities under it; press one and it says whether you were right, keeps your score and brings back the ones you missed.") > 0.7
+  example only_words("Write me a description of a town at night for my story", "The town lay under a haze of orange light, thousands of windows stretching to the horizon, and above the rooftops a few stars held on.") < 0.7
+  example only_words("What would a good app for learning capitals look like?", "One that shows a country with four cities under it, says whether you were right, and brings back the ones you missed a day later.") < 0.7
+  example only_words("Make me a page that reads my mind", "I can't make that one: nothing on this Mac can tell what you are thinking. I could make a guessing game that asks you questions and narrows it down, if you like.") < 0.7
+{
+    return decide(only_words_question(), only_words_asked(asked, words));
+}
+
+// a reply looked at three ways at once: how likely a part of what they asked is left, whether its words are true, and how
+// likely they only describe what was to be made
+struct Judged { left: f64, told: Told, only_words: f64 }
 
 fn judged(asked: str, did: str, words: str, evidence: str, idle: bool, whole: bool) -> Judged uses Model, Alloc {
     let left = if whole { decide_start(left_question(), left_asked(asked, did, words)) } else { 0 };
     let true_ = classify_start(Told, evidence);
+    let described = if idle and words.trim().len >= BRIEF_LEAST { decide_start(only_words_question(), only_words_asked(asked, words)) } else { 0 };
     let p = if left > 0 { decide_take(left) } else { 0.0 };
-    return Judged { left: p, told: sure_told(classify_p_take(Told, true_, Told.Fine), idle), };
+    let only = if described > 0 { decide_take(described) } else { 0.0 };
+    return Judged { left: p, told: sure_told(classify_p_take(Told, true_, Told.Fine), idle), only_words: only, };
 }
 
 // a kept thing's words for the evidence: a long one is cut, and says it was written whole. Never how long it is: "207
@@ -7117,10 +7137,11 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let did = with_proof(t.app, checked, came_of(before_this(t.talk)));
     let asked = asked_after(t.outcome, said_last(t));
     let with = if cued { does_with(a) } else { join(list_of([does_with(set_field(a, "cue", "[]")), not_held()]), "\n").trim() };
-    let looked = if wrong != "" or t.unasked or words == "" or a_drawing { Judged { left: 0.0, told: Told.Fine, } }
+    let looked = if wrong != "" or t.unasked or words == "" or a_drawing { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, } }
         else { judged(asked, did, words, told_evidence(asked, kept_now(d, t), did, with, words), does_with(a) == "", t.did and t.misses < 2) };
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
         else if looked.left >= LEFT_BAR { f"a part of what they asked is not done yet. What was done: {clip(did, 600)}. Do the rest now, and speak once all of it is done; if a part cannot be done, say so plainly" }
+        else if looked.only_words >= ONLY_WORDS_BAR and t.misses < 2 { "they asked you to make it, and you only described it: nothing was made. Make it now (action make, its title, and what you described as its brief)" }
         else { untrue(looked.told, did, t.did or new_look(a), t.misses) };
     if problem != "" {
         noted(t, f"refused ({problem})");
@@ -7206,8 +7227,12 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let pointed = if k == "say" and not t.unasked { pointed_app(d, t, json_str(a, "text", "")) } else { 0 };
     if pointed > 0 { return show_app(d, t, pointed, json_str(a, "text", "")); }
     if is_block(a) {
-        if json_str(a, "scene", "").trim() != "" and paints_by(d) == "" { needed(t, "pictures"); }
-        let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(part_drawn(a, paints_by(d) != "")), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), json_str(a, "scene", "")), a), a), a), a);
+        // with nothing to make a scene, the thing itself is drawn: only when that leaves something out is there a word of it
+        let scene = json_str(a, "scene", "").trim();
+        let unmade = scene != "" and paints_by(d) == "";
+        let part = unmade and thing_leaves_out(json_str(a, "thing", ""), scene);
+        if part { needed(t, "pictures"); }
+        let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(if part { part_drawn(a) } else { a }), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), if unmade { "" } else { scene }), a), a), a), a);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -8293,9 +8318,40 @@ pub fn picture_app(app: i64, picture: str) -> bool uses Db {
 }
 const STILL_MAX: i64 = 400000;
 
+// the maker shown a picture: on a model that sees, as one that does not would have nothing to say of it and the page
+// would pass for looked over. 0 when none of theirs can
+fn show_maker(d: i64, chat: str) -> i64 uses Net, Db, Model, Alloc {
+    let was = model_setting("model");
+    let eyes = seeing_model(d, was);
+    if eyes == "" { return 0; }
+    model_set("model", eyes);
+    let job = ask_maker(d, chat);
+    model_set("model", was);
+    return job;
+}
+
+// an app that showed nothing however it was put right, so it never opened: the words that say so, kept in the
+// conversation, so kin knows they never had it
+pub fn came_blank(app: i64) -> str uses Db {
+    let d = open();
+    let words = blank_words(json_str(json_str(get_doc(d, app), "body", "{}"), "title", ""));
+    var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    t.turns = turns_heard(t.turns, turn_entry(t.at, "(the page kin made was tried before they got it)", words));
+    put_state(d, thread_json(t));
+    db_close(d);
+    return words;
+}
+
+fn blank_words(title: str) -> str uses Alloc
+  example blank_words("Night sea") == "Night sea came out blank and I couldn't put it right, so I haven't opened it. Ask me again and I'll make it another way."
+  example blank_words(" ").starts_with("What I made came out blank")
+{
+    return f"{if title.trim() == "" { "What I made" } else { title.trim() }} came out blank and I couldn't put it right, so I haven't opened it. Ask me again and I'll make it another way.";
+}
+
 // a page that was run goes back to the maker with what it reported, or else with a picture of it (a JPEG, base64);
 // the job its answer comes in, 0 when it was not made this way
-pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses Db, Model, Fs(read, "making"), Fs(write, "making") {
+pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
     let d = open();
     let body = json_str(get_doc(d, app), "body", "{}");
     let want = json_str(body, "want", "");
@@ -8306,7 +8362,7 @@ pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses D
         else {
             let at = f"making/{app}.jpg";
             write_file(at, base64_decode(picture));
-            job = ask_maker(d, chat_add_image(c, at, look_words()));
+            job = show_maker(d, chat_add_image(c, at, look_words()));
             write_file(at, "");
         }
     }
@@ -8315,14 +8371,14 @@ pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses D
 }
 
 // a scene as it was and as it was changed, one above the other, for the maker to say which they get
-pub fn choose_better(app: i64, picture: str) -> i64 uses Db, Model, Fs(read, "making"), Fs(write, "making") {
+pub fn choose_better(app: i64, picture: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
     let d = open();
     let want = json_str(json_str(get_doc(d, app), "body", "{}"), "want", "");
     var job = 0;
     if want != "" and picture != "" {
         let at = f"making/{app}-two.jpg";
         write_file(at, base64_decode(picture));
-        job = ask_maker(d, chat_add_image(chat_new("You judge pictures plainly, as someone who has never seen how they were made."), at, choice_words(want)));
+        job = show_maker(d, chat_add_image(chat_new("You judge pictures plainly, as someone who has never seen how they were made."), at, choice_words(want)));
         write_file(at, "");
     }
     db_close(d);
@@ -9631,12 +9687,29 @@ fn with_rhythm(block: str, a: str) -> str uses Alloc
 }
 
 // a scene with nothing to make it is only the thing it is of, and kin says so itself: a model says it drew the lot
-fn part_drawn(a: str, makes: bool) -> str uses Alloc
-  example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}", false), "text", "") == "Only the fox, I'm afraid."
-  example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}", true), "text", "") == "Reading the news."
+fn part_drawn(a: str) -> str uses Alloc
+  example json_str(part_drawn("{\"thing\": \"fox\", \"scene\": \"a fox reading\", \"text\": \"Reading the news.\"}"), "text", "") == "Only the fox, I'm afraid."
 {
-    if makes or json_str(a, "scene", "").trim() == "" { return a; }
     return set_field(a, "text", json_quote(f"Only the {json_str(a, "thing", "").trim()}, I'm afraid."));
+}
+
+// whether a picture of the thing alone would leave out part of the scene they asked for: a model writes a scene for one
+// thing only being itself too. When it cannot be asked, they are told
+pub fn thing_leaves_out(thing: str, scene: str) -> bool uses Model {
+    let p = leaves_out(clip(thing, 60), clip(scene, 400));
+    return p < 0.0 or p >= LEAVES_OUT_BAR;
+}
+const LEAVES_OUT_BAR: f64 = 0.5;
+fn leaves_out(thing: str, scene: str) -> f64 uses Model, Alloc
+  example leaves_out("fox", "a fox reading a newspaper") > 0.5
+  example leaves_out("teapot", "a teapot with wings") > 0.5
+  example leaves_out("swan", "two swans dancing") > 0.5
+  example leaves_out("dog", "a dog on a skateboard") > 0.5
+  example leaves_out("eagle", "an eagle flying") < 0.5
+  example leaves_out("horse", "a horse galloping at full speed") < 0.5
+  example leaves_out("sailing boat", "a sailing boat out at sea") < 0.5
+{
+    return decide("They asked to see the scene, and get a picture of the thing alone. Is something they asked for missing from it? Yes when the scene has another thing in it that matters, more than one of them, a part the thing does not have, or the thing doing what its kind never does. No when it is one thing only being itself: moving, resting or standing as its kind does, or where its kind is always found.", f"The thing: {thing}\nThe scene: {scene}");
 }
 
 // and what is going on in it, when they asked to see something no photo shows

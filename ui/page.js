@@ -106,37 +106,75 @@ const Page = (() => {
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     // the mouse taken across it, as a person would
-    const stir = async () => {
+    const stir = async (found = () => false) => {
       for (let i = 0; i <= 45; i++) {
         const X = innerWidth * (.3 + .4 * i / 45), Y = innerHeight * (.55 - .2 * Math.sin(i / 7)), to = document.elementFromPoint(X, Y) || document.body;
         const o = { clientX: X, clientY: Y, bubbles: true, pointerId: 1, isPrimary: true, pointerType: "mouse" };
         to.dispatchEvent(new PointerEvent("pointermove", o)); to.dispatchEvent(new MouseEvent("mousemove", o));
         await wait(16);
+        if (i % 6 === 5 && found()) return true;
       }
+      return false;
     };
-    // its shade round the edges, where kin's own words sit, and whether there is anything to see
+    // whether the drawings show anything: one that is a single dark, or the room's own colour, has nothing in it, and
+    // neither has a world of one colour. A bright one is a lamp, and meant; the grain laid over a picture is no picture
+    const drawnOn = () => {
+      const c = still(Math.round(innerWidth * Math.min(devicePixelRatio, 2))), x = c.getContext("2d"), d = x.getImageData(0, 0, c.width, c.height).data;
+      const lo = [255, 255, 255], hi = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) { const v = d[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+      if (hi.some((v, k) => v - lo[k] >= 10)) return true;
+      if (document.querySelector("canvas[data-fills=world]")) return false;
+      x.fillStyle = "var(--bg)"; x.fillRect(0, 0, 1, 1);
+      const room = x.getImageData(0, 0, 1, 1).data;
+      return Math.max(...hi) >= 24 && hi.some((v, k) => Math.abs(v - room[k]) >= 10);
+    };
+    // and whether anything else on the page can be seen: a picture, or with no picture of kin's filling the window, words,
+    // something to press or anything with a colour of its own
+    const showsElse = () => {
+      const filled = document.querySelector("canvas[data-fills]"), all = [...document.body.querySelectorAll("*")].filter((e) => !/^(CANVAS|SCRIPT|STYLE)$/.test(e.tagName) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      const size = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+      if (all.some((e) => /^(IMG|VIDEO|SVG)$/i.test(e.tagName) && size(e) > (filled ? 10000 : 0))) return true;
+      if (filled) return false;
+      const paints = (g, whole) => g.backgroundImage !== "none" || (!whole && !/^(transparent|rgba\(.*, 0\))$/.test(g.backgroundColor)) || g.boxShadow !== "none" || (parseFloat(g.borderTopWidth) > 0 && g.borderTopStyle !== "none");
+      if ((document.body.innerText || "").trim() || [document.documentElement, document.body].some((e) => paints(getComputedStyle(e), true))) return true;
+      return all.some((e) => size(e) > 0 && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.tagName) || paints(getComputedStyle(e), size(e) > innerWidth * innerHeight * .9)
+        || ["::before", "::after"].some((p) => { const g = getComputedStyle(e, p); return g.content !== "none" && (g.content.length > 2 || paints(g, false)); })));
+    };
+    // a page with nothing to see says nothing is wrong. It is given a few seconds, with the mouse going over it, as some
+    // are dark until something happens
+    const empty = async () => {
+      const shows = () => showsElse() || drawnOn(), until = performance.now() + 3000;
+      if (shows()) return false;
+      while (performance.now() < until) if (await stir(shows)) return false;
+      return true;
+    };
+    // its shade round the edges, where kin's own words sit
     const shade = (c) => {
       const w = c.width, h = c.height, d = c.getContext("2d").getImageData(0, 0, w, h).data, s = [0, 0, 0];
-      let n = 0, lo = 255, hi = 0;
+      let n = 0;
       for (let y = 0; y < h; y += 6) for (let x = 0; x < w; x += 6) {
-        const i = (y * w + x) * 4, l = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
-        lo = Math.min(lo, l); hi = Math.max(hi, l);
+        const i = (y * w + x) * 4;
         if (y < h * .12 || y > h * .82 || x < w * .06 || x > w * .94) { n++; for (let k = 0; k < 3; k++) s[k] += d[i + k]; }
       }
-      return { flat: hi - lo < 10, shade: "#" + s.map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("") };
+      return "#" + s.map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("");
     };
     addEventListener("message", async (e) => {
       if (e.source === parent && e.data && e.data.dress) document.documentElement.style.setProperty("color-scheme", e.data.dress.dark ? "dark" : "light", "important");
       if (e.source === parent && e.data && e.data.dress) for (const [k, v] of Object.entries(e.data.dress)) if (/^--(bg|ink|soft|line|accent)$/.test(k)) document.documentElement.style.setProperty(k, v, "important");
       if (e.source !== parent || !e.data || !e.data.look) return;
-      if (e.data.use) await trying();
+      let blank = false;
+      if (e.data.use) {
+        await trying();
+        blank = await empty();
+        if (blank) say(`nothing can be seen: it ran for some seconds, the mouse going over it, and stayed one plain colour. ${document.querySelector("canvas") ? "Either the picture never reaches the window (a fragment shader shows only what color is set to; a canvas needs a size, and a drawing that starts), or it is out of sight: the camera inside a thing or turned away, a thing far too big, too small or off the window, no light, all of it in shadow. Work out in figures what the middle and the corners show, and change what is wrong" : "Something never came: a part left hidden, a list left empty, or work that never ended"}`);
+      }
       slips();
       if (e.data.picture) crowded();   // it is no reason to keep the page from them: it is put right once they have it
-      const out = { looked: e.data.look, wrong: [...wrong] };
+      const out = { looked: e.data.look, wrong: [...wrong], blank };
       if (document.querySelector("canvas")) try {
         await frame();
         const a = still(960);
-        Object.assign(out, shade(a));
+        out.shade = shade(a);
         if (e.data.picture && !wrong.length) {
           await stir(); await wait(500); await frame();
           const b = still(960), c = document.createElement("canvas");
@@ -145,7 +183,7 @@ const Page = (() => {
           x.drawImage(a, 0, 0); x.drawImage(b, 0, a.height);
           out.picture = c.toDataURL("image/jpeg", .8).split(",")[1];
           out.wrong = [...wrong];
-          Object.assign(out, shade(b));
+          out.shade = shade(b);
         }
       } catch (_) { /* no picture to give */ }
       parent.postMessage(out, "*");
@@ -473,7 +511,7 @@ const Page = (() => {
       };
       step(document.body);
     };
-    const over = (c) => { c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:-1;touch-action:none;pointer-events:auto"; document.body.prepend(c); document.body.style.background = "transparent"; through(); setInterval(through, 600); };
+    const over = (c, fills) => { c.dataset.fills = fills; c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:-1;touch-action:none;pointer-events:auto"; document.body.prepend(c); document.body.style.background = "transparent"; through(); setInterval(through, 600); };
     // draws fewer points while the Mac cannot keep up: slower(ms between frames) says when to
     const pace = () => { let slow = 0; return (gap) => { slow = gap > 24 && gap < 400 ? slow + 1 : Math.max(0, slow - .25); if (slow < 24) return false; slow = 0; return true; }; };
 
@@ -494,7 +532,7 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
     // the window filled by a fragment shader: sharp, following the window and the mouse
     window.kin.shader = (text, uniforms) => {
       const c = document.createElement("canvas");
-      over(c);
+      over(c, "shader");
       const g = c.getContext("webgl2", { antialias: false, powerPreference: "high-performance" }), p = g.createProgram();
       const shader = (kind, s) => { const o = g.createShader(kind); g.shaderSource(o, s); g.compileShader(o); g.attachShader(p, o); };
       shader(g.VERTEX_SHADER, "#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}");
@@ -538,7 +576,7 @@ vec3 kFilm(vec3 c){c=max(c,0.);c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(cla
       if (typeof o === "function") { build = o; o = {}; }
       const { camera: from = [7, 5, 9], look = [0, 0, 0], fov = 40, background = "#07080c", light = 1, glow = .5, turn = .35, shadows = true, exposure = 1 } = o;
       const T = window.THREE, renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-      over(renderer.domElement);
+      over(renderer.domElement, "world");
       renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = exposure;
       renderer.shadowMap.enabled = shadows; renderer.shadowMap.type = T.PCFSoftShadowMap;
       const scene = new T.Scene(), camera = new T.PerspectiveCamera(fov, innerWidth / innerHeight, .05, 4000);

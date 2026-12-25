@@ -126,7 +126,7 @@ class Page:
             self.logs.append(f"eyes: {m['args']}")
             return self.send({"reply": m["call"], "ok": True, "text": json.dumps(json.loads(m["args"])["on"])})
         if m["name"] == "seen_now":
-            return self.send({"reply": m["call"], "ok": True, "text": json.dumps(self.seen(json.loads(m["args"])["wide"]))})
+            return self.send({"reply": m["call"], "ok": True, "text": self.seen(json.loads(m["args"])["wide"])})
         try:
             text, ok = self.kin.call(m["name"], **json.loads(m["args"] or "{}")), True
         except Exception as e:     # the page hears the door failed, as in the app

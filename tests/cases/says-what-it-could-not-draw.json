@@ -1,0 +1,17 @@
+{
+ "name": "says-what-it-could-not-draw",
+ "turns": [
+  {
+   "text": "Draw an octopus playing the drums",
+   "now": "2026-12-22T21:00"
+  }
+ ],
+ "formation": "held",
+ "screen": [
+  "Only the octopus, I'm afraid."
+ ],
+ "not_screen": [
+  "one beat"
+ ],
+ "paints": "off"
+}

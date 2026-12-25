@@ -1806,6 +1806,13 @@ function clock() {
 
 // kin speaks unasked on two events: the page opening (one thing worth saying, or nothing) and the time coming
 // for something they asked for earlier (a reminder, a daily check). It never interrupts typing or work.
+// something kin has to say that is no answer to what they asked last: it waits until kin is not busy, and what is on the
+// screen stays, with this under it
+async function tellBeside(text) {
+  while (document.body.classList.contains("busy")) await wait(200);
+  if (!stage.childElementCount) return present([{ type: "say", text }]);
+  stage.append(Blocks.say({ type: "say", text }));
+}
 const free = () => !document.body.classList.contains("busy") && !composing.value;
 async function unasked(event) {
   let blocks = [];
@@ -2649,10 +2656,12 @@ addEventListener("front", async () => {
   stage.getBoundingClientRect();
   stage.classList.remove("in");
 });
-// a finished offshoot comes home by itself only into an empty, quiet screen, or to the words it was made for
+// a finished offshoot comes home by itself only into an empty, quiet screen, or to the words it was made for. An app it
+// made waits for the one in front to be closed: that one may still be being put right, and would go unseen
+const makes = (b) => b.type === "show" && b.kind === "html";
 function homeWhenFree() {
   for (const [id, s] of offshoots) {
-    if (s.blocks && free() && (!stage.childElementCount || still(s)) && !signing) { home(id); return; }
+    if (s.blocks && free() && (still(s) || !stage.childElementCount && !(Made.front() && s.blocks.some(makes))) && !signing) { home(id); return; }
   }
 }
 setInterval(homeWhenFree, 2000);
@@ -2663,7 +2672,7 @@ async function home(id) {
   if (composing.value) composerEl.classList.add("drafting");
   forget();
   leaves(id);
-  const opens = still(s) && s.blocks.every((b) => b.type === "show" && b.kind === "html");
+  const opens = still(s) && s.blocks.every(makes);
   await Promise.all([vow.come_home(id), wait(700)]);
   Voice.news(s.blocks.filter((b) => b.type === "say").map((b) => String(b.text || "")).join("\n\n"));
   if (!opens) return present(s.blocks);
@@ -2711,7 +2720,9 @@ async function drawnFrom({ formation: given, thing, scene }) {
   if (scene) {
     const what = await sketched(scene);
     if (what) return { what, print: true };
-    if (thing) note(`Only the ${thing}: the rest could not be drawn just now`);
+    // the thing alone is all of it as often as not (a bird in flight), and then there is nothing to say
+    const turn = drawing;
+    if (thing) vow.thing_leaves_out(thing, scene).catch(() => true).then((part) => { if (part && turn === drawing) note(`Only the ${thing}: the rest could not be drawn just now`); });
   }
   const own = /^photo:/.test(given || "");
   if (!own && (!thing || !/^\p{Extended_Pictographic}|^$/u.test(given || ""))) return { what: given };
@@ -3110,7 +3121,7 @@ function notice(target, ms = 4200) {
 
 // what kin makes says how it is going in the thread, and waits on the maker as any work waits (made.js)
 Blocks.on(hear);
-Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); });
+Made.on(note, (jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), () => { aside(); wake(); }, tellBeside);
 // what an app uses of kin's is asked for as making asks (lend.js); kin doing something for it is a request like any other,
 // in the words they said yes to, and its answer goes back to the app
 Lend.on(Made.allow, hear, async (words) => (await go({ text: words })).filter((b) => b.type === "say").map((b) => b.text).join("\n"));

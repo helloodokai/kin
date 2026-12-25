@@ -54,8 +54,14 @@ try:
             return JSON.stringify([laid.at(-1), Math.round(lines.at(-1)[0].width) === Math.round(stage.querySelector("form button").getBoundingClientRect().width)]);""", [[1, -1], True]),
         "the words that matter": ("""stage.replaceChildren(Blocks.say({ text: "The 9:12 stops everywhere. **Take the 9:40**, it is quicker." })); kin.tend(null); underline("take the 9:40");
             const n = laid.at(-1)[0]; underline("not in it"); return JSON.stringify([n, laid.at(-1)[0], kin.tending()]);""", [1, 1, True]),
+        # a scene that could not be made (no key here can): the note only when the thing alone leaves something out
+        "a scene that is all there in the thing": ("""note(""); await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle in flight" }); await wait(900); return JSON.stringify(newest);""", ""),
+        "a scene with more in it than the thing": ("""await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle reading" }); await wait(900); return JSON.stringify(newest);""",
+            "Only the eagle: the rest could not be drawn just now"),
     }
     page.js("window.laid = []; window.lines = []; const tend = kin.tend; kin.tend = (b, f = -1) => { if (b) { laid.push([b.length, f]); lines.push(b); } tend(b, f); }; return ''")
+    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": lambda a: '{"draw": "🦅"}', "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
+    kin.call = lambda door, **a: told[door](a) if door in told else real(door, **a)
     for name, (js, want) in FLOCK.items():
         got = json.loads(page.js(js))
         print(f"{'ok  ' if got == want else 'FAIL'} the flock under {name}" + ("" if got == want else f": {got}"))

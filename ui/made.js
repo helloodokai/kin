@@ -7,7 +7,7 @@ const Made = (() => {
   const REPAIRS = 3, LOOKS = 3;        // times it is put right, and looked over, at most
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const layer = document.getElementById("scene");
-  let say = () => {}, hear = async () => {}, formed = () => {}, mine = 0, making = 0;
+  let say = () => {}, hear = async () => {}, formed = () => {}, tell = () => {}, mine = 0, making = 0;
 
   // a question an app brings: whether kin may get what it needs, or let it use something. true on a yes
   function allow({ title, submit, gone = () => false }) {
@@ -27,7 +27,7 @@ const Made = (() => {
     if (shade && f.scene) f.contentWindow.postMessage({ dress: Paint.palette(shade) }, "*");
   }
 
-  // how a page says it goes: {wrong, flat, shade, picture}; one that cannot answer has stopped
+  // how a page says it goes: {wrong, blank, shade, picture}; one that cannot answer has stopped
   function look(f, picture, use = false) {
     return new Promise((resolve) => {
       const n = ++mine;
@@ -140,6 +140,12 @@ const Made = (() => {
     }
     say("");
     if (!here()) return now.f.remove();
+    // nothing in it can be seen, whatever was tried: they are told, and never handed an empty window
+    if (now.blank) {
+      now.f.remove();
+      at.fails();
+      return tell(await vow.came_blank(id));
+    }
     await form(now);
     if (data.looked !== false || now.wrong.length || !now.f.contentWindow) return;
     await wait(SECOND - FIRST);
@@ -168,7 +174,7 @@ const Made = (() => {
         next = await start(right, SECOND);
       }
       // the better one takes its place only when it runs and shows something
-      if (!here() || theirs || next.wrong.length || next.flat) { next.f.remove(); break; }
+      if (!here() || theirs || next.wrong.length) { next.f.remove(); break; }
       // and a scene, only when it is the better of the two to look at
       if (next.f.scene && !seen.wrong.length && !(await gained(seen.picture, (await look(next.f, true)).picture)) || !here() || theirs) { next.f.remove(); break; }
       await form(next);
@@ -222,7 +228,7 @@ const Made = (() => {
       if (front !== me) return;
       if (wanted) shape(); else close();
     };
-    run({ get isConnected() { return front === me; }, forms }, host, data, id, build);
+    run({ get isConnected() { return front === me; }, forms, fails: close }, host, data, id, build);
   }
   function close() {
     if (!front) return false;
@@ -232,5 +238,5 @@ const Made = (() => {
     shape();
     return true;
   }
-  return { open, close, next, allow, front: () => seen() ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up) => { say = words; hear = jobs; formed = up; } };
+  return { open, close, next, allow, front: () => seen() ? front.id : 0, isScene, busy: () => making > 0, on: (words, jobs, up, told) => { say = words; hear = jobs; formed = up; tell = told; } };
 })();

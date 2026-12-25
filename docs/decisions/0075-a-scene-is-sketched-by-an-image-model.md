@@ -17,3 +17,6 @@ The flock draws from true pictures. A fox reading a newspaper has none.
 - **Only on an ask to draw, and only when it is a scene.** It costs two to four cents on their own key.
 - **With no key kin draws the thing itself, and kin, not the model, says the rest takes one.** A model says it drew the lot.
 - If the sketch fails, the thing itself is drawn and the thread says so.
+- **It says so only when something is missing.** A model gives a scene for one thing just moving (a horse galloping), and
+  the picture of the thing is all of that. The decision model is asked whether the thing alone leaves something out
+  (`leaves_out()`, `LEAVES_OUT_BAR`); if not, kin's own words stand and nothing is said of a rest.

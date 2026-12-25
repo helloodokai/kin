@@ -15,6 +15,10 @@ TIMER = """<!doctype html><html class="scene"><style>body{{margin:0}}canvas{{pos
 <canvas></canvas><p>Start and reset</p><script>const c = document.querySelector("canvas"), x = c.getContext("2d");
 (function draw() {{ c.width = innerWidth * 2; c.height = innerHeight * 2; x.scale(2, 2); x.fillStyle = "red"; x.font = "60px system-ui"; x.fillText("25:00", innerWidth * .4, innerHeight * .5); requestAnimationFrame(draw); }})();</script></html>"""
 MIDDLE = '<script>addEventListener("load", () => { const r = document.querySelector("#it").getBoundingClientRect(); if (Math.abs(r.left - (innerWidth - r.right)) > 20) console.error("off the middle: " + r.left); });</script></html>'
+# a page that draws nothing, and those that are only dark, bare or waiting for them
+SCENE = '<!doctype html><html class="scene"><style>html,body{{margin:0;height:100%;background:#000}}canvas{{position:fixed;inset:0;width:100%;height:100%}}</style><body>{body}</body></html>'
+CANVAS = '<canvas></canvas><script>const c = document.querySelector("canvas"), x = c.getContext("2d"); c.width = innerWidth; c.height = innerHeight; {draw}</script>'
+NOTHING = "nothing can be seen"
 # a page, and a part of what it must be told; "" when there is nothing wrong with it
 PAGES = {
     "copying in a trial": ("""<!doctype html><html class="sheet"><button onclick="navigator.clipboard.writeText('hello')">Copy</button></html>""", ""),
@@ -26,6 +30,19 @@ PAGES = {
     "a narrow body sits in the middle": ("""<!doctype html><html class="sheet"><style>body{margin:0;max-width:420px}</style><body id="it"><p>Bill</p>"""+MIDDLE, ""),
     "a narrow part sits in the middle": ("""<!doctype html><html class="sheet"><style>main{max-width:420px}</style><body><main id="it"><p>Bill</p></main>"""+MIDDLE, ""),
     "words on words": ("""<!doctype html><html class="sheet"><p style="position:absolute;margin:0">One thing</p><div><p style="margin:0">Another</p></div></html>""", "run into each other"),
+    "a shader that never sets its colour": (SCENE.format(body="<script>kin.shader(`void main(){vec3 c=vec3(gl_FragCoord.xy/size,1.);kFilm(c);}`);</script>"), NOTHING),
+    "a shader that is black all over, with a word on it": (SCENE.format(body="<p style='color:#fff'>Drag to turn</p><script>kin.shader(`void main(){color=vec4(kFilm(vec3(0)),1);}`);</script>"), NOTHING),
+    "a world with nothing in sight": (SCENE.format(body="<script>kin.world({background:'#88aacc'},(w)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial());m.position.set(0,900,0);w.scene.add(m);});</script>"), NOTHING),
+    "a canvas nothing is drawn on": (SCENE.format(body=CANVAS.format(draw="")), NOTHING),
+    "a page with nothing on it": ("""<!doctype html><html class="sheet"><body><main></main></body></html>""", NOTHING),
+    "a night sky of a few dim stars": (SCENE.format(body="<script>kin.shader(`void main(){vec2 p=gl_FragCoord.xy-size*vec2(.3,.7);color=vec4(kFilm(vec3(.04)*exp(-dot(p,p)/6.)),1);}`);</script>"), ""),
+    "a dark that a flash breaks now and then": (SCENE.format(body=CANVAS.format(draw="setInterval(() => { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); setTimeout(() => { x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); }, 300); }, 1500);")), ""),
+    "a dark that lights under the mouse": (SCENE.format(body="<script>kin.shader(`void main(){float l=exp(-length(gl_FragCoord.xy/size-mouse)*9.)*smoothstep(.02,.2,length(mouse-.5));color=vec4(vec3(l),1);}`);</script>"), ""),
+    "a lamp of one plain colour": (SCENE.format(body="<script>kin.shader(`void main(){color=vec4(1.,.6,.2,1.);}`);</script>"), ""),
+    "a pad to draw on": (SCENE.format(body=CANVAS.format(draw="c.onpointermove = (e) => { if (e.buttons) { x.fillStyle = '#fff'; x.fillRect(e.clientX, e.clientY, 6, 6); } };")), ""),
+    "words beside a canvas that waits": (SCENE.format(body="<h1 style='color:#fff'>12 days to go</h1>" + CANVAS.format(draw="")), ""),
+    "a drawing made of shapes": ("""<!doctype html><html class="sheet"><svg width="200" height="200"><circle cx="100" cy="100" r="60" fill="red"/></svg></html>""", ""),
+    "a drawing made of boxes": ("""<!doctype html><html class="sheet"><div style="width:80px;height:80px;background:red"></div></html>""", ""),
 }
 
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}

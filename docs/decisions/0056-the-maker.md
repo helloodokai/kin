@@ -12,16 +12,22 @@ were sometimes written from memory.
   is a second call to the same model with its own instructions, which gives back a whole page and nothing else.
 - **It is tried before it is seen.** A copy that keeps nothing runs out of sight, and everything in it is pressed, filled
   and dragged. What goes wrong, a refused save and a figure that is no number among it, goes back to the maker, up to
-  five times. What they get is a fresh one.
+  three times. What they get is a fresh one.
+- **A page that shows nothing has gone wrong.** One can run without an error and draw one flat colour. So kin looks for
+  something to see: words, a control, a picture, or a drawing that is not all one colour, for up to three seconds with
+  the pointer moving. A dark page with a few stars passes, and so does a page lit in one bright colour (a lamp). An empty
+  one goes back to the maker like any other fault, and if it is still empty after the last try it is not opened: kin says
+  it came out blank.
 - **Then it is looked at.** kin takes a picture of its own window (Vow's `page_picture`, no Screen Recording needed), the
-  maker says what it truly shows and what is wrong, and writes it better, up to three times. The better one takes the
+  maker says what it truly shows and what is wrong (a model that can see is asked when kin's own cannot; with none, there
+  is no look), and writes it better, up to three times. The better one takes the
   place of the last, in the open, while they already use it. A better one that does not run is never
   shown, and a changed scene takes the place of the last only when kin, shown a picture of each, would rather have it.
 - **A sheet or a scene.** A **sheet** stands in the middle, as tall as it needs. A **scene** has the whole window, and the
   room and the page's own words take on its shade.
 - **An open app is in front.** It is no part of the answer. While it is open the cues, pins, footprints and guesses go
   behind it, the flock keeps small, and nothing kin says takes its place: words stand at its foot and fade as ever. It
-  stays until they close it (the cross, Esc, or saying so) or open another, and comes back with what they kept in it.
+  stays until they close it (the cross, Esc, or saying so) or open another (one made meanwhile waits at the top edge until it is closed), and comes back with what they kept in it.
 - **It is changed by talking.** kin is told which app is in front and what they keep in it, so "add the room" changes that
   app, and "how many have I got?" is answered from it.
 - **Tools to make with.** `kin.shader` and `kin.world` do the plumbing models get wrong; three.js and D3 come with kin.

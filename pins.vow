@@ -487,9 +487,10 @@ pub fn pins_over(count: i64) -> i64
 }
 
 // the reminder a timer pin keeps so kin tells them when it is up, even when closed: an event at its end, told at
-// the time; "" for a pin with no end
+// the time, or on the next minute when it ends part way through one, as kin never says time's up before it is; "" for a pin with no end
 pub fn pin_alarm(what: str, until: str) -> str uses Alloc
   example json_str(pin_alarm("focus", "2026-12-18T10:25:00"), "at", "") == "2026-12-18T10:25"
+  example json_str(pin_alarm("eggs", "2026-12-18T10:59:30"), "at", "") == "2026-12-18T11:00"
   example json_str(pin_alarm("focus", "2026-12-18T10:25:00"), "title", "") == "Focus: time's up"
   example json_i64(pin_alarm("focus", "2026-12-18T10:25:00"), "remind", -1) == 0
   example pin_alarm("focus", "") == ""
@@ -497,7 +498,8 @@ pub fn pin_alarm(what: str, until: str) -> str uses Alloc
     if until.len < 16 { return ""; }
     let w = what.trim();
     let name = if w == "" { "Timer" } else { f"{w[0..1].to_upper()}{w[1..w.len]}" };
-    return f"{{\"title\": {json_quote(f"{name}: time's up")}, \"at\": {json_quote(until[0..16])}, \"remind\": 0, \"pin\": true}}";
+    let at = if until.len >= 19 and until[17..19] != "00" { minus_minutes(until[0..16], -1) } else { until[0..16] };
+    return f"{{\"title\": {json_quote(f"{name}: time's up")}, \"at\": {json_quote(at)}, \"remind\": 0, \"pin\": true}}";
 }
 
 // how many times they must have asked for a thing at about this hour before kin offers to pin it

@@ -226,7 +226,7 @@ body.app #gist { display: none; }
 body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
 body.app #guess:not(.echo), body:has(#settings.on) #guess { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
-body.app:not(.busy):not(.coming) #kin { opacity: .45; }
+body.app:not(.busy, .coming, .mending) #kin { opacity: .45; }
 /* the easel (easel.js): what they are working on in the middle, as large as there is room for, with one line and its
    versions under it. Nothing round it: no frame, no card */
 @property --r { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
@@ -1105,18 +1105,22 @@ body.with #composer { left: calc(50% + var(--lean, -20px)); width: min(640px, ca
 /* while they talk with kin the mic has that corner, and the cross stands just left of it, still level with the title */
 body.talking #part { right: 112px; }
 #part svg { display: block; width: 14px; height: 14px; }
-#shut { position: fixed; top: 44px; right: 24px; z-index: 6; padding: 6px; border: 0; background: none; color: var(--soft); cursor: pointer;
+/* where the cross stands, by what else has that corner; the way to say an app is not working is just left of it */
+body { --shut: 24px; }
+body.talking { --shut: 112px; }
+#shut, #amiss { position: fixed; top: 44px; right: var(--shut); z-index: 6; padding: 6px; border: 0; background: none; color: var(--soft); cursor: pointer;
   visibility: hidden; opacity: 0; filter: blur(6px); transition: opacity .5s ease, filter .5s ease, visibility 0s .5s; }
-#shut svg { display: block; width: 16px; height: 16px; }
-#shut:hover, #shut:focus-visible { color: var(--ink); opacity: 1; }
-body.talking #shut { right: 112px; }
-body.seeing #part, body.seeing #shut { right: 352px; }
-@media (max-width: 700px) { #sight { width: 120px; } body.seeing #part, body.seeing #shut { right: 264px; } }
-body.app.with #shut { right: 60px; }
-body.app.with.talking #shut { right: 148px; }
-body.app.with.seeing #shut { right: 388px; }
-body.app #shut { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
-body:has(#settings.on) #shut { opacity: 0; pointer-events: none; }
+#amiss { right: calc(var(--shut) + 36px); }
+#shut svg, #amiss svg { display: block; width: 16px; height: 16px; }
+#shut:hover, #shut:focus-visible, #amiss:hover, #amiss:focus-visible { color: var(--ink); opacity: 1; }
+body.seeing { --shut: 352px; }
+body.seeing #part { right: 352px; }
+@media (max-width: 700px) { #sight { width: 120px; } body.seeing { --shut: 264px; } body.seeing #part { right: 264px; } }
+body.app.with { --shut: 60px; }
+body.app.with.talking { --shut: 148px; }
+body.app.with.seeing { --shut: 388px; }
+body.app #shut, body.app:not(.easel, .coming, .mending) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
+body:has(#settings.on) :is(#shut, #amiss) { opacity: 0; pointer-events: none; }
 body.with #part { visibility: visible; opacity: .7; filter: none;
   transition: opacity .5s ease, filter .5s ease, right .6s cubic-bezier(.4, 0, .2, 1); }
 #part:hover, #part:focus-visible { color: var(--ink); }

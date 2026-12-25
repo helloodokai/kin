@@ -161,7 +161,10 @@ How each works, where it lives in the code and the words we no longer use for it
 | **version** (of a photo or file) | one change on the easel, kept beside the others; press it to go back |
 | **offer to edit together** | kin asking, as you hand it a Word file, whether to work on it together in Word |
 | **shared things** | an app reading and keeping your things through kin |
-| **lend / lent** | kin letting one app use what kin can use (the microphone, where you are, your calendar, a site), on your yes |
+| **check** | what the maker wrote to prove one thing an app is for; run in a copy nobody sees before you get it |
+| **not working** | the small icon beside an open app's cross: kin looks at what happened as you used it, and puts it right |
+| **agent** | a model an app sets to work by itself, with the app's own tools |
+| **lend / lent** | kin letting one app use what kin can use (the microphone, where you are, your calendar, a site, your models), on your yes |
 | **parts** | what kin can draw: words, list, table, chart, form, map... |
 | **show line** | the one line said above something shown |
 | **map** | your places on plain, quiet tiles |

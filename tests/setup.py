@@ -420,6 +420,135 @@ def presses_land():
     check("every press is one click, and a button that is off has none", got == {"still": 2, "words": 2, "inside": 2, "off": 0}, got)
 
 
+def app_in(kin, title, page, looked=True, lent=()):
+    """an app of theirs in the store, let use what it is lent: its number"""
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    n = db.execute("INSERT INTO docs(kind, body) VALUES ('app', ?)", (json.dumps({"title": title, "html": page, "want": title, "data": [], "looked": looked}),)).lastrowid
+    db.commit(); db.close()
+    for what in lent: kin.doors.call("lend", app=n, what=what)
+    return n
+
+
+KETTLE = """<!doctype html><html class="sheet"><body><style>#add { position: fixed; left: 200px; top: 200px; width: 120px; height: 40px }</style><h1>Kettle log</h1><input id="who" placeholder="Who"><button id="add">Add a cup</button><button id="less">Take one off</button><p id="n">0 cups</p><script>
+    kin.data.cups ||= 0; const show = () => { n.textContent = kin.data.cups + " cups"; kin.save(kin.data); };
+    add.onclick = () => { ADDS; show(); }; less.onclick = () => { kin.data.cups--; show(); };
+    kin.check("counts a cup", async (t) => { await t.type("Who", "Sam"); await t.press("Add a cup"); await t.press("Add a cup"); await t.sees("2 cups"); });
+    kin.check("takes one off", async (t) => { kin.data.cups = 2; await t.press("#less"); await t.until(() => kin.data.cups === 1, "one cup is left"); });
+    show();</script></body></html>"""
+
+
+def opened(kin, title, page, mended):
+    """a new app opened, the maker answering with this one mended: what the maker was told was wrong, whether it stands, what it keeps"""
+    kin.model.heard.clear(); kin.model.pages[:] = [mended, "It shows a log. finished"]
+    n = app_in(kin, title, page, looked=False)
+    kin.js(f"openApp({n}); return ''")
+    kin.wait("return String(!!Made.front() && !Made.coming())", "true", 60)
+    time.sleep(.5)
+    told = [m for m in kin.model.heard if "Your page was run" in m]
+    frame = kin.js("return document.querySelector('#scene iframe.app:not(.unseen)') ? 'there' : 'none'")
+    kept = kin.js(f"return JSON.stringify(await vow.app_data({n}))")
+    kin.js("Made.close(); return ''"); time.sleep(1)
+    return told, frame, kept
+
+
+def apps_proved():
+    """an app is used as a person would before they get it: one that runs and does not do its job goes back to be put right"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    works, idle = KETTLE.replace("ADDS", "kin.data.cups++"), KETTLE.replace("ADDS", "kin.data")
+    told, frame, kept = opened(kin, "Kettle log", works, works)
+    check("an app that does its job goes back to nobody", not told and frame == "there", told)
+    check("and trying it left nothing in what it keeps", "cups\\\":2" not in kept and "cups\\\":1" not in kept, kept)
+    told, frame, _ = opened(kin, "Tea log", idle, works)
+    check("one that runs without an error and does nothing is put right before they get it", len(told) == 1 and "counts a cup" in told[0] and '2 cups' in told[0] and frame == "there", told and told[0][-900:])
+    stuck = idle.replace("cups === 1", "cups === 9")
+    n = app_in(kin, "Stuck log", stuck, looked=False); kin.model.pages[:] = [idle, stuck, stuck]
+    kin.js(f"openApp({n}); return ''"); kin.wait("return String(!!Made.front() && !Made.coming())", "true", 60)
+    kept = json.loads(sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT body FROM docs WHERE id = ?", (n,)).fetchone()[0])
+    check("one that never passes them all is opened and kept at its best", "cups === 1," in kept["html"] and kept["looked"] is True and kin.js("return String(Made.front())") == str(n), [kept["looked"], kept["html"][-400:]])
+    kin.js("Made.close(); return ''"); time.sleep(1)
+    told, *_ = opened(kin, "Cup log", works.replace("kin.check(", "(() => {})("), works)
+    check("one with no checks of its own is asked for them", len(told) == 1 and "no checks" in told[0], told and told[0][-300:])
+    n = app_in(kin, "Full log", works, looked=False); kin.doors.call("app_save", id=n, data='{"cups": 7}')
+    kin.model.heard.clear(); kin.js(f"openApp({n}); return ''"); kin.wait("return String(!!Made.front() && !Made.coming())", "true", 60)
+    check("its checks begin with nothing kept, whatever they have put in theirs", not [m for m in kin.model.heard if "Your page was run" in m] and '7' in kin.js(f"return await vow.app_data({n})"), kin.js(f"return await vow.app_data({n})"))
+    kin.js("Made.close(); return ''"); time.sleep(1)
+
+
+def checks_press():
+    """a check uses a page only as a person could: Enter as it is pressed, the first of two things of one name, nothing pressed through another"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    works = KETTLE.replace("ADDS", "kin.data.cups++")
+    enter = {"keydown": "add.addEventListener('keydown', (e) => { if (e.key === 'Enter') pour(); })", "keypress": "add.onkeypress = (e) => { if (e.keyCode === 13) pour(); }", "a form": "add.form.onsubmit = (e) => { e.preventDefault(); pour(); }"}
+    for how, code in enter.items():
+        page = f"""<!doctype html><html class="sheet"><body>{"<form>" if how == "a form" else ""}<input id="add" placeholder="Tea">{"</form>" if how == "a form" else ""}<ol id="l"></ol><script>const pour = () => {{ l.append(Object.assign(document.createElement("li"), {{ textContent: "One " + add.value }})); }}; {code};
+            kin.check("adds a tea", async (t) => {{ await t.type("Tea", "Assam"); await t.key("Enter"); await t.sees("One Assam"); }});</script></body></html>"""
+        told, *_ = opened(kin, f"Teas by {how}", page, works)
+        check(f"Enter is pressed as a person presses it, heard by {how}", not told, told and told[0][told[0].find('it reported'):][:700])
+    page = """<!doctype html><html class="sheet"><body><input id="one" placeholder="One"><input id="two" placeholder="Two"><p id="says"></p><script>
+        one.onblur = () => { says.textContent += "left " + one.value; }; addEventListener("keydown", (e) => { if (e.metaKey && e.key === "z") says.textContent += " undone"; });
+        kin.check("leaves a field, and takes it back", async (t) => { await t.type("One", "tea"); await t.press("Two"); await t.sees("left tea"); await t.key("Meta+z"); await t.sees("undone"); });</script></body></html>"""
+    told, *_ = opened(kin, "Fields", page, works)
+    check("a field knows when it is left, and a shortcut is one", not told, told and told[0][told[0].find('it reported'):][:700])
+    told, *_ = opened(kin, "Two adds", works.replace("kin.data.cups++", "kin.data").replace("Take one off", "Add a cup"), works)
+    check("of two things with the same words the first is pressed, and that is said", told and "the first of 2 of that name" in told[0], told and told[0][-600:])
+    covered = works.replace("</h1>", "</h1><div style='position:fixed;inset:0'></div>")
+    told, *_ = opened(kin, "Mug log", covered, works)
+    check("a button that something lies over cannot be pressed, and that is told", told and "lies over it" in told[0], told and told[0][-600:])
+
+
+def apps_use_models():
+    """an app lent the model has what kin has of it: a shape, a conversation as it comes, and an agent with the app's own tools"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    page = """<!doctype html><html class="sheet"><body><h1>Asks</h1><script>(async () => { const o = {}, t = async (n, f) => { try { o[n] = await f(); } catch (x) { o[n] = "no: " + x.message; } };
+        await t("plain", () => kin.think("Say hello"));
+        await t("shape", () => kin.think("A tea", { system: "You know tea.", json: { name: "", grams: 0 } }));
+        const came = []; await t("stream", () => kin.think("", { messages: [{ role: "user", text: "One" }, { role: "assistant", text: "Two" }, { role: "user", text: "Three" }], on: (x) => came.push(x) })); o.came = came;
+        const used = []; await t("agent", () => kin.agent({ goal: "Weigh the tea", tools: { weigh: { about: "weighs a tea", input: { tea: "Assam" }, run: async ({ tea }) => { used.push(tea); return { grams: 12 }; } } } })); o.used = used;
+        await t("other", () => kin.think("Hi", { model: "ollama:gemma4:12b" })); parent.postMessage({ asks: o }, "*"); })()</script></body></html>"""
+    kin.says[:] = ["Hello there.", "Sure! It is Assam.", 'Here: ```json\n{"name": "Assam", "grams": 12}\n```', "Four", '{"tool": "weigh", "input": {"tea": "Assam"}}', '{"done": "12 grams"}', "Hi."]
+    n = app_in(kin, "Asks", page, lent=["model"])
+    kin.js(f"window.got = null; addEventListener('message', (e) => {{ if (e.data && e.data.asks) got = e.data.asks; }}); openApp({n}); return ''")
+    asked = kin.wait("return String(!!document.querySelector('#stage form.ask') || !!got)", "true")
+    question = kin.stage()["text"]
+    kin.js("document.dispatchEvent(new Event('kin:later')); return ''")
+    kin.wait("return String(!!got)", "true"); got = json.loads(kin.js("return JSON.stringify(got || {})"))
+    check("an app hears the model's words", got.get("plain") == "Hello there.", got)
+    check("an answer in the wrong shape is asked for again, and comes as the thing itself", got.get("shape") == {"name": "Assam", "grams": 12}, got)
+    check("a conversation goes whole, and the answer is seen as it is written", got.get("stream") == "Four" and got.get("came")[-1:] == ["Four"] and any('"Two"' in h and "Three" in h for h in kin.model.heard), got)
+    check("an agent uses the app's own tool and answers from it", got.get("agent") == "12 grams" and got.get("used") == ["Assam"] and any("grams" in h and "weigh gave" in h for h in kin.model.heard), got)
+    check("another of their models is a question of its own, and a no is a no", "any of your models" in question and got.get("other", "").startswith("no:"), [question, got])
+
+
+def not_working():
+    """they say an app is not working: what they did and what came of it goes to the maker, and the one put right takes its place"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    works, idle = KETTLE.replace("ADDS", "kin.data.cups++"), KETTLE.replace("ADDS", "console.log('pouring', kin.data.cups)")
+    n = app_in(kin, "Kettle log", idle)
+    kin.js(f"await openApp({n}); return ''"); kin.wait("return String(!!Made.front() && !Made.coming())", "true"); time.sleep(1)
+    kin.shot("16-not-working-0")
+    x, y = json.loads(kin.js("const r = document.querySelector('#scene iframe.app').getBoundingClientRect(); return JSON.stringify([r.left, r.top])"))
+    kin.page.press(x + 250, y + 220)
+    time.sleep(1)
+    kin.model.heard.clear(); kin.model.pages[:] = [works]
+    kin.js("document.getElementById('amiss').click(); return ''")
+    check("pressed, it answers at once", kin.js("return String(document.body.classList.contains('mending'))") == "true")
+    kin.wait("return String(!!document.querySelector('#stage form.ask'))", "true"); time.sleep(.8); kin.shot("16-not-working-1")
+    check("kin asks what they expected", "What isn't working?" in kin.stage()["text"], kin.stage())
+    kin.js("const i = document.querySelector('#stage form.ask input'); i.value = 'the cups never go up'; document.querySelector('#stage form.ask').requestSubmit(); return ''")
+    time.sleep(1.5); kin.shot("16-not-working-2")
+    kin.wait("return String(noteEl.textContent.replaceAll('\u00a0', ' ').includes('should work now'))", "true", 60)
+    told = "\n".join(json.loads(m)["messages"][-1]["content"] if isinstance(json.loads(m)["messages"][-1]["content"], str) else m for m in kin.model.heard)
+    for what, words in {"their own words": "the cups never go up", "what they pressed": 'they pressed <button#add> "Add a cup"', "that nothing came of it": "none of its words, fields or data changed",
+                        "what the page wrote down": "console.log: pouring 0", "what a fresh copy fails at": 'check "counts a cup" failed', "what it keeps": '"cups":'}.items():
+        check(f"the maker is told {what}", words in told, told[:3000])
+    kept = json.loads(sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT body FROM docs WHERE id = ?", (n,)).fetchone()[0])
+    check("the one put right is kept, and stands in its place", "cups++" in kept["html"] and kin.js("return String(document.querySelectorAll('#scene iframe.app:not(.unseen)').length)") == "1" and not json.loads(kin.js("return String(Made.coming())")), kept["html"][:200])
+    time.sleep(1.5); kin.shot("16-not-working-3")
+    kin.js("document.getElementById('amiss').click(); return ''"); kin.wait("return String(!!document.querySelector('#stage form.ask'))", "true")
+    kin.js("document.dispatchEvent(new Event('kin:later')); return ''"); time.sleep(.6)
+    check("not now, and it is as it was", kin.js("return String(document.body.classList.contains('mending') || document.body.classList.contains('asking'))") == "false")
+
+
 def an_offshoot_tells():
     """an offshoot at work says what it is really doing, one thing after another, and its flock keeps time"""
     kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
@@ -562,6 +691,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, presses_land, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

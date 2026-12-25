@@ -723,7 +723,8 @@ const Blocks = (() => {
     try { data = JSON.parse(body); } catch (_) { data = null; }
     if (b.kind === "html" && data && data.html) {
       // each page it goes through starts from what the app keeps now
-      Made.open(data, doc.id, async (html, trial) => app({ ...data, html }, doc.id, await vow.app_data(doc.id), await Page.libs(html), trial));
+      // a copy being tried begins with nothing kept, as its checks do not know what they have put in theirs
+      Made.open(data, doc.id, async (html, trial) => app({ ...data, html }, doc.id, trial ? "{}" : await vow.app_data(doc.id), await Page.libs(html), trial));
       return null;     // it stands in front, and is no part of the answer
     }
     else if (b.kind === "table" && data) wrap.append(table(data));
@@ -764,16 +765,16 @@ const Blocks = (() => {
     const vars = ["--bg", "--ink", "--soft", "--line", "--accent"].map((v) => `${v}:${css.getPropertyValue(v).trim()}!important`).join(";");
     sealed(f, `<!doctype html><html><head><meta charset="utf-8">`
       + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}!important}html,body{margin:0;background:transparent;color:var(--ink);`
-      + `font:300 17px/1.55 system-ui,-apple-system,sans-serif}button{font:inherit;color:var(--accent);background:none;border:0;cursor:pointer}canvas{display:block;max-width:100%}html.sheet,html.sheet body{background:transparent!important}html.sheet body,html.sheet body>:is(main,div,section,form):not(:has(~ :not(script,style,template))):not(body>:not(script,style,template,link,meta,title)~*){margin-inline:auto!important}</style><script>${Page.probe}${trial ? Page.hush : ""}${Page.open}<\/script>${libs}`
+      + `font:300 17px/1.55 system-ui,-apple-system,sans-serif}button{font:inherit;color:var(--accent);background:none;border:0;cursor:pointer}canvas{display:block;max-width:100%}html.sheet,html.sheet body{background:transparent!important}html.sheet body,html.sheet body>:is(main,div,section,form):not(:has(~ :not(script,style,template))):not(body>:not(script,style,template,link,meta,title)~*){margin-inline:auto!important}</style><script>${Page.probe}${trial ? Page.hush : ""}${Proof.witness}${Page.open}<\/script>${libs}`
       + `<script>new ResizeObserver(()=>parent.postMessage({height:document.documentElement.scrollHeight},"*")).observe(document.documentElement);`
       + `(()=>{let n=0;const waits={};addEventListener("message",(e)=>{if(e.source!==parent||!e.data||!waits[e.data.answer])return;`
       + `const w=waits[e.data.answer];delete waits[e.data.answer];w(e.data.value)});`
       + `const ask=(m)=>new Promise((r)=>{waits[++n]=r;parent.postMessage({...m,ask:n},"*")}),missing=(m)=>{console.error(m);return Promise.reject(new Error(m))},told=(f,r)=>{if(!r||!r.problem)return r;console.error("kin."+f+": "+r.problem)};`
       + `window.kin={data:${safe(kept)},save(o){this.data=o;parent.postMessage({save:JSON.stringify(o)},"*")},`
-      + `things:(kind)=>ask({things:String(kind)}).then((r)=>told("things",r)||[]),fetched:(id)=>${JSON.stringify(given)}.includes(Number(id))?ask({fetched:Number(id)}):missing("no data #"+id+" was given to this page; it has: ${given.map((n) => "#" + n).join(", ") || "none"}. Files on npm it can name in its uses"),library:async(name)=>{const l={d3:window.d3,three:window.THREE,...window.__libs},k=String(name).replace(/(.)@.*$/,"$1");if(l[name]||l[k])return l[name]||l[k];const t=(window.__files||{})[name];if(t===undefined)return missing(name+" is not here: name it in the page's uses");const s=decodeURIComponent(t);return /json$/i.test(name)?JSON.parse(s):s},use:(name,input)=>ask({use:String(name),input:JSON.stringify(input||{})}),keep:(kind,thing,id)=>ask({keep:{kind:String(kind),thing:JSON.stringify(thing),id:Number(id)||0}}).then((r)=>{told("keep",r);return r}),`
+      + `things:(kind)=>ask({things:String(kind)}).then((r)=>told("things",r)||[]),fetched:(id)=>${JSON.stringify(given)}.includes(Number(id))?ask({fetched:Number(id)}):missing("no data #"+id+" was given to this page; it has: ${given.map((n) => "#" + n).join(", ") || "none"}. Files on npm it can name in its uses"),library:async(name)=>{const l={d3:window.d3,three:window.THREE,...window.__libs},k=String(name).replace(/(.)@.*$/,"$1");if(l[name]||l[k])return l[name]||l[k];const t=(window.__files||{})[name];if(t===undefined)return missing(name+" is not here: name it in the page's uses");const s=decodeURIComponent(t);return /json$/i.test(name)?JSON.parse(s):s},use:(name,input)=>ask({use:String(name),input:JSON.stringify(input||{})}).then((r)=>String(r).startsWith("failed: a page cannot use")?missing("kin.use: there is no ability called "+name+" for a page. kin.search, kin.think and kin.agent need none"):r),keep:(kind,thing,id)=>ask({keep:{kind:String(kind),thing:JSON.stringify(thing),id:Number(id)||0}}).then((r)=>{told("keep",r);return r}),`
       + `file(name,what){const send=(text)=>parent.postMessage({file:{name:String(name),text}},"*");`
       + `if(what instanceof HTMLCanvasElement)return send(what.toDataURL());if(what instanceof ArrayBuffer||ArrayBuffer.isView(what))what=new Blob([what]);`
-      + `if(!(what instanceof Blob))return send(String(what));const r=new FileReader();r.onload=()=>send(r.result);r.readAsDataURL(what)}}})();${Page.lands}${Page.borrow}${Page.kit}`
+      + `if(!(what instanceof Blob))return send(String(what));const r=new FileReader();r.onload=()=>send(r.result);r.readAsDataURL(what)}}})();${Page.lands}${Page.borrow}${Page.kit}${Proof.checks}__watch();`
       + `addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[download]");if(!a||!/^(blob|data):/.test(a.href))return;`
       + `e.preventDefault();fetch(a.href).then((r)=>r.blob()).then((b)=>kin.file(a.getAttribute("download")||"kin.txt",b))},true);${Page.called}<\/script>`
       + `</head><body>${Page.opened(String(data.html))}</body></html>`);
@@ -824,7 +825,7 @@ const Blocks = (() => {
     sealed(f, `<!doctype html><html><head><meta charset="utf-8">`
       + `<style>:root{${vars};color-scheme:${css.colorScheme || "light"}}html,body{margin:0;background:transparent;color:var(--ink);`
       + `font:300 17px/1.55 system-ui,-apple-system,sans-serif;width:${width}px;overflow:hidden}</style>`
-      + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),fetched:async()=>"",library:async()=>null,use:async()=>"",file(){},notify:async()=>false,think:async()=>"",ask:async()=>"",see:async()=>({lines:[],things:[],faces:[],people:[],animals:[],codes:[]}),calendar:async()=>[],contacts:async()=>[],reminders:async()=>[]};${Page.kit}`
+      + `<script>window.kin={data:{},save(){},things:async()=>[],keep:async()=>({}),fetched:async()=>"",library:async()=>null,use:async()=>"",file(){},notify:async()=>false,think:async()=>"",agent:async()=>"",models:async()=>[],search:async()=>"",paint:async()=>"",embed:async()=>[],check(){},ask:async()=>"",see:async()=>({lines:[],things:[],faces:[],people:[],animals:[],codes:[]}),calendar:async()=>[],contacts:async()=>[],reminders:async()=>[]};${Page.kit}`
       + `addEventListener("DOMContentLoaded",()=>new ResizeObserver(()=>parent.postMessage({glimpse:Math.ceil(document.body.getBoundingClientRect().height)},"*")).observe(document.body))<\/script>`
       + `</head><body>${String(html)}</body></html>`);
     // it says how tall it is, so it takes only the room it needs

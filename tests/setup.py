@@ -350,6 +350,9 @@ def an_offshoot_and_an_app():
     kin.js(f"Made.close(); await new Promise((r) => setTimeout(r, 1200)); await openApp({app}); await new Promise((r) => setTimeout(r, 1500)); return ''")
     kin.model.heard.clear(); kin.ask("what's a good tea for the evening?")
     check("kin knows that work is not done", any("Still being done by you" in h and "mend the kettle log" in h for h in kin.model.heard), len(kin.model.heard))
+    kin.js("window.pictures = []; const sends = kin.signal; kin.signal = (places, done) => { pictures.push(places ? places.length : 0); sends(places, done); }; Doing.begin(); Doing.step({ type: 'working', doing: 'search', text: 'Looking up teas' }); await new Promise((r) => setTimeout(r, 1800)); window.saidThen = noteEl.textContent; Doing.over(); await new Promise((r) => setTimeout(r, 1500)); return ''")
+    ended = json.loads(kin.js("return JSON.stringify([saidThen, noteEl.textContent, pictures])"))
+    check("its work over, kin's note goes and the flock lets go of its picture", ended[0] and not ended[1] and any(ended[2]) and ended[2][-1] == 0, ended)
     kin.js(f"leaves({out}); window.early = ''; new MutationObserver(() => {{ early += document.getElementById('stage').textContent; }}).observe(document.getElementById('stage'), {{ childList: true, subtree: true, characterData: true }}); return ''")
     told = "I found what was wrong and put it right: the cups are counted again each morning now, and every one you add shows at once in the list, with the time beside it."
     kin.says[:] = [json.dumps({"action": "make", "text": told, "doc": app, "title": "Kettle log", "brief": "count the cups again each morning"}), page]

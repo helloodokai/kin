@@ -7227,12 +7227,15 @@ fn carry_out(d: i64, mut t: Thread, a: str, yes: bool) -> str uses Env, Fs(read,
     let pointed = if k == "say" and not t.unasked { pointed_app(d, t, json_str(a, "text", "")) } else { 0 };
     if pointed > 0 { return show_app(d, t, pointed, json_str(a, "text", "")); }
     if is_block(a) {
-        // with nothing to make a scene, the thing itself is drawn: only when that leaves something out is there a word of it
-        let scene = json_str(a, "scene", "").trim();
+        // a model often leaves the scene out, so their own words are the scene when the thing alone is not all of them. With
+        // nothing to make one, the thing itself is drawn, and only when that leaves something out is there a word of it
+        let thing = json_str(a, "thing", "").trim();
+        let given = json_str(a, "scene", "").trim();
+        let scene = if given == "" and json_bool(a, "held", false) { scene_asked(thing, t.outcome) } else { given };
         let unmade = scene != "" and paints_by(d) == "";
-        let part = unmade and thing_leaves_out(json_str(a, "thing", ""), scene);
+        let part = unmade and (given == "" or thing_leaves_out(thing, scene));
         if part { needed(t, "pictures"); }
-        let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(if part { part_drawn(a) } else { a }), json_str(a, "formation", ""), json_str(a, "thing", ""), json_bool(a, "held", false)), if unmade { "" } else { scene }), a), a), a), a);
+        let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(if part { part_drawn(a) } else { a }), json_str(a, "formation", ""), thing, json_bool(a, "held", false)), if unmade { "" } else { scene }), a), a), a), a);
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";
@@ -9705,11 +9708,46 @@ fn leaves_out(thing: str, scene: str) -> f64 uses Model, Alloc
   example leaves_out("teapot", "a teapot with wings") > 0.5
   example leaves_out("swan", "two swans dancing") > 0.5
   example leaves_out("dog", "a dog on a skateboard") > 0.5
+  example leaves_out("owl", "Draw an owl reading a book by candlelight") > 0.5
   example leaves_out("eagle", "an eagle flying") < 0.5
   example leaves_out("horse", "a horse galloping at full speed") < 0.5
   example leaves_out("sailing boat", "a sailing boat out at sea") < 0.5
+  example leaves_out("horse", "Draw a horse") < 0.5
+  example leaves_out("banana", "show me a banana") < 0.5
 {
-    return decide("They asked to see the scene, and get a picture of the thing alone. Is something they asked for missing from it? Yes when the scene has another thing in it that matters, more than one of them, a part the thing does not have, or the thing doing what its kind never does. No when it is one thing only being itself: moving, resting or standing as its kind does, or where its kind is always found.", f"The thing: {thing}\nThe scene: {scene}");
+    return decide("They asked a drawer to see the scene, and get a picture of the thing alone. Is something they name missing from it? Yes when the scene has another thing in it that matters, more than one of them at once, a part the thing does not have, or the thing doing what its kind never does. No when it is one thing only being itself: moving, resting or standing as its kind does, or where its kind is always found.", f"The thing: {thing}\nThe scene: {scene}");
+}
+
+// their words as the scene, when the thing alone leaves out part of them; "" when it does not, and when they never name
+// the thing ("draw me another one"), as then they tell of no scene
+fn scene_asked(thing: str, said: str) -> str uses Model, Alloc {
+    let scene = clip(without_flock(said), 400);
+    if not names(scene, thing) { return ""; }
+    return if leaves_out(clip(thing, 60), scene) >= LEAVES_OUT_BAR { scene } else { "" };
+}
+
+fn names(said: str, thing: str) -> bool uses Alloc
+  example names("draw three penguins", "penguin")
+  example names("a squirrel, please", "red squirrel")
+  example not names("draw me another one", "hummingbird")
+  example not names("draw it", "")
+{
+    for w in plain_words(thing) { if w.len > 2 and said.to_lower().contains(w) { return true; } }
+    return false;
+}
+
+// what they said to the flock is no part of the picture: "a banana with your flock" is a banana
+fn without_flock(said: str) -> str uses Alloc
+  example without_flock("show me a banana with your flock") == "show me a banana"
+  example without_flock("can the flock make a squirrel?") == "can you make a squirrel?"
+  example without_flock("draw a flock of sheep") == "draw a flock of sheep"
+{
+    var s = said.trim();
+    for whose in list_of(["your flock", "the flock"]) {
+        for how in list_of(["with", "using", "from", "in", "out of"]) { s = s.replace(f" {how} {whose}", ""); }
+        s = s.replace(whose, "you");
+    }
+    return s;
 }
 
 // and what is going on in it, when they asked to see something no photo shows

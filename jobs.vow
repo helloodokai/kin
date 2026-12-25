@@ -59,7 +59,7 @@ example "a reply waiting to be taken is never the next one's, nor a page's" {
 
 // kin's own words at the start of every step, the same each time, so a model can keep them read
 fn step_system() -> str uses Alloc {
-    return f"{system_prompt()}\n\nReply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}";
+    return f"{system_prompt()}\n\nYou have no tools to call: an action is written, not called. Reply with only one JSON object, no prose and no code fence, in this shape: {action_shape()}";
 }
 
 // the model reads kin's own words before anything is asked (stir). It may answer one token and no more: a real question
@@ -397,8 +397,27 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let said = plain_say(text);
     if said != "" { return said; }
     let p = json_str(j, "about", "");
-    if p == "" or text.trim() == "" { return ""; }
+    if p == "" or not json_bool(j, "ok", true) { return ""; }
+    if text.trim() == "" { return called_whole(p); }
     return fitted_action(worked_out(try_ask_json(system_prompt(), p, action_shape(), "")));
+}
+
+// a step whose reply came with nothing in it, asked again whole: some models call an action as a tool though they are
+// given none, which a stream does not carry, and the call is the action they mean
+fn called_whole(p: str) -> str uses Model, Alloc {
+    let t = chat_turn(chat_add(chat_new(step_system()), "user", p), list(str));
+    if t.stop == "error" { return ""; }
+    for c in t.calls { return fitted_action(worked_out(as_called(c.name, c.input))); }
+    let a = action_of(worked_out(plain_marks(t.text)));
+    return if a != "" { a } else { plain_say(t.text) };
+}
+
+// a tool call as the action it means: its name is the action, unless what it was given names one
+fn as_called(name: str, input: str) -> str uses Alloc
+  example as_called("put", "{\"kind\": \"list\", \"doc\": \"11\"}") == "{\"kind\": \"list\", \"doc\": \"11\", \"action\": \"put\"}"
+  example json_str(as_called("reply", "{\"action\": \"say\", \"text\": \"Hi\"}"), "action", "") == "say"
+{
+    return if json_str(input, "action", "") != "" { input } else { set_field(input, "action", json_quote(name)) };
 }
 
 // the action written as words on a line of its own under some prose ("I'll look it up.\n\nfetch: url: https://..."), as

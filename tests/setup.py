@@ -36,10 +36,10 @@ class StandIn:
             def do_POST(self):
                 q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
+                if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 if not q.get("stream"): return self.send({"choices": [{"message": {"role": "assistant", "content": "Hello."}, "finish_reason": "stop"}]})
                 heard.append(json.dumps(q))
                 said = pages if pages and "You make one page" in str(q["messages"][0]) else says
-                if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
                 for o in ({"choices": [{"delta": {"content": (said.pop(0) if len(said) > 1 else said[0]) if said else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
                     self.wfile.write(f"data: {json.dumps(o)}\n\n".encode())
@@ -294,7 +294,8 @@ def a_long_list():
     kin.js("Settings.open('models'); document.getElementById('cog').click(); await new Promise((r) => setTimeout(r, 900)); return ''")
     busy = kin.model.busy
     busy.append(1); got = kin.ask("are you there?"); check("a model that was only busy is asked once more", "Hello." in got["text"] and not busy, got)
-    busy.extend([1] * 9); got = kin.ask("and now?"); check("one that stays busy is said, not asked for ever", "did not answer" in got["text"] and len(busy) >= 2, [got, len(busy)])
+    busy.extend([1] * 60); kin.js("go({ text: 'and now?' }); return ''")
+    got = kin.wait("return String(document.getElementById('stage').textContent.includes('did not answer'))", "true"); check("one that stays busy is said, not asked for ever", got == "true" and len(busy) >= 20, [got, len(busy)]); busy.clear()
 
 
 def an_offshoot_and_an_app():

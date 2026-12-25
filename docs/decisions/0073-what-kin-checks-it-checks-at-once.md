@@ -19,7 +19,11 @@ full store that was a second or more of nothing but waiting.
   without. Answered then twice in an hour, the model is set to think no more, as the settings show. Someone's choice of
   medium or high is never touched, and a silent retry is held against nobody: the service may be down. Hy4 went from no
   answer in four minutes to one in three seconds.
-- **A step that never came is not asked again whole.** That second call held kin still for a minute more.
+- **A step that never came is not asked again whole.** That second call held kin still for a minute more. It is asked twice
+  more in the background, a moment apart, before kin says its model is busy.
+- **A tool call is the action it means.** Some models answer one time in five by calling an action as a tool, though they are
+  given none, and a stream carries nothing of it: an empty reply. They are told an action is written, not called, and one
+  that still comes empty is asked whole, its call read as the action (`called_whole()`).
 - Nothing is skipped to be quick: the same questions are asked, in the same words, with the same bars. The recordings
   made for them one at a time still replay.
 

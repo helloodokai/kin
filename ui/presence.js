@@ -104,6 +104,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let sways = null;                  // how a formation moves as a whole: a nod, a shake (now => [across, down, turned])
   let figure = null, inTime = null;  // a formation: its dots in window pixels, and how open it stands as it keeps time
   let signal = null, finished = 0;   // the signal: the picture of what kin is doing, and how many steps are done
+  let thought = null;          // a fidget: which, since when, and how many steps are done
   let timer = null;            // the timer: since when, the picture in its middle, and until when that shows
   let wing = null;             // a sweep: the wing it carries an answer away on
   let seam = null, onLeft = false, level = innerHeight / 2, tall = innerHeight * 0.6;
@@ -217,6 +218,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (want.shape === "gear") return { key: "gear", points: SHAPES.gear, mid: home, turn: turn(S, t * 0.12), firm: 7, clear: 0.8 };
     if (want.shape === "mic") return { key: "mic", points: SHAPES.mic, mid: home, turn: turn(S * (1 + (0.035 + 0.025 * nod) * Math.sin(breath)), nod * (0.34 + 0.07 * Math.sin(breath))), firm: 7 - 3 * nod, clear: 0.8 };
     if (timer && !ring && !seam) return { key: timer, points: timerOf(now, t), mid: home, turn: turn(1), firm: 6, clear: 0.7, light: 1, moves: true };
+    if (thought && !ring && !seam) return { key: thought.of, points: thoughtOf(now), mid: home, turn: turn(S), firm: 11, clear: 0.4, moves: true };
     if (signal && !ring && !seam) return { key: signal, points: signalOf, mid: [here[0] + shudders(now), here[1], 0], turn: turn(S * (1 + 0.025 * Math.sin(t * 2.2)), 0.05 * Math.sin(t * 1.3), 0.32 * Math.sin(t * 0.7)), firm: 5.5, clear: 0.35, light: 1 };
     if (want.shape && !ring && !seam) return { key: want.shape, points: SHAPES[want.shape], mid: home, turn: want.shape === "voice" ? turn(S) : turn(S, 0.1 * Math.sin(t * 0.3), t * 0.35), firm: want.shape === "voice" ? 5 : 3, clear: 0.2, voice: want.shape === "voice" };
     if (mark && now - born < MARK_MS && wantName === "resting" && !ring) return { key: "bank", points: bank, mid: home, turn: turn(0.35 + 0.65 * (1 - (1 - Math.min(1, (now - born) / 1600)) ** 3)), firm: 6, clear: 0.55, young: true };
@@ -236,10 +238,22 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   // a shake of the head by whatever picture it is: quick, side to side, and dying away
   const SHUDDERS = 1100;
   const shudders = (now) => { const u = (now - shaken) / SHUDDERS; return u > 0 && u < 1 ? 22 * (1 - u) * Math.sin(u * 7 * Math.PI) : 0; };
+  // the few motes that are the knots under it, one for each step finished, in a row at foot; null for the rest
+  const knotOf = (i, done, foot, u, v) => {
+    const knots = Math.min(done, KNOTS_MOST);
+    if (i % FULL < FULL - knots * PER_KNOT) return null;
+    const n = Math.floor((FULL - 1 - i % FULL) / PER_KNOT), a = u * 2 * Math.PI, r = 2.8 * Math.sqrt(v);
+    return [(n - (knots - 1) / 2) * 13 + Math.cos(a) * r, foot + Math.sin(a) * r, 0, 0];
+  };
+  // a fidget: every mote keeps its own part in the motion, so it is one thing moving and never a crowd
+  const thoughtOf = (now) => {
+    const place = thought.of(Math.max(0, now - thought.since) / 1000);
+    return (i) => { const u = hash(i * 3.7 + 1), v = hash(i * 9.1 + 2); return knotOf(i, thought.done, 88, u, v) || place(hash(i + 0.5), u, v, hash(i * 5.3 + 3)); };
+  };
   // the signal: most in the picture, a few loose about its edge, and a small knot under it for each step finished
   const signalOf = (i) => {
-    const knots = Math.min(finished, KNOTS_MOST), foot = Math.max(...bounds(signal).slice(3));
-    if (i % FULL >= FULL - knots * PER_KNOT) { const n = Math.floor((FULL - 1 - i % FULL) / PER_KNOT), a = Math.random() * 2 * Math.PI, r = 2.8 * Math.sqrt(Math.random()); return [(n - (knots - 1) / 2) * 13 + Math.cos(a) * r, foot + 20 + Math.sin(a) * r, 0, 0]; }
+    const knot = knotOf(i, finished, Math.max(...bounds(signal).slice(3)) + 20, Math.random(), Math.random());
+    if (knot) return knot;
     const [x, y] = signal[Math.floor(Math.random() * signal.length)], stray = Math.random() < 0.07 ? 7 : 0;
     return [x + gauss() * 1.1, y + gauss() * 1.1, gauss() * 9, stray || 0.3];
   };
@@ -286,7 +300,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (!alive) return;
     tick++;
     // left alone and at rest it needs only every other frame: slow things look the same, and the Mac rests too
-    const lively = wantName !== "resting" && wantName !== "idle" && wantName !== "watching" || figure || wing || ring || fields || signal || timer || waves.length || quick > 0 || flight || (gl.hand || 0) > 0.02 || now - born < 9000;
+    const lively = wantName !== "resting" && wantName !== "idle" && wantName !== "watching" || figure || wing || ring || fields || signal || thought || timer || waves.length || quick > 0 || flight || (gl.hand || 0) > 0.02 || now - born < 9000;
     if (lively) busyAt = now;
     const spare = now - busyAt > 12000;
     if (spare) setTimeout(() => requestAnimationFrame(draw), 22); else requestAnimationFrame(draw);
@@ -551,6 +565,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       signal = done === finished && signal && signal.of === places ? signal : Object.assign([...places], { of: places });
       finished = done; rush();
     },
+    // fidget as kin thinks (one of Fidgets), with a knot for each step finished, or stop (null)
+    think(of, done = 0) { thought = of ? { of, done, since: thought && thought.of === of ? thought.since : performance.now() } : null; rush(); },
     // keep time from since (performance.now's), with a picture of the step as it begins in the middle, or stop (null)
     time(since, places = null) {
       timer = since === null ? null : { since, places, until: performance.now() + (places ? PICTURED : 0) };

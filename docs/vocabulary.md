@@ -47,7 +47,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **composer** | where you type, at the bottom |
 | **caret** | the point under the next letter |
 | **corrected** | a slip kin put right as you paused; **undo** after the last letter puts your word back |
-| **echo** | what you just asked, kept in the composer for a moment |
+| **echo** | what you just asked, small in the corner under the gist for as long as its answer is there; a press brings it back to change |
 | **say again** | Shift and the Up arrow, in an empty composer, bringing back what you said before; Up alone when there are no guesses |
 | **guesses** | what you might say next, faint above the composer beside a few motes, gone as you type; Up and Down go round them, Tab takes one |
 | **the edge** | the left side, where cues sit |
@@ -79,6 +79,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **dash** | the flock going somewhere fast |
 | **moving with the work** | the flock's shape showing what kin is doing |
 | **the signal** | the whole flock becoming a picture of what kin is doing now, with a small knot under it for each step finished |
+| **fidget** | what the flock does while kin thinks: one of five small motions, picked at random, never a picture |
 | **the beat** | the flock drawing in and opening once, the moment you ask and as each step ends |
 | **leaning** | its thinking shape, taken from your words |
 | **notice / attending** | the flock drawing your eye to something |

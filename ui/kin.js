@@ -114,6 +114,7 @@ async function go(input, pictures = [], before = []) {
   const asking = vow.turn(JSON.stringify(input)).then((r) => joined(JSON.parse(r)));
   asking.catch(() => {});
   stage.classList.add("out");
+  if (input.text) echo(input.text);
   // kin takes it at once: it hears and starts thinking in the same frame, while the last answer fades
   if (input.text) kin.hear(input.text);
   kin.beat();
@@ -122,9 +123,7 @@ async function go(input, pictures = [], before = []) {
   if (over()) return STOPPED;
   stage.replaceChildren();
   thinking.classList.add("on");
-  // kin rises to the top of the middle and works there, under the height of the thread
-  const top = document.getElementById("thread").getBoundingClientRect();
-  if (Easel.on()) Easel.working(); else if (inFront()) aside(); else kin.to(innerWidth / 2, top.bottom + 110);
+  if (Easel.on()) Easel.working(); else if (inFront()) aside(); else workHere();
   let blocks;
   try {
     // kin works one step per call; while it works, a few faint words say what it is doing
@@ -145,13 +144,13 @@ async function go(input, pictures = [], before = []) {
       // so does anything they did not wait for: they have asked for something else
       if (last.type === "working" && (last.doing === "grow" || giveWay() || performance.now() - began > AWAY_AFTER)) {
         const id = Number(await vow.send_away());
-        if (id) { away(id, last); blocks = []; break; }
+        if (id) { away(id, last, input.text); blocks = []; break; }
       }
       // what it explains is the answer already, and the composer is theirs: what it makes goes off to be made, and opens
       // beside these words if they are still on them
       if (last.words && !before.length) {
         const id = Number(await vow.send_away());
-        if (id) { away(id, last); offshoots.get(id).follows = true; blocks = [{ type: "say", text: last.words }]; break; }
+        if (id) { away(id, last, input.text); offshoots.get(id).follows = true; blocks = [{ type: "say", text: last.words }]; break; }
       }
       Doing.step(last);
       if (last.easel) Easel.show(last.easel).then(() => { if (!over() && Easel.on() === last.easel.doc && working()) Easel.working(); });
@@ -165,7 +164,7 @@ async function go(input, pictures = [], before = []) {
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
-          if (id) { away(id, last); blocks = []; break; }
+          if (id) { away(id, last, input.text); blocks = []; break; }
         }
       }
       // a busy model, or an app other work has in hand, is given a moment before it is tried again
@@ -191,7 +190,10 @@ async function go(input, pictures = [], before = []) {
     if (next.spoken) next.spoken.taken();
     const then = go(next.input, next.pictures, shown.filter((b) => b.type !== "ask"));
     if (next.spoken) then.then(next.spoken.heard, () => next.spoken.heard([]));
-  } else await present(shown, input.text || input.title, pictures);
+  } else {
+    if (!shown.length) echo("");    // it went off to be done, and what they asked goes with it
+    await present(shown, pictures);
+  }
   showLevel(blocks);
   return blocks;
 }
@@ -206,19 +208,22 @@ const broke = (e) => {
 const STOPPED = [{ type: "say", text: "Stopped." }];
 let stops = 0, onIt = false;
 const underWay = () => onIt || [...offshoots.values()].some((s) => !s.blocks);
+function stopOwn() {
+  const own = onIt;
+  stops++;
+  onIt = false;
+  upNext = null;
+  if (!own) return;
+  for (const w of [...waiters]) w(null);
+  clearLive();
+  Doing.over();
+  present(STOPPED);
+}
 function stopWork() {
   const own = onIt, any = underWay();
   if (any) {
-    stops++;
-    onIt = false;
-    upNext = null;
     for (const [id, s] of [...offshoots]) if (!s.blocks) stopAway(id);
-    if (own) {
-      for (const w of [...waiters]) w(null);
-      clearLive();
-      Doing.over();
-      present(STOPPED);
-    }
+    stopOwn();
   }
   vow.stop_work(own).catch(() => {});
   return any;
@@ -287,12 +292,10 @@ voiceEl.addEventListener("click", async () => {
   catch (e) { if (e && e.lack) gesture("shake"); await present([e && e.lack || { type: "say", text: String(e && e.message || e) }]); }
 });
 
-// an answer takes the middle: kin streams into a line, then gives way to the words. What was asked stays a
-// moment in the composer it was said in.
-async function present(blocks, asked = "", pictures = []) {
+// an answer takes the middle: kin streams into a line, then gives way to the words
+async function present(blocks, pictures = []) {
   // kin's own words said again: it is seen to think back a moment before they form
   if (blocks.some((b) => b.back)) { kin.set("remembering"); await wait(1600); }
-  answered();
   const live = liveEl;
   liveEl = null;
   if (stage.childElementCount && !live) { stage.classList.add("out"); await wait(FADE); }
@@ -334,8 +337,6 @@ async function present(blocks, asked = "", pictures = []) {
   stage.getBoundingClientRect();          // let the start state apply before fading in
   stage.classList.remove("in");
   document.body.classList.remove("busy");
-  composerEl.classList.remove("drafting");
-  if (sent) takenBack();
   // while kin asks something, the composer steps back: the form is the question
   const asking = !!stage.querySelector("form");
   document.body.classList.toggle("asking", asking);
@@ -345,7 +346,7 @@ async function present(blocks, asked = "", pictures = []) {
   if (timed) stillWords().then(() => keepTime(timed));
   else if (alone) showAlone(drawn);
   else if (drawn) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
-  if (asked && !asking) { echo(asked); suggest(3200); } else suggest();
+  suggest(3200);
   keepGist();
   keepCues(true);
   keepPins();
@@ -1426,7 +1427,6 @@ let liveEl = null;
 function speakLive(text, layout) {
   Voice.stream(text);
   if (!liveEl) {
-    answered();
     thinking.classList.remove("on");
     stage.classList.remove("out", "in");
     kin.set("speaking");
@@ -1441,56 +1441,20 @@ function speakLive(text, layout) {
   if (short !== null) { next.dataset.cut = "1"; next.append(Blocks.el("span", "more", "…")); }
   roomFor([next]);
   if (liveEl) { Blocks.keep([liveEl, strip], next); liveEl.replaceWith(next); }
-  else stage.replaceChildren(next);
+  else { stage.replaceChildren(next); aside(); }
   liveEl = next;
 }
-// what they said is handed over: its letters lift, one after another, as kin takes them, and settle softer; a slow
-// light passes through them while kin works, so it is plain the words are kin's now. As the answer begins they
-// rise and dissolve toward the flock. A long message is handed over whole, softer, with the same light
-let sent = "";
-function handOver(text) {
+// what they said is handed over: in the frame it is sent the words set off for the corner (echo), and the line is theirs
+// again. said: all that is asked now, when they had asked for something else that kin has not turned to yet
+function handOver(text, said = text) {
   if (text && spoken[spoken.length - 1] !== text) spoken.push(text);
   clearTimeout(musing);
   Corrected.clear();
-  composerEl.classList.remove("drafting");
-  composerEl.classList.add("sent");
-  if (composerEl.classList.contains("long")) return;
-  echoEl.className = "sent";
-  echoEl.replaceChildren(...letters(oneLine(text)));
-  requestAnimationFrame(centre);
+  const from = composing.getBoundingClientRect();
+  composing.value = "";
+  centre();
+  echo(said, from);
 }
-function takenBack() {
-  composerEl.classList.remove("sent");
-  echoEl.classList.remove("sent", "gone");
-  if (!echoEl.classList.contains("echo")) echoEl.replaceChildren();
-}
-function answered() {
-  if (!sent || upNext) return;   // the words there now are the next thing they asked
-  const was = sent;
-  sent = "";
-  document.body.classList.add("answered");
-  echoEl.classList.add("gone");
-  setTimeout(() => {
-    if (sent) { document.body.classList.remove("answered"); return; }   // they have sent something else since
-    if (composing.value === was) { composing.value = ""; centre(); }
-    takenBack();
-    document.body.classList.remove("answered");
-  }, FADE + 500);
-}
-// the composer is theirs again the moment they type, even while kin works on what they said: those words give way
-composing.addEventListener("beforeinput", (ev) => {
-  if (!ev.inputType.startsWith("insert") || !composerEl.classList.contains("sent")) return;
-  // what was typed or pasted is put in here: the browser loses it when the line is emptied under it
-  const typed = ev.isComposing ? "" : ev.data ?? ev.dataTransfer?.getData("text/plain") ?? "";
-  if (!ev.isComposing) ev.preventDefault();
-  sent = "";
-  takenBack();
-  echoEl.replaceChildren();
-  document.body.classList.remove("answered");
-  if (working()) composerEl.classList.add("drafting");
-  composing.value = typed;
-  if (typed) composing.dispatchEvent(new Event("input", { bubbles: true }));
-});
 function clearLive() {
   if (liveEl) { liveEl.remove(); liveEl = null; }
 }
@@ -1848,8 +1812,6 @@ async function unasked(event) {
 // empty, guesses at a follow-up after an answer. One at a time, slowly, above the line, so none ever reads as something
 // they typed; Tab takes it. Nothing is asked until they ask.
 const guessesEl = document.getElementById("guesses"), guessEl = document.getElementById("guess"), caretEl = document.getElementById("caret");
-// their own words, laid where they typed them: handed over, or said back
-const echoEl = document.getElementById("echo");
 let guesses = [], which = 0, guessing = "", musing = 0, leaving = 0;
 let suggesting = 0;
 async function suggest(after = 0) {
@@ -1864,8 +1826,7 @@ async function suggest(after = 0) {
   guesses = got; which = 0;
   if (!composing.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
 }
-// guesses go; words being handed over stay until the answer takes them
-function forget() { suggesting++; guesses = []; clearTimeout(musing); leave(); if (!echoEl.classList.contains("sent")) echoEl.replaceChildren(); centre(); }
+function forget() { suggesting++; guesses = []; clearTimeout(musing); leave(); centre(); }
 function width(text, size) {
   if (!lineFont) { const cs = getComputedStyle(composing); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
   measure.font = lineFont.replace("SIZE", size || getComputedStyle(composing).fontSize);
@@ -1875,7 +1836,7 @@ function width(text, size) {
 // Words that outgrow one line become a page of their own: wider, left-aligned, wrapping.
 const composerEl = document.getElementById("composer");
 function fits(text) { return width(text, "22px"); }
-// what is said back in the composer (an echo, a guess) stays on one line: cut at a word to fit, ending in an ellipsis
+// what is said back in the composer (a guess) stays on one line: cut at a word to fit, ending in an ellipsis
 function oneLine(text, used = 0) {
   const room = Math.max(120, (composing.clientWidth || innerWidth * 0.6) - used - 8);
   if (fits(text) <= room) return text;
@@ -1898,16 +1859,68 @@ function place() {
   if (wide) return;
   const typed = composing.value;
   const font = getComputedStyle(composing).fontSize;
-  echoEl.style.fontSize = font;
   caretEl.style.translate = `${width(typed.slice(0, composing.selectionStart ?? typed.length), font) + 4}px`;
 }
-// their own words, still in the composer after an answer, before they dissolve into what they might say next
-function echo(text) {
-  clearTimeout(musing);
-  if (composing.value) return;   // they have started typing already: their new words, not their old ones
-  echoEl.className = "echo";
-  echoEl.replaceChildren(...letters(oneLine(text)));
-  requestAnimationFrame(centre);
+// the echo: what they just asked, small in the corner under the gist for as long as its answer is there, so an answer never
+// stands without its question (ADR 0088). Sent from the line, the words themselves go there; asked any other way, they
+// form there. More than two lines fade off until it is pointed at, and a press brings it back to the line to change
+const echoEl = document.getElementById("echo");
+const ECHO_GOES = 720, LINE_SIZE = 22, ECHO_SIZE = 13;
+let echoed = "";
+function echo(text, from = null) {
+  if (text === echoed && !from) return;
+  if (echoed) {
+    const at = echoEl.getBoundingClientRect(), old = echoEl.cloneNode(true);
+    old.removeAttribute("id");
+    old.classList.add("old");
+    Object.assign(old.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px` });
+    document.body.append(old);
+    old.animate([{ opacity: 0, filter: "blur(8px)", transform: "translateY(-8px)" }], { duration: 450, easing: "ease-in", fill: "forwards" }).finished.then(() => old.remove());
+  }
+  for (const a of echoEl.getAnimations()) a.cancel();
+  threadMoves(() => { echoed = text; echoEl.textContent = text; echoEl.hidden = !text; echoEl.classList.remove("open"); });
+  if (!text) return;
+  echoEl.setAttribute("aria-label", `You asked: ${text}. Press to change it`);
+  echoFits();
+  if (stillness.matches) return;
+  if (!from) { echoEl.animate([{ opacity: 0, filter: "blur(7px)", transform: "translateY(-5px)" }, {}], { duration: 800, easing: "cubic-bezier(.2, .7, .2, 1)" }); return; }
+  const to = echoEl.getBoundingClientRect(), x = from.left - to.left, y = from.top + 8 - to.top, by = LINE_SIZE / ECHO_SIZE;
+  echoEl.animate([{ transform: `translate(${x}px, ${y}px) scale(${by})`, color: "var(--ink)" },
+    { transform: `translate(${x * 0.22}px, ${y * 0.5}px) scale(${1 + (by - 1) * 0.4})`, offset: 0.45 }, { transform: "none" }], { duration: ECHO_GOES, easing: "cubic-bezier(.5, 0, .1, 1)" });
+}
+// long: more than the one line it has while kin works, whose note is under it; over: more than the two it has after
+function echoFits() {
+  echoEl.classList.toggle("long", echoEl.scrollHeight > 22);
+  echoEl.classList.toggle("over", echoEl.scrollHeight > 42);
+}
+addEventListener("resize", echoFits);
+const echoOpens = (on) => { echoEl.style.setProperty("--all", `${echoEl.scrollHeight}px`); echoEl.classList.toggle("open", on); };
+echoEl.addEventListener("pointerenter", () => echoOpens(true));
+echoEl.addEventListener("pointerleave", () => echoOpens(false));
+echoEl.addEventListener("focus", () => { if (echoEl.matches(":focus-visible")) echoOpens(true); });
+echoEl.addEventListener("blur", () => echoOpens(false));
+// pressed, it comes back down to the line, theirs to change; kin stops working on it. Words half written there are kept
+// with what they said, for the arrows to bring back
+echoEl.addEventListener("click", () => {
+  const text = echoed, from = echoEl.getBoundingClientRect(), draft = composing.value.trim();
+  if (draft) spoken.push(draft);
+  if (upNext) upNext = null; else if (onIt) { stopOwn(); vow.stop_work(true).catch(() => {}); }
+  echoed = "";
+  threadMoves(() => { echoEl.hidden = true; });
+  composing.value = text;
+  composing.dispatchEvent(new Event("input"));
+  composing.focus({ preventScroll: true });
+  composing.setSelectionRange(text.length, text.length);
+  if (stillness.matches) return;
+  const to = composing.getBoundingClientRect();
+  composing.animate([{ transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top - 6}px) scale(${ECHO_SIZE / LINE_SIZE})`, opacity: 0.5 }, { transformOrigin: "0 0", transform: "none", opacity: 1 }], { duration: 620, easing: "cubic-bezier(.3, 0, .15, 1)" });
+});
+// the lines of the thread glide to where a change leaves them, never jump
+function threadMoves(change) {
+  const all = [echoEl, noteEl], tops = () => all.map((e) => (e.textContent && !e.hidden ? e.offsetTop : null)), was = tops();
+  change();
+  if (stillness.matches) return;
+  tops().forEach((top, i) => { if (top !== null && was[i] !== null && top !== was[i]) all[i].animate([{ translate: `0 ${was[i] - top}px` }, {}], { duration: 500, easing: "cubic-bezier(.3, .7, .2, 1)" }); });
 }
 // the gist: a few words at the top on what you and kin are on and how it is going, only while that is worth a title
 // (ADR 0047): work of a few steps, or a subject stayed on. It reforms only when it changes, and leaves with the answer.
@@ -1938,7 +1951,7 @@ async function showGist(g) {
   if (had) { gistEl.classList.add("go"); await wait(700); }
   if (g !== gistNow) return;   // it changed again while the old words left
   // the new words go in before the old ones lose their dissolve, so the old never flash back
-  gistEl.replaceChildren(...letters(g));
+  threadMoves(() => gistEl.replaceChildren(...letters(g)));
   gistEl.classList.remove("go");
 }
 // a guess is kin's suggestion, not their words: after its last letter the Tab key's own mark forms, thin as kin's
@@ -1953,8 +1966,6 @@ function takeKey(i) {
 }
 function spell(text, quick = !!composing.value) {
   clearTimeout(leaving);
-  echoEl.classList.remove("echo");
-  if (!echoEl.classList.contains("sent")) echoEl.replaceChildren();
   // one that finishes what they are typing, or that they asked for with an arrow, is there at once; one kin offers by
   // itself takes its time
   guessEl.className = quick ? "quick" : "";
@@ -1998,10 +2009,8 @@ async function muse() {
   clearTimeout(musing);
   if (!canGuess()) return;
   const turn = turns;
-  // what they asked, said back in the line, dissolves before the first; each guess before the next, its motes staying
-  const old = [echoEl, guessEl].filter((el) => el.childElementCount);
-  for (const el of old) el.classList.add("go");
-  if (old.length) await wait(700);
+  // each guess dissolves before the next, its motes staying
+  if (guessEl.childElementCount) { guessEl.classList.add("go"); await wait(700); }
   if (composing.value || !guesses.length || turn !== turns) return;
   spell(guesses[which++ % guesses.length]);
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
@@ -2028,8 +2037,6 @@ composing.addEventListener("input", () => {
   clearTimeout(musing);
   if (!Corrected.own()) beat();
   const typed = composing.value;
-  echoEl.classList.remove("echo");
-  if (!echoEl.classList.contains("sent")) echoEl.replaceChildren();
   centre();
   // the app they were just in is offered as they begin to ask to work with one
   const fit = lastApp && typed.length > 5 && typed.length < `work with ${lastApp}`.length && `work with ${lastApp}`.toLowerCase().startsWith(typed.toLowerCase()) ? `work with ${lastApp}` : "";
@@ -2054,7 +2061,6 @@ composing.addEventListener("keydown", (ev) => {
 const spoken = [];
 let brought = 0;
 function sayAgain(step) {
-  if (composerEl.classList.contains("sent")) return false;
   if (!composing.value) brought = spoken.length;
   else if (composing.value !== spoken[brought]) return false;
   const next = brought + step;
@@ -2108,7 +2114,7 @@ function readable() {
   // of a long answer, only what is seen: the rest is out of sight under the composer
   const foot = document.getElementById("composer").getBoundingClientRect().top;
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
-  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
+  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #echo, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
 const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));
@@ -2168,6 +2174,16 @@ function aside(drift = false) {
   }
   kin.to(best[0], best[1]);
 }
+// work is taken up where the flock is: it goes only as far as it needs to for what it becomes to be seen whole, off the
+// thread, the edges and the line
+const WORKS = 112;
+function workHere() {
+  sized();
+  const room = WORKS * flockSize, side = getComputedStyle(document.body), [x, y] = kin.at();
+  const within = (v, from, to) => (from > to ? (from + to) / 2 : Math.min(Math.max(v, from), to));
+  kin.to(within(x, parseFloat(side.getPropertyValue("--edge-l")) + room, innerWidth - parseFloat(side.getPropertyValue("--edge-r")) - room),
+    within(y, threadEl.getBoundingClientRect().bottom + room, composerEl.getBoundingClientRect().top - room));
+}
 // an answer that grows or shrinks (a list filling in, a picture loading) moves kin off it once it settles
 let reflow = 0;
 new ResizeObserver(() => {
@@ -2215,6 +2231,7 @@ let idle = 0;
 function untouched() { if (Made.busy()) idle = setTimeout(untouched, RECEDE); else recede(); }
 async function recede() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
+  echo("");
   const was = [...stage.children];     // what goes; a question asked as it fades stays
   stage.classList.add("out");
   await wait(FADE);
@@ -2239,6 +2256,7 @@ async function clearAnswer() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
   if (settingsOpen() || matchMedia("(prefers-reduced-motion: reduce)").matches) return recede();
   clearing = true;
+  echo("");
   outOfMind();
   clearTimeout(forming); clearTimeout(noticing);
   const nodes = [...stage.children], all = stage.getBoundingClientRect(), seen = document.querySelector("main").getBoundingClientRect();
@@ -2336,15 +2354,12 @@ document.getElementById("composer").addEventListener("submit", (ev) => {
   const input = { text, ...(given.length && { given }), ...(asked && { offered: asked }) };
   const pictures = holding.map((h) => h.picture).filter(Boolean);
   if (working()) {
-    if (composerEl.classList.contains("sent")) return;   // sent already
     askNext(input, pictures);
-    sent = composing.value;
-    handOver(text);
+    handOver(text, upNext.input.text);
     release();
     for (const look of [...waiters]) look(null);
     return;
   }
-  sent = composing.value;
   handOver(text);
   release();
   go(input, pictures);
@@ -2587,7 +2602,7 @@ function alongTop() {
   document.body.classList.toggle("along", all.length > 0);
   if (!all.length) return;
   const thread = threadEl.getBoundingClientRect();
-  const words = Math.max(thread.left, ...[gistEl, noteEl].filter((e) => e.textContent).map((e) => e.getBoundingClientRect().right));
+  const words = Math.max(thread.left, ...[gistEl, echoEl, noteEl].filter((e) => e.textContent).map((e) => e.getBoundingClientRect().right));
   const is = (c) => document.body.classList.contains(c), closes = inFront() || !!withApp;
   const mic = is("seeing") ? 352 : is("talking") ? 112 : 0, crosses = closes ? (inFront() && withApp ? 64 : 28) + (Made.front() ? 36 : 0) : 0;
   const end = innerWidth - (closes ? (mic || 24) + crosses + 28 : mic ? mic + (is("seeing") ? 8 : 32) : 28);
@@ -2608,7 +2623,7 @@ function alongTop() {
   });
 }
 const alongAgain = new ResizeObserver(() => alongTop());   // the thread's words changed, and the room beside them
-for (const e of [gistEl, noteEl]) alongAgain.observe(e);
+for (const e of [gistEl, echoEl, noteEl]) alongAgain.observe(e);
 // one leaves the row: it flies back into kin and the rest close up
 function leaves(id) {
   const s = offshoots.get(id);
@@ -2660,7 +2675,7 @@ function offshootTells(s, began, atWork) {
     },
     moves: steadily(async (state, picture) => {
       s.p.set(state);
-      const places = picture ? await placesFor(picture) : null;
+      const places = picture && picture !== FIDGET ? await placesFor(picture) : null;   // its ball is a fidget already
       if (atWork()) s.p.time(began, places);
     }, atWork, () => s.p.time(null)),
     beat: () => s.p.beat(0.2),
@@ -2670,9 +2685,10 @@ function offshootTells(s, began, atWork) {
 }
 // a thing being made is named above already
 const plainly = (l) => (l.doing === "make" ? { ...l, text: "Making it" } : l.text ? l : { ...l, text: "Thinking it through" });
-async function away(id, last) {
+async function away(id, last, asked = "") {
   const s = sprout(id, "Thinking it through", moving(last.doing)), atWork = () => offshoots.get(id) === s && !s.blocks;
   const tells = offshootTells(s, Doing.began, atWork);
+  s.asked = asked;
   s.tells = tells;
   let blocks = [last];
   try {
@@ -2761,9 +2777,9 @@ async function home(id) {
   const s = offshoots.get(id);
   if (!s || !s.blocks || document.body.classList.contains("busy")) return;
   document.body.classList.add("busy");
-  if (composing.value) composerEl.classList.add("drafting");
   forget();
   leaves(id);
+  echo(s.asked || "");
   const opens = still(s) && s.blocks.every(makes);
   await Promise.all([id > 0 && vow.come_home(id), wait(700)]);
   Voice.news(s.blocks.filter((b) => b.type === "say").map((b) => String(b.text || "")).join("\n\n"));
@@ -2779,7 +2795,6 @@ async function home(id) {
   });
   for (const b of s.blocks) await draw(b);
   document.body.classList.remove("busy");
-  composerEl.classList.remove("drafting");
   aside();
 }
 
@@ -2973,8 +2988,10 @@ function steadily(shows, atWork, rests) {
 }
 
 // the signal: the whole flock becomes a picture of what kin is doing now, with a knot of motes under it for each step
-// finished. In an app it is the app's own mark. Each picture's places are kept, by name
-const PICTURES = { search: "search", fetch: "globe", go: "globe", read: "page", find: "page", look: "screen", mac: "screen", folder: "folder",
+// finished. In an app it is the app's own mark. Each picture's places are kept, by name. While it only thinks there is
+// nothing to picture, and it fidgets
+const FIDGET = "fidget";
+const PICTURES = { search: "search", fetch: "globe", go: "globe", launch: "screen", fill: "pencil", press: "screen", scroll: "screen", keys: "screen", read: "page", find: "page", look: "screen", mac: "screen", folder: "folder",
   put: "pencil", save: "save", make: "hammer", paint: "brush", grow: "sprout", use: "hammer", remember: "clock", wait: "glass" };
 const placesOf = new Map();
 async function placesFor(picture) {
@@ -2984,9 +3001,12 @@ async function placesFor(picture) {
   }
   return placesOf.get(picture);
 }
-let pictured = "";
+let pictured = "", fidget = null;
 async function signals(picture, done = Doing.done) {
+  if (picture !== pictured) fidget = null;
   pictured = picture;
+  if (picture === FIDGET) { fidget ||= stillness.matches ? Fidgets.still : Fidgets.next(); kin.signal(null); return kin.think(fidget, done); }
+  kin.think(null);
   if (!picture) return kin.signal(null);
   const places = await placesFor(picture);
   if (pictured !== picture) return;
@@ -3031,7 +3051,7 @@ function tellingOf({ line, moves, beat, signin, off = 0 }) {
   // a step told ahead named its app; the same step coming back is still in it
   function show(doing, app = doing === last ? inApp : "") {
     last = doing; inApp = app;
-    moves.show(moving(doing), app ? `app:${app}` : PICTURES[doing] || (api.done ? "thinking" : ""));
+    moves.show(moving(doing), app ? `app:${app}` : PICTURES[doing] || FIDGET);
   }
   function stop() { clearTimeout(first); clearInterval(ticks); }
   const api = {
@@ -3040,7 +3060,7 @@ function tellingOf({ line, moves, beat, signin, off = 0 }) {
       stop();
       api.done = 0; text = part = soFar = last = ""; since = api.began = performance.now();
       moves.begin();
-      first = setTimeout(() => { if (!text) say(cold ? WAKING : "Working out what you need"); }, MULLS);
+      first = setTimeout(() => { if (!text) { say(cold ? WAKING : "Working out what you need"); show("think"); last = ""; } }, MULLS);
     },
     // a step as it comes back from kin: waiting on something, or done
     step(b) {

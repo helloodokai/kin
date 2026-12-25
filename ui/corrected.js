@@ -44,7 +44,7 @@ const Corrected = (() => {
     own = false;
     text = box.value;
   }
-  const can = () => document.activeElement === box && !form.classList.contains("sent") && box.selectionStart === box.selectionEnd;
+  const can = () => document.activeElement === box && box.selectionStart === box.selectionEnd;
 
   // once for each change, one at a time: what was looked at is not looked at again, and a change made meanwhile is
   // looked at when the answer is back

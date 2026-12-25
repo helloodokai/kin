@@ -309,8 +309,8 @@ const Settings = (() => {
   }
   const mainIs = pick("s-main", (name) => {
     const p = providerOf(name), from = providerOf(now.name);
-    // a model on this Mac answers in seconds without thinking, in a minute with it
-    const thinking = p === "up" && from !== "up" ? "off" : now.thinking;
+    // to or from a model on this Mac, which rarely thinks, it goes by what the new one usually does
+    const here = (by) => ["up", "ollama"].includes(by), thinking = here(p) === here(from) ? now.thinking : "";
     needs = { ...needs, assistant: { ...needs.assistant, text: "" } };
     change({ name, thinking }, async () => { const ok = await vow.set_model(name, thinking); if (ok && p === "up") document.dispatchEvent(new Event("kin:waking")); return ok; });
   });

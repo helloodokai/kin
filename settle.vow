@@ -62,7 +62,7 @@ pub fn still_prompt(said: str, new: List[str], lines: List[str]) -> str uses All
 // begin one of settling's calls: a job kin's loop hears the end of (main), which nothing waits on. The job says which
 // settling it is for, and what it asked, so a reply that never came whole can be asked for once more
 pub fn start_settling(d: i64, settling: i64, system: str, prompt: str, stale: List[i64], again: bool) uses Model, Db, Alloc {
-    let s = chat_stream(chat_add(chat_new(system), "user", prompt));
+    let s = light_stream(d, chat_add(chat_new(system), "user", prompt));
     var ids = list(str);
     for i in stale { ids.push(f"{i}"); }
     put_stream(d, s, "settle", f"{{\"settling\": {settling}, \"prompt\": {json_quote(prompt)}, \"stale\": [{join(ids, ", ")}], \"again\": {if again { "true" } else { "false" }}}}");

@@ -178,7 +178,7 @@ pub fn begin_glance(d: i64, w: str, known: str) uses Screen, Model, Db, Clock, F
         c = chat_add_image(c, at, p);
         remove_file(at);
     }
-    let job = put_stream(d, chat_stream(c), "glance", app);
+    let job = put_stream(d, light_stream(d, c), "glance", app);
 }
 
 // what came of a look: an observation when what they are doing has changed. {doing, app, fresh (one was kept), pin in an

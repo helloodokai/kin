@@ -72,6 +72,30 @@ pub fn start_stir(d: i64) -> i64 uses Model, Db, Alloc {
     return id;
 }
 
+// how much a model can be asked to think: as its provider last said, or what kin knows before it has
+pub fn levels_of(d: i64, name: str) -> Levels uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'levels' AND json_extract(body, '$.model') = ? ORDER BY id DESC LIMIT 1", list_of([name]));
+    let p = model_provider(name);
+    if json_len(rows, "") == 0 { return levels_before(p, if name.len > p.len { name[p.len + 1..name.len] } else { "" }); }
+    let body = json_str(rows, "0.body", "{}");
+    var has = list(str);
+    for i in 0..json_len(body, "has") { has.push(json_str(body, f"has.{i}", "")); }
+    return Levels { known: true, has: has, };
+}
+
+// a model call for work of kin's own (watching, thoughts, settling, guesses, the small question of a drawing): it thinks
+// no more than a little, whatever is chosen for answers (ADR 0084)
+pub fn light_stream(d: i64, chat: str) -> i64 uses Model, Db(read), Alloc {
+    let name = model_setting("model");
+    let was = model_setting("extra");
+    let light = lightly(name, was, levels_of(d, name).has);
+    if light == was { return chat_stream(chat); }
+    let set = model_set("extra", light);
+    let run = chat_stream(chat);
+    let back = model_set("extra", was);
+    return run;
+}
+
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
 // with extra, this one call is made with that in place of the model's own extra setting: without thinking
 pub fn start_step(d: i64, messages: List[str], extra: str) -> i64 uses Model, Db, Alloc {
@@ -102,7 +126,7 @@ fn drawing_shape() -> str {
 
 pub fn start_drawing(d: i64, asked: str, before: str) -> i64 uses Model, Db, Alloc {
     let said = if before == "" { f"They say: {asked}" } else { f"Before this they said: {before}\nNow they say: {asked}" };
-    return put_stream(d, chat_stream(chat_add(chat_new(drawing_system()), "user", said)), "step", said);
+    return put_stream(d, light_stream(d, chat_add(chat_new(drawing_system()), "user", said)), "step", said);
 }
 
 // a piece of a streamed reply has come: kept, and what the page can show of it now: a step's words as they are said, or

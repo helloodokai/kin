@@ -107,6 +107,12 @@ const Blocks = (() => {
     roomy(box, LAYOUTS[layout] || parts.childElementCount * 330);
     if (layout === "main") { const rest = el("div", "rest"); rest.append(...[...parts.children].slice(1)); if (rest.childElementCount) parts.append(rest); }
     box.append(parts);
+    // where every part is alike, a line more under the last (where it all came from, a closing word) is about them all
+    const each = [...parts.children].map((p) => p.childElementCount), last = parts.lastElementChild;
+    if (layout !== "main" && each.length > 2 && each.slice(0, -1).every((n) => n === each[0]) && each[each.length - 1] === each[0] + 1 && last.lastElementChild.tagName === "P") {
+      last.lastElementChild.classList.add("foot");
+      box.append(last.lastElementChild);
+    }
   }
   // something that is easier to take in wider than a column of words: how much room it can use, in pixels. kin.js gives
   // it that, or all there is between the cues and the pins

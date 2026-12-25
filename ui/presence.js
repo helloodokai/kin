@@ -411,7 +411,22 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   const landed = (now) => flight ? clamp((now - flight.t) / flight.ms, 0, 1) : 1;
   // how far its whole body, not only its middle, has to come in from the window's edges, whatever shape it is in
   let inset = [0, 0];
+  // the span its body would take from home as it flies now, with no edge near: one an edge has pressed measures small, and
+  // would never move off it
+  function span(k) {
+    const R = 100 * scale * sizeNow * now_.size;
+    let lo = 0, hi = 0;
+    for (let i = 0; i < TRAIL; i++) {
+      const u = 2 * i / (TRAIL - 1) - 1, out = Math.abs(sides[i * 3 + k]) * now_.broad * (gl.broad || 1) * 0.75 * (1 - u * u) ** 0.85;
+      lo = Math.min(lo, trail[i * 3 + k] - out); hi = Math.max(hi, trail[i * 3 + k] + out);
+    }
+    return [lo * R, hi * R];
+  }
   function inward(k) {
+    if (!shape_()) {
+      const [lo, hi] = span(k), home = k ? homeY : homeX, all = k ? H : W, least = 20;
+      return hi - lo > all - 2 * least ? all / 2 - home : clamp(home, least - lo, all - least - hi) - home;
+    }
     const middle = (k ? box.y : box.x) - inset[k], reach = k ? box.tall : box.wide, all = k ? H : W, least = reach + 10;
     return all < 2 * least ? all / 2 - middle : clamp(middle, least, all - least) - middle;
   }

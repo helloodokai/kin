@@ -24,7 +24,9 @@ const Made = (() => {
 
   // a scene's words stand on its own picture, not on the room: its ink is what reads there, whatever kin's colour is
   function dress(f, shade) {
-    if (shade && f.scene) f.contentWindow.postMessage({ dress: Paint.palette(shade) }, "*");
+    if (!shade || !f.scene) return;
+    f.contentWindow.postMessage({ dress: Paint.palette(shade) }, "*");
+    if (seen() && !f.classList.contains("unseen")) Paint.under(shade);     // it changed as they had it: kin's own ink goes with it
   }
 
   // how a page says it goes: {wrong, blank, shade, picture}; one that cannot answer has stopped
@@ -37,6 +39,11 @@ const Made = (() => {
       addEventListener("message", on);
       f.contentWindow.postMessage({ look: n, picture, use }, "*");
     });
+  }
+
+  // a scene goes from day to night, or its picture turns dark: looked at every few seconds, so the room goes with it
+  async function follows(f) {
+    while (f.isConnected) { await new Promise((r) => setTimeout(r, 4000)); if (f.isConnected && !document.hidden) await look(f); }
   }
 
   const libraries = (names) => allow({ title: `To make this I need ${names.join(names.length > 2 ? ", " : " and ")}, from npm, where people share code. It runs sealed off: it can use nothing you have not said yes to. Shall I get it?`, submit: "Yes, get it" });
@@ -91,7 +98,7 @@ const Made = (() => {
         return await vow.later_better(job);
       } catch (_) { return true; }     // no judge to be had: it ran and it shows something
     };
-    const form = async (one) => { await at.forms(); if (!here()) return; shown.set(id, one.html); one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); setTimeout(formed, 500); };
+    const form = async (one) => { await at.forms(); if (!here()) return; shown.set(id, one.html); one.f.classList.remove("unseen"); if (!document.getElementById("compose").value) one.f.focus({ preventScroll: true }); if (one.f.scene && one.shade) Paint.under(one.shade); if (one.f.scene) follows(one.f); setTimeout(formed, 500); };
 
     // a library it needs from npm is got on the person's yes, once; without it, the page is written again to do without
     const agreed = new Set();
@@ -121,6 +128,7 @@ const Made = (() => {
     // a page that never reads what it was given has made its figures up
     const unread = ids.length && !/kin\s*\.\s*fetched/.test(first) ? "The page never reads the data it was given (await kin.fetched(id)): every real figure in it must come from there." : "";
     if (!here()) return;
+    say("Trying it out");
     let now = await start(first, FIRST);
     if (without) now.wrong.unshift(without);
     if (unread) now.wrong.unshift(unread);

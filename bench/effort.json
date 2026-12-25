@@ -1,0 +1,338 @@
+[
+ {
+  "name": "capital",
+  "kind": "plain",
+  "say": "What's the capital of Australia?",
+  "want": [
+   "canberra"
+  ]
+ },
+ {
+  "name": "percent",
+  "kind": "plain",
+  "say": "What's 15% of 80?",
+  "want": [
+   "\\b12\\b"
+  ]
+ },
+ {
+  "name": "miles",
+  "kind": "plain",
+  "say": "5 miles in km?",
+  "want": [
+   "\\b8(\\.0\\d*)?\\b"
+  ]
+ },
+ {
+  "name": "author",
+  "kind": "plain",
+  "say": "Who wrote Middlemarch?",
+  "want": [
+   "eliot"
+  ]
+ },
+ {
+  "name": "portuguese",
+  "kind": "plain",
+  "say": "How do I say good morning in Portuguese?",
+  "want": [
+   "bom dia"
+  ]
+ },
+ {
+  "name": "opposite",
+  "kind": "plain",
+  "say": "What's the opposite of nocturnal?",
+  "want": [
+   "diurnal"
+  ]
+ },
+ {
+  "name": "milk",
+  "kind": "plain",
+  "say": "Add milk to my shopping list",
+  "store": [
+   "SELECT count(*) FROM docs WHERE kind='list' AND lower(body) LIKE '%milk%'"
+  ]
+ },
+ {
+  "name": "bank",
+  "kind": "plain",
+  "say": "Remind me to ring the bank tomorrow at 10",
+  "store": [
+   "SELECT count(*) FROM docs WHERE kind='event' AND lower(body) LIKE '%2026-12-26t10:00%' AND lower(body) LIKE '%bank%'"
+  ]
+ },
+ {
+  "name": "lunch",
+  "kind": "plain",
+  "say": "Lunch with Priya on Tuesday at 1",
+  "store": [
+   "SELECT count(*) FROM docs WHERE kind='event' AND lower(body) LIKE '%2026-12-29t13:00%' AND lower(body) LIKE '%priya%'"
+  ]
+ },
+ {
+  "name": "books",
+  "kind": "plain",
+  "say": "Start a list of books to read: Piranesi and Emma",
+  "store": [
+   "SELECT count(*) FROM docs WHERE kind='list' AND lower(body) LIKE '%piranesi%' AND lower(body) LIKE '%emma%'"
+  ]
+ },
+ {
+  "name": "weekday",
+  "kind": "plain",
+  "say": "What day is Christmas next year?",
+  "want": [
+   "saturday"
+  ]
+ },
+ {
+  "name": "thanks",
+  "kind": "plain",
+  "say": "Thanks, that's all for now"
+ },
+ {
+  "name": "four",
+  "kind": "several",
+  "say": "dentist tues 5 jan 10:30, remind me hr before. also start a shopping list w milk eggs nappies, and whats 15% off 84.50",
+  "want": [
+   "71\\.8"
+  ],
+  "store": [
+   "SELECT count(*) FROM docs WHERE kind='event' AND lower(body) LIKE '%2027-01-05t10:30%' AND lower(body) LIKE '%dentist%'",
+   "SELECT count(*) FROM docs WHERE kind='list' AND lower(body) LIKE '%nappies%' AND lower(body) LIKE '%milk%' AND lower(body) LIKE '%eggs%'"
+  ]
+ },
+ {
+  "name": "change",
+  "kind": "several",
+  "say": "make the dentist 11:15 instead and take eggs off",
+  "store": [
+   "SELECT count(*) FROM docs WHERE kind='event' AND lower(body) LIKE '%11:15%'",
+   "SELECT count(*)=0 FROM docs WHERE kind='list' AND lower(body) LIKE '%eggs%'",
+   "SELECT count(*) FROM docs WHERE kind='list' AND lower(body) LIKE '%milk%'"
+  ],
+  "before": "dentist tues 5 jan 10:30. also start a shopping list w milk eggs nappies"
+ },
+ {
+  "name": "lastfri",
+  "kind": "several",
+  "say": "Team lunch is the last Friday of every month at 12:30, starting in January. When are the next three?",
+  "want": [
+   "29(th)?( of)? jan|jan\\w* 29",
+   "26(th)?( of)? feb|feb\\w* 26",
+   "26(th)?( of)? mar|mar\\w* 26"
+  ]
+ },
+ {
+  "name": "zones",
+  "kind": "several",
+  "say": "I've a call with Priya in Bangalore at 9am her time on 14 January. What time is that for me?",
+  "want": [
+   "3[:.]30"
+  ]
+ },
+ {
+  "name": "until",
+  "kind": "several",
+  "say": "How many days from today to 28 March?",
+  "want": [
+   "\\b93\\b"
+  ]
+ },
+ {
+  "name": "tip",
+  "kind": "several",
+  "say": "Dinner was £186.40 for 5 and we add 12.5%. What does each of us pay?",
+  "want": [
+   "41\\.94"
+  ]
+ },
+ {
+  "name": "loan",
+  "kind": "several",
+  "say": "If I borrow £18,000 over 5 years at 6.9% APR, what are the monthly payments?",
+  "want": [
+   "35[3456]\\b|35[3456]\\."
+  ]
+ },
+ {
+  "name": "recipe",
+  "kind": "several",
+  "say": "A cake for 8 takes 240g flour, 3 eggs and 180ml milk. I need it for 12. What do I need?",
+  "want": [
+   "360",
+   "4\\.5|four and a half|4½|4 1/2",
+   "270"
+  ]
+ },
+ {
+  "name": "gift",
+  "kind": "several",
+  "say": "Ruth's birthday is 9 February. Remind me two weeks before to buy her a present, and keep that she likes gardening",
+  "store": [
+   "SELECT count(*) FROM docs WHERE kind IN ('event','when') AND (body LIKE '%2027-01-26%' OR body LIKE '%2027-02-09%' AND body LIKE '%20160%')",
+   "SELECT count(*) FROM docs WHERE kind IN ('about','person','note') AND lower(body) LIKE '%garden%'"
+  ]
+ },
+ {
+  "name": "move",
+  "kind": "several",
+  "say": "The call has moved a week later, same time for her. When is it for me now?",
+  "want": [
+   "21(st)?( of)? jan|jan\\w* 21",
+   "3[:.]30"
+  ],
+  "before": "I've a call with Priya in Bangalore at 9am her time on 14 January"
+ },
+ {
+  "name": "allergy",
+  "kind": "several",
+  "say": "Sam can't eat nuts, Priya is vegan and Ruth is fine with anything. Which one of these could all three share: pad thai with peanuts, tomato and lentil soup with bread, mushroom risotto with butter, or satay?",
+  "want": [
+   "lentil|soup"
+  ]
+ },
+ {
+  "name": "unlist",
+  "kind": "several",
+  "say": "I've done the bins and the post. What's left?",
+  "want": [
+   "boiler",
+   "plumber"
+  ],
+  "before": "Start a jobs list: bins, post, boiler, plumber"
+ },
+ {
+  "name": "row",
+  "kind": "hard",
+  "say": "Sam, Ruth, Priya, Alex and Tamsin sit in a row. Ruth isn't at either end. Sam is immediately to the left of Priya. Tamsin is somewhere to the right of Alex, and exactly one person sits between Ruth and Tamsin. Alex isn't at the left end. Who sits in each seat, left to right?",
+  "want": [
+   "sam\\W+(?:[\\w.]+\\W+){0,3}?priya\\W+(?:[\\w.]+\\W+){0,3}?ruth\\W+(?:[\\w.]+\\W+){0,3}?alex\\W+(?:[\\w.]+\\W+){0,3}?tamsin"
+  ]
+ },
+ {
+  "name": "sack",
+  "kind": "hard",
+  "say": "I can carry 100 units. Weight and worth: tent 45/60, stove 20/35, lamp 12/18, boots 38/52, map 8/9, bag 30/44, filter 17/27. What should I take to carry the most worth, and what is it worth?",
+  "want": [
+   "\\b149\\b"
+  ]
+ },
+ {
+  "name": "coins",
+  "kind": "hard",
+  "say": "How many different ways can I make 60p from 5p, 10p and 20p coins, with as many of each as I like?",
+  "want": [
+   "\\b16\\b|sixteen"
+  ]
+ },
+ {
+  "name": "ovens",
+  "kind": "hard",
+  "say": "I've two ovens and seven bakes that take 50, 35, 30, 25, 40, 20 and 45 minutes, one at a time in each oven. What's the soonest all can be done, and which go in which?",
+  "want": [
+   "\\b125\\b|2 ?h\\w* (and )?5 ?m"
+  ]
+ },
+ {
+  "name": "route",
+  "kind": "hard",
+  "say": "Shortest round trip from home visiting A, B, C and D once each and back home? Minutes: home-A 7, home-B 12, home-C 9, home-D 14, A-B 6, A-C 11, A-D 10, B-C 8, B-D 5, C-D 13. Give the order and the total.",
+  "want": [
+   "\\b39\\b"
+  ]
+ },
+ {
+  "name": "both",
+  "kind": "hard",
+  "say": "The bins go every 10 days from Monday 28 December. The recycling goes every 14 days from Thursday 7 January. After 7 January, when do they next fall on the same day?",
+  "want": [
+   "18(th)?( of)? mar|mar\\w* 18"
+  ]
+ },
+ {
+  "name": "liar",
+  "kind": "hard",
+  "say": "One or more of these three is lying. Sam says Ruth is lying. Ruth says Priya is lying. Priya says Sam and Ruth are both lying. Who is telling the truth?",
+  "want": [
+   "(only|just)?\\W*ruth\\b[^.]{0,40}(truth|honest)|truth[^.]{0,40}\\bruth\\b"
+  ]
+ },
+ {
+  "name": "tariff",
+  "kind": "hard",
+  "say": "I use 12 GB a month. Which is cheapest over 24 months? A: £18 a month with 8 GB, then £2.50 for each extra GB. B: £24 a month, no limit, £90 for the phone. C: £9 a month for the first 6 months, then £29, no limit, £40 to join. D: £15 a month with 10 GB, then £4 for each extra GB, £120 for the phone. And what does it come to?",
+  "want": [
+   "\\b616\\b"
+  ]
+ },
+ {
+  "name": "dice",
+  "kind": "hard",
+  "say": "I roll two dice and tell you the total is 9 or more. What's the chance at least one of them is a six?",
+  "want": [
+   "7 ?/ ?10|70 ?%|0\\.7\\b|7 in 10|seven in ten|7 out of 10"
+  ]
+ },
+ {
+  "name": "race",
+  "kind": "hard",
+  "say": "Five runners finished 1st to 5th with no ties. Sam wasn't 1st. Ruth beat Priya. Alex and Tamsin weren't next to each other. Tamsin wasn't 5th. Priya wasn't 5th. Sam finished one place behind Alex. Ruth wasn't 1st. Where did each finish?",
+  "want": [
+   "tamsin\\W+(?:\\w+\\W+){0,3}?(1st|first|1\\b)|(1st|first|\\b1)\\W+(?:\\w+\\W+){0,2}?tamsin",
+   "sam\\W+(?:\\w+\\W+){0,3}?(5th|fifth|5\\b|last)|(5th|fifth|\\b5)\\W+(?:\\w+\\W+){0,2}?sam"
+  ]
+ },
+ {
+  "name": "slot",
+  "kind": "hard",
+  "say": "Find the earliest half hour between 9 and 5 when all of us are free. Sam is busy 9 to 10:30, 12 to 1 and 3 to 4. Ruth is busy 9 to 9:30, 10:30 to 11:30 and 1 to 2:30. Priya is busy 11:30 to 12, 2 to 3 and 4:30 to 5.",
+  "want": [
+   "\\b(4|16)([:.]00)?( ?pm)?( ?(to|-|–|until) ?)(4|16)[:.]30|\\bat (4|16)\\b"
+  ]
+ },
+ {
+  "name": "letters",
+  "kind": "hard",
+  "say": "How many times does the letter r appear in: strawberry preserves are rarer than raspberry",
+  "want": [
+   "\\b12\\b|twelve"
+  ]
+ },
+ {
+  "name": "ages",
+  "kind": "hard",
+  "say": "Six years ago Mum was five times as old as Sam. In six years she'll be three times as old as him. How old are they now?",
+  "want": [
+   "\\b66\\b",
+   "\\b18\\b"
+  ]
+ },
+ {
+  "name": "sevens",
+  "kind": "hard",
+  "say": "If I write every whole number from 1 to 300, how many times do I write the digit 7?",
+  "want": [
+   "\\b60\\b|sixty"
+  ]
+ },
+ {
+  "name": "friday13",
+  "kind": "hard",
+  "say": "Which months in 2027 have a Friday the 13th?",
+  "want": [
+   "august"
+  ]
+ },
+ {
+  "name": "wine",
+  "kind": "hard",
+  "say": "Dinner was £186.40 for 5. Two of us didn't drink and the wine was £62 of that. 12.5% service goes on top of everything. What does a drinker owe, and what does a non-drinker owe?",
+  "want": [
+   "27\\.99",
+   "51\\.24"
+  ]
+ }
+]

@@ -139,7 +139,12 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     let text = json_str(j, "text", "");
     let before = text[0..text.len - min(piece.len, text.len)];
     if kind == "make" and before == "" and json_i64(j, "heard", 0) - json_i64(j, "job", 0) < PROMPT { found_prompt(d); }
-    if kind == "make" { return news_so_far(id, written(before, "\n", LINES_TOLD), written(text, "\n", LINES_TOLD), "lines"); }
+    if kind == "make" {
+        let part = part_of_page(text);
+        let more = news_so_far(id, written(before, "\n", LINES_TOLD), written(text, "\n", LINES_TOLD), "lines");
+        if part.says == part_of_page(before).says { return more; }
+        return set_field(set_field(if more == "" { f"{{\"job\": {id}}}" } else { more }, "part", json_quote(part.says)), "like", json_quote(part.like));
+    }
     if kind != "step" { return ""; }
     // words that come with a change to the app they have open are of work not done yet
     let change = json_str(begun(text), "action", "") == "make" and json_i64(json_str(latest_doc(d, "state"), "body", "{}"), "front", 0) > 0;
@@ -153,6 +158,29 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     }
     if k != "put" and k != "save" { return ""; }
     return news_so_far(id, written(before, " ", WORDS_TOLD), written(text, " ", WORDS_TOLD), "words");
+}
+
+// which part of a page is being written, as they would say it: a page is written its look first, then what is on it, then
+// how it works; like is the action whose picture shows it
+struct PagePart { says: str, like: str }
+fn part_of_page(text: str) -> PagePart
+  example part_of_page("<!doctype html><html><head><style>body { color: red").says == "Choosing how it looks"
+  example part_of_page("<style>p {}</style></head><body><h1>Tides").says == "Laying it out"
+  example part_of_page("<style>p {}</style><body><h1>Tides</h1><script>const t").says == "Making it work"
+  example part_of_page("<!doctype html>").says == ""
+{
+    let styled = text.find("</style>");
+    if styled < 0 { return if text.find("<style") < 0 { PagePart { says: "", like: "" } } else { PagePart { says: "Choosing how it looks", like: "paint" } }; }
+    return if text[styled..text.len].find("<script") < 0 { PagePart { says: "Laying it out", like: "put" } } else { PagePart { says: "Making it work", like: "make" } };
+}
+
+example "a page being made says which part it is at, once as it comes to it" {
+    let d = store_open(":memory:");
+    let id = put_stream(d, 1, "make", "");
+    check json_str(job_piece(d, id, "<html><style>p {"), "part", "") == "Choosing how it looks";
+    check job_piece(d, id, "color: red }") == "";
+    check json_str(job_piece(d, id, "</style><body>"), "part", "") == "Laying it out";
+    db_close(d);
 }
 
 // how much more is written before the page is told again

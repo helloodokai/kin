@@ -2553,7 +2553,7 @@ function sprout(id, word, state) {
 // the offshoots stand in a row along the top edge, the newest nearest the corner, from the end of the thread's words to
 // the corner's cross or mic, well clear of a cross that closes what they have open, and then theirs shows only under the pointer. Where the thread leaves them no room they stand in a row under it, and where that is too
 // tight for words as well each is only its flock, its words showing while the pointer is on it
-const ALONG = { most: 250, words: 180, face: 60 };
+const ALONG = { most: 300, words: 180, face: 60 };
 function alongTop() {
   const all = [...offshoots.values()];
   document.body.classList.toggle("along", all.length > 0);
@@ -2588,6 +2588,8 @@ function leaves(id) {
   // job numbers are used again, so its old wait stops now, before it can take the news of another step's job
   for (const w of [...waiters]) w(null);
   s.label.classList.remove("on");
+  s.tells?.over();
+  s.p.time(null);
   rejoin(s);
   setTimeout(() => s.label.remove(), 1400);
   alongTop();
@@ -2599,7 +2601,6 @@ function stopAway(id) {
   leaves(id);
   vow.stop_away(id).catch(() => {});
 }
-const said = (l) => (l.type === "signin" ? "waiting for you to sign in" : l.text || "thinking it through").toLowerCase();
 // an offshoot's line, set as the thread is: what it is off doing, firm in ink, and under it what it is doing now;
 // each part's words dissolve and form again as they change, as the gist's do
 function offshootSays(label, about, doing) {
@@ -2613,17 +2614,45 @@ function offshootSays(label, about, doing) {
 async function awayAbout(id) {
   try { return sentence((await vow.away_gist(id)) || ""); } catch (_) { return ""; }
 }
+// each thing there is to say has this long in an offshoot's line, one after another: what it is doing, the part it is at, how
+// much is done, how long that has taken
+const EACH_FACT = 5000;
+function offshootTells(s, began, atWork) {
+  let about = "", step = "", from = 0;
+  return Object.assign(tellingOf({
+    line(facts) {
+      if (!facts.length) return;
+      if (facts[0] !== step) { step = facts[0]; from = performance.now(); }
+      offshootSays(s.label, about, sentence(facts[Math.floor((performance.now() - from) / EACH_FACT) % facts.length]));
+    },
+    moves: steadily(async (state, picture) => {
+      s.p.set(state);
+      const places = picture ? await placesFor(picture) : null;
+      if (atWork()) s.p.time(began, places);
+    }, atWork),
+    beat: () => s.p.beat(0.2),
+    signin: () => "Waiting for you to sign in",
+    off: began,
+  }), { about(words) { about = words; } });
+}
+// a thing being made is named above already
+const plainly = (l) => (l.doing === "make" ? { ...l, text: "Making it" } : l.text ? l : { ...l, text: "Thinking it through" });
 async function away(id, last) {
-  const s = sprout(id, said(last), moving(last.doing));
+  const s = sprout(id, "Thinking it through", moving(last.doing)), atWork = () => offshoots.get(id) === s && !s.blocks;
+  const tells = offshootTells(s, Doing.began, atWork);
+  s.tells = tells;
   let blocks = [last];
   try {
     while (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type)) {
       const l = blocks[blocks.length - 1];
-      // kin's own thinking has no words of its own: the offshoot keeps saying what it is about
-      if (l.text || l.type === "signin") offshootSays(s.label, await awayAbout(id), said(l));
-      s.p.set(l.type === "signin" ? "waiting" : moving(l.doing));
+      tells.about(await awayAbout(id));
+      tells.step(plainly(l));
       if (l.type === "signin") window.open(l.url);
-      if (l.jobs && l.jobs.length) await hear(l.jobs, () => {}, () => offshoots.get(id) !== s, limitOf(l));
+      if (l.jobs && l.jobs.length) {
+        const heard = (m) => { if (atWork()) tells.heard(m.doing ? plainly(m) : m); };
+        for (const j of l.jobs) if (news.has(j)) heard(news.get(j));   // what was heard of it while it was still with kin
+        await hear(l.jobs, heard, () => offshoots.get(id) !== s, limitOf(l));
+      }
       if (l.doing === "wait") await wait(TURN_AT_APP);
       if (offshoots.get(id) !== s) return;   // it joined what they just said, and works on in the middle
       blocks = JSON.parse(await vow.turn(JSON.stringify(l.type === "signin" ? { signin: true, away: id } : { next: true, away: id })));
@@ -2633,10 +2662,12 @@ async function away(id, last) {
   }
   if (offshoots.get(id) !== s) return;
   s.blocks = blocks;
+  tells.over();
+  s.p.time(null);
   s.p.set("waiting");
   // done, it says what it was about, and under it that it is ready: a quiet way to bring it home
   const about = await awayAbout(id);
-  offshootSays(s.label, about, about ? "ready to come back" : "ready");
+  offshootSays(s.label, about, about ? "Ready to come back" : "Ready");
   s.label.classList.add("ready");
   homeWhenFree();
 }
@@ -2867,13 +2898,22 @@ function lookedOver() {
 // the work's motion, held a moment: a step that comes quickly after another does not reshape the flock at once, so a
 // run of quick steps reads as one calm piece of work, never a flicker of shapes
 const HOLD = 1400;
-let held = { state: "", picture: "", at: 0, next: 0 };
-function steady(state, picture = "") {
-  clearTimeout(held.next);
-  const wait = held.at + HOLD - performance.now();
-  if (state === held.state && picture === held.picture) return;
-  if (wait <= 0) { held = { state, picture, at: performance.now(), next: 0 }; kin.set(state); signals(picture); return; }
-  held.next = setTimeout(() => { if (document.body.classList.contains("busy")) steady(state, picture); }, wait);
+// shows(state, picture) is how one flock shows a step; it is asked only while that flock is at work
+function steadily(shows, atWork) {
+  let held = { state: "", picture: "", at: 0, next: 0 };
+  const api = {
+    show(state, picture = "") {
+      clearTimeout(held.next);
+      const wait = held.at + HOLD - performance.now();
+      if (state === held.state && picture === held.picture) return;
+      if (wait <= 0) { held = { state, picture, at: performance.now(), next: 0 }; shows(state, picture); return; }
+      held.next = setTimeout(() => { if (atWork()) api.show(state, picture); }, wait);
+    },
+    begin() { clearTimeout(held.next); held = { state: "", picture: "", at: 0, next: 0 }; api.show("thinking"); held.at = 0; },   // the first thing it does is shown at once
+    again() { if (held.state) shows(held.state, held.picture); },
+    over() { clearTimeout(held.next); },
+  };
+  return api;
 }
 
 // the signal: the whole flock becomes a picture of what kin is doing now, with a knot of motes under it for each step
@@ -2899,46 +2939,46 @@ async function signals(picture) {
 
 // what kin is doing now, told three ways at once: the note's words, the flock's motion and its signal. A step is told
 // the moment kin has chosen it, not when it is over; while kin makes up its mind it says what about; and a wait that
-// grows says how long it has been. Quick questions are answered before any of it is needed
-const Doing = (() => {
+// grows says how long it has been. Quick questions are answered before any of it is needed. kin's own work and each offshoot's
+// are told the same way, each by its own line (given what there is to say, most telling first) and its own flock. off: when
+// work that has gone off began: its time is all it has taken, and the part it is at says enough of what it is making
+function tellingOf({ line, moves, beat, signin, off = 0 }) {
   const MULLS = 700, COUNTS = 10000, EVERY = 5000, IN_APP = 4000;
   // what kin thinks about after a step, by what the step was
   const AFTER = { search: "Going through what I found", fetch: "Going through what I read", read: "Going through what I read", folder: "Going through what is there",
     look: "Taking in what is on screen", put: "Checking it over", save: "Checking it over", make: "Checking it over", retry: "Trying another way" };
   const ACTS = ["go", "launch", "fill", "press", "scroll", "keys"];
-  let text = "", soFar = "", since = 0, last = "", inApp = "", first = 0, beat = 0;
+  let text = "", part = "", soFar = "", since = performance.now(), last = "", inApp = "", first = 0, ticks = 0;
   const seconds = (ms) => { const n = Math.floor(ms / EVERY) * EVERY / 1000; return n < 60 ? `${n} s` : `${Math.floor(n / 60)} min${n % 60 ? ` ${n % 60} s` : ""}`; };
   function tell() {
     const been = performance.now() - since;
-    note([text, soFar, text && ACTS.includes(last) && been > IN_APP ? "I wait while you use the Mac" : "", text && been >= COUNTS ? seconds(been) : ""].filter(Boolean).join(" · "));
+    line([off && part ? "" : text, part, soFar, text && ACTS.includes(last) && been > IN_APP ? "I wait while you use the Mac" : "", text && off ? `${seconds(performance.now() - off)} so far` : text && been >= COUNTS ? seconds(been) : ""].filter(Boolean));
   }
   function say(words) {
-    if (words !== text) { text = words; soFar = ""; since = performance.now(); }
-    clearInterval(beat);
-    if (words) beat = setInterval(tell, 1000);
+    if (words !== text) { text = words; part = soFar = ""; since = performance.now(); }
+    clearInterval(ticks);
+    if (words) ticks = setInterval(tell, 1000);
     tell();
   }
   // a step told ahead named its app; the same step coming back is still in it
   function show(doing, app = doing === last ? inApp : "") {
     last = doing; inApp = app;
-    steady(moving(doing), app ? `app:${app}` : PICTURES[doing] || (api.done ? "thinking" : ""));
+    moves.show(moving(doing), app ? `app:${app}` : PICTURES[doing] || (api.done ? "thinking" : ""));
   }
-  function stop() { clearTimeout(first); clearInterval(beat); }
+  function stop() { clearTimeout(first); clearInterval(ticks); }
   const api = {
-    done: 0,
+    done: 0, began: performance.now(),
     begin() {
       stop();
-      api.done = 0; text = soFar = last = ""; since = performance.now();
-      clearTimeout(held.next); held = { state: "", picture: "", at: 0, next: 0 };
-      steady("thinking");
-      held.at = 0;   // the first thing it does is shown at once
+      api.done = 0; text = part = soFar = last = ""; since = api.began = performance.now();
+      moves.begin();
       first = setTimeout(() => { if (!text) say(cold ? WAKING : "Working out what you need"); }, MULLS);
     },
     // a step as it comes back from kin: waiting on something, or done
     step(b) {
-      if (b.type === "signin") { say(`${b.text}, or click here to stop waiting`); return show("wait"); }
+      if (b.type === "signin") { say(signin(b)); return show("wait"); }
       const waits = b.jobs && b.jobs.length, thinks = b.doing === "think" || b.doing === "retry";
-      if (!waits && !thinks && b.doing !== "wait") { api.done++; kin.beat(0.2); signals(held.picture); }
+      if (!waits && !thinks && b.doing !== "wait") { api.done++; beat(); moves.again(); }
       if (b.doing === "think") {
         const was = last;
         if (was) say(AFTER[was] || "Working out what is next");
@@ -2952,13 +2992,21 @@ const Doing = (() => {
     // news while it waits: what the model has chosen to do, how much is written, or its answer forming, which needs no words
     heard(m) {
       if (m.doing) { say(m.text); show(m.doing, m.app); }
-      if (m.so_far) { soFar = m.so_far; tell(); }
-      if (m.saying) { stop(); say(""); steady("thinking"); }
+      if (m.part) { part = m.part; soFar = ""; moves.show("making", PICTURES[m.like]); }
+      if (m.so_far) soFar = m.so_far;
+      if (m.part || m.so_far) tell();
+      if (m.saying) { stop(); say(""); moves.show("thinking"); }
     },
-    over() { stop(); text = soFar = ""; note(""); signals(""); clearTimeout(held.next); },
+    over() { stop(); text = part = soFar = ""; moves.over(); },
   };
   return api;
-})();
+}
+const Doing = tellingOf({
+  line: (facts) => note(facts.join(" · ")),
+  moves: steadily((state, picture) => { kin.set(state); signals(picture); }, () => document.body.classList.contains("busy")),
+  beat: () => kin.beat(0.2),
+  signin: (b) => `${b.text}, or click here to stop waiting`,
+});
 
 function moving(doing) {
   if (doing === "remember") return "remembering";

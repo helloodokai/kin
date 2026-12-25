@@ -54,9 +54,6 @@ def shot(name):
 
 
 try:
-    for _ in range(100):   # a busy Mac can take a while to open the page
-        if page.js("return document.readyState + typeof present") == "completefunction": break
-        time.sleep(.2)
     time.sleep(1)
     stands["image"] = page.js("""const k = document.createElement("canvas"); k.width = 900; k.height = 600; const x = k.getContext("2d");
         x.fillStyle = "#c9b8a0"; x.fillRect(0, 0, 900, 600); x.fillStyle = "#456"; x.fillRect(220, 90, 460, 420);

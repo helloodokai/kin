@@ -3,7 +3,7 @@ as the page does it, with a line above it and without, and must be on the screen
 
   python3 tests/shows.py [pictures DIR]
 """
-import json, os, sqlite3, sys, time
+import json, os, re, sqlite3, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -174,6 +174,17 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} kin's ink {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # a timer runs down on the edge, and what kin said stays while it does
+    db = sqlite3.connect(kin.dir / "kin.db")
+    db.execute("INSERT INTO docs(kind, body) VALUES ('pin', ?)", (json.dumps({"what": "tea", "value": "", "until": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() + 1500))}),))
+    db.commit()
+    db.close()
+    got = json.loads(page.js("""await keepPins(); await present([{ type: "say", text: "Ready at ten." }]); await new Promise((r) => setTimeout(r, 2600));
+        return JSON.stringify([document.getElementById("stage").textContent, (document.querySelector("#pins .pin[data-until^='2'] .v") || {}).textContent]);"""))
+    got[1] = re.fullmatch("2[45]:[0-9]{2}", got[1] or "") is not None or got[1]
+    print(f"{'ok  ' if got == ['Ready at ten.', True] else 'FAIL'} an answer stays while a timer runs" + ("" if got == ["Ready at ten.", True] else f": {got}"))
+    if got != ["Ready at ten.", True]:
+        failed.append("timer")
 finally:
     page.close()
     kin.close()

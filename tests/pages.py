@@ -52,12 +52,21 @@ def missing(ui):
     return sorted(f"{by} asks for {n}" for by, n in names if not (ui / n).exists())
 
 
+def twice(ui):
+    """the functions two parts of kin's page both name: the page has one place for all of them, so the later one wins"""
+    where = {}
+    for part in re.findall(r'src="([\w./-]+\.js)"', (ui / "index.html").read_text()):
+        for name in re.findall(r"^(?:async )?function\*? (\w+)", (ui / part).read_text(), re.M):
+            where.setdefault(name, []).append(part)
+    return sorted(f"{name} is named twice, in {' and '.join(parts)}" for name, parts in where.items() if len(parts) > 1)
+
+
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
 kin = Doors(env)
 kin.call("gist")
 page = Page(kin, [])
-failed = missing(HERE / "ui")
-print("\n".join(f"FAIL {m}" for m in failed) or "ok   every file the page asks for is there")
+failed = missing(HERE / "ui") + twice(HERE / "ui")
+print("\n".join(f"FAIL {m}" for m in failed) or "ok   every file the page asks for is there, and no function is named twice")
 try:
     time.sleep(2)
     for name, (html, wrong) in PAGES.items():

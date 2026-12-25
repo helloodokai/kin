@@ -1133,7 +1133,7 @@ function sideIs(side, chosen) {
 }
 async function workAlone() {
   besideShows("");
-  try { await vow.work_alone(); } catch (_) { /* the windows stay as they are */ }
+  try { await vow.work_alone(); vowWindow.show(); } catch (_) { /* the windows stay as they are */ }
   return "";
 }
 partEl.addEventListener("click", workAlone);

@@ -83,9 +83,11 @@ const Page = (() => {
       if (scene) return;
       for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
         const a = lines[i], b = lines[j];
-        if (a.box === b.box || a.box.contains(b.box) || b.box.contains(a.box)) continue;
+        if (a.box === b.box) continue;
+        // a part set within the words round it may touch them, and never lie over them
+        const room = a.box.contains(b.box) || b.box.contains(a.box) ? -3 : 2;
         const tall = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top), gap = Math.max(a.r.left, b.r.left) - Math.min(a.r.right, b.r.right);
-        if (tall > Math.min(a.r.height, b.r.height) * .5 && gap < 2) return say(`the words "${a.words.slice(0, 30)}" and "${b.words.slice(0, 30)}" run into each other at ${innerWidth}px wide: give them room, or say less`);
+        if (tall > Math.min(a.r.height, b.r.height) * .5 && gap < room) return say(`the words "${a.words.slice(0, 30)}" and "${b.words.slice(0, 30)}" run into each other at ${innerWidth}px wide: give them room, or say less`);
       }
     };
     const context = HTMLCanvasElement.prototype.getContext;

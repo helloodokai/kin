@@ -84,7 +84,7 @@ pub fn maker_ask(said: str, now: str, title: str, brief: str, data: str, page: s
 {
     let given = if data == "" { "" } else { f"\n\nThe data the page reads:\n{data}" };
     let was = if page == "" { "" } else { f"\n\nThis is the page as it is. Keep what they did not ask to change, and answer with the whole page, changed:\n{page}" };
-    let when = if now == "" { "" } else { f"\nNow: {now}. Money, units, dates and spelling as they are where they live, unless they say otherwise." };
+    let when = if now == "" { "" } else { f"\nNow: {now}. Money, units, dates and spelling as they are where they live, unless they say otherwise. They will open it on other days too: anything about today, this week or how long until something is worked out from new Date() each time, never written in." };
     let asked = if said.trim() == "" { "" } else { f"They said: {said.trim()}" };
     let above = f"{asked}{when}".trim();
     return f"{above}{if above == "" { "" } else { "\n\n" }}Make: {title}\n{brief.trim()}{given}{was}";

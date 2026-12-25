@@ -127,11 +127,15 @@ const Made = (() => {
     const without = await ready(first);
     // a page that never reads what it was given has made its figures up
     const unread = ids.length && !/kin\s*\.\s*fetched/.test(first) ? "The page never reads the data it was given (await kin.fetched(id)): every real figure in it must come from there." : "";
+    // one that never asks what day it is, with today written into it, is wrong from tomorrow
+    const day = new Date(), iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`, month = day.toLocaleDateString("en", { month: "short" });
+    const dated = !/\bnew\s+Date\s*\(\s*\)|\bDate\.now\b/.test(first) && new RegExp(`${iso}|\\b${day.getDate()} ${month}|\\b${month}[a-z]* ${day.getDate()}\\b`).test(first) ? "Today's date is written into the page, so it is wrong when they open it tomorrow: work out today, and any week or month round it, from new Date() each time it opens." : "";
     if (!here()) return;
     say("Trying it out");
     let now = await start(first, FIRST);
     if (without) now.wrong.unshift(without);
     if (unread) now.wrong.unshift(unread);
+    if (dated) now.wrong.unshift(dated);
     // a fault that comes back after it was put right is said to have, so the same cure is not tried again
     const heard = new Set(), fault = (w) => w.replace(/[\d.]+/g, "").slice(0, 60);
     for (let i = 0; i < REPAIRS && now.wrong.length && here(); i++) {

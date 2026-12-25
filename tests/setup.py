@@ -20,9 +20,10 @@ pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 
 class StandIn:
     """Ollama on this Mac, and any OpenAI-shaped service, whichever is asked: says holds what it answers to each step of
-    kin's next, the last of them for as long as it is asked; every small question gets "Hello." """
+    kin's next, the last of them for as long as it is asked; every small question gets "Hello." pages holds what the maker is given to answer, when a test has any """
     def __init__(self, models=()):
         self.says = says = []
+        self.pages = pages = []
         self.heard = heard = []   # what kin's steps asked it
         self.busy = busy = []     # one taken for each of kin's steps that finds the model too busy
         class Asked(BaseHTTPRequestHandler):
@@ -34,11 +35,13 @@ class StandIn:
 
             def do_POST(self):
                 q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
                 if not q.get("stream"): return self.send({"choices": [{"message": {"role": "assistant", "content": "Hello."}, "finish_reason": "stop"}]})
                 heard.append(json.dumps(q))
+                said = pages if pages and "You make one page" in str(q["messages"][0]) else says
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
-                for o in ({"choices": [{"delta": {"content": (says.pop(0) if len(says) > 1 else says[0]) if says else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
+                for o in ({"choices": [{"delta": {"content": (said.pop(0) if len(said) > 1 else said[0]) if said else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
                     self.wfile.write(f"data: {json.dumps(o)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
@@ -307,6 +310,14 @@ def an_offshoot_and_an_app():
     kin.js(f"""const s = sprout({out}, "making kettle log", "making"); offshootSays(s.label, "Mending the kettle log", "making kettle log"); await openApp({app}); await new Promise((r) => setTimeout(r, 2500)); return ''""")
     r = at(); check("its cross stands clear of the app's, and waits for the pointer", r["gap"] >= 24 and r["shows"] == "0", r)
     kin.shot("11-offshoot-and-app")
+    db = sqlite3.connect(kin.doors.dir / "kin.db"); other = put("app", {"title": "Tea timer", "html": page.replace("Kettle log", "Tea timer"), "want": "a tea timer", "data": [], "looked": True})
+    done = put("away", {"state": json.dumps({"outcome": "make a tea timer", "active": False}), "growing": ""}); db.commit(); db.close()
+    kin.js(f"""const s = sprout({done}, "making tea timer", "making"); stage.replaceChildren(); s.blocks = [{{ type: "show", kind: "html", doc: {other} }}]; await new Promise((r) => setTimeout(r, 4500)); return ''""")
+    front = lambda: kin.js("return String(Made.front())")
+    check("another app made meanwhile never takes the place of the one in front", front() == str(app), front())
+    kin.js("Made.close(); await new Promise((r) => setTimeout(r, 4500)); return ''")
+    check("and comes when that one is closed", front() == str(other), front())
+    kin.js(f"Made.close(); await new Promise((r) => setTimeout(r, 1200)); await openApp({app}); await new Promise((r) => setTimeout(r, 1500)); return ''")
     kin.model.heard.clear(); kin.ask("what's a good tea for the evening?")
     check("kin knows that work is not done", any("Still being done by you" in h and "mend the kettle log" in h for h in kin.model.heard), len(kin.model.heard))
     kin.js(f"leaves({out}); window.early = ''; new MutationObserver(() => {{ early += document.getElementById('stage').textContent; }}).observe(document.getElementById('stage'), {{ childList: true, subtree: true, characterData: true }}); return ''")
@@ -314,6 +325,36 @@ def an_offshoot_and_an_app():
     kin.says[:] = [json.dumps({"action": "make", "text": told, "doc": app, "title": "Kettle log", "brief": "count the cups again each morning"}), page]
     kin.ask("the count is broken"); time.sleep(2)
     early = kin.js("return early"); check("words on a change are not said before it is made", "put it right" not in early, early)
+
+
+def a_page_with_nothing_in_it():
+    """a page that shows nothing goes back to the maker; one that still does is said, never opened; and it is looked at by a model that sees"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}, {"name": "sees:4b", "size": 3_000_000_000, "capabilities": ["completion", "vision"]}]).open()
+    kin.said()
+    make = json.dumps({"action": "make", "title": "Night sea", "brief": "a dark sea, on and on"})
+    page = lambda sets: f'<!doctype html><html class="scene"><body><script>kin.shader(`void main(){{vec3 c=vec3(gl_FragCoord.xy/size,1.);{sets}}}`);</script></body></html>'
+    blank, right = page("kFilm(c);"), page("color=vec4(kFilm(c),1.);")
+    now = lambda: json.loads(kin.js("""const f = [...document.querySelectorAll('#scene iframe')]; return JSON.stringify({ front: Made.front(), seen: f.filter((e) => !e.classList.contains('unseen')).length, busy: Made.busy(), text: document.getElementById('stage').textContent });"""))
+    def settled(done, limit=70):
+        for _ in range(limit * 2):
+            got = now()
+            if done(got): return got
+            time.sleep(0.5)
+        return got
+    kin.says[:] = [make]; kin.model.pages[:] = [blank, right, "It shows a sea of colour. finished"]
+    kin.js("go({ text: 'make me a night sea' }); return ''")
+    got = settled(lambda g: g["seen"] and not g["busy"])
+    check("a page that shows nothing is put right before it opens", got["seen"] == 1 and any("nothing can be seen" in h for h in kin.model.heard), got)
+    looks = [json.loads(h)["model"] for h in kin.model.heard if "image_url" in h]
+    check("and is looked at by a model that sees", looks and set(looks) == {"sees:4b"}, [json.loads(h)["model"] for h in kin.model.heard])
+    kin.js("Made.close(); return ''")
+    kin.model.pages[:] = [blank]
+    kin.js("go({ text: 'make me another one' }); return ''")
+    got = settled(lambda g: "came out blank" in g["text"])
+    check("one that never shows anything is said, and not opened", "Night sea came out blank" in got["text"] and not got["front"] and not got["seen"], got)
+    kin.says[:] = [json.dumps({"action": "say", "text": "No, it was blank."})]; kin.model.heard.clear()
+    kin.ask("did it open?")
+    check("and kin knows they never had it", any("came out blank" in h for h in kin.model.heard), len(kin.model.heard))
 
 
 def keys_saved():
@@ -407,6 +448,6 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(10) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, an_offshoot_and_an_app, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+with ThreadPoolExecutor(10) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, a_long_list, an_offshoot_and_an_app, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

@@ -18,6 +18,7 @@ A case is JSON:
    "told": ["words the keeper said", ...],   # with keeper turns: each said by the keeper at some minute
    "not_told": ["words"],
    "folders": {"Desktop": {"plan.txt": "what it says"}},   # what is in their folders; a name with "" has no words to read. "mac" there is how the Mac is, "does" what each thing done to it comes to
+   "paints": "off",     # which image model kin has, as the settings choose it; off when it has none
    "search": "model"}   # kin's web search for the case; a case that searches says "model", since a search on
                         # ollama.com brings back whatever the web says that day and would never play the same twice
 A turn is what the page sends: "text" typed, or "form" values ({"title": ..., "values": {...}}), or {"yes": true}
@@ -66,6 +67,8 @@ def play(case, record):
     # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
     # whichever keys are there
     d.call("set_search", choice=case.get("search", "model"))
+    if "paints" in case:
+        d.call("set_paint", choice=case["paints"])
     problems = []
     over = threading.Event()
     threading.Thread(target=read_folders, args=(d, case.get("folders", {}), over), daemon=True).start()

@@ -648,7 +648,7 @@ def first_opening():
     kin = Kin()
     kin.open(); kin.said()
     text = lambda: kin.js("return document.getElementById('stage').textContent")
-    paste = lambda key: kin.js(PASTE.replace("KEY", json.dumps(key)) + " return document.getElementById('compose').value + document.getElementById('guess').textContent")
+    paste = lambda key: kin.js(PASTE.replace("KEY", json.dumps(key)) + " return document.getElementById('compose').value + document.getElementById('echo').textContent")
     answers = lambda **r: kin.instead.update(first_key=r)
     until = lambda some, limit=12: some in kin.wait(f"return document.getElementById('stage').textContent.includes({json.dumps(some)}) ? {json.dumps(some)} : document.getElementById('stage').textContent", some, limit)
     answers(kept=False, short="Key refused", said="Anthropic didn't take the key. Check it was copied whole.")

@@ -73,11 +73,18 @@ pub fn start_stir(d: i64) -> i64 uses Model, Db, Alloc {
 }
 
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
-pub fn start_step(d: i64, messages: List[str]) -> i64 uses Model, Db, Alloc {
+// with extra, this one call is made with that in place of the model's own extra setting: without thinking
+pub fn start_step(d: i64, messages: List[str], extra: str) -> i64 uses Model, Db, Alloc {
     var c = chat_new(step_system());
     for x in messages { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
     // the chat as text goes with the job, so a reply that is not one action can be asked for again whole
-    return put_stream(d, chat_stream(c), "step", chat_text(messages));
+    let was = model_setting("extra");
+    if extra != "" { let set = model_set("extra", extra); }
+    let run = chat_stream(c);
+    if extra != "" { let back = model_set("extra", was); }
+    let id = put_stream(d, run, "step", chat_text(messages));
+    if extra != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.plain', json('true')) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"])); }
+    return id;
 }
 
 // the one small question a drawing takes (ADR 0074): what the thing is, never how it looks, as kin finds its picture. With
@@ -240,6 +247,57 @@ pub fn slow_to_begin(d: i64, model: str) -> bool uses Db(read) { return json_str
 
 pub fn found_slow(d: i64, model: str) uses Db { if not slow_to_begin(d, model) { put_doc(d, "slow", model); } }
 
+// how long a step may say nothing while its model thinks, before it is let go and asked again without thinking
+pub const THOUGHT: i64 = 25000;
+const OVERTHINKS: i64 = 2;   // times within the hour it answered only once it did not think, before it is asked to think no more
+
+// the steps whose model has said nothing for that long, asked to think
+pub fn lost_in_thought(d: i64) -> List[i64] uses Db(read), Alloc {
+    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = 'stream' AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.plain') IS NULL AND {now_ms()} - json_extract(body, '$.job') > {THOUGHT}", list(str));
+    var out = list(i64);
+    for i in 0..json_len(rows, "") { out.push(json_i64(rows, f"{i}.n", 0)); }
+    return out;
+}
+
+// how many times this last hour this model answered only once it did not think; -1 when it has not been let go from
+fn overthought(d: i64, model: str) -> i64 uses Db(read) {
+    let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'overthought' AND at > datetime('now', '-1 hour') AND json_extract(body, '$.model') = ?", list_of([model]));
+    return json_i64(json_str(rows, "0.body", "{}"), "times", -1);
+}
+pub fn may_overthink(d: i64, model: str) -> bool uses Db(read) { return overthought(d, model) >= 0; }
+
+fn set_overthought(d: i64, model: str, times: i64) uses Db {
+    db_exec(d, "DELETE FROM docs WHERE kind = 'overthought'", list(str));
+    put_doc(d, "overthought", f"{{\"model\": {json_quote(model)}, \"times\": {times}}}");
+}
+
+// a step of this model's was let go, silent: whether it was thinking is known once it is asked again without
+pub fn let_go_thinking(d: i64, model: str) uses Db { set_overthought(d, model, max(overthought(d, model), 0)); }
+
+// a step asked again without thinking was answered: whether that is now often enough never to ask this model to think
+pub fn answered_plainly(d: i64, model: str) -> bool uses Db {
+    let times = max(overthought(d, model), 0) + 1;
+    set_overthought(d, model, times);
+    return times >= OVERTHINKS;
+}
+
+example "a model that answers only when it does not think is known after twice" {
+    let d = store_open(":memory:");
+    let step = put_stream(d, 1, "step", "");
+    check lost_in_thought(d).len == 0;
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') - 41000) WHERE kind = 'job'", list(str));
+    check lost_in_thought(d) == list_of([step - 41000]);
+    check not may_overthink(d, "thinker");
+    let_go_thinking(d, "thinker");
+    let_go_thinking(d, "thinker");   // the service down, perhaps: nothing is held against it yet
+    check may_overthink(d, "thinker");
+    check not answered_plainly(d, "thinker");
+    let_go_thinking(d, "thinker");
+    check answered_plainly(d, "thinker");
+    check not may_overthink(d, "another");
+    db_close(d);
+}
+
 fn found_prompt(d: i64) uses Db { db_exec(d, "DELETE FROM docs WHERE kind = 'slow'", list(str)); }
 
 example "a model that thinks at length is waited for, until it answers promptly" {
@@ -316,7 +374,7 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
 }
 
 // the step's reply, as one action. Plain words are a say, as the model meant (asking again whole cost seconds and
-// said the same); a reply that is broken JSON, or never came, is asked for again whole, in the shape
+// said the same); a reply that is broken JSON is asked for again whole, in the shape. One that never came is ""
 pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = take_job(d, id);
     // its sums are worked out before anything else reads it (ADR 0065)
@@ -339,7 +397,7 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let said = plain_say(text);
     if said != "" { return said; }
     let p = json_str(j, "about", "");
-    if p == "" { return ""; }
+    if p == "" or text.trim() == "" { return ""; }
     return fitted_action(worked_out(try_ask_json(system_prompt(), p, action_shape(), "")));
 }
 

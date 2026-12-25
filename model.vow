@@ -200,6 +200,18 @@ pub fn thinking_extra(name: str, level: str) -> str uses Alloc
     return f"{{\"reasoning_effort\": \"{effort}\"}}";
 }
 
+// the extra setting that stops a model thinking, for one asked to think only a little; "" when it is not thinking, was
+// asked for more than a little, or cannot be stopped
+pub fn unthinking(name: str, extra: str) -> str uses Alloc
+  example unthinking("ollama-cloud:hy4", "{\"reasoning_effort\": \"low\"}") == "{\"reasoning_effort\": \"none\"}"
+  example unthinking("ollama-cloud:hy4", "{\"reasoning_effort\": \"high\"}") == ""
+  example unthinking("ollama-cloud:hy4", "{\"reasoning_effort\": \"none\"}") == ""
+  example unthinking("openai:gpt-6.2-sol", "{\"reasoning_effort\": \"low\"}") == ""
+{
+    if thinking(extra) != "low" or always_thinks(model_provider(name)) { return ""; }
+    return thinking_extra(name, "off");
+}
+
 // whether a provider's models refuse to be asked not to think: OpenAI's newer ones, Anthropic's, most of Google's, and SubQ's do
 pub fn always_thinks(provider: str) -> bool
   example always_thinks("google")

@@ -20,3 +20,6 @@ The flock draws from true pictures. A fox reading a newspaper has none.
 - **It says so only when something is missing.** A model gives a scene for one thing just moving (a horse galloping), and
   the picture of the thing is all of that. The decision model is asked whether the thing alone leaves something out
   (`leaves_out()`, `LEAVES_OUT_BAR`); if not, kin's own words stand and nothing is said of a rest.
+- **Their own words are the scene when the model gives none**, as it often does ("draw an owl reading a book" came back
+  as an owl). They are held against the thing in the same way, so the owl gets its book, or kin says it could not. Words
+  that never name the thing ("another one") tell of no scene (`scene_asked()`).

@@ -1,0 +1,17 @@
+{
+ "name": "says-what-is-missing-in-an-ordinary-step",
+ "turns": [
+  {
+   "text": "Draw a walrus playing chess",
+   "now": "2026-12-22T21:00"
+  }
+ ],
+ "formation": "held",
+ "screen": [
+  "Only the walrus, I'm afraid."
+ ],
+ "not_screen": [
+  "Deep in thought"
+ ],
+ "paints": "off"
+}

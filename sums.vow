@@ -12,6 +12,9 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"text\": \"£{= 7.40 + 8.95 + 6.50 + 3.25 + 2.83 : 2 =}, and\"}") == "{\"text\": \"£28.93, and\"}"
   example worked_out("{\"text\": \"so £{=40*1.54}. A van\"}") == "{\"text\": \"so £61.6. A van\"}"
   example worked_out("{\"text\": \"About {= 2 * 1.8 * 3 / 0.5 =} : 0} sheets\"}") == "{\"text\": \"About 22 sheets\"}"
+  example worked_out("{\"text\": \"{= 2340 * 0.175 =} is {= 2340 * 0.175 =}.\"}") == "{\"text\": \"409.5.\"}"
+  example worked_out("{\"text\": \"{= 80 * 0.15 =} is {= 80 * 0.15 =}, plus 20 is {= 80 * 0.15 + 20 =}\"}") == "{\"text\": \"12, plus 20 is 32\"}"
+  example worked_out("{\"text\": \"{= 2 * 6 =} and {= 3 * 4 =}\"}") == "{\"text\": \"12 and 12\"}"
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
   example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
 {
@@ -23,6 +26,7 @@ fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
     let parts = reply.split("{=");
     var out = list(str);
     var quoted = in_text;
+    var before = "";
     for i in 0..parts.len {
         let part = parts[i];
         let upto = if i == 0 { -1 } else { part.find("}") };
@@ -37,6 +41,12 @@ fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
             let places = if end > 0 and end < 9 { after[0..end].replace("=", "").trim() } else { "" };
             if places.starts_with(":") and is_i64(places[1..places.len].trim()) { sum = f"{sum}{places}"; late = end + 1; }
             let figure = sum_figure(sum, quoted);
+            // the sum written as the question and again as its answer is said once, never "12 is 12"
+            if i > 1 and quoted and figure != "" and figure == before and among(out[out.len - 1].trim(), "is,=") {
+                out[out.len - 1] = "";
+                out[out.len - 2] = "";
+            }
+            before = figure;
             out.push(if figure == "" { f"{{={sum}=}}" } else { figure });
         }
         let rest = if upto >= 0 { part[upto + 1 + late..part.len] } else { part };

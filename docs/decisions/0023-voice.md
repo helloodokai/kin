@@ -2,7 +2,7 @@
 
 Status: the call itself is replaced by ADR 0077; the rest stands. Built (on Vow v0.43.0: `page uses Net("api.openai.com/v1/realtime"), Microphone`, one WebSocket, no
 WebRTC in an app's page)
-Scope: voice.vow (`voice_instructions`, `voice_session`, `voice_answer`), main.vow `voice_key`, ui/voice.js, ui/mic.js,
+Scope: voice.vow (`voice_instructions`, `voice_session`, `voice_answer`), main.vow `voice_key`, ui/voice.js,
 the mic bottom left
 
 ## Context

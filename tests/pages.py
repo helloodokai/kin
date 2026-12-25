@@ -3,7 +3,7 @@ real page, with no model, and what it reports is checked.
 
   python3 tests/pages.py
 """
-import json, os, sys, time
+import json, os, re, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -45,11 +45,19 @@ PAGES = {
     "a drawing made of boxes": ("""<!doctype html><html class="sheet"><div style="width:80px;height:80px;background:red"></div></html>""", ""),
 }
 
+def missing(ui):
+    """the files kin's page asks for by name that are not there: one gone breaks only what needs it, and only then"""
+    names = {(f.name, n) for f in ui.iterdir() if f.suffix in (".js", ".html", ".css")
+             for n in re.findall(r"""["'](?:\./|/)?([\w/-]+\.(?:js|css|html|png|svg|woff2))["']""", f.read_text())}
+    return sorted(f"{by} asks for {n}" for by, n in names if not (ui / n).exists())
+
+
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
 kin = Doors(env)
 kin.call("gist")
 page = Page(kin, [])
-failed = []
+failed = missing(HERE / "ui")
+print("\n".join(f"FAIL {m}" for m in failed) or "ok   every file the page asks for is there")
 try:
     time.sleep(2)
     for name, (html, wrong) in PAGES.items():

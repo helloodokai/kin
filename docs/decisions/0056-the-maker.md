@@ -12,7 +12,7 @@ were sometimes written from memory.
   is a second call to the same model with its own instructions, which gives back a whole page and nothing else.
 - **It is tried before it is seen.** A copy that keeps nothing runs out of sight, and everything in it is pressed, filled
   and dragged. What goes wrong, a refused save and a figure that is no number among it, goes back to the maker, up to
-  three times. What they get is a fresh one.
+  three times. What they get is a fresh one. It also has to pass its own checks (ADR 0086).
 - **A page that shows nothing has gone wrong.** One can run without an error and draw one flat colour. So kin looks for
   something to see: words, a control, a picture, or a drawing that is not all one colour, for up to three seconds with
   the pointer moving. A dark page with a few stars passes, and so does a page lit in one bright colour (a lamp). An empty

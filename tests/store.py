@@ -152,7 +152,8 @@ def check(name, store):
         after = web("http://127.0.0.1:9/x")
         came = json.loads(d.call("app_web_came", job=after.get("job", 0)))
         other, file = web("https://site.example/"), web("file:///etc/hosts")
-        unlent = (d.call("app_think", app=app, words="hello"), d.call("app_notice", app=app, words="hello"), d.call("lend", app=app, what="everything"))
+        asks = json.dumps({"messages": [{"role": "user", "text": "hello"}], "model": ""})
+        unlent = ("problem" in d.call("app_chat", app=app, ask=asks), "problem" in d.call("app_search", app=app, query="hello"), "problem" in d.call("app_paint", app=app, words="a cup"), "problem" in d.call("app_embed", app=app, texts='["hello"]'), d.call("app_notice", app=app, words="hello"), d.call("lend", app=app, what="everything"))
         rows = [r for r in json.loads(d.call("reach")) if r["what"] == "Test meter: 127.0.0.1"]
         d.call("turn_off", id=rows[0]["id"] if rows else 0)
         back = web("http://127.0.0.1:9/x")
@@ -160,7 +161,7 @@ def check(name, store):
         db.execute("DELETE FROM docs WHERE id = ?", (app,)); db.commit(); db.close()
         if before != {"host": "127.0.0.1"} or not after.get("job") or came.get("status") != 0 or other != {"host": "site.example"} or "problem" not in file:
             problems.append(f"an app reaching a site: {before}, lent {after}, came {came}, another {other}, a file {file}")
-        if unlent != ("0", "false", "false") or len(rows) != 1 or back != {"host": "127.0.0.1"}:
+        if unlent != (True, True, True, True, "false", "false") or len(rows) != 1 or back != {"host": "127.0.0.1"}:
             problems.append(f"an app used what it was not lent, or kept it: {unlent}, {rows}, {back}")
         # a pin held open stays held, and is put back; only a pin can be held
         db = sqlite3.connect(d.dir / "kin.db")

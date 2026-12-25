@@ -2232,6 +2232,7 @@ async function clearAnswer() {
   clearing = false;
 }
 document.getElementById("clear").addEventListener("click", clearAnswer);
+document.getElementById("amiss").addEventListener("click", () => Made.mend());
 document.getElementById("shut").addEventListener("click", () => { if (!Easel.close()) Made.close(); });
 // what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
 new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
@@ -2564,7 +2565,7 @@ function alongTop() {
   const thread = threadEl.getBoundingClientRect();
   const words = Math.max(thread.left, ...[gistEl, noteEl].filter((e) => e.textContent).map((e) => e.getBoundingClientRect().right));
   const is = (c) => document.body.classList.contains(c), closes = inFront() || !!withApp;
-  const mic = is("seeing") ? 352 : is("talking") ? 112 : 0, crosses = closes ? (inFront() && withApp ? 64 : 28) : 0;
+  const mic = is("seeing") ? 352 : is("talking") ? 112 : 0, crosses = closes ? (inFront() && withApp ? 64 : 28) + (Made.front() ? 36 : 0) : 0;
   const end = innerWidth - (closes ? (mic || 24) + crosses + 28 : mic ? mic + (is("seeing") ? 8 : 32) : 28);
   // beside the thread with their words, else under it with them, else only their flocks, beside it if they fit
   const fit = (room, each) => room >= all.length * each;
@@ -2947,10 +2948,11 @@ async function signals(picture, done = Doing.done) {
 
 // an app on its way, shown by the flock where the app will be: its window forms; if it fails, the window cracks and
 // shakes; then a hammer while kin puts it right, a knot under it for each try. Once it is there the flock goes to its place
-const OPENS = { opening: ["making", "window"], failed: ["waiting", "broken"], fixing: ["making", "hammer"] };
+const OPENS = { opening: ["making", "window"], failed: ["waiting", "broken"], fixing: ["making", "hammer"], mending: ["making", "hammer"] };
 function opens(how, tries) {
   const [state, picture] = OPENS[how] || ["resting", ""];
-  document.body.classList.toggle("coming", !!how);
+  document.body.classList.toggle("mending", how === "mending");      // the one they have stays in their hands meanwhile
+  document.body.classList.toggle("coming", !!how && how !== "mending");
   kin.set(state);
   signals(picture, tries);
   if (how === "failed") kin.shudder(); else kin.beat(0.2);

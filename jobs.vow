@@ -145,6 +145,8 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
         if part.says == part_of_page(before).says { return more; }
         return set_field(set_field(if more == "" { f"{{\"job\": {id}}}" } else { more }, "part", json_quote(part.says)), "like", json_quote(part.like));
     }
+    // an app hears its answer as it is written
+    if kind == "chat" { return f"{{\"job\": {id}, \"piece\": {json_quote(piece)}}}"; }
     if kind != "step" { return ""; }
     // words that come with a change to the app they have open are of work not done yet
     let change = json_str(begun(text), "action", "") == "make" and json_i64(json_str(latest_doc(d, "state"), "body", "{}"), "front", 0) > 0;

@@ -40,7 +40,7 @@ Show kinds for v0: `text`, `image`, `table`, `chart`, `file`, `link`. Later: `vi
 
 `show` points at a document in the store, never at a URL or raw bytes, so what is shown was
 first fetched through a door. The page cannot reach the network or the disk itself. An app kin made uses what kin
-can use (the microphone, a site, their calendar, the screen...) only through kin, on the person's yes (ADR 0059, 0061, 0062).
+can use (the microphone, a site, their calendar, the screen, any of their models, agents of its own...) only through kin, on the person's yes (ADR 0059, 0061, 0062, 0086).
 
 The model produces blocks with `ask_json` and a fixed shape, so a small model cannot produce a
 block the page cannot draw. The page never renders HTML written by a model (ADR 0002).

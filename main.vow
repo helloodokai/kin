@@ -8801,6 +8801,27 @@ example "a photo they gave goes in the page made about it, and a page made over 
     db_close(d);
 }
 
+// what the maker is told, with the abilities a page may use: those that stay on this Mac
+fn maker_told(d: i64) -> str uses Db(read), Alloc {
+    let rows = docs_of_kind(d, "ability", 200);
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        let b = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
+        let card = json_str(b, "card", "");
+        if json_bool(b, "kept", false) and not goes_online(card) { out.push(f"{card}: {json_str(b, "about", "")}"); }
+    }
+    return if out.len == 0 { maker_prompt() } else { f"{maker_prompt()}\n\nThe abilities kin has for await kin.use(name, input), each when it fits:\n{join(out, "\n")}" };
+}
+
+example "the maker hears of the abilities a page may use, and not of one that goes online" {
+    let d = store_open(":memory:");
+    check maker_told(d) == maker_prompt();
+    put_doc(d, "ability", "{\"name\": \"primes\", \"kept\": true, \"card\": \"primes(n) -> str | allocates memory\", \"about\": \"the primes up to n\"}");
+    put_doc(d, "ability", "{\"name\": \"mail\", \"kept\": true, \"card\": \"mail(q) -> str | network only to a.example\", \"about\": \"reads mail\"}");
+    check maker_told(d).contains("the primes up to n") and not maker_told(d).contains("reads mail");
+    db_close(d);
+}
+
 fn start_making(d: i64, said: str, now: str, a: str) -> i64 uses Db, Model, Alloc {
     var data = list(str);
     for id in ids_at(a, "data") {
@@ -8810,7 +8831,7 @@ fn start_making(d: i64, said: str, now: str, a: str) -> i64 uses Db, Model, Allo
     let was = get_doc(d, json_i64(a, "doc", 0));
     let page = if json_str(was, "kind", "") == "app" { json_str(json_str(was, "body", ""), "html", "") } else { "" };
     let ask = maker_ask(said, now, json_str(a, "title", ""), json_str(a, "brief", ""), join(data, "\n\n"), page);
-    return ask_maker(d, chat_add(chat_new(maker_prompt()), "user", ask));
+    return ask_maker(d, chat_add(chat_new(maker_told(d)), "user", ask));
 }
 
 // the maker's page is back: kept as an app, with what it was asked, so it can be made better, and shown
@@ -9031,23 +9052,140 @@ pub fn app_web_came(job: i64) -> str uses Db, Model {
     return f"{{\"status\": {json_i64(j, "code", 0)}, \"type\": {json_quote(image_type(base64_decode(body)))}, \"body\": {json_quote(body)}}}";
 }
 
-// an app asks the model something, in words alone: none of kin's memory or actions goes with it. The job, 0 if not lent
-pub fn app_think(app: i64, words: str) -> i64 uses Db, Model {
+// an app talks with a model (ADR 0086): ask is {system, messages: [{role, text, pictures: [base64 JPEGs]}], model, effort}.
+// None of kin's memory or actions goes with it. The model kin thinks with is one yes, any other of theirs another.
+// {"job"} its answer comes in, or {"problem"}
+pub fn app_chat(app: i64, ask: str) -> str uses Net, Db, Model, Alloc, Fs(read, "making"), Fs(write, "making") {
     let d = open();
-    var job = 0;
-    if lent_id(d, app, "model") > 0 and words.trim() != "" and words.len <= APP_WORDS_MAX {
-        job = put_stream(d, chat_stream(chat_add(chat_new("You answer an app the person is using. Give exactly what is asked for, in the shape asked for, and nothing else."), "user", words)), "think", "");
-    }
+    let r = app_chat_in(d, app, ask);
     db_close(d);
-    return job;
+    return r;
 }
-const APP_WORDS_MAX: i64 = 60000;
+fn app_chat_in(d: i64, app: i64, ask: str) -> str uses Net, Db, Model, Alloc, Fs(read, "making"), Fs(write, "making") {
+    let was = model_setting("model");
+    let other = json_str(ask, "model", "");
+    let problem = chat_problem(ask, model_lent(d, app), other == "" or other == was or lent_id(d, app, "models") > 0, other == "" or choosable(other));
+    if problem != "" { return app_problem(problem); }
+    let seen = chat_pictures(ask) > 0;
+    let name = if seen { seeing_model(d, if other == "" { was } else { other }) } else if other == "" { was } else { other };
+    if name == "" { return app_problem("none of their models can see a picture"); }
+    var c = chat_new(app_system(json_str(ask, "system", "")));
+    var at = list(str);
+    for i in 0..json_len(ask, "messages") {
+        let words = json_str(ask, f"messages.{i}.text", "");
+        for p in 0..max(json_len(ask, f"messages.{i}.pictures"), 0) {
+            let file = f"making/chat-{app}-{at.len}.jpg";
+            write_file(file, base64_decode(json_str(ask, f"messages.{i}.pictures.{p}", "")));
+            at.push(file);
+            c = chat_add_image(c, file, if p == 0 and words != "" { words } else { "And this." });
+        }
+        if json_len(ask, f"messages.{i}.pictures") <= 0 { c = chat_add(c, if json_str(ask, f"messages.{i}.role", "") == "assistant" { "assistant" } else { "user" }, words); }
+    }
+    let extra = model_setting("extra");
+    let effort = json_str(ask, "effort", "");
+    model_set("model", name);
+    if name != was or effort != "" { model_set("extra", thinking_extra(name, if effort == "" { usual_level(model_provider(name)) } else { effort }, levels_of(d, name).has)); }
+    let job = put_stream(d, chat_stream(c), "chat", "");
+    model_set("model", was);
+    model_set("extra", extra);
+    for file in at { write_file(file, ""); }
+    return f"{{\"job\": {job}}}";
+}
+// any of their models is the one kin thinks with too
+fn model_lent(d: i64, app: i64) -> bool uses Db(read) { return lent_id(d, app, "model") > 0 or lent_id(d, app, "models") > 0; }
+const APP_CHAT_MAX: i64 = 400000;     // characters of words in one ask
+const APP_PICTURES_MAX: i64 = 6;
 
-pub fn app_thought(job: i64) -> str uses Db, Model {
+fn app_problem(why: str) -> str uses Alloc { return f"{{\"problem\": {json_quote(why)}}}"; }
+
+fn app_system(own: str) -> str uses Alloc
+  example app_system("You are a chess coach.").contains("You are a chess coach.")
+  example app_system(" ").ends_with("nothing else.")
+{
+    let base = "You answer an app the person is using. Give exactly what is asked for, in the shape asked for, and nothing else.";
+    return if own.trim() == "" { base } else { f"{base}\n\n{own.trim()}" };
+}
+
+fn chat_pictures(ask: str) -> i64 uses Alloc
+  example chat_pictures("{\"messages\": [{\"text\": \"a\", \"pictures\": [\"x\", \"y\"]}, {\"text\": \"b\"}]}") == 2
+{
+    var n = 0;
+    for i in 0..json_len(ask, "messages") { n = n + max(json_len(ask, f"messages.{i}.pictures"), 0); }
+    return n;
+}
+
+// why an app's ask of a model is not one, "" when it is
+fn chat_problem(ask: str, lent: bool, may_choose: bool, known: bool) -> str uses Alloc
+  example chat_problem("{\"messages\": [{\"role\": \"user\", \"text\": \"Hi\"}]}", true, true, true) == ""
+  example chat_problem("{\"messages\": [{\"role\": \"user\", \"text\": \"Hi\"}]}", false, true, true) != ""
+  example chat_problem("{\"messages\": [{\"role\": \"user\", \"text\": \"Hi\"}]}", true, true, false).contains("kin.models")
+  example chat_problem("{\"messages\": []}", true, true, true).contains("nothing")
+{
+    if not lent { return "the model has not been lent"; }
+    if not known { return "there is no such model: kin.models() gives the names there are"; }
+    if not may_choose { return "only the model kin thinks with has been lent"; }
+    var words = 0;
+    for i in 0..json_len(ask, "messages") { words = words + json_str(ask, f"messages.{i}.text", "").trim().len; }
+    let pictures = chat_pictures(ask);
+    if words == 0 and pictures == 0 { return "nothing was asked"; }
+    if words > APP_CHAT_MAX { return f"that is too long: {words} characters, and {APP_CHAT_MAX} at most"; }
+    if pictures > APP_PICTURES_MAX { return f"that is too many pictures: {APP_PICTURES_MAX} at most"; }
+    return "";
+}
+
+// what came of an app's ask: {"text"}, or {"problem"}
+pub fn app_said(job: i64) -> str uses Db, Model {
     let d = open();
     let j = take_job(d, job);
     db_close(d);
-    return if json_bool(j, "ok", false) { json_str(j, "text", "") } else { "" };
+    let text = json_str(j, "text", "");
+    return if json_bool(j, "ok", false) and text.trim() != "" { f"{{\"text\": {json_quote(text)}}}" } else { app_problem("the model gave no answer") };
+}
+
+// an app looks something up on the web, by whichever search they chose: {"job"} or {"problem"}; app_found is what came
+pub fn app_search(app: i64, query: str) -> str uses Net, Secret, Model, Db {
+    let d = open();
+    let q = clip(query.trim(), 400);
+    let s = if lent_id(d, app, "search") <= 0 { Out { problem: "web search has not been lent", jobs: list(i64), } }
+        else if q == "" { Out { problem: "nothing was asked", jobs: list(i64), } } else { search_start(d, q, false) };
+    db_close(d);
+    return if s.problem != "" { app_problem(s.problem) } else { f"{{\"job\": {s.jobs[0]}}}" };
+}
+pub fn app_found(job: i64) -> str uses Db, Model {
+    let d = open();
+    let s = search_found(take_job(d, job));
+    db_close(d);
+    return if s.problem != "" { app_problem(s.problem) } else { f"{{\"text\": {json_quote(s.body)}}}" };
+}
+
+// what words mean as numbers, for an app to match by: texts is a list, and so is what comes back, one row for each
+pub fn app_embed(app: i64, texts: str) -> str uses Db, Net, Model, Alloc {
+    let d = open();
+    let may = model_lent(d, app);
+    let on = embed_choice(d) != "off";
+    var out = list(str);
+    let n = json_len(texts, "");
+    if may and on and n > 0 and n <= APP_EMBEDS_MAX {
+        for i in 0..n { let v = meant(d, clip(json_str(texts, f"{i}", ""), 8000)); if v.len > 0 { out.push(vec_json(v)); } }
+    }
+    db_close(d);
+    if not may { return app_problem("the model has not been lent"); }
+    if out.len == 0 or out.len != n { return app_problem("matching by meaning is off, or its model did not answer"); }
+    return f"{{\"vectors\": [{join(out, ", ")}]}}";
+}
+const APP_EMBEDS_MAX: i64 = 16;
+
+// an app has a picture painted, on their key and only with their yes: {"job"} for sketched, or {"problem"}
+pub fn app_paint(app: i64, words: str) -> str uses Net, Secret, Db, Alloc {
+    let d = open();
+    let by = paints_by(d);
+    let what = clip(words.trim(), 2000);
+    let problem = if lent_id(d, app, "paint") <= 0 { "painting has not been lent" }
+        else if by == "" { "no image model is connected in the settings" } else if what == "" { "nothing was asked for" } else { "" };
+    let job = if problem != "" { 0 } else { paint_start(d, f"{{\"picture\": {json_quote(what)}}}", by, list(str)) };
+    if job > 0 { record(d, f"Painted “{clip(what, 80)}” for an app", app); }
+    db_close(d);
+    return if problem != "" { app_problem(problem) } else { f"{{\"job\": {job}}}" };
 }
 
 // an app tells the person something, under its own name; never in their quiet hours
@@ -9257,8 +9395,8 @@ pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses N
     let want = json_str(body, "want", "");
     var job = 0;
     if want != "" and (errors != "" or picture != "") {
-        let c = chat_add(chat_add(chat_new(maker_prompt()), "user", maker_ask(want, "", json_str(body, "title", ""), "", data_lines(d, body), "")), "assistant", page);
-        if errors != "" { job = ask_maker(d, chat_add(c, "user", wrong_words(clip(errors, 3000)))); }
+        let c = chat_add(chat_add(chat_new(maker_told(d)), "user", maker_ask(want, "", json_str(body, "title", ""), "", data_lines(d, body), "")), "assistant", page);
+        if errors != "" { job = ask_maker(d, chat_add(c, "user", wrong_words(clip(errors, 7000)))); }
         else {
             let at = f"making/{app}.jpg";
             write_file(at, base64_decode(picture));
@@ -9269,6 +9407,26 @@ pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses N
     db_close(d);
     return job;
 }
+
+// the person says an app is not working (ADR 0086): the maker has the page, their words, everything the page and its checks
+// told, and the window as it stood when its model can see
+pub fn make_right(app: i64, page: str, said: str, told: str, picture: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
+    let d = open();
+    let body = json_str(get_doc(d, app), "body", "{}");
+    let title = json_str(body, "title", "");
+    let c = chat_add(chat_add(chat_new(maker_told(d)), "user", maker_ask(json_str(body, "want", ""), "", title, "", data_lines(d, body), "")), "assistant", page);
+    let words = mend_words(said, clip(told, TOLD_MAX));
+    let model = model_setting("model");
+    let sees = picture != "" and seeing_model(d, model) == model;
+    let at = f"making/{app}.jpg";
+    if sees { write_file(at, base64_decode(picture)); }
+    let job = ask_maker(d, if sees { chat_add_image(c, at, words) } else { chat_add(c, "user", words) });
+    if sees { write_file(at, ""); }
+    record(d, f"Looked into {title}, which was not working", app);
+    db_close(d);
+    return job;
+}
+const TOLD_MAX: i64 = 16000;
 
 // a scene as it was and as it was changed, one above the other, for the maker to say which they get
 pub fn choose_better(app: i64, picture: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {

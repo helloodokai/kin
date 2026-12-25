@@ -3,7 +3,7 @@
 // ask comes here, and what it uses is handed into its sealed frame a piece at a time. The yes is kept per app and thing.
 const Lend = (() => {
   const wants = {
-    microphone: "use the microphone", camera: "use the camera", notices: "send you notifications", model: "ask the model I think with",
+    microphone: "use the microphone", camera: "use the camera", notices: "send you notifications", model: "ask the model I think with", models: "use any of your models, on your keys", search: "search the web", paint: "have pictures painted, on your key",
     clipboard: "read what you copy", location: "know where you are", screen: "see your screen", calendar: "read your Calendar",
     contacts: "read your Contacts", reminders: "read your Reminders", mac: "see how your Mac is doing",
   };
@@ -114,7 +114,7 @@ const Lend = (() => {
   // what a copy only being tried gets: nothing is used, sent or asked, but reading a site, as the page cannot be known to
   // work without what is there
   const pretend = {
-    model: "Some words.", notices: true, kin: "Done.", clipboard: "Some words they copied", location: { lat: 38.7223, lon: -9.1393, meters: 40 },
+    model: "Some words.", models: ["the model kin thinks with"], search: "1. A page about it, https://example.com: some words on what was asked.", paint: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='64' height='64' fill='%23789'/%3E%3C/svg%3E", notices: true, kin: "Done.", clipboard: "Some words they copied", location: { lat: 38.7223, lon: -9.1393, meters: 40 },
     calendar: [{ id: "1", title: "Lunch with Sam", start: "2026-05-14T12:30:00Z", end: "2026-05-14T13:30:00Z", all_day: false, location: "", notes: "", calendar: "Home", repeats: false }],
     contacts: [{ id: "1", name: "Sam Winter", emails: ["sam@example.com"], phones: ["555 0100"], org: "" }],
     reminders: [{ id: "1", title: "Water the plants", due: "2026-05-14T18:00:00Z", done: false, notes: "", list: "Home" }], open: true,
@@ -135,11 +135,20 @@ const Lend = (() => {
       f.contentWindow.postMessage({ lent: n, ...body }, "*", moved);
       return true;
     };
+    // something of kin's begun for the page: waited for, a piece at a time where it comes so, and let go with the page
+    async function came(begun, read, piece = () => {}) {
+      const { job, problem } = JSON.parse(begun);
+      if (problem) return { no: problem };
+      await hear([job], (p) => { if (p.piece) piece(p.piece); }, app.gone);
+      const r = JSON.parse(await read(job));
+      return r.problem ? { no: r.problem } : { value: r.text };
+    }
     async function give(m) {
       const what = m.lend;
       if (what === "web") return trial && m.method !== "GET" ? { status: 200, body: btoa("{}") } : web(app, m, trial !== "still");   // one only sitting for its picture never asks
       if (what === "see") return see(String(m.picture || ""));
-      if (trial) return what in pretend ? { value: pretend[what] } : { value: true, pretend: true };
+      if (trial && what === "embed") return { value: m.texts.map((t) => Array.from({ length: 16 }, (_, i) => Math.sin(i + 1 + [...t].reduce((n, c) => n * 31 + c.charCodeAt(0) | 0, 7)))) };
+      if (trial) return what in pretend ? { value: pretend[what], pretend: true } : { value: true, pretend: true };
       if (what === "microphone" || what === "camera" || what === "screen") {
         if (!await may(app, what)) return refused(what);
         held.set(m.n, () => {});
@@ -169,12 +178,22 @@ const Lend = (() => {
         window.open(to.href, "_blank");
         return { value: true };
       }
-      if (what === "model") {
+      // a yes to any of their models is one to the model kin thinks with
+      if (what === "model" || what === "embed") {
+        const which = what === "model" && m.ask.model ? "models" : "model";
+        if (!(await vow.lent(app.id, "models")) && !await may(app, which)) return refused(which);
+        if (what === "embed") { const r = JSON.parse(await vow.app_embed(app.id, JSON.stringify(m.texts))); return r.problem ? { no: r.problem } : { value: r.vectors }; }
+        return came(await vow.app_chat(app.id, JSON.stringify(m.ask)), (job) => vow.app_said(job), (piece) => send(m.n, { piece }));
+      }
+      if (what === "models") {
         if (!await may(app, what)) return refused(what);
-        const job = await vow.app_think(app.id, words);
-        if (!job) return { no: "Nothing was asked, or it was too long" };
-        await hear([job]);
-        return { value: await vow.app_thought(job) };
+        const by = JSON.parse(await vow.models());
+        return { value: Object.keys(by).flatMap((p) => (Array.isArray(by[p]) ? by[p].map((name) => `${p}:${name}`) : [])) };
+      }
+      if (what === "search") return await may(app, what) ? came(await vow.app_search(app.id, words), (job) => vow.app_found(job)) : refused(what);
+      if (what === "paint") {
+        if (!await may(app, what)) return refused(what);
+        return came(await vow.app_paint(app.id, words), async (job) => { const picture = await vow.sketched(job); return JSON.stringify(picture ? { text: picture } : { problem: "No picture came back" }); });
       }
       if (what === "notices") return await may(app, what) ? { value: await vow.app_notice(app.id, words) } : refused(what);
       if (what === "kin") {
@@ -187,7 +206,7 @@ const Lend = (() => {
     }
     return (m) => {
       if (typeof m.unlend === "number") { const over = held.get(m.unlend); held.delete(m.unlend); return over && over(); }
-      if (typeof m.lend !== "string" || typeof m.n !== "number" || String(m.body || m.picture || "").length > PIECE_MOST) return;
+      if (typeof m.lend !== "string" || typeof m.n !== "number" || String(m.body || m.picture || (m.ask && JSON.stringify(m.ask)) || "").length > PIECE_MOST) return;
       give(m).catch((e) => ({ no: e && e.message ? e.message : String(e) })).then((r) => send(m.n, r));
     };
   }

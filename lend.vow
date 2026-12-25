@@ -12,6 +12,9 @@ pub fn lent_words(what: str) -> str
     if what == "camera" { return "the camera"; }
     if what == "notices" { return "notifications"; }
     if what == "model" { return "the model I think with"; }
+    if what == "models" { return "any of your models, on your keys"; }
+    if what == "search" { return "web search"; }
+    if what == "paint" { return "painting, on your key"; }
     if what == "clipboard" { return "what you copy"; }
     if what == "location" { return "where you are"; }
     if what == "screen" { return "your screen"; }

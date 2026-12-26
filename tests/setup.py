@@ -756,5 +756,7 @@ def played(scenario):
 
 built()     # once, before they start together
 with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+if failed:     # what the pages themselves said went wrong
+    for k in Kin.all: print("\n".join(f"     a page said {l}" for l in k.logs if str(l).startswith("error")))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

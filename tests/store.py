@@ -214,14 +214,14 @@ def check(name, store):
         d.call("drop", id=n)
         reader.close()
         db = sqlite3.connect(d.dir / "kin.db")
-        # past the grace, a dropped thing is gone for good: its earlier copies go when the store next opens
+        # past the grace, a dropped thing is gone for good: its earlier copies go at kin's next tick
         db.execute("UPDATE versions SET at = datetime('now', '-31 days') WHERE doc = ?", (n,)); db.commit(); db.close()
         kept = Path(tempfile.mkdtemp(prefix="kin-grace-")) / "kin.db"
         copy_store(d.dir / "kin.db", kept)
         d.close()
         d = Doors(store=kept)
         shutil.rmtree(kept.parent, ignore_errors=True)
-        d.call("read_doc", id=1)
+        d.call("turn", input=json.dumps({"event": "tick", "now": "2026-01-01T09:00"}))
         if d.call("undo", id=n) != "false":
             problems.append("a thing dropped 31 days ago came back")
         # everything exported as files, and a fresh kin fed kin.json holds the same things

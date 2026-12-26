@@ -18,11 +18,16 @@ pub fn store_open(path: str) -> i64 uses Db {
     db_exec(db, "PRAGMA journal_mode = WAL", list(str));
     let v = store_version(db);
     if v < STORE_VERSION { move_store(db, path, v); }
+    return db;
+}
+
+// what has had its time goes. It reads the whole store, so it is done once a minute (kin's tick, and the keeper with kin
+// closed), never as the store is opened, which every call to kin does
+pub fn store_sweep(db: i64) uses Db {
     // a dropped thing can be brought back for 30 days, then it is gone
     db_exec(db, "DELETE FROM versions WHERE doc NOT IN (SELECT id FROM docs) AND at < datetime('now', ?)", list_of([f"-{GRACE_DAYS} days"]));
     // so is a page or a search kin looked up then, unless an app it made is standing on it: it would be looked up afresh
     db_exec(db, "DELETE FROM docs WHERE kind IN ('fetched', 'search') AND at < datetime('now', ?) AND id NOT IN (SELECT e.value FROM docs a, json_each(CASE WHEN json_valid(a.body) THEN coalesce(json_extract(a.body, '$.data'), '[]') ELSE '[]' END) e WHERE a.kind = 'app')", list_of([f"-{GRACE_DAYS} days"]));
-    return db;
 }
 
 // the version the store is at: 0 for a new store, or one from before versions were kept
@@ -578,4 +583,11 @@ example "a thing is found by any of its words, the one with most of them first" 
     check json_i64(find_content(db, list_of(["jobs", "list"]), 10), "0.id", 0) == jobs;
     check json_i64(find_content(db, list_of(["Shopping"]), 10), "0.id", 0) == shop;
     check json_len(find_content(db, list_of(["yacht"]), 10), "") == 0;
+}
+
+example "a thing dropped 30 days ago goes for good, one dropped since can still come back" {
+    let db = store_open(":memory:");
+    for days in ["31", "29"] { db_exec(db, "INSERT INTO versions(doc, kind, body, at) VALUES (?, 'note', '{}', datetime('now', ?))", list_of([days, f"-{days} days"])); }
+    store_sweep(db);
+    check json_str(db_query(db, "SELECT group_concat(doc) AS left FROM versions", list(str)), "0.left", "") == "29";
 }

@@ -2677,7 +2677,7 @@ pub fn set_decide(decide: str) -> bool uses Db, Env, Model, Secret {
 }
 
 // which web search kin uses; at once, no restart
-// how kin matches things by meaning: auto, mac, openai or off; it takes effect at once
+// how kin matches things by meaning: auto, mac, openai, google, up or off; it takes effect at once
 pub fn set_embed(choice: str) -> bool uses Db, Env, Model, Secret {
     if not embed_ok(choice) { return false; }
     let d = open();

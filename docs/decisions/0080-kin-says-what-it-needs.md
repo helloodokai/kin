@@ -33,4 +33,5 @@ form or from three places in one long settings page, and a provider with a bad k
 
 ## Left out
 
-Ollama's cloud has no embeddings, so matching by meaning there uses Ollama on this Mac. Live has one provider.
+Ollama's cloud has no embeddings, so matching by meaning there uses Ollama on this Mac. OpenAI, Google and up have
+them, and are offered once there is a key, or up is the main model. Live has one provider.

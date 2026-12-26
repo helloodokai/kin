@@ -715,6 +715,10 @@ const Blocks = (() => {
     return form;
   }
 
+  // how an app's page is run: each it goes through starts from what the app keeps now; a copy being tried begins with
+  // nothing kept, as its checks do not know what they have put in theirs
+  const builds = (data, id) => async (html, trial) => app({ ...data, html }, id, trial ? "{}" : await vow.app_data(id), await Page.libs(html), trial);
+
   // doc is the stored document {id, kind, body}
   function show(b, doc) {
     const wrap = el("div", "show");
@@ -722,9 +726,7 @@ const Blocks = (() => {
     let data = null;
     try { data = JSON.parse(body); } catch (_) { data = null; }
     if (b.kind === "html" && data && data.html) {
-      // each page it goes through starts from what the app keeps now
-      // a copy being tried begins with nothing kept, as its checks do not know what they have put in theirs
-      Made.open(data, doc.id, async (html, trial) => app({ ...data, html }, doc.id, trial ? "{}" : await vow.app_data(doc.id), await Page.libs(html), trial));
+      Made.open(data, doc.id, builds(data, doc.id));
       return null;     // it stands in front, and is no part of the answer
     }
     else if (b.kind === "table" && data) wrap.append(table(data));
@@ -919,5 +921,5 @@ const Blocks = (() => {
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text, layout) => shortened(String(text || "").trim(), layout ? LAID : LONG);
-  return { on: (jobs) => { hear = jobs; }, say, app, ask, show, table, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
+  return { on: (jobs) => { hear = jobs; }, say, app, builds, ask, show, table, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
 })();

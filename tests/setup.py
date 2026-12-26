@@ -447,6 +447,25 @@ def presses_land():
     check("every press is one click, and a button that is off has none", got == {"still": 2, "words": 2, "inside": 2, "off": 0}, got)
 
 
+def ready_when_it_says_so():
+    """a picture made to go with an answer is tried before its offshoot says it is ready, put right there, and opens at once"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    good = '<!doctype html><html class="sheet"><body><h1>The Moon and the sea</h1><p>Two bulges, one each side.</p></body></html>'
+    words = "The Moon pulls the sea into two bulges, one facing it and one on the far side. As the Earth turns beneath them, each coast passes through both, so it has two high tides a day."
+    kin.js("""window.says = []; new MutationObserver(() => { const t = noteEl.textContent.replaceAll('\u00a0', ' '); if (says[says.length - 1] !== t) says.push(t); }).observe(noteEl, { childList: true, subtree: true, characterData: true }); return ''""")
+    kin.says[:] = [json.dumps({"action": "make", "text": words, "title": "Tides", "brief": "the Earth, the Moon and the two bulges"}), good.replace("</body>", "<script>pour(3)</script></body>"), good]
+    kin.ask("show me how tides work")
+    check("the words are there while the picture is made", "two high tides" in kin.stage()["text"] and kin.js("return String(offshoots.size)") == "1", kin.stage())
+    kin.js("says.length = 0; stage.replaceChildren(document.createElement('p')); document.body.classList.add('busy'); return ''")      # they are on something else
+    kin.wait("return String([...offshoots.values()].some((s) => s.blocks))", "true", 60)
+    kept = json.loads(sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT body FROM docs WHERE kind = 'app'").fetchone()[0])
+    check("it says it is ready once it has been tried and put right", kept["looked"] is True and "pour(3)" not in kept["html"], kept)
+    kin.js("document.body.classList.remove('busy'); home([...offshoots.keys()][0]); return ''")
+    kin.wait("return String(!!Made.front() && !Made.coming())", "true", 20)
+    said = json.loads(kin.js("return JSON.stringify(says)"))
+    check("and opens with no trying out to wait for", not any("Trying" in t for t in said) and any("Opening" in t for t in said), said)
+
+
 def app_in(kin, title, page, looked=True, lent=()):
     """an app of theirs in the store, let use what it is lent: its number"""
     db = sqlite3.connect(kin.doors.dir / "kin.db")
@@ -755,7 +774,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

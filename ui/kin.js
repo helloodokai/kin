@@ -2148,15 +2148,17 @@ function crosses(x, y, u, v, r) {
 }
 // where kin rests: well clear of any words (the answer, the thread, the composer, the settings) and of the pointer,
 // anywhere in the window; now and then it drifts to another open place, so it feels alive, never parked
+let opened = 0;     // when it looks again at whether its opening is over
 function aside(drift = false) {
   if (kin.leaning()) return;     // it is at the seam, beside the app kin is working with
   if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
+  if (Easel.works()) return;     // it is on what it is changing for them
   if (kin.sweeping()) return;    // it is carrying an answer away, and knows where it goes after
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   sized();
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
   // as its mark it stands in the middle, whole, while there is nothing to read; then it goes to rest
-  if (kin.opening() && !stage.childElementCount && !First.room()) { setTimeout(aside, 1000); return kin.to(innerWidth / 2, innerHeight * 0.4); }
+  if (kin.opening() && !stage.childElementCount && !First.room()) { clearTimeout(opened); opened = setTimeout(aside, 1000); return kin.to(innerWidth / 2, innerHeight * 0.4); }
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
   if (onItsWay()) return kin.to(innerWidth / 2, innerHeight * 0.42);   // an app on its way has nothing to see yet: kin stands where it will be
@@ -2732,6 +2734,14 @@ async function away(id, last, asked = "") {
     blocks = broke(e);
   }
   if (offshoots.get(id) !== s) return;
+  const on = () => offshoots.get(id) === s;
+  for (const b of blocks.filter(makes)) {
+    try {
+      const data = JSON.parse(JSON.parse(await vow.read_doc(b.doc)).body);
+      await Made.proves({ id: b.doc, data, build: Blocks.builds(data, b.doc), on, step: (text) => { if (on()) tells.step({ type: "working", doing: "make", text, jobs: [0] }); }, heard: (m) => { if (on()) tells.heard(m); } });
+    } catch (_) { /* it is tried as it opens, then */ }
+  }
+  if (!on()) return;
   s.blocks = blocks;
   tells.over();
   s.p.set("waiting");

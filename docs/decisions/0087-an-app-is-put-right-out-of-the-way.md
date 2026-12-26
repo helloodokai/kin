@@ -17,6 +17,8 @@ right again each time it was opened, and one made before there were checks was w
   what is not right yet, the part being written and how long it has taken; its cross stops it. Done, it is ready to open,
   and comes home by itself to an empty screen. The same goes for an app they say is not working, which stays in their
   hands meanwhile.
+- **Ready means ready.** One made by an offshoot is tried, and put right, before the offshoot says it is ready, so it opens
+  the moment they want it. One that reaches a site or needs a library is tried as it opens, when they can be asked.
 - **Once.** After at most three tries the best there has been is kept as looked over. Opening it again opens it: nothing
   is tried or put right again until it is changed or they press the wrench. One of which nothing can be seen is the
   exception, as there is nothing to open.

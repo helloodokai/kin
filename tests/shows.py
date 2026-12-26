@@ -84,7 +84,7 @@ try:
     db.commit()
     db.close()
     page.js("""stage.replaceChildren(); await keepCues(); await keepPins(); await new Promise((r) => setTimeout(r, 1200));
-        window.opened = 0; const mind = bringToMind; bringToMind = (...a) => { opened++; return mind(...a); };
+        window.timesOpened = 0; const mind = bringToMind; bringToMind = (...a) => { timesOpened++; return mind(...a); };
         window.order = (edge) => [...edge.querySelectorAll(edge === cuesEl ? ".at:not(.going)" : ".pin:not(.going)")].map((e) => edge === cuesEl ? e.dataset.key : e.p.what.toLowerCase());
         window.drag = async (edge, from, to) => { const all = [...edge.children], r = all[from].getBoundingClientRect(), t = all[to].getBoundingClientRect(), x = r.left + 20;
             const at = (type, y, on) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
@@ -92,7 +92,7 @@ try:
             at("pointerdown", y, face); for (let i = 1; i <= 8; i++) { at("pointermove", y + (end - y) * i / 8, window); await new Promise((n) => setTimeout(n, 20)); }
             const lifted = all[from].classList.contains("lifted"); if (edge === cuesEl) await keepCues(); else await keepPins(); const during = order(edge);
             at("pointerup", end, window); face.click(); await new Promise((n) => setTimeout(n, 400));
-            const now = order(edge); if (edge === cuesEl) await keepCues(); else await keepPins(); return [lifted, during, now, order(edge), opened]; }; return ''""")
+            const now = order(edge); if (edge === cuesEl) await keepCues(); else await keepPins(); return [lifted, during, now, order(edge), timesOpened]; }; return ''""")
     down, up = ["garden", "lantern", "harbour"], ["harbour", "garden", "lantern"]
     ORDERED = {
         "a cue dragged down": ("return JSON.stringify(await drag(cuesEl, 0, 2));", [True, down, down, down, 0]),
@@ -101,7 +101,7 @@ try:
         "a pin dragged up": ("return JSON.stringify(await drag(pinsEl, 2, 0));", [True, up, up, up, 0]),
         "one is dragged above one held open": ("""await holdPin(pinsEl.children[2], true); await new Promise((r) => setTimeout(r, 1300)); const held = order(pinsEl); return JSON.stringify([held, ...await drag(pinsEl, 1, 0)]);""", [["lantern", "harbour", "garden"], True, *[["harbour", "lantern", "garden"]] * 3, 0]),
         "and one held open below the rest": ("return JSON.stringify(await drag(pinsEl, 1, 2));", [True, *[["harbour", "garden", "lantern"]] * 3, 0]),
-        "a press that does not move still opens it": ("""cuesEl.querySelector(".face").click(); await new Promise((n) => setTimeout(n, 100)); const n = opened; outOfMind(); return JSON.stringify(n);""", 1),
+        "a press that does not move still opens it": ("""cuesEl.querySelector(".face").click(); await new Promise((n) => setTimeout(n, 100)); const n = timesOpened; outOfMind(); return JSON.stringify(n);""", 1),
     }
     for name, (js, want) in ORDERED.items():
         got = json.loads(page.js(js))

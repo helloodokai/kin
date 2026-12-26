@@ -156,6 +156,7 @@ const Formations = (() => {
     happy: { curve: 0.5, wide: 1, eyes: "smile" },
     calm: { curve: 0.25, wide: 0.8 },
     playful: { curve: 0.45, wide: 1, eyes: "wink" },
+    bright: { curve: 0.45, wide: 1 },
     curious: { round: 0.095, eyes: "up" },
     focused: { curve: 0, wide: 0.6 },
     concerned: { curve: -0.3, wide: 0.7, brows: true },

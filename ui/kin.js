@@ -1605,7 +1605,9 @@ const kinCanvas = document.getElementById("kin");
 let flockNow = {}, flockKnown = false, feltNow = null;
 function flockTo(change) {
   const keep = change.reset ? { opacity: flockNow.opacity, size: flockNow.size } : flockNow;
-  flockNow = Object.fromEntries(Object.entries({ ...keep, ...change }).filter(([k, v]) => k !== "reset" && v !== undefined));
+  // how visible or how big they want it is wanting to see it: it comes out of hiding
+  const seen = change.size !== undefined || change.opacity > 0 ? { hide: undefined } : {};
+  flockNow = Object.fromEntries(Object.entries({ ...keep, ...seen, ...change }).filter(([k, v]) => k !== "reset" && v !== undefined));
   flockShown();
   vow.set_flock(JSON.stringify(flockNow));
 }
@@ -1723,8 +1725,9 @@ async function feelNow() {
   const root = document.documentElement.style;
   root.setProperty("--mood", m.hue);
   root.setProperty("--mood-amt", `${f.now ? m.amt : m.amt / 2}%`);
-  // the flock's settings come from Vow once, as kin opens; after that the page holds them (ADR 0036)
-  if (!flockKnown) { flockKnown = true; flockNow = f.flock || {}; flockShown(); }
+  // the flock's settings come from Vow once, as kin opens; after that the page holds them (ADR 0036). Hiding is for now:
+  // kin opening again is kin come back
+  if (!flockKnown) { flockKnown = true; flockNow = { ...f.flock, hide: undefined }; flockShown(); }
   feltNow = m;
   kin.feel(tempered(m));
   inkNow = f.ink || "default";
@@ -3179,7 +3182,7 @@ function formation(points, ms, sway = null) {
   forming = setTimeout(() => { kin.form(null); aside(); tendForm(); }, ms);
 }
 
-// body language: a face that nods for a yes, shakes for a no, hops at good news or tips when kin cannot tell. It forms, moves
+// body language: a face that nods for a yes, shakes for a no, hops at good news, tips when kin cannot tell or winks. It forms, moves
 // and goes, in the open beside the words
 const GESTURE_FORMS = 1500, GESTURE_MS = 1500;
 const GESTURES = {
@@ -3187,12 +3190,15 @@ const GESTURES = {
   shake: { face: "concerned", sway: (u) => [24 * Math.sin(u * 5 * Math.PI), 0, 0] },
   hop: { face: "happy", sway: (u) => [0, -46 * Math.abs(Math.sin(u * 3 * Math.PI)) * (1 - 0.5 * u), 0.12 * Math.sin(u * 6 * Math.PI)] },
   tip: { face: "curious", sway: (u) => [0, 0, 0.36 * Math.sin(u * Math.PI)] },
+  wink: { face: "bright", then: "playful", sway: (u) => [0, 0, 0.1 * Math.sin(u * Math.PI)] },
 };
 function gesture(kind) {
   const g = GESTURES[kind], place = g && openPlace();
   if (!place) return;
   const from = performance.now() + GESTURE_FORMS;
   formation(Formations.face(g.face, place.x, place.y), GESTURE_FORMS + GESTURE_MS + 500, (now) => { const u = (now - from) / GESTURE_MS; return u > 0 && u < 1 ? g.sway(u) : [0, 0, 0]; });
+  // one eye shuts for a moment, and opens again
+  if (g.then) for (const [face, at] of [[g.then, 0.25], [g.face, 0.8]]) setTimeout(() => { if (kin.forming()) kin.form(Formations.face(face, place.x, place.y)); }, GESTURE_FORMS + GESTURE_MS * at);
 }
 
 // the words of an answer that settle it: the flock lies under them a while, as a pen would, then lifts off

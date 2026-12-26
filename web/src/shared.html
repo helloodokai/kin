@@ -1,0 +1,114 @@
+<!-- What kin's two sites both say: helloodokai.github.io/kin (site/) and kin.odok.ai (web/public/).
+     Change it here and run python3 web/build.py: it goes into both pages, between their "shared" marks. -->
+
+<!-- part: company -->
+  <section class="company" data-scene="company">
+    <h2 class="form">Company, not conversation.</h2>
+    <p class="form">Most assistants are a box you type into. A stranger with no name, waiting for you to start, forgetting you the moment you close it.</p>
+    <p class="form">An assistant shouldn't be someone you have to make conversation with. It should be there, like a friend in the room while you work: knowing what you're on, remembering what matters to you, helping when it can, and quiet when it can't.</p>
+    <p class="form strong">You don't have to talk to it. You're just not on your own.</p>
+  </section>
+
+<!-- part: yes -->
+  <section class="pin screen" style="--len: 340vh" data-scene="yes">
+    <div class="stage">
+      <h2 class="say-big form">Looking is free. Sending waits for you.</h2>
+      <div class="thread"><div class="gist form">Thursday with Ruth</div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer ask form">I've written it: &ldquo;Thursday works for me, see you at 7.&rdquo; Type it into Mail?
+        <div class="foot"><span class="keep">Yes, do it</span><span class="later">Not now</span></div>
+        <div class="fine">Each yes is for that one thing. It never presses send.</div></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+    </div>
+  </section>
+
+<!-- part: voice -->
+  <section class="pin screen" style="--len: 340vh" data-scene="voice">
+    <div class="stage">
+      <h2 class="say-big form">Or just talk to it.</h2>
+      <p class="say-small form">Talk over it like you would a person. It starts answering while it's still thinking.</p>
+      <div class="heard form" aria-hidden="true">&ldquo;Is it going to rain this afternoon?&rdquo;</div>
+      <div class="answer form">Dry until about 4, then light rain. <span class="soft">Take a coat if you're out late.</span></div>
+      <div class="voices form" aria-label="kin's voices"><span class="on">kin</span><span>mist</span><span>moss</span><span>fern</span><span>wren</span><span>heath</span><span>brook</span><span>fell</span><span>flint</span><span>rook</span><span>lark</span><span>clover</span><span>reef</span></div>
+    </div>
+  </section>
+
+<!-- part: perch -->
+  <section class="pin" style="--len: 360vh" data-scene="perch">
+    <div class="stage">
+      <div class="menubar form" aria-hidden="true"><span class="perchicon"></span><span class="clock">Thu 18:42</span></div>
+      <h2 class="say-big form">It sits in your menu bar, and notices.</h2>
+      <p class="say-small form">Now and then it has a thought worth telling you. Mostly it keeps quiet. Pause it whenever you like.</p>
+      <div class="dropdown">
+        <div class="seen form"><div class="soft">Safari &middot; Flights to Lisbon</div>Comparing flights for May</div>
+        <div class="offer form">Want me to line up the three you've looked at, cheapest first?</div>
+        <div class="yes form">Yes, do it</div>
+        <div class="pause soft form">Pause watching</div>
+      </div>
+    </div>
+  </section>
+
+<!-- part: learn -->
+  <section class="pin screen" style="--len: 340vh" data-scene="learn">
+    <div class="stage">
+      <h2 class="say-big form">When it can't, it learns.</h2>
+      <div class="thread"><div class="gist form">Bank holidays</div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer ask form">I can learn to count bank holidays by year. It only talks to GOV.UK. Keep it?
+        <div class="foot"><span class="keep">Keep it &rarr;</span><span class="later">Not now</span></div></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+    </div>
+  </section>
+
+<!-- part: open -->
+  <section class="open" id="open" data-scene="open">
+    <div class="lead">
+      <h2 class="form">Open source. Any model. Your Mac.</h2>
+      <p class="form">kin isn't tied to one company's AI. Every line is on GitHub, and you choose what it thinks with.</p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Bring your own brain.</h3>
+      <p class="form">Pick a provider and a model in settings and kin carries on with it from the next step. Run one on your own Mac, use Ollama's cloud, or bring a key for OpenAI, Anthropic, Google or SubQuadratic.</p>
+      <div class="switch form" aria-live="off" data-brains='[["OpenAI", "gpt-6.2-sol"], ["Anthropic", "claude-sonnet-5-5"], ["Google", "Gemini"], ["SubQuadratic", "SubQ"], ["Ollama cloud", "glm-5.3-flash"], ["This Mac", "picked for your Mac"]]'>
+        <div class="row"><span class="label">provider</span><span class="val" data-k="p">This Mac</span></div>
+        <div class="row"><span class="label">model</span><span class="val" data-k="m">picked for your Mac</span></div>
+      </div>
+      <div class="who form"><span>OpenAI</span><span>Anthropic</span><span>Google</span><span>SubQuadratic</span><span>Ollama cloud</span><span>this Mac</span></div>
+      <p class="form" style="margin-top:1.4em">No model yet? On a Mac with 32 GB or more, kin offers to get the best one your Mac can run. It is free, about 15 GB, and what you say stays on your Mac.</p>
+      <p class="soft form">Talking to kin uses OpenAI's realtime voice, so it needs an OpenAI key. Typing works with any of them.</p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Read every line.</h3>
+      <p class="form">All of kin is on GitHub: the app, the prompt it gives the model, the tests, and every decision behind it, written down. Change what you don't like, build it yourself, or send a fix back.</p>
+      <p class="form"><a class="link" href="https://github.com/helloodokai/kin">github.com/helloodokai/kin</a></p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Checked before it runs.</h3>
+      <p class="form">kin is written in <a class="link" href="https://helloodokai.github.io/vow/">Vow</a>. When it learns something new, it writes a small program, and the compiler proves it stays inside limits you can read, like &ldquo;only talks to GOV.UK&rdquo;, before it ever runs. You say yes once to keep it.</p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Yours, and nowhere else.</h3>
+      <p class="form">Everything kin knows lives in one folder on your Mac. Keys go in the keychain and never reach the model. Ask what it knows about you, correct it, or tell it to forget. <a class="link" href="https://kin.odok.ai/questions/">More on what it sees and keeps</a>.</p>
+      <p class="soft form">~/Library/Application Support/kin</p>
+    </div>
+  </section>
+
+<!-- part: get -->
+  <section class="end" id="get" data-scene="end">
+    <div class="inner">
+      <div class="turn form"><span data-svg="brand/kin-mark.svg"></span></div>
+      <div class="word form"><span data-svg="brand/kin-wordmark.svg"></span></div>
+      <a class="get form" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Download kin for Mac</a>
+      <ol class="getting form"><li>Open Kin.dmg</li><li>Drag kin to Applications</li><li>Open it, and say hello</li></ol>
+      <p class="fine form">Signed, and checked by Apple. Macs with Apple silicon, on macOS 15 or later. Free, and open source under the AGPL.</p>
+      <p class="fine form">It's early: kin is in active development, and we're hoping it's ready for everyone in Q1 2027. Expect rough edges, and <a class="link" href="https://github.com/helloodokai/kin/issues">tell us what breaks</a>.</p>
+    </div>
+  </section>
+
+<!-- part: hello -->
+        <h1 class="form">Almost nothing, until you need it.</h1>
+        <p class="form">a calm assistant for your Mac, open source, on any model you like</p>
+        <div class="go form"><a class="first" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Download kin for Mac</a></div>
+        <p class="early form">free, for Macs with Apple silicon on macOS 15 or later</p>

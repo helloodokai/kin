@@ -66,6 +66,7 @@ section { position: relative; z-index: 2; }
   color: var(--soft); font-size: 15px; letter-spacing: .02em; transition-delay: .12s; }
 
 /* kin's screen, re-enacted on the page itself: no window, no box */
+.echo { display: none; }
 .screen .thread { position: absolute; top: 27vh; left: 0; right: 0; text-align: center; }
 .screen .gist { font-size: 16px; letter-spacing: .01em; color: var(--soft); }
 .screen .note { font-size: 13px; opacity: .62; margin-top: .3em; min-height: 1.4em; transition: opacity .6s ease; }
@@ -137,6 +138,8 @@ section { position: relative; z-index: 2; }
 .film .lead { text-align: center; margin: 0 auto 8vh; padding: 0 6vw; }
 .film .lead h2 { margin: 0; font-size: clamp(30px, 4.2vw, 56px); font-weight: 300; letter-spacing: -.028em; line-height: 1.1; }
 .film .lead p { margin: 1em auto 0; color: var(--soft); font-size: 17px; }
+.more-films { width: min(640px, 86vw); margin: 0 auto; text-align: center; font-size: 15px; line-height: 2; color: var(--soft); }
+.more-films a { color: var(--accent); margin: 0 .5em; white-space: nowrap; }
 .shot iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 12px; outline: 1px solid var(--line); background: #000; }
 .screens .lead { text-align: center; margin: 0 auto 12vh; padding: 0 6vw; }
 .screens .lead h2 { margin: 0; font-size: clamp(30px, 4.2vw, 56px); font-weight: 300; letter-spacing: -.028em; line-height: 1.1; }
@@ -205,21 +208,25 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
   <section class="hero pin" style="--len: 150vh" data-scene="hero">
     <div class="stage">
       <div class="words">
+        <!-- shared: hello -->
         <h1 class="form">Almost nothing, until you need it.</h1>
         <p class="form">a calm assistant for your Mac, open source, on any model you like</p>
         <div class="go form"><a class="first" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Download kin for Mac</a></div>
         <p class="early form">free, for Macs with Apple silicon on macOS 15 or later</p>
+        <!-- /shared -->
       </div>
       <div class="cue" aria-hidden="true"></div>
     </div>
   </section>
 
+  <!-- shared: company -->
   <section class="company" data-scene="company">
     <h2 class="form">Company, not conversation.</h2>
     <p class="form">Most assistants are a box you type into. A stranger with no name, waiting for you to start, forgetting you the moment you close it.</p>
     <p class="form">An assistant shouldn't be someone you have to make conversation with. It should be there, like a friend in the room while you work: knowing what you're on, remembering what matters to you, helping when it can, and quiet when it can't.</p>
     <p class="form strong">You don't have to talk to it. You're just not on your own.</p>
   </section>
+  <!-- /shared -->
 
   <section class="film" id="film" data-scene="screens">
     <div class="lead">
@@ -227,6 +234,17 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
       <p class="form">kin, live on a Mac.</p>
     </div>
     <figure class="shot form"><iframe src="https://www.youtube-nocookie.com/embed/i2ABHMCjI5I?rel=0" title="Meet kin, live" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></figure>
+    <p class="more-films form">
+      <!-- shared: films -->
+      <a href="https://www.youtube.com/watch?v=ydfJ8r4DMC0">Are you awake?</a>
+      <a href="https://www.youtube.com/watch?v=zmFJQKiH0F0">Long day?</a>
+      <a href="https://www.youtube.com/watch?v=JefDlqHPmMk">Do you like me?</a>
+      <a href="https://www.youtube.com/watch?v=lorV-iqhw4s">Does it remember?</a>
+      <a href="https://www.youtube.com/watch?v=iRPn1QH3j9E">Draw me a story</a>
+      <a href="https://www.youtube.com/watch?v=cf3sOmLQoS0">Work with Maps</a>
+      <a href="https://kin.odok.ai/films/">all 23 films</a>
+      <!-- /shared -->
+    </p>
   </section>
 
   <section class="pin screen" style="--len: 360vh" data-scene="ask">
@@ -249,32 +267,37 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
     </div>
   </section>
 
+  <!-- shared: yes -->
   <section class="pin screen" style="--len: 340vh" data-scene="yes">
     <div class="stage">
-      <p class="say-big form">Looking is free. Sending waits for you.</p>
-      <div class="thread"><div class="gist form">Thursday with Ruth</div><div class="note"></div></div>
+      <h2 class="say-big form">Looking is free. Sending waits for you.</h2>
+      <div class="thread"><div class="gist form">Thursday with Ruth</div><div class="echo form"></div><div class="note"></div></div>
       <div class="answer ask form">I've written it: &ldquo;Thursday works for me, see you at 7.&rdquo; Type it into Mail?
         <div class="foot"><span class="keep">Yes, do it</span><span class="later">Not now</span></div>
         <div class="fine">Each yes is for that one thing. It never presses send.</div></div>
       <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
     </div>
   </section>
+  <!-- /shared -->
 
+  <!-- shared: voice -->
   <section class="pin screen" style="--len: 340vh" data-scene="voice">
     <div class="stage">
-      <p class="say-big form">Or just talk to it.</p>
+      <h2 class="say-big form">Or just talk to it.</h2>
       <p class="say-small form">Talk over it like you would a person. It starts answering while it's still thinking.</p>
       <div class="heard form" aria-hidden="true">&ldquo;Is it going to rain this afternoon?&rdquo;</div>
       <div class="answer form">Dry until about 4, then light rain. <span class="soft">Take a coat if you're out late.</span></div>
-      <div class="voices form" aria-label="kin's voices"><span class="on">kin</span><span>mist</span><span>moss</span><span>fern</span><span>wren</span><span>heath</span><span>brook</span><span>fell</span><span>flint</span><span>rook</span></div>
+      <div class="voices form" aria-label="kin's voices"><span class="on">kin</span><span>mist</span><span>moss</span><span>fern</span><span>wren</span><span>heath</span><span>brook</span><span>fell</span><span>flint</span><span>rook</span><span>lark</span><span>clover</span><span>reef</span></div>
     </div>
   </section>
+  <!-- /shared -->
 
+  <!-- shared: perch -->
   <section class="pin" style="--len: 360vh" data-scene="perch">
     <div class="stage">
       <div class="menubar form" aria-hidden="true"><span class="perchicon"></span><span class="clock">Thu 18:42</span></div>
-      <p class="say-big form">It sits in your menu bar, watching.</p>
-      <p class="say-small form">When it can do something for what you're on, it offers, now and then. Pause it whenever you like.</p>
+      <h2 class="say-big form">It sits in your menu bar, and notices.</h2>
+      <p class="say-small form">Now and then it has a thought worth telling you. Mostly it keeps quiet. Pause it whenever you like.</p>
       <div class="dropdown">
         <div class="seen form"><div class="soft">Safari &middot; Flights to Lisbon</div>Comparing flights for May</div>
         <div class="offer form">Want me to line up the three you've looked at, cheapest first?</div>
@@ -283,6 +306,7 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
       </div>
     </div>
   </section>
+  <!-- /shared -->
 
   <section class="pin" style="--len: 320vh" data-scene="ways">
     <div class="stage">
@@ -319,15 +343,17 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
     </div>
   </section>
 
+  <!-- shared: learn -->
   <section class="pin screen" style="--len: 340vh" data-scene="learn">
     <div class="stage">
-      <p class="say-big form">When it can't, it learns.</p>
-      <div class="thread"><div class="gist form">Bank holidays</div><div class="note"></div></div>
+      <h2 class="say-big form">When it can't, it learns.</h2>
+      <div class="thread"><div class="gist form">Bank holidays</div><div class="echo form"></div><div class="note"></div></div>
       <div class="answer ask form">I can learn to count bank holidays by year. It only talks to GOV.UK. Keep it?
         <div class="foot"><span class="keep">Keep it &rarr;</span><span class="later">Not now</span></div></div>
       <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
     </div>
   </section>
+  <!-- /shared -->
 
   <section class="pin screen" style="--len: 400vh" data-scene="away">
     <div class="stage">
@@ -353,6 +379,7 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
       <figcaption>A little app it made when asked, a bill splitter, there and gone when you're done.</figcaption></figure>
   </section>
 
+  <!-- shared: open -->
   <section class="open" id="open" data-scene="open">
     <div class="lead">
       <h2 class="form">Open source. Any model. Your Mac.</h2>
@@ -361,13 +388,13 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
 
     <div class="part">
       <h3 class="form">Bring your own brain.</h3>
-      <p class="form">Pick a provider and a model in settings and kin carries on with it from the next step. Run a model on your own Mac with Ollama, use Ollama's cloud, or bring a key for OpenAI or Anthropic.</p>
-      <div class="switch form" aria-live="off">
-        <div class="row"><span class="label">provider</span><span class="val" data-k="p">Ollama, on this Mac</span></div>
-        <div class="row"><span class="label">model</span><span class="val" data-k="m">gemma4:12b-mlx</span></div>
+      <p class="form">Pick a provider and a model in settings and kin carries on with it from the next step. Run one on your own Mac, use Ollama's cloud, or bring a key for OpenAI, Anthropic, Google or SubQuadratic.</p>
+      <div class="switch form" aria-live="off" data-brains='[["OpenAI", "gpt-6.2-sol"], ["Anthropic", "claude-sonnet-5-5"], ["Google", "Gemini"], ["SubQuadratic", "SubQ"], ["Ollama cloud", "glm-5.3-flash"], ["This Mac", "picked for your Mac"]]'>
+        <div class="row"><span class="label">provider</span><span class="val" data-k="p">This Mac</span></div>
+        <div class="row"><span class="label">model</span><span class="val" data-k="m">picked for your Mac</span></div>
       </div>
-      <div class="who form"><span>OpenAI</span><span>Anthropic</span><span>Ollama on this Mac</span><span>Ollama on another Mac</span><span>Ollama cloud</span><span>anything OpenAI-shaped</span></div>
-      <p class="form" style="margin-top:1.4em">Each provider has an address you can change, so a proxy, another machine's Ollama or any server that speaks OpenAI's API can stand in. It's built to work well on a 12B model running locally. Bigger models just make it smoother.</p>
+      <div class="who form"><span>OpenAI</span><span>Anthropic</span><span>Google</span><span>SubQuadratic</span><span>Ollama cloud</span><span>this Mac</span></div>
+      <p class="form" style="margin-top:1.4em">No model yet? On a Mac with 32 GB or more, kin offers to get the best one your Mac can run. It is free, about 15 GB, and what you say stays on your Mac.</p>
       <p class="soft form">Talking to kin uses OpenAI's realtime voice, so it needs an OpenAI key. Typing works with any of them.</p>
     </div>
 
@@ -384,11 +411,13 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
 
     <div class="part">
       <h3 class="form">Yours, and nowhere else.</h3>
-      <p class="form">Everything kin knows lives in one folder on your Mac. Keys go in the keychain and never reach the model. Ask what it knows about you, correct it, or tell it to forget.</p>
+      <p class="form">Everything kin knows lives in one folder on your Mac. Keys go in the keychain and never reach the model. Ask what it knows about you, correct it, or tell it to forget. <a class="link" href="https://kin.odok.ai/questions/">More on what it sees and keeps</a>.</p>
       <p class="soft form">~/Library/Application Support/kin</p>
     </div>
   </section>
+  <!-- /shared -->
 
+  <!-- shared: get -->
   <section class="end" id="get" data-scene="end">
     <div class="inner">
       <div class="turn form"><span data-svg="brand/kin-mark.svg"></span></div>
@@ -399,6 +428,7 @@ footer a:hover { color: var(--ink); border-color: var(--ink); }
       <p class="fine form">It's early: kin is in active development, and we're hoping it's ready for everyone in Q1 2027. Expect rough edges, and <a class="link" href="https://github.com/helloodokai/kin/issues">tell us what breaks</a>.</p>
     </div>
   </section>
+  <!-- /shared -->
 </main>
 <footer>made with <a href="https://helloodokai.github.io/vow/">Vow</a> by <a href="https://odok.ai">Odokai</a></footer>
 

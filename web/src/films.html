@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Films of kin, an AI assistant for the Mac</title>
+<meta name="description" content="Short films of kin at work: remembering, making things, working beside your apps, and keeping you company at half three in the morning.">
+<link rel="canonical" href="https://kin.odok.ai/films/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="kin">
+<meta property="og:title" content="Films of kin, an AI assistant for the Mac">
+<meta property="og:description" content="Short films of kin at work: remembering, making things, working beside your apps, and keeping you company at half three in the morning.">
+<meta property="og:url" content="https://kin.odok.ai/films/">
+<meta property="og:image" content="https://kin.odok.ai/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<script src="../theme.js"></script>
+<script type="application/ld+json">{{LD}}</script>
+</head>
+<body>
+<!-- written by web/build.py from web/src/films.html and films.json: change those, not index.html -->
+<canvas id="kin" aria-hidden="true"></canvas>
+<header>
+  <a class="mark" href="../" aria-label="kin"><span class="turn" data-svg="brand/kin-mark.svg"></span><span data-svg="brand/kin-wordmark.svg"></span></a>
+  <nav>
+    <a href="../films/" aria-current="page">films</a>
+    <a href="../questions/">questions</a>
+    <a href="https://github.com/helloodokai/kin" data-wide>github</a>
+    <a href="../#get">download</a>
+    <button id="theme" type="button" aria-label="Switch light or dark">dark</button>
+  </nav>
+</header>
+
+<main class="page">
+  <h1 class="form">See it happen.</h1>
+  <p class="under form">{{COUNT}} films of kin on a real Mac, most of them about a minute long. Where the waiting is cut or a film is made from more than one take, its notes on YouTube say so.</p>
+
+{{GROUPS}}
+
+  <section class="credits" id="credits">
+    <h2>What the dots are drawn from</h2>
+    <ul>
+{{CREDITS}}
+    </ul>
+    <p>The scenes made from the Regent Street photographs are shared under the same licence as the photographs. The people in the films are made up. Films play from YouTube, once you press one. <a href="{{PLAYLIST}}">The whole playlist</a>.</p>
+  </section>
+</main>
+<footer>made with <a href="https://helloodokai.github.io/vow/">Vow</a> by <a href="https://odok.ai">Odokai</a></footer>
+
+<script src="../murmuration.js"></script>
+<script src="../presence.js"></script>
+<script src="../room.js"></script>
+<script src="../aside.js"></script>
+</body>
+</html>

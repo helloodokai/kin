@@ -1,0 +1,13 @@
+name: sites
+# kin's two sites say the same things: this fails when one has been changed and the other left behind (web/README.md)
+on:
+  pull_request:
+    paths: ["site/**", "web/**", "ui/*.js", ".github/workflows/sites.yml"]
+permissions:
+  contents: read
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 web/build.py --check

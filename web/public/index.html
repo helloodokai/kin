@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kin: a calm AI assistant for the Mac</title>
+<meta name="description" content="Almost nothing, until you need it. kin is a free, open source AI assistant for the Mac that remembers, works beside your apps and makes what you ask for.">
+<link rel="canonical" href="https://kin.odok.ai/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="kin">
+<meta property="og:title" content="kin: a calm AI assistant for the Mac">
+<meta property="og:description" content="Almost nothing, until you need it. kin is a free, open source AI assistant for the Mac that remembers, works beside your apps and makes what you ask for.">
+<meta property="og:url" content="https://kin.odok.ai/">
+<meta property="og:image" content="https://kin.odok.ai/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script src="theme.js"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"kin","url":"https://kin.odok.ai/","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 15 or later, Apple silicon","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"license":"https://www.gnu.org/licenses/agpl-3.0.html","downloadUrl":"https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg","publisher":{"@type":"Organization","name":"Odokai","url":"https://odok.ai"}}</script>
+</head>
+<body>
+<canvas id="kin" aria-hidden="true"></canvas>
+<header>
+  <a class="mark" href="#" aria-label="kin"><span class="turn" data-svg="brand/kin-mark.svg"></span><span data-svg="brand/kin-wordmark.svg"></span></a>
+  <nav>
+    <a href="films/">films</a>
+    <a href="questions/">questions</a>
+    <a href="https://github.com/helloodokai/kin" data-wide>github</a>
+    <a href="#get">download</a>
+    <button id="theme" type="button" aria-label="Switch light or dark">dark</button>
+  </nav>
+</header>
+
+<main>
+  <section class="hero pin" style="--len: 150vh" data-scene="hero">
+    <div class="stage">
+      <div class="words">
+        <!-- shared: hello -->
+        <h1 class="form">Almost nothing, until you need it.</h1>
+        <p class="form">a calm assistant for your Mac, open source, on any model you like</p>
+        <div class="go form"><a class="first" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Download kin for Mac</a></div>
+        <p class="early form">free, for Macs with Apple silicon on macOS 15 or later</p>
+        <!-- /shared -->
+      </div>
+      <button type="button" class="back form" aria-label="Clear it">&times;</button>
+      <div class="echo form"></div>
+      <div class="told form" aria-live="polite"><p class="said"></p><p class="next"><a class="mac" href="#get" hidden>Get kin for your Mac</a><button type="button" class="send">Send this to someone</button></p></div>
+      <form class="composer" action="#"><input type="text" id="ask" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Say something to kin"><span class="hint form" aria-hidden="true"></span></form>
+      <p class="try"><span>Say something, or try</span> <button type="button" data-ask="draw me a slow cat">a slow cat</button> <button type="button" data-ask="turn the room gold">gold</button> <button type="button" data-ask="breathe with me">breathe with me</button> <button type="button" data-ask="wink">wink</button></p>
+    </div>
+  </section>
+
+  <!-- shared: company -->
+  <section class="company" data-scene="company">
+    <h2 class="form">Company, not conversation.</h2>
+    <p class="form">Most assistants are a box you type into. A stranger with no name, waiting for you to start, forgetting you the moment you close it.</p>
+    <p class="form">An assistant shouldn't be someone you have to make conversation with. It should be there, like a friend in the room while you work: knowing what you're on, remembering what matters to you, helping when it can, and quiet when it can't.</p>
+    <p class="form strong">You don't have to talk to it. You're just not on your own.</p>
+  </section>
+  <!-- /shared -->
+
+  <section class="pin screen " style="--len: 560vh" data-scene="remember">
+    <div class="stage">
+      <h2 class="say-big form">It remembers what matters.</h2>
+      <div class="thread"><div class="gist form"></div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer form "></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+      <div class="watch form"><a href="https://www.youtube.com/watch?v=lorV-iqhw4s" data-film="lorV-iqhw4s" data-room="#f0e29f">Watch the whole conversation</a></div>
+    </div>
+  </section>
+
+  <section class="pin screen " style="--len: 480vh" data-scene="awake">
+    <div class="stage">
+      <h2 class="say-big form">It’s there at half three.</h2>
+      <div class="thread"><div class="gist form"></div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer form "></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+      <div class="watch form"><a href="https://www.youtube.com/watch?v=ydfJ8r4DMC0" data-film="ydfJ8r4DMC0" data-room="#15161a">Watch the night, and the morning after</a></div>
+    </div>
+  </section>
+
+  <section class="pin screen maps" style="--len: 400vh" data-scene="maps">
+    <div class="stage">
+      <img class="beside form" src="posters/maps-window.webp" alt="Apple Maps open at the Doca de Alcântara in Lisbon, from the film" width="825" height="706" loading="lazy">
+      <h2 class="say-big form">It works beside your apps.</h2>
+      <div class="thread"><div class="gist form"></div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer form near"></div>
+      <div class="line near" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+      <div class="watch form"><a href="https://www.youtube.com/watch?v=cf3sOmLQoS0" data-film="cf3sOmLQoS0" data-room="#17171a">Watch it find Grandad’s ship</a></div>
+    </div>
+  </section>
+
+  <section class="pin screen " style="--len: 340vh" data-scene="harp">
+    <div class="stage">
+      <canvas class="strings" aria-hidden="true"></canvas>
+      <h2 class="say-big form">It makes things because you asked.</h2>
+      <div class="thread"><div class="gist form"></div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer form "></div>
+      <div class="line long" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+      <div class="watch form"><a href="https://www.youtube.com/watch?v=aYEtgkkHxIE" data-film="aYEtgkkHxIE" data-room="#17130d">Hear the one kin made</a> <button type="button" id="sound" aria-pressed="false">Turn this one’s sound on</button></div>
+    </div>
+  </section>
+
+  <section class="pin screen" style="--len: 400vh" data-scene="away">
+    <div class="stage">
+      <h2 class="say-big form">Ask for something big. Then carry on.</h2>
+      <div class="thread"><div class="gist form"></div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer"></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+      <div class="watch form"><a href="https://www.youtube.com/watch?v=LSovUD6L8Mo" data-film="LSovUD6L8Mo" data-room="#2a2433">Watch it do two things at once</a></div>
+    </div>
+  </section>
+
+  <section class="pin screen mountain" style="--len: 560vh" data-scene="inside">
+    <div class="stage">
+      <canvas class="peak" aria-hidden="true"></canvas>
+      <h2 class="say-big form">Ask for a mountain. Then stand under it.</h2>
+      <div class="thread"><div class="gist form"></div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer form"></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+      <div class="watch form"><a href="https://www.youtube.com/watch?v=01WR-icCRXA" data-film="01WR-icCRXA" data-room="#eaeef4">Watch the climb</a><span class="soon">Coming in the next version. Heights from <a href="films/#credits">EU-DEM, by Copernicus</a></span></div>
+    </div>
+  </section>
+
+  <!-- shared: yes -->
+  <section class="pin screen" style="--len: 340vh" data-scene="yes">
+    <div class="stage">
+      <h2 class="say-big form">Looking is free. Sending waits for you.</h2>
+      <div class="thread"><div class="gist form">Thursday with Ruth</div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer ask form">I've written it: &ldquo;Thursday works for me, see you at 7.&rdquo; Type it into Mail?
+        <div class="foot"><span class="keep">Yes, do it</span><span class="later">Not now</span></div>
+        <div class="fine">Each yes is for that one thing. It never presses send.</div></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+    </div>
+  </section>
+  <!-- /shared -->
+
+  <!-- shared: voice -->
+  <section class="pin screen" style="--len: 340vh" data-scene="voice">
+    <div class="stage">
+      <h2 class="say-big form">Or just talk to it.</h2>
+      <p class="say-small form">Talk over it like you would a person. It starts answering while it's still thinking.</p>
+      <div class="heard form" aria-hidden="true">&ldquo;Is it going to rain this afternoon?&rdquo;</div>
+      <div class="answer form">Dry until about 4, then light rain. <span class="soft">Take a coat if you're out late.</span></div>
+      <div class="voices form" aria-label="kin's voices"><span class="on">kin</span><span>mist</span><span>moss</span><span>fern</span><span>wren</span><span>heath</span><span>brook</span><span>fell</span><span>flint</span><span>rook</span><span>lark</span><span>clover</span><span>reef</span></div>
+    </div>
+  </section>
+  <!-- /shared -->
+
+  <!-- shared: perch -->
+  <section class="pin" style="--len: 360vh" data-scene="perch">
+    <div class="stage">
+      <div class="menubar form" aria-hidden="true"><span class="perchicon"></span><span class="clock">Thu 18:42</span></div>
+      <h2 class="say-big form">It sits in your menu bar, and notices.</h2>
+      <p class="say-small form">Now and then it has a thought worth telling you. Mostly it keeps quiet. Pause it whenever you like.</p>
+      <div class="dropdown">
+        <div class="seen form"><div class="soft">Safari &middot; Flights to Lisbon</div>Comparing flights for May</div>
+        <div class="offer form">Want me to line up the three you've looked at, cheapest first?</div>
+        <div class="yes form">Yes, do it</div>
+        <div class="pause soft form">Pause watching</div>
+      </div>
+    </div>
+  </section>
+  <!-- /shared -->
+
+  <!-- shared: learn -->
+  <section class="pin screen" style="--len: 340vh" data-scene="learn">
+    <div class="stage">
+      <h2 class="say-big form">When it can't, it learns.</h2>
+      <div class="thread"><div class="gist form">Bank holidays</div><div class="echo form"></div><div class="note"></div></div>
+      <div class="answer ask form">I can learn to count bank holidays by year. It only talks to GOV.UK. Keep it?
+        <div class="foot"><span class="keep">Keep it &rarr;</span><span class="later">Not now</span></div></div>
+      <div class="line" aria-hidden="true"><span class="typed"></span><span class="caret"></span><span class="guess"></span></div>
+    </div>
+  </section>
+  <!-- /shared -->
+
+  <section class="more" id="films" data-scene="screens">
+    <div class="lead">
+      <h2 class="form">See it happen.</h2>
+      <p class="form">Real screens, about a minute each.</p>
+    </div>
+    <ul class="films">
+<!-- shared: strip -->
+      <li class="film-card form" id="like-me">
+        <a href="https://www.youtube.com/watch?v=JefDlqHPmMk" data-film="JefDlqHPmMk" data-room="#f7c5dd">
+          <img src="posters/like-me.webp" alt="" width="960" height="540" loading="lazy">
+          <span class="name">Do you like me?</span> <span class="long">1:08</span>
+        </a>
+        <p>It winks. It hides until you call it back, turns the room pink, and draws you a cat and then a dinosaur.</p>
+      </li>
+      <li class="film-card form" id="story">
+        <a href="https://www.youtube.com/watch?v=iRPn1QH3j9E" data-film="iRPn1QH3j9E" data-room="#202845">
+          <img src="posters/story.webp" alt="" width="960" height="540" loading="lazy">
+          <span class="name">Draw me a story</span> <span class="long">1:22</span>
+        </a>
+        <p>You tell the bedtime story and kin draws each line as you say it. The whale, the moon she sang to, the bird who heard her.</p>
+      </li>
+      <li class="film-card form" id="six-minutes">
+        <a href="https://www.youtube.com/watch?v=Eh2EVRISmCs" data-film="Eh2EVRISmCs" data-room="#f0ad33">
+          <img src="posters/six-minutes.webp" alt="" width="960" height="540" loading="lazy">
+          <span class="name">Six minutes</span> <span class="long">1:18</span>
+        </a>
+        <p>While they boil, kin builds you a small game, settles the chicken or the egg and tells you when to leave for the train.</p>
+      </li>
+      <li class="film-card form" id="black-hole">
+        <a href="https://www.youtube.com/watch?v=x1HENvyZbTc" data-film="x1HENvyZbTc" data-room="#0e0e10">
+          <img src="posters/black-hole.webp" alt="" width="960" height="540" loading="lazy">
+          <span class="name">Ask for a black hole</span> <span class="long">1:02</span>
+        </a>
+        <p>A city, two galaxies and a black hole, asked for one after another. Each opens full screen, and you steer.</p>
+      </li>
+      <li class="film-card form" id="better-view">
+        <a href="https://www.youtube.com/watch?v=HO7rh0Iih7A" data-film="HO7rh0Iih7A" data-room="#111520">
+          <img src="posters/better-view.webp" alt="" width="960" height="540" loading="lazy">
+          <span class="name">Ask for a better view</span> <span class="long">1:28</span>
+        </a>
+        <p>The flat looks straight at a brick wall. So: rain on city glass, the northern lights, the sea at first light.</p>
+      </li>
+      <li class="film-card form" id="heart">
+        <a href="https://www.youtube.com/watch?v=Ma1ekF1G7ds" data-film="Ma1ekF1G7ds" data-room="#181015">
+          <img src="posters/heart.webp" alt="" width="960" height="540" loading="lazy">
+          <span class="name">What does it do?</span> <span class="long">0:53</span> <span class="soon">next version</span>
+        </a>
+        <p>A true heart from an anatomical atlas. Ask what the valves do and it turns round, lights them up and says.</p>
+      </li>
+<!-- /shared -->
+    </ul>
+    <p class="all form"><a href="films/">All the films</a></p>
+  </section>
+
+  <!-- shared: open -->
+  <section class="open" id="open" data-scene="open">
+    <div class="lead">
+      <h2 class="form">Open source. Any model. Your Mac.</h2>
+      <p class="form">kin isn't tied to one company's AI. Every line is on GitHub, and you choose what it thinks with.</p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Bring your own brain.</h3>
+      <p class="form">Pick a provider and a model in settings and kin carries on with it from the next step. Run one on your own Mac, use Ollama's cloud, or bring a key for OpenAI, Anthropic, Google or SubQuadratic.</p>
+      <div class="switch form" aria-live="off" data-brains='[["OpenAI", "gpt-6.2-sol"], ["Anthropic", "claude-sonnet-5-5"], ["Google", "Gemini"], ["SubQuadratic", "SubQ"], ["Ollama cloud", "glm-5.3-flash"], ["This Mac", "picked for your Mac"]]'>
+        <div class="row"><span class="label">provider</span><span class="val" data-k="p">This Mac</span></div>
+        <div class="row"><span class="label">model</span><span class="val" data-k="m">picked for your Mac</span></div>
+      </div>
+      <div class="who form"><span>OpenAI</span><span>Anthropic</span><span>Google</span><span>SubQuadratic</span><span>Ollama cloud</span><span>this Mac</span></div>
+      <p class="form" style="margin-top:1.4em">No model yet? On a Mac with 32 GB or more, kin offers to get the best one your Mac can run. It is free, about 15 GB, and what you say stays on your Mac.</p>
+      <p class="soft form">Talking to kin uses OpenAI's realtime voice, so it needs an OpenAI key. Typing works with any of them.</p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Read every line.</h3>
+      <p class="form">All of kin is on GitHub: the app, the prompt it gives the model, the tests, and every decision behind it, written down. Change what you don't like, build it yourself, or send a fix back.</p>
+      <p class="form"><a class="link" href="https://github.com/helloodokai/kin">github.com/helloodokai/kin</a></p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Checked before it runs.</h3>
+      <p class="form">kin is written in <a class="link" href="https://helloodokai.github.io/vow/">Vow</a>. When it learns something new, it writes a small program, and the compiler proves it stays inside limits you can read, like &ldquo;only talks to GOV.UK&rdquo;, before it ever runs. You say yes once to keep it.</p>
+    </div>
+
+    <div class="part">
+      <h3 class="form">Yours, and nowhere else.</h3>
+      <p class="form">Everything kin knows lives in one folder on your Mac. Keys go in the keychain and never reach the model. Ask what it knows about you, correct it, or tell it to forget. <a class="link" href="https://kin.odok.ai/questions/">More on what it sees and keeps</a>.</p>
+      <p class="soft form">~/Library/Application Support/kin</p>
+    </div>
+  </section>
+  <!-- /shared -->
+
+  <!-- shared: get -->
+  <section class="end" id="get" data-scene="end">
+    <div class="inner">
+      <div class="turn form"><span data-svg="brand/kin-mark.svg"></span></div>
+      <div class="word form"><span data-svg="brand/kin-wordmark.svg"></span></div>
+      <a class="get form" href="https://github.com/helloodokai/kin/releases/latest/download/Kin.dmg">Download kin for Mac</a>
+      <ol class="getting form"><li>Open Kin.dmg</li><li>Drag kin to Applications</li><li>Open it, and say hello</li></ol>
+      <p class="fine form">Signed, and checked by Apple. Macs with Apple silicon, on macOS 15 or later. Free, and open source under the AGPL.</p>
+      <p class="fine form">It's early: kin is in active development, and we're hoping it's ready for everyone in Q1 2027. Expect rough edges, and <a class="link" href="https://github.com/helloodokai/kin/issues">tell us what breaks</a>.</p>
+    </div>
+  </section>
+  <!-- /shared -->
+</main>
+<footer>made with <a href="https://helloodokai.github.io/vow/">Vow</a> by <a href="https://odok.ai">Odokai</a></footer>
+
+<script src="murmuration.js"></script>
+<script src="presence.js"></script>
+<script src="formations.js"></script>
+<script src="room.js"></script>
+<script src="peak.js"></script>
+<script src="site.js"></script>
+<script src="ask.js"></script>
+</body>
+</html>

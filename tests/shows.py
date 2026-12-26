@@ -182,6 +182,18 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} the flock is {name}")
         if got != want:
             failed.append(name)
+    # a few words leave room for a gesture, and wherever one goes, the square it has is clear of every word
+    clear = """await present([{ type: 'say', text: %s }]); await new Promise((r) => setTimeout(r, 900));
+        const p = openPlace(), half = p && p.room / 2, boxes = [];
+        for (const walk = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT); walk.nextNode();) { const r = document.createRange(); r.selectNodeContents(walk.currentNode); boxes.push(...r.getClientRects()); }
+        const on = p ? boxes.filter((b) => b.width && b.height && b.right > p.x - half && b.left < p.x + half && b.bottom > p.y - half && b.top < p.y + half).length : 0;
+        return JSON.stringify([!!p, boxes.length, on])"""
+    for name, text, must in [("a few words", "There you go.", True), ("a long answer", "The harbour was quiet that morning. " * 90, False)]:
+        room, words, on = json.loads(page.js(clear % json.dumps(text)))
+        good = words > 0 and on == 0 and (room or not must)
+        print(f"{'ok  ' if good else 'FAIL'} a gesture stands clear of {name}" + ("" if good else f": room {room}, {words} words, {on} under it"))
+        if not good:
+            failed.append(f"a gesture clear of {name}")
     # a busy moment costs the flock its fine motes only while it lasts: frames at so many ms each, and the share drawn after
     KEEPS = {
         "all of itself, drawing easily": ([(17, 600, False)], [1]),

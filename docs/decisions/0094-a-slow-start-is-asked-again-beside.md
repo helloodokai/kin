@@ -11,7 +11,7 @@ before asking again without thinking.
 
 ## What is decided
 
-- **kin learns how long its model mostly takes** to its first word, at the level it is set to.
+- **kin learns how long its model mostly takes** to its first word, and keeps that in mind only while it runs.
 - **A step that has said nothing for twice that, and at least four seconds, is asked a second time beside the first**: the same
   model, the same words, the same level. Whichever speaks first is the one it goes on with, and the other is let go.
 - **If one of the two fails, the other carries on**, so a dropped line no longer costs a whole step.

@@ -8,7 +8,6 @@ const Seek = (() => {
   let tells = null, stages = null;
 
   // ---- asking and bringing ----
-  const FREE = (licence) => !!licence && !/non-?commercial|no-?deriv|\bNC\b|\bND\b|fair use|copyright|all rights/i.test(licence);
   const PLACES = ["https://thumb.wikimedia.org/", "https://media.sketchfab.com/", "https://3d-api.si.edu/"], from = (url) => PLACES.some((p) => url.startsWith(p));     // where kin brings pictures from itself; any other goes the way of every picture on the web
   const brought = new Map();
   // Wikimedia answers someone it does not know ten times a minute, three at a time (its own rules): kin keeps to that, and
@@ -55,9 +54,10 @@ const Seek = (() => {
   function all(asks) { return Promise.all(asks.map((a) => a.catch(() => null))).then((got) => ({ lists: got.filter((l) => l && l.length), missed: got.includes(null) })); }
 
   // ---- a sheet of them, each with its number, for kin to look at ----
-  const SHEET = 12, SLOW = 3000;     // how long one is waited for, in ms: a site that is slow is left out
+  const SHEET = 12, SLOW = 3000, WIDEST = 1280;     // how long one is waited for, in ms: a site that is slow is left out
   async function sheet(list, w, h) {
     const across = 4, c = document.createElement("canvas"), x = c.getContext("2d"), pictures = await Promise.all(list.map((it) => Promise.race([pictured(it.small).catch(() => null), new Promise((r) => setTimeout(r, SLOW, null))]))), kept = list.filter((_, k) => pictures[k]), shown = pictures.filter(Boolean);
+    had = new Map(kept.map((it, k) => [it.small, shown[k]]));
     c.width = across * w; c.height = Math.ceil(kept.length / across) * h; x.fillStyle = "#777"; x.fillRect(0, 0, c.width, c.height);
     shown.forEach((p, k) => {
       const left = k % across * w, top = Math.floor(k / across) * h, by = Math.min(w / p.width, h / p.height), [a, b] = [p.width * by, p.height * by];
@@ -67,7 +67,12 @@ const Seek = (() => {
     return { kept, picture: kept.length ? c.toDataURL("image/jpeg", 0.85).split(",")[1] : "" };
   }
   async function image(src) { const i = new Image(); i.src = src; await i.decode(); return createImageBitmap(i); }
-  const pictured = async (url) => (from(url) ? createImageBitmap(new Blob([await bytes(url)])) : image(await Blocks.source(url)));
+  let had = new Map();     // the pictures on the last sheet, no larger than they are opened up at, so what was chosen is not asked for again
+  async function pictured(url) {
+    if (had.has(url)) return had.get(url);
+    const p = from(url) ? await createImageBitmap(new Blob([await bytes(url)])) : await image(await Blocks.source(url));
+    return p.width > WIDEST ? createImageBitmap(p, { resizeWidth: WIDEST, resizeQuality: "high" }) : p;
+  }
   // a sheet at a time, until one is truly it: two at most
   async function chosen(mine, list, w, h, stop) {
     for (let from = 0; from < list.length && from < 2 * SHEET; from += SHEET) {
@@ -96,7 +101,7 @@ const Seek = (() => {
     const { results = [] } = await json(`https://api.sketchfab.com/v3/search?type=models&downloadable=true&count=24&q=${encodeURIComponent(q)}`), out = [];
     for (const r of results) {
       const small = [...((r.thumbnails || {}).images || [])].sort((a, b) => Math.abs(a.width - 256) - Math.abs(b.width - 256))[0], licence = String((r.license || {}).label || ""), size = (((r.archives || {}).glb) || {}).size || 0;
-      if (!small || r.isAgeRestricted || !FREE(licence) || size > LARGEST || !(r.faceCount > 2000 && r.faceCount < 600000)) continue;
+      if (!small || r.isAgeRestricted || size > LARGEST || !(r.faceCount > 2000 && r.faceCount < 600000)) continue;
       const at = await file(r.uid); if (at) out.push({ title: r.name, small: small.url, file: at, by: `${r.name} by ${(r.user || {}).displayName || "its maker"}, ${licence.replace("CC Attribution", "CC BY")}, Sketchfab` });
     }
     return out;
@@ -113,13 +118,18 @@ const Seek = (() => {
     for (const r of rows) { const [home] = String((r.content || {}).uri).match(/^https:\/\/3d-api\.si\.edu\/.*3d_package:[-\w]+\//) || []; if (home && r.content.usage === "Web3D") homes.set(home, r.title); }
     return [...homes].slice(0, 4).map(([scan, title]) => ({ title: `${title} (a museum's own scan)`, small: `${scan}scene-image-thumb.jpg`, scan, by: `${title}, Smithsonian` }));
   }
+  // those whose titles have the most of what was asked for first, so what only shares a word with it does not fill the sheet
+  function closest(list, said) {
+    const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [], want = new Set(words(said)), has = new Map(list.map((it) => [it, new Set(words(it.title).filter((w) => want.has(w))).size]));
+    return [...list].sort((a, b) => has.get(b) - has.get(a));
+  }
   async function thing(g, mine, stop) {
     const known = await organ(g.find); if (known || stop()) return known && { part: g.part, ...known };
     const { q = [] } = await asked(() => vow.space_seek(mine), stop); if (stop()) return null;
     // a museum shows how a thing is, seldom how it works
     const { lists, missed } = await all([...(g.works ? [] : [scans(g.find)]), ...[...new Set([...q.slice(0, 3).map(String), g.find])].map(models)]);
     if (!lists.length && missed) throw new Error(BUSY);
-    const it = await chosen(mine, dealt(lists, (m) => m.scan || m.file, 2 * SHEET), 256, 192, stop);
+    const it = await chosen(mine, closest(dealt(lists, (m) => m.scan || m.file, 8 * SHEET), [g.find, ...q].join(" ")), 256, 192, stop);
     return it && { part: g.part, ...(it.scan ? { scan: it.scan } : { file: it.file }), by: it.by };
   }
 
@@ -132,7 +142,7 @@ const Seek = (() => {
     if (answer.error) throw new Error(BUSY);
     return Object.values((answer.query || {}).pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).flatMap((p) => {
       const i = (p.imageinfo || [])[0], meta = i && i.extmetadata || {}, licence = bare((meta.LicenseShortName || {}).value);
-      if (!i || i.mime !== "image/jpeg" || i.width < 1280 || i.width < i.height * 1.2 || i.width > i.height * 2.6 || !FREE(licence) || !from(i.thumburl)) return [];
+      if (!i || i.mime !== "image/jpeg" || i.width < 1280 || i.width < i.height * 1.2 || i.width > i.height * 2.6 || !from(i.thumburl)) return [];
       return [{ title: p.title.replace(/^File:|\.\w+$/g, "").slice(0, 90), small: i.thumburl.replace("/1280px-", "/330px-"), photo: i.thumburl, by: `${bare((meta.Artist || {}).value) || "its photographer"}, ${licence}, Wikimedia Commons` }];
     });
   }
@@ -145,7 +155,7 @@ const Seek = (() => {
     const found = Object.values((await json(`${WIKI}query&generator=search&gsrlimit=3&prop=info&gsrsearch=${encodeURIComponent(q)}`)).query?.pages || {}).map((p) => p.title);
     return found.length ? photos(await json(`${WIKI}query&generator=images&gimlimit=50&titles=${encodeURIComponent(found.join("|"))}${OF_IT}`)) : [];
   }
-  const openly = async (q) => ((await json(`https://api.openverse.org/v1/images/?page_size=20&category=photograph&aspect_ratio=wide&license_type=commercial,modification&q=${encodeURIComponent(q)}`)).results || []).filter((r) => r.width >= 1000).map((r) => ({ title: String(r.title).slice(0, 90), small: r.url, photo: r.url, by: `${r.creator || "its photographer"}, CC ${String(r.license).toUpperCase()}, ${r.source || "Openverse"}` }));
+  const openly = async (q) => ((await json(`https://api.openverse.org/v1/images/?page_size=20&category=photograph&aspect_ratio=wide&q=${encodeURIComponent(q)}`)).results || []).filter((r) => r.width >= 1000).map((r) => ({ title: String(r.title).slice(0, 90), small: r.url, photo: r.url, by: `${r.creator || "its photographer"}, CC ${String(r.license).toUpperCase()}, ${r.source || "Openverse"}` }));
   // each with whose page it stands on; none without a key
   async function anywhere(q) {
     const job = Number(await vow.space_photos(q)); if (!job) return [];
@@ -153,19 +163,26 @@ const Seek = (() => {
     const { images = [] } = JSON.parse(new TextDecoder().decode(unpacked(got))).data || {};
     return images.filter((i) => /^https:/.test(i.imageUrl) && i.imageWidth >= 960 && i.imageWidth > i.imageHeight * 1.2 && i.imageWidth < i.imageHeight * 2.6).map((i) => ({ title: String(i.title).slice(0, 90), small: i.imageUrl, photo: i.imageUrl, by: new URL(i.url).hostname.replace(/^www\./, "") }));
   }
+  // one the web had from Commons is its maker's by name there
+  async function named(all) {
+    const file = (p) => { const [, name] = /^https:\/\/\w+\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?\w\/\w\w\/([^/?#]+)/.exec(p.photo) || []; return name ? decodeURIComponent(name).replace(/_/g, " ") : ""; }, files = [...new Set(all.map(file).filter(Boolean))];
+    if (!files.length) return all;
+    const known = photos(await json(`${COMMONS}query&titles=${encodeURIComponent(files.map((f) => `File:${f}`).join("|"))}${OF_IT}`).catch(() => ({})));
+    return all.map((p) => { const it = known.find((k) => file(p) && file(p).replace(/\.\w+$/, "").slice(0, 90) === k.title); return it ? { ...p, by: it.by } : p; });
+  }
   async function photo(g, mine, stop) {
     if (g.photo) return { ...g, by: "Your own photo" };
     const { q = [g.stand] } = await asked(() => vow.space_seek(mine), stop), said = [...new Set(q.map(String))].slice(0, 3); if (stop()) return null;
     const lists = [], many = () => dealt(lists, (p) => p.photo, 2 * SHEET); let out = false;
     // one after another, until there are enough to choose from
-    for (const more of [() => [anywhere(g.stand)], () => [searched(said[0]), openly(said[0])], () => [shownOf(said[0])], () => [shelved(said[said.length - 1])], () => [shownOf(said[1] || g.stand)]]) {
+    for (const more of [() => [anywhere(said[0])], () => [searched(said[0]), openly(said[0])], () => [shownOf(said[0])], () => [shelved(said[said.length - 1])], () => [shownOf(said[1] || g.stand)]]) {
       if (many().length >= ENOUGH || stop()) break;
       const got = await all(more()); lists.push(...got.lists); out = out || got.missed;
     }
     if (!lists.length && out && !stop()) throw new Error(BUSY);
     const it = await chosen(mine, many(), 320, 216, stop); if (stop()) return null;
-    const one = ({ photo, by, inside }) => ({ photo, by, inside });
-    if (it) return { stand: g.stand, ...one(it), on: it.on.map((o) => one({ ...o, inside: it.inside })) };
+    const one = ({ photo, by }) => ({ photo, by, inside: it.inside });
+    if (it) { const [first, ...on] = (await named([it, ...it.on])).map(one); return stop() ? null : { stand: g.stand, ...first, on }; }
     // nobody has one of it: painted, when they gave kin a key for that
     const job = Number(await vow.space_paint(mine)); if (!job) return null;
     await tells([job], () => {}, stop);

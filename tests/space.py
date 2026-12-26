@@ -71,9 +71,9 @@ asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"]}
 WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
          ("https://cdn.humanatlas.io/", lambda u: HEART),
          ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
-         ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution"), made(UID, "CC Attribution-NonCommercial")] + ([made(UID, "CC Attribution")] if "q=bell" in u else [])}).encode()),
+         ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
          ("https://huggingface.co/", lambda u: CLOCK),
-         ("https://commons.wikimedia.org/", lambda u: json.dumps({"query": {"pages": {str(k): shot(k, "CC BY-ND 4.0" if k == 1 else "CC BY-SA 4.0") for k in range(1, 11)}}}).encode()),
+         ("https://commons.wikimedia.org/", lambda u: json.dumps({"query": {"pages": {str(k): shot(k, "CC BY-SA 4.0") for k in range(1, 11)}}}).encode()),
          ("https://media.sketchfab.com/", lambda u: FIELD), ("https://thumb.wikimedia.org/", lambda u: FIELD)]
 real = kin.call
 
@@ -84,7 +84,7 @@ def call(name, **a):
         asked.append(first)
         found = next((give(first) for at, give in WORLD if first.startswith(at)), b"")
         job = 9000 + len(asked)
-        answers[job] = "" if says.get("down") else "!" if first.split("?")[0] in busy else base64.b64encode(found).decode()
+        answers[job] = "" if says.get("down") or first.endswith(says.get("gone", "nothing")) else "!" if first.split("?")[0] in busy else base64.b64encode(found).decode()
         busy.discard(first.split("?")[0])
         return str(job)
     if name == "space_came": return answers[first]
@@ -94,6 +94,9 @@ def call(name, **a):
         return "7002"
     if name == "space_answer": return json.dumps({"q": says["q"]} if int(first) == 7001 else {"n": says.get("n", 1), "on": says.get("on", [])})
     if name == "space_tour": return "7003"
+    if name == "space_point":
+        says["pointed"] = [a["lines"], a["views"], bool(a["picture"])]
+        return "7003"
     if name in ("space_paint", "space_drop"): return "0"
     if name == "space_written": return ""
     if name == "deepen": return "1"
@@ -139,15 +142,20 @@ try:
     time.sleep(1)
     page.js("""localStorage.removeItem('kin-ways'); window.pieces = []; window.flat = 0;
         Space.begins(async (jobs, onPiece) => { if (onPiece && jobs[0] === 7003) for (const p of window.pieces) onPiece({ piece: p + '\\n' }); }, (doc, later) => { window.flat = doc; window.later = later; }, (stage) => (window.stages ||= []).push(stage)); return '1'""")
+    check("what is in something solid is told from what is seen of it", """const box = (r, at) => ({ pos: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].flatMap((c) => c.map((v) => v * r)), idx: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5].map((k) => k + at) });
+        const a = box(1, 0), b = box(0.5, 8), mesh = { pos: [...a.pos, ...b.pos], idx: [...a.idx, ...b.idx] }, l = Solids.outward(mesh, Solids.lie(mesh, 20000, false), 20000);
+        const of = (from, to) => [...l.tri.slice(from, to)].filter((t) => t < 12).length / (to - from); return JSON.stringify([of(0, l.out) > 0.99, of(l.out, l.tri.length) < 0.05, Math.abs(l.seen - 0.8) < 0.03]);""", [True, True, True])
     clock = keep("A clock", {"find": "a clock", "part": "clock"})
     page.js("""window.pieces = [JSON.stringify({ step: 'The bell on top.', at: [500, 180] })]; return '1'""")
     check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",
-          [clock, True, ["clock"], "A clock (CC Attribution) by Ada, CC BY, Sketchfab"])
-    check("only what is free to use, and is there, is looked at", lambda: says["titles"], "1. A clock (CC Attribution)")
+          [clock, True, ["clock"], "A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab"])
+    check("only what is there is looked at", lambda: says["titles"], "1. A clock (CC Attribution-NonCommercial)")
     check("what was found is kept", lambda: json.loads(kept(clock)["lines"])["file"].endswith(f"000-117/{UID}.glb"))
     check("the ways it moves are shown", "await after(600); return JSON.stringify([...new Set(is().ways)]);", ["turn", "tip", "near"])
-    check("turned by a drag, and not told again", POINT + "const was = is().yaw; await drag(160); return JSON.stringify([Math.abs(is().yaw - was) > 0.3, is().ways, JSON.parse(localStorage.getItem('kin-ways')).turn]);", [True, [], True])
+    check("turned by a drag, and not told again", POINT + "const was = window.came = is().yaw; await drag(160); return JSON.stringify([Math.abs(is().yaw - was) > 0.3, is().ways, JSON.parse(localStorage.getItem('kin-ways')).turn]);", [True, [], True])
     check("a line is said of the place it was pointed at", "for (let k = 0; k < 60 && !is().spot; k++) await after(50); const at = is().spot; return JSON.stringify([!!at && at[1] > 1.4, is().says]);", [True, "The bell on top."])
+    check("an answer goes round to what it is about, and close to it", "window.pieces = [JSON.stringify({ n: 1, box: [220, 550, 280, 630] })]; const was = window.came, far = is().d; present([{ type: 'say', text: 'That is the bell. ' + 'It rings on the hour, and again at the half, for as long as the spring in the case below is wound. '.repeat(3) }]); await after(2600); return JSON.stringify([Math.abs(Math.abs(is().yaw - was) - Math.PI) < 0.5, is().d < far, is().spot && is().spot[1] > 1.2, is().says.startsWith('That is the bell.'), stage.innerText.trim()]);", [True, True, True, True, ""])
+    check("each line of it was asked after, from every side", lambda: [says["pointed"][0].startswith("1. That is the bell."), "2. " in says["pointed"][0], says["pointed"][1:]], [True, True, [4, True]])
     check("closed", "document.getElementById('shut').click(); await after(300); return JSON.stringify([Space.on(), body.contains('space'), body.contains('app')]);", [0, False, False])
     before = len(asked)
     check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])
@@ -161,6 +169,9 @@ try:
         for (let y = 60; y < innerHeight - 40 && !hit; y += 8) for (let x = 60; x < innerWidth - 60 && !hit; x += 8) { const it = Space.under(x, y); if (it && it.name === 'right valve') hit = [x, y]; }
         if (hit) for (const type of ['pointerdown', 'pointerup']) send(type, ...hit); await after(700); return JSON.stringify([!!hit, is().lit]);""", [True, ["right valve"]])
     check("what they pressed is kept", lambda: kept(heart)["pressed"], "right valve")
+    check("asked to be inside a part, they are", "window.pieces = [JSON.stringify({ n: 1, go: 'left valve', inside: true })]; present([{ type: 'say', text: 'You are in it now.' }]); await after(1800); return JSON.stringify([is().lit, is().d < 0.3]);", [["left valve"], True])
+    check("what is not only words is told over it, and it falls quiet", "present([{ type: 'say', text: '- one\\n- two' }]); await after(1200); return JSON.stringify([is().says, stage.innerText.includes('two'), is().step]);", ["", True, -1])
+    page.js("window.pieces = []; stage.replaceChildren(); return '1'")
 
     field = keep("A field", {"stand": "a field"})
     busy.add("https://commons.wikimedia.org/w/api.php")
@@ -177,6 +188,9 @@ try:
     check("they walk on, out of one picture into the next", up(road, "A road", {"stand": "a road"}) + HERE_IT_IS + """ await after(600); const key = (type, key) => document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
         const first = is().walked; key('keydown', 'ArrowUp'); for (let k = 0; k < 120 && !is().walked; k++) await after(50); key('keyup', 'ArrowUp'); await after(1500); return JSON.stringify([first, is().walked, is().stands, is().p[2] < 0.5]);""", [0, 1, True, True])
     check("and back again", """const key = (type, key) => document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true })); key('keydown', 'ArrowDown'); for (let k = 0; k < 120 && is().walked; k++) await after(50); key('keyup', 'ArrowDown'); await after(900); return JSON.stringify(is().walked);""", 0)
+    says.update(n=4, on=[5], gone="1280px-4.jpg")
+    check("a photo that will not open makes way for the next", up(keep("A hedge", {"stand": "a hedge"}), "A hedge", {"stand": "a hedge"}) + HERE_IT_IS + " return JSON.stringify([is().stands, is().walked, window.flat || 0]);", [True, 0, 0])
+    says.update(n=1, on=[3])
     check("the room goes light, and the photo is drawn anew", """const r = document.documentElement.style, ink = (v) => r.setProperty('--ink', v), dark = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(); ink(S.lightness(...[1, 3, 5].map((k) => parseInt(dark.slice(k, k + 2), 16) / 255)) > 0.5 ? '#1d1d1b' : '#ecebe6'); await after(700); const both = is().parts.length; await after(1500); r.removeProperty('--ink'); await after(2500); return JSON.stringify([both >= 1, is().parts.length]);""", [True, 1])
     check("the way back is shown", "localStorage.removeItem('kin-way-back'); dispatchEvent(new Event('front')); await after(9500); return JSON.stringify([body.contains('way-back'), kin.forming()]);", [True, True])
     check("and is learnt by leaving", "document.getElementById('shut').click(); await after(300); return JSON.stringify([localStorage.getItem('kin-way-back'), Space.on(), body.contains('way-back')]);", ["1", 0, False])

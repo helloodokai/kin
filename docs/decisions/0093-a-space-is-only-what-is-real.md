@@ -30,11 +30,20 @@ out in words, modelling each thing apart and showing it a picture of its own wor
   something to say them of. Where none is true kin says so, and where the libraries only did not answer it says that
   instead, and the space is kept to be asked for again.
 - **A place nobody could photograph** is painted, when they gave kin a key for that, and stood in like a photo.
-- **What is said of it is pointed at.** Where parts have names, kin goes by them. Where they have none, a model is shown it as
-  it stands and says where on it each line belongs, and the motes there are brought out.
-- **Whoever made it is named** for as long as it is up. Models, and photos from the free libraries, are ones anyone may use
-  and change. A photo from the web is only shown to them, as a search would, with the site it stands on; whose it is, and
-  what may be done with it, is for them to find out before they use it anywhere else.
+- **What is said of it is pointed at**, whether kin is taking them round or answering what they asked. It is said a line at a
+  time; for each, the thing turns to that side, goes close and the motes there are brought out. Where parts have names, kin
+  goes by them. Where they have none, a model that sees is shown it from four sides on one sheet. That sheet is drawn solid
+  and plainly lit, not in motes: in a cloud of white dots a violin has no bridge. It is 1000 dots across, the same as the
+  numbers a place on it is told by, as models answer in either. And it says what is beside the place before saying where it
+  is, which is what keeps it from the part next door. Ground is told which side is north.
+- **kin does not describe a photo it has not seen.** The words written while it is still being found are let go, and what is
+  said there is said by looking. A photo that will not open after all makes way for the next one that was as good.
+- **The teller is told what the maker called it**: by its look alone, a hairspring was told as a mainspring.
+- **What is solid hides what is behind it.** Its motes lie where they can be seen from outside, worked out once when it comes;
+  those inside are only drawn to someone who has gone in.
+- **Whoever made it is named** for as long as it is up, with the licence it came under, or the site a photo from the web stands
+  on. It is only shown to them, on their own Mac, as a search would, so it may be any that can be had. What may be done with
+  it anywhere else is for them to find out first.
 
 What stays from before: the ground and streets of real places, the ways it moves, the race against a slow start, the way back.
 
@@ -42,6 +51,6 @@ What stays from before: the ground and streets of real places, the ways it moves
 
 The app grows by about 30 MB: the depth model (25), and where each of Objaverse's 798,000 models is (5). `parts.sh` fetches
 both when kin is built, pinned and checked, so neither is in the repository. A thing or a place takes two small questions
-(what to look for, which one) and one to tell of it.
+(what to look for, which one) and one to tell of it. An answer about it takes one more, of about a second.
 
 What cannot be done: walk a street from end to end (it goes from one photo to the next, not between them), change what is there, or see a real thing nobody has scanned.

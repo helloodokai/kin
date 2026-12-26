@@ -62,7 +62,7 @@ pub fn space_told(id: i64, space: str) -> str uses Alloc
 {
     let pressed = json_str(space, "pressed", "");
     let meant = if pressed == "" { "" } else { f" They last pressed {pressed}: this, that and it mean that part." };
-    return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To walk them through it, or show them how it works or what happens where in it: space, doc {id}, brief saying what they want told. It is real, so nothing in it can be changed. For something else to look at in three dimensions: space with no doc. Done with it, close.";
+    return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} {called(space)}Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To walk them through it, or show them how it works or what happens where in it: space, doc {id}, brief saying what they want told. It is real, so nothing in it can be changed. For something else to look at in three dimensions: space with no doc. Done with it, close.";
 }
 
 // the few they had up lately, so one can be asked for again
@@ -98,7 +98,7 @@ pub fn space_real(real: str, view: str, across: i64) -> str uses Alloc
 }
 
 // what it is, as the line that brings it says
-fn sought(space: str) -> str uses Alloc
+pub fn sought(space: str) -> str uses Alloc
   example sought(space_with(space_new("a"), "{\"find\": \"lock\"}\n{}")) == "{\"find\": \"lock\"}"
 {
     return json_str(space, "lines", "").split("\n")[0];
@@ -169,17 +169,48 @@ pub fn tour_system(space: str, shown: bool) -> str uses Alloc
 {
     let place = json_str(sought(space), "stand", "") != "";
     if shown and place { return f"Someone stands in the place in this picture: it has been opened up around them in three dimensions. You are beside them, and point out what is worth seeing. {step_rules()} Two to four lines, each {{\"step\": \"one or two short sentences said to them\", \"at\": [x, y]}}, at being where in the picture it is, from 0 to 1000 across from the left and down from the top. Speak only of what you can plainly see, or surely know of this very place; never of the picture, the camera or the points."; }
-    let true_one = "It is truly what it is named: a true model, or measured ground. Its points only look rough, so never doubt what it is, nor say how it is drawn.";
-    if shown { return f"Something real is in front of someone in three dimensions, made of points of light. The picture is it, as it looks from where they are. {true_one} You take them round it. {step_rules()} Three to five lines, each {{\"step\": \"one or two short sentences said to them\", \"at\": [x, y]}}, at being where in the picture that part of it is, from 0 to 1000 across from the left and down from the top. Point only at what you can plainly make out; for the rest leave at out. Never say it moves, but tell what each part does when it does."; }
-    return f"Something real is in front of someone in three dimensions, made of thousands of points of light. They can turn it, go into it and press what is named in it. {true_one} You take them round it. {step_rules()} Three to six lines, in the order it happens or is best seen, each {{\"step\": \"one or two short sentences said to them\", \"go\": \"part\", \"light\": [\"part\", ...]}}: go takes them there, light brings parts out. Names in go and light are exactly as listed; with nothing listed, leave both out. It stands still: never say it moves or beats, but tell what each part does when it does.";
+    let true_one = "You know, and never mention, that it is truly what it is named, however rough its points look: speak only of the thing itself, never of the model, the drawing or whether it is real. They turn it as you speak, so never say left, right, near or far.";
+    if shown { return f"Something real is in front of someone in three dimensions, made of points of light. The picture is it, as it looks from where they are. {true_one} You take them round it. {step_rules()} Three to five lines, each {{\"step\": \"one or two short sentences said to them\", \"at\": [x, y]}}, at being where in the picture that part of it is, from 0 to 1000 across from the left and down from the top. The first line is of the whole of it, with no at. Point only at what you can plainly make out; for the rest leave at out. When they ask to see it from above, or to be at the foot of it looking up, the first line has \"from\": \"above\" or \"below\" in place of at. Never say it moves, but tell what each part does when it does."; }
+    return f"Something real is in front of someone in three dimensions, made of thousands of points of light. They can turn it, go into it and press what is named in it. {true_one} You take them round it. {step_rules()} Three to six lines, in the order it happens or is best seen, each {{\"step\": \"one or two short sentences said to them\", \"go\": the name of a part, \"light\": [names of parts]}}: go takes them there, light brings parts out. When they ask to be in a part, the first line goes to it with \"inside\": true, and says what is round them there. Names in go and light are exactly as listed; with nothing listed, leave both out. It stands still: never say it moves or beats, but tell what each part does when it does.";
+}
+// what the maker of a model called it: it tells one part of a thing from another like it better than its look does
+fn called(space: str) -> str uses Alloc
+  example called(space_with(space_new("a"), "{\"file\": \"x\", \"by\": \"A lever escapement by Ada, CC BY, Sketchfab\"}")) == "Whoever made the model of it called it: A lever escapement by Ada, CC BY, Sketchfab. It is that, and may be only that much of what was asked for.\n"
+  example called(space_with(space_new("a"), "{\"photo\": \"x\", \"by\": \"Ada\"}")) == ""
+{
+    let line = json_str(space, "lines", "").split("\n")[0];
+    let by = if json_valid(line) and json_has(line, "file") { json_str(line, "by", "") } else { "" };
+    return if by == "" { "" } else { f"Whoever made the model of it called it: {clip(by, 160)}. It is that, and may be only that much of what was asked for.\n" };
 }
 pub fn tour_asked(space: str, want: str) -> str uses Alloc
-  example tour_asked(space_new("The heart"), "how do valves work").contains("how do valves work")
+  example tour_asked(space_new("The heart"), "how do valves work").contains("asked: how do valves work")
+  example tour_asked(set_field(space_new("The heart"), "want", "\"show me a heart\""), "").contains("They want: show me a heart")
   example tour_asked(space_with(space_new("The heart"), "{\"part\": \"the left atrium\"}"), "").contains("left atrium")
 {
     let parts = parts_told(space);
     let named = if parts == "" { "" } else { f"Named in it: {clip(parts, PARTS_TOLD)}\n" };
-    return f"In front of them: {json_str(space, "name", "")}\n{named}\nThey want: {want}\n\nThey are waiting: think in under 60 words, then write the lines once.";
+    let wish = if want == "" { f"They want: {json_str(space, "want", "")}" } else { f"They have seen the whole of it, and now asked: {want}\nThe first line answers that at once, of the very place in it that it is about; never open with the whole of it again, or with what it is." };
+    return f"In front of them: {json_str(space, "name", "")}\n{called(space)}{named}\n{wish}\n\nThey are waiting: think in under 60 words, then write the lines once.";
+}
+
+// where in it each line of an answer is, so they are shown it as it is said: by its name, or by where it is seen in
+// pictures of it, one from each side
+pub fn point_system(named: bool, views: i64, land: bool) -> str uses Alloc
+  example point_system(true, 0, false).contains("\"go\"")
+  example point_system(false, 4, false).contains("four sides")
+  example not point_system(false, 1, false).contains("four sides")
+  example point_system(false, 4, true).contains("from the south")
+{
+    let which = if views > 1 { f"The picture is it from four sides, two above and two below. {if land { "It is ground, seen at the top left from the south, at the top right from the east, at the bottom left from the north and at the bottom right from the west. " } else { "" }}" } else if views == 1 { "The picture is it, as it looks from where they are. " } else { "" };
+    let place = if named { "\"go\": the name of the part it is about, exactly as listed; add \"inside\": true only when they ask to be in it" } else { f"\"is\": \"what it looks like there and what is beside it that it could be taken for, in under 15 words\", \"box\": [left, top, right, bottom], drawn close round it where it stands out best, each from 0 to 1000 across the whole picture" };
+    return f"Someone is looking at something real in three dimensions, made of points of light, and was just told the lines below about it. Show them where in it each line is. {which}Reply with lines only, one JSON object to a line, no prose and no code fence: {{\"n\": the line's number, {place}}}. When they ask to see it from above or below, instead {{\"n\": number, \"from\": \"above\"}} or \"below\". Leave out every line about nothing you can find in it, and all of them when they are about something else.";
+}
+pub fn point_asked(space: str, asked: str, lines: str) -> str uses Alloc
+  example point_asked(space_with(space_new("The heart"), "{\"part\": \"the left atrium\"}"), "where is it?", "1. Here.").contains("left atrium")
+{
+    let parts = parts_told(space);
+    let named = if parts == "" { "" } else { f"Named in it: {clip(parts, PARTS_TOLD)}\n" };
+    return f"In front of them: {json_str(space, "name", "")}\n{named}They asked: {clip(asked, 400)}\n\nThe lines:\n{clip(lines, 1500)}";
 }
 
 // where the page may bring something from for a space

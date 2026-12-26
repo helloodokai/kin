@@ -233,6 +233,32 @@ const Solids = (() => {
     return { tri, a, b, area: sums[faces] };
   }
 
+  // of places on a surface (lie), the ones to be seen from somewhere outside it first, `out` of them, then those only seen
+  // from in it: looked at from every side, each hides what is well behind it in the same small square, small enough to tell them apart and wide enough to hold several
+  const EVERY_SIDE = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z]))).filter((v) => [1, 3].includes(v.filter(Boolean).length)).map((v) => unit(v));     // its six faces and eight corners
+  function outward(m, { tri, a, b, area }, most) {
+    const n = tri.length, at = new Float32Array(n * 3), lo = [1 / 0, 1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0, -1 / 0];
+    for (let k = 0; k < n; k++) for (let h = 0; h < 3; h++) {
+      const v = at[k * 3 + h] = m.pos[m.idx[tri[k] * 3] * 3 + h] * (1 - a[k] - b[k]) + m.pos[m.idx[tri[k] * 3 + 1] * 3 + h] * a[k] + m.pos[m.idx[tri[k] * 3 + 2] * 3 + h] * b[k];
+      if (v < lo[h]) lo[h] = v; if (v > hi[h]) hi[h] = v;
+    }
+    const mid = lo.map((v, h) => (v + hi[h]) / 2), r = Math.hypot(...lo.map((v, h) => hi[h] - v)) / 2 || 1, wide = Math.max(12, Math.min(256, Math.floor(Math.sqrt(n) / 5))), cell = 2 * r / wide;
+    const seen = new Uint8Array(n), grid = new Float32Array(wide * wide), where = new Uint32Array(n), far = new Float32Array(n);
+    for (const w of EVERY_SIDE) {
+      const x = unit(Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [w[2], 0, -w[0]]), y = cross(w, x); grid.fill(-1 / 0);
+      for (let k = 0; k < n; k++) {
+        const p = at[k * 3] - mid[0], q = at[k * 3 + 1] - mid[1], s = at[k * 3 + 2] - mid[2];
+        const c = where[k] = Math.min(wide - 1, Math.max(0, Math.floor((p * x[0] + q * x[1] + s * x[2] + r) / cell))) + wide * Math.min(wide - 1, Math.max(0, Math.floor((p * y[0] + q * y[1] + s * y[2] + r) / cell)));
+        far[k] = p * w[0] + q * w[1] + s * w[2]; if (far[k] > grid[c]) grid[c] = far[k];
+      }
+      for (let k = 0; k < n; k++) if (far[k] > grid[where[k]] - cell * 1.5) seen[k] = 1;
+    }
+    const of = (want, most) => { const out = []; for (let k = 0; k < n && out.length < most; k++) if (seen[k] === want) out.push(k); return out; };
+    let there = 0; for (const v of seen) there += v;
+    const first = of(1, most), all = first.concat(of(0, Math.round(most / 3)));
+    return { tri: Uint32Array.from(all, (k) => tri[k]), a: Float32Array.from(all, (k) => a[k]), b: Float32Array.from(all, (k) => b[k]), area, seen: there / n, out: first.length };
+  }
+
   // the first thing a line of sight meets on a surface: how far, and which triangle; far is as far as it need look
   function meets(m, from, way, far) {
     let best = null;
@@ -261,5 +287,5 @@ const Solids = (() => {
     }
     return best;
   }
-  return { glb, apart, side, lie, meets, named, tidy, opens, stood, ground, town, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
+  return { glb, apart, side, lie, outward, meets, named, tidy, opens, stood, ground, town, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
 })();

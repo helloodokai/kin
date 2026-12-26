@@ -15,6 +15,8 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"text\": \"{= 2340 * 0.175 =} is {= 2340 * 0.175 =}.\"}") == "{\"text\": \"409.5.\"}"
   example worked_out("{\"text\": \"{= 80 * 0.15 =} is {= 80 * 0.15 =}, plus 20 is {= 80 * 0.15 + 20 =}\"}") == "{\"text\": \"12, plus 20 is 32\"}"
   example worked_out("{\"text\": \"{= 2 * 6 =} and {= 3 * 4 =}\"}") == "{\"text\": \"12 and 12\"}"
+  example worked_out("{\"text\": \"Hotel: 480 €{= 160 * 3 =} in all\"}") == "{\"text\": \"Hotel: €480 in all\"}"
+  example worked_out("{\"text\": \"Hotel: {= 160 * 3 =} €{= 160 * 3 =} in all\"}") == "{\"text\": \"Hotel: €480 in all\"}"
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
   example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
 {
@@ -47,6 +49,8 @@ fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
                 out[out.len - 2] = "";
             }
             before = figure;
+            // and one it also wrote as what it comes to, just before it, is said once: "480 €480"
+            if quoted and figure != "" { let so_far = join(out, ""); if said_already(so_far, figure) != so_far { out = list_of([said_already(so_far, figure)]); } }
             out.push(if figure == "" { f"{{={sum}=}}" } else { figure });
         }
         let rest = if upto >= 0 { part[upto + 1 + late..part.len] } else { part };
@@ -54,6 +58,21 @@ fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
         if not in_text { quoted = in_words(rest, quoted); }
     }
     return join(out, "");
+}
+
+// words that end on a figure the sum after them gives again, without it: "Hotel: 480 €" before 480 is "Hotel: €"
+fn said_already(words: str, figure: str) -> str uses Alloc
+  example said_already("Hotel: 480 €", "480") == "Hotel: €"
+  example said_already("About 0.29 ", "0.29") == "About "
+  example said_already("Room 1480 ", "480") == "Room 1480 "
+  example said_already("Hotel: €", "480") == "Hotel: €"
+  example said_already("Between 480", "480") == "Between 480"
+{
+    var money = "";
+    for c in ["£", "€", "$"] { if words.ends_with(c) { money = c; } }
+    let lead = words[0..words.len - money.len];
+    if not lead.ends_with(f" {figure} ") { return words; }
+    return f"{lead[0..lead.len - figure.len - 1]}{money}";
 }
 
 // words still being written: their finished sums worked out, and one half written not shown yet

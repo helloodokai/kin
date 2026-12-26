@@ -343,7 +343,7 @@ fn sums_told(said: str, screen: str) -> str
 {
     let n = figures_in(said);
     if n == 0 or (n == 1 and figures_in(screen) < 2) { return ""; }
-    return "Any figure you work out for this is written as its whole sum, {= 2 * 3.5 : 2 =}, never as what it comes to.\n";
+    return "Any figure you work out for this is written as its whole sum, {= 2 * 3.5 : 2 =}, once, and never beside what it comes to.\n";
 }
 
 pub fn step_prompt(s: Step) -> str

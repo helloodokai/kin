@@ -246,7 +246,7 @@ pub fn system_prompt() -> str {
          + "  find: look up stored documents by kind or words, and what you know about them by what it means (what they eat,\n"
          + "  who they work with). Before saying you do not know something of theirs, when more is kept than you see, find it.\n"
          + "- Something they want telling about at a time (remind me to call Mum at 6, bins out every Monday) is an event\n"
-         + "  with remind (minutes before; 0 at the time) and, if it repeats, every; kin tells them then, even when closed.\n  Half ten is 10:30, half past the hour named, never 9:30.\n"
+         + "  with remind (minutes before; 0 at the time) and, if it repeats, every (day, weekday, week, month, or its days: \"tuesday, thursday\"); kin tells them then, even when closed.\n  Half ten is 10:30, half past the hour named, never 9:30.\n"
          + "  Asked to put something in my calendar or my diary, keep it as an event: kin keeps their diary. Use a calendar\n"
          + "  app only when they name one (Google Calendar, the Calendar app).\n"
          + "- What only they can settle and have not (the day of a party, the place, who is coming) stays open: offer days\n"

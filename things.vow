@@ -104,7 +104,7 @@ pub fn thing_problem(kind: str, body: str) -> str uses Alloc
         if p != "" { return p; }
         if not when_text(json_str(body, "at", "")) { return "an event's at is YYYY-MM-DD, or YYYY-MM-DDTHH:MM in their time"; }
         if json_str(body, "until", "") != "" and not when_text(json_str(body, "until", "")) { return "an event's until is YYYY-MM-DD, or YYYY-MM-DDTHH:MM, or left out"; }
-        if json_str(body, "every", "") != "" and not repeat_ok(json_str(body, "every", "")) { return "an event's every is day, weekday, week, 2 weeks, month, year, a day like first monday or last friday, or left out"; }
+        if json_str(body, "every", "") != "" and not repeat_ok(json_str(body, "every", "")) { return "an event's every is day, weekday, week, 2 weeks, month, year, days like tuesday, thursday, a day like first monday or last friday, or left out"; }
         if json_has(body, "remind") and (not number_at(body, "remind") or json_i64(body, "remind", -1) < 0) { return "an event's remind is how many minutes before to tell them: 0 for at the time, or left out for no reminder"; }
         if json_str(body, "snoozed", "") != "" and not when_text(json_str(body, "snoozed", "")) { return "an event's snoozed is YYYY-MM-DDTHH:MM: when to tell them again"; }
         if json_has(body, "urgent") and json_str(body, "urgent", "") != "true" and json_str(body, "urgent", "") != "false" { return "an event's urgent is true or false: true only when its reminder cannot wait for the morning"; }
@@ -231,7 +231,7 @@ pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc
     }
     if kind == "event" {
         let until = json_str(body, "until", "");
-        if json_str(body, "every", "") != "" { facts.push(f"every {json_str(body, "every", "")}"); }
+        if json_str(body, "every", "") != "" { facts.push(every_said(json_str(body, "every", ""))); }
         facts.push(if until == "" { when_words(json_str(body, "at", ""), year) } else { f"{when_words(json_str(body, "at", ""), year)} to {when_words(until, year)}" });
     }
     if kind == "event" and json_has(body, "remind") {

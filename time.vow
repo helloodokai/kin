@@ -2,19 +2,81 @@
 // proved here and used both by kin and by the keeper that holds time while kin is closed (ADR 0018).
 // Times are the person's local time, "YYYY-MM-DDTHH:MM"; days are "YYYY-MM-DD".
 
-// whether kin can keep a repeat: day, weekday, week, 2 weeks, month, year, or a day of the month such as
-// "first monday" or "last friday"
+// whether kin can keep a repeat: day, weekday, week, 2 weeks, month, year, some days of the week such as
+// "tuesday, thursday", or a day of the month such as "first monday" or "last friday"
 pub fn repeat_ok(every: str) -> bool
   example repeat_ok("day")
   example repeat_ok("2 weeks")
   example repeat_ok("first monday")
   example repeat_ok("last friday")
+  example repeat_ok("tuesday, thursday")
+  example not repeat_ok("tuesday, noon")
   example not repeat_ok("fortnightly")
   example not repeat_ok("fifth monday")
 {
-    if every == "day" or every == "weekday" or every == "week" or every == "2 weeks" or every == "month" or every == "year" { return true; }
+    if every == "day" or every == "weekday" or every == "week" or every == "2 weeks" or every == "month" or every == "year" or some_days(every) { return true; }
     let w = every.words();
     return w.len == 2 and nth(w[0]) != 0 and weekday_of(w[1]) >= 0;
+}
+
+// whether a repeat is some days of the week, as kin keeps them ("tuesday, thursday")
+fn some_days(every: str) -> bool {
+    if not every.contains(", ") { return false; }
+    for d in every.split(", ") { if weekday_of(d) < 0 { return false; } }
+    return true;
+}
+
+// the days of the week a repeat names, as kin keeps them; "" when it is about anything else
+fn days_meant(every: str) -> str uses Alloc
+  example days_meant("Tuesdays and Thursdays") == "tuesday, thursday"
+  example days_meant("mon-thu") == "monday, tuesday, wednesday, thursday"
+  example days_meant("friday to monday") == "monday, friday, saturday, sunday"
+  example days_meant("weekdays except Fridays") == "monday, tuesday, wednesday, thursday"
+  example days_meant("mon, tue, wed, thu, fri") == "weekday"
+  example days_meant("weekends") == "saturday, sunday"
+  example days_meant("first monday") == ""
+  example days_meant("2 weeks") == ""
+{
+    let names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    var on = list_of([false, false, false, false, false, false, false]);
+    var last = -1;
+    var range = false;
+    var want = true;
+    for w in plain_words(every.replace("-", " to ").replace("–", " to ")) {
+        if among(w, "and,on,every,but") { continue; }
+        if among(w, "except,not") { want = false; continue; }
+        if among(w, "to,through") and last >= 0 { range = true; continue; }
+        if among(w, "weekday,weekdays") { for k in 1..6 { on[k] = want; } continue; }
+        if among(w, "weekend,weekends") { on[0] = want; on[6] = want; continue; }
+        var day = -1;
+        for k in 0..7 { if w == names[k] or w == f"{names[k]}s" or w == names[k][0..3] or (w.len > 3 and names[k].starts_with(w)) { day = k; } }
+        if day < 0 { return ""; }
+        if range { for k in 1..(day - last + 7) % 7 { on[(last + k) % 7] = want; } }
+        on[day] = want;
+        last = day;
+        range = false;
+    }
+    var out = list(str);
+    for k in 1..8 { if on[k % 7] { out.push(names[k % 7]); } }
+    if out.len == 7 { return "day"; }
+    if out.len == 5 and not on[0] and not on[6] { return "weekday"; }
+    return if out.len == 1 { "week" } else { join(out, ", ") };
+}
+
+// a repeat as it is said: "every weekday", "every Tuesday and Thursday"
+pub fn every_said(every: str) -> str uses Alloc
+  example every_said("weekday") == "every weekday"
+  example every_said("tuesday, thursday") == "every Tuesday and Thursday"
+  example every_said("monday, tuesday, thursday") == "every Monday, Tuesday and Thursday"
+{
+    if not some_days(every) { return f"every {every}"; }
+    let days = every.split(", ");
+    var out = "every ";
+    for i in 0..days.len {
+        let between = if i == 0 { "" } else if i == days.len - 1 { " and " } else { ", " };
+        out += f"{between}{days[i][0..1].to_upper()}{days[i][1..days[i].len]}";
+    }
+    return out;
 }
 
 // a repeat as kin keeps it from one written another way ("every weekday", "weekly", "last Friday of the month"); one
@@ -27,6 +89,7 @@ pub fn repeat_meant(every: str) -> str uses Alloc
   example repeat_meant("fortnightly") == "2 weeks"
   example repeat_meant("last Friday of every month") == "last friday"
   example repeat_meant("daily") == "day"
+  example repeat_meant("Mondays, Wednesdays and Fridays") == "monday, wednesday, friday"
   example repeat_meant("once") == ""
   example repeat_meant("2 weeks") == "2 weeks"
   example repeat_meant("now and then") == "now and then"
@@ -42,7 +105,9 @@ pub fn repeat_meant(every: str) -> str uses Alloc
         ["annually", "year"], ["once", ""], ["none", ""], ["never", ""],
     ];
     for m in means { if w == m[0] { return m[1]; } }
-    return if repeat_ok(w) { w } else { every };
+    if repeat_ok(w) { return w; }
+    let days = days_meant(w);
+    return if days != "" { days } else { every };
 }
 
 // the first time after `after` that a thing at `at` repeating `every` comes again, at the same time of day;
@@ -60,6 +125,8 @@ pub fn next_at(at: str, every: str, after: str) -> str uses Alloc
   example next_at("2028-02-29T09:00", "year", "2031-03-01T00:00") == "2032-02-29T09:00"
   example next_at("2026-12-07T19:00", "first monday", "2026-12-07T19:00") == "2027-01-04T19:00"
   example next_at("2026-12-25T10:00", "last friday", "2026-12-25T10:00") == "2027-01-29T10:00"
+  example next_at("2026-12-28T08:30", "monday, thursday", "2026-12-28T08:30") == "2026-12-31T08:30"
+  example next_at("2026-12-31T08:30", "monday, thursday", "2026-12-31T08:30") == "2027-01-04T08:30"
   example next_at("2026-12-16T08:00", "", "2026-12-16T08:00") == ""
   example next_at("2026-12-16T08:00", "now and then", "2026-12-16T08:00") == ""
 {
@@ -70,24 +137,34 @@ pub fn next_at(at: str, every: str, after: str) -> str uses Alloc
         let day = nth_day(start, every, k);
         if day == "" { return ""; }
         let next = f"{day}{time}";
-        if next > after and (every != "weekday" or not weekend(day)) { return next; }
+        if next > after and (every != "weekday" or not weekend(day)) and (not some_days(every) or on_day(every, day)) { return next; }
     }
     return "";
 }
 
+// whether a day is one of those a repeat names
+fn on_day(every: str, day: str) -> bool {
+    for d in every.split(", ") { if weekday_of(d) == day_of_week(day) { return true; } }
+    return false;
+}
+
 // when a thing repeating on a day of the month ("first monday") first comes: that day in the month of `at`, unless
-// it is already past (`now`), then the next month's, at the time given; any other `at` as it is. The model counts
+// it is already past (`now`), then the next month's, at the time given; on some days of the week, the first of them
+// from `at`; any other `at` as it is. The model counts
 // no days (SPEC 7): a first Monday it put on the Tuesday is the Monday
 pub fn on_its_day(at: str, every: str, now: str) -> str uses Alloc
   example on_its_day("2027-01-05T09:00", "first monday", "2026-12-21T10:00") == "2027-01-04T09:00"
   example on_its_day("2027-01-04T09:00", "first monday", "2026-12-21T10:00") == "2027-01-04T09:00"
   example on_its_day("2026-12-21T09:00", "first monday", "2026-12-21T10:00") == "2027-01-04T09:00"
   example on_its_day("2027-01-04T09:00", "first monday", "2027-01-04T09:00") == "2027-01-04T09:00"
+  example on_its_day("2027-01-01T08:30", "monday, thursday", "2026-12-26T10:00") == "2027-01-04T08:30"
+  example on_its_day("2027-01-04T08:30", "monday, thursday", "2026-12-26T10:00") == "2027-01-04T08:30"
   example on_its_day("2027-01-05T09:00", "week", "2026-12-21T10:00") == "2027-01-05T09:00"
   example on_its_day("2026-12-31T19:00", "2 weeks", "2026-12-25T10:00") == "2026-12-31T19:00"
   example on_its_day("2027-01-0", "first monday", "2026-12-21T10:00") == "2027-01-0"
   example on_its_day("soon", "first monday", "2026-12-21T10:00") == "soon"
 {
+    if some_days(every) and at.len == 16 { return if on_day(every, at[0..10]) { at } else { next_at(at, every, at) }; }
     let w = every.words();
     if w.len != 2 or nth(w[0]) == 0 or not repeat_ok(every) or at.len < 10 { return at; }
     let first = f"{at[0..8]}01";
@@ -97,7 +174,7 @@ pub fn on_its_day(at: str, every: str, now: str) -> str uses Alloc
 
 // the k-th repeat after `start`
 fn nth_day(start: str, every: str, k: i64) -> str uses Alloc {
-    if every == "day" or every == "weekday" { return days_after(start, k); }
+    if every == "day" or every == "weekday" or some_days(every) { return days_after(start, k); }
     if every == "week" { return days_after(start, 7 * k); }
     if every == "2 weeks" { return days_after(start, 14 * k); }
     if every == "month" { return month_day(add_months(start, k), parse_i64(start[8..10], 1)); }

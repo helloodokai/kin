@@ -10446,8 +10446,8 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
     if k == "put" {
         let kind = put_kind(d, a);
         let given = json_str(a, "body", "");
-        // a repeat on a day of the month starts on that day, counted here, never by the model
-        let body = if kind == "event" and json_str(given, "every", "") != "" { set_field(given, "at", json_quote(on_its_day(json_str(given, "at", ""), json_str(given, "every", ""), minute_of(now_local())))) } else { given };
+        // a repeat on a day of the month, or some days of the week, starts on one of them, counted here, never by the model
+        let body = if among(kind, "event,when") and json_str(given, "every", "") != "" { set_field(given, "at", json_quote(on_its_day(json_str(given, "at", ""), json_str(given, "every", ""), minute_of(now_local())))) } else { given };
         // with a doc, put replaces that document whole (refusal has checked it may)
         let target = json_i64(a, "doc", 0);
         let was = json_str(get_doc(d, target), "kind", "");

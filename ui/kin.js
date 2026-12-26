@@ -2152,6 +2152,8 @@ function aside(drift = false) {
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   sized();
   if (settingsOpen()) return;    // it is the cog in the corner until the settings close
+  // as its mark it stands in the middle, whole, while there is nothing to read; then it goes to rest
+  if (kin.opening() && !stage.childElementCount && !First.room()) { setTimeout(aside, 1000); return kin.to(innerWidth / 2, innerHeight * 0.4); }
   if (Observed.open) return kin.to(innerWidth - Math.min(200, innerWidth / 5), innerHeight * 0.66);   // beside what it noticed, across from its own motes
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
   if (onItsWay()) return kin.to(innerWidth / 2, innerHeight * 0.42);   // an app on its way has nothing to see yet: kin stands where it will be

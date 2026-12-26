@@ -28,6 +28,12 @@ WOOD = [{"view": {"turn": 0, "up": 0, "inside": [0, 1.7, 0]}},
         {"part": "oak", "shape": "branch", "on": "ground", "leaf": 0.04, "at": ["(rand(i)-0.5)*60", 0, "(rand(i+50)-0.5)*60"], "size": 6, "many": 30},
         {"part": "stone", "shape": "rock", "on": "ground", "at": [20, 0, 0]}]
 
+# a tower whose maker used half its measure, left its finial in the air and let the last bars run on
+YARD = [{"view": {"turn": 0, "up": 0, "inside": [0, 1.7, 0]}}, {"ground": "yard", "hills": 0},
+        {"thing": "tower", "is": "A round tower.", "size": [4, 12, 4], "where": "ahead, middle",
+         "made": [{"part": "drum", "shape": "cylinder", "at": [0, 3, 0], "size": [2, 6, 2]}, {"part": "finial", "shape": "ball", "at": [0, 7.5, 0], "size": 0.4},
+                  {"part": "bar", "shape": "box", "at": ["i*3-1", 1, 0], "size": 0.3, "many": 6}]}]
+
 
 def lines(all): return "\n".join(json.dumps(x) for x in all)
 
@@ -72,6 +78,14 @@ try:
     check("a form may be told in sums, never less than a number", E + "const w = (o) => S.part({ part: 'k', shape: 'slab', outline: o, height: 1 }).mesh.pos.every(Number.isFinite); return JSON.stringify([w([['1+1', 0], [4, 0], [4, 'sqrt(4)']]), [sum('1/0'), sum('sqrt(-1)'), sum('log(-1)')].every(Number.isFinite)]);", [True, True])
     check("set down on a slope", "const g = S.part({ part: 'g', shape: 'sheet', x: 'u*10-5', y: 'u*2', z: 'v*10-5' }).mesh, h = S.top(g, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0], 1); return JSON.stringify([Math.abs(h(0, 0) - 4) < 0.05, Math.abs(h(4, 2) - 4.8) < 0.05]);", [True, True])
 
+    check("slips are read past", """const r = (l) => JSON.parse(S.closed(S.quoted(l)));
+        return JSON.stringify([r('{"at": [1, "2.5], "n": [3, 4"]}'), r('{"step": "step": "Hello, there.", "go": "x"}').step, r('{"a": [1, 2}').a]);""", [{"at": [1, 2.5], "n": [3, 4]}, "Hello, there.", [1, 2]])
+    check("names told late, lists by name, and either side", E + "S.lets({ a: 'b*2', b: 3, hx: [5, 6, 7] }); const got = [sum('a'), sum('hx'), sum('±2')]; S.forget(); return JSON.stringify(got);", [6, 5, 2])
+    check("a surface goes by its own x and z", "const m = S.part({ part: 's', shape: 'sheet', x: 'u*4', z: 'v*4', y: 'x+z' }).mesh.pos; let ok = true; for (let k = 0; k < m.length; k += 3) ok = ok && Math.abs(m[k + 1] - m[k] - m[k + 2]) < 1e-3; return JSON.stringify(ok);")
+    check("places said in words", """const all = [], put = (where, size, many) => { const got = many > 1 ? (/row/.test(where) ? Placing.row(all, where, size, 1, many) : Placing.scattered(all, where, size, 1, many, S.rand)) : Placing.one(all, where, size, 1); all.push(...got); return got; };
+        const [house] = put('ahead, middle', [8, 6, 8]), [cart] = put('ahead left, near', [2, 1, 1]), row = put('row on both sides', [0.5, 3, 0.5], 6), wood = put('scattered, far', [4, 8, 4], 30);
+        return JSON.stringify([house.z < -10, cart.x < 0 && cart.z < 0 && cart.z > house.z, row.filter((s) => s.x < 0).length, wood.every((s) => Math.hypot(s.x, s.z) > 20), all.every((a, i) => all.every((b, j) => j <= i || a.r + b.r === 0 || Math.hypot(a.x - b.x, a.z - b.z) > (a.r + b.r) * 0.5))]);""", [True, True, 3, True, True])
+
     fan = keep("A desk fan", lines(FAN))
     check("a thing takes shape", up(fan, "A desk fan", lines(FAN)) + " await after(2600); return JSON.stringify([Space.on(), body.contains('space'), body.contains('formed'), is().parts, is().says]);",
           [fan, True, True, ["base", "stem", "head", "blade", "cage"], "Here it is."])
@@ -95,7 +109,14 @@ try:
     lock = [{"view": {"inside": [0, 1, 9]}}, {"part": "case", "shape": "box"}, {"part": "pin", "shape": "ball", "at": [1, 0, 0]}]
     lone = keep("A lock", lines(lock))
     check("put outside it, they see it whole", up(lone, "A lock", lines(lock)) + " await after(2200); return JSON.stringify(Math.abs(is().p[2]) < 0.6 && is().d > 1);")
-    check("kin puts it away", "present([{ type: 'close' }]); await after(400); return JSON.stringify([Space.on(), body.contains('space')]);", [0, False])
+    yard = keep("A yard", lines(YARD))
+    # looked at from where a mote of it is drawn: it stands on the ground, as tall as it was said to be, all in one piece
+    check("a thing modelled apart is the size it was said to be", up(yard, "A yard", lines(YARD)) + """ await after(2600); const s = is(); const seen = (n) => Space.box(n);
+        const tower = seen('tower'), ball = seen('tower finial'), bars = Space.box('tower bar'); return JSON.stringify([s.parts.includes('tower drum'), Math.abs(tower.high - tower.low - 12) < 1, Math.abs(tower.low) < 0.3, ball.high - tower.high < 0.1, bars.wide < 6]);""", [True, True, True, True, True])
+    check("the way back is shown", "localStorage.removeItem('kin-way-back'); dispatchEvent(new Event('front')); await after(9500); return JSON.stringify([body.contains('way-back'), kin.forming()]);", [True, True])
+    check("and is learnt by leaving", "document.getElementById('shut').click(); await after(300); return JSON.stringify([localStorage.getItem('kin-way-back'), Space.on(), body.contains('way-back')]);", ["1", 0, False])
+    up_again = up(lone, "A lock", lines(lock))
+    check("kin puts it away", up_again + " await after(300); present([{ type: 'close' }]); await after(400); return JSON.stringify([Space.on(), body.contains('space')]);", [0, False])
 finally:
     page.close()
     kin.close()

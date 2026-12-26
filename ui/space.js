@@ -6,7 +6,7 @@
 
 const Space = (() => {
   const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip");
-  const MOTES = 110000, MOTES_PLACE = 230000, LINE = 240, THICK = 0.34, SIGHT = 0.42;   // half of how wide it sees, in radians
+  const MOTES = 110000, MOTES_PLACE = 420000, LINE = 240, THICK = 0.34, SIGHT = 0.42;   // half of how wide it sees, in radians
   const S = Solids, now = () => performance.now() / 1000;
   let gl = null, points = null, walls = null, tones = null;
 
@@ -92,11 +92,13 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
   // where each of a part stands now, inside whatever it is in
   function stood(b, t, seen = 0) {
     if (b.at === t) return b;
-    const e = { t, i: 0, n: b.p.many, u: 0, v: 0 }, up = seen < 6 ? parent(b) : null, over = up ? stood(up, t, seen + 1) : null, rests = under_(b);
+    // a part of a thing there are many of is there in every one of them: times is how many of those, each how many in one
+    const each = b.p.each || b.p.many, e = { t, i: 0, n: each, u: 0, v: 0 }, up = seen < 6 ? parent(b) : null, over = up ? stood(up, t, seen + 1) : null, rests = under_(b), many = up && (up.p.each || up.p.many);
     for (let i = 0; i < b.p.many; i++) {
-      const o = i * 12; e.i = i;
-      S.stands(b.p, e, b.frames, o); if (over) S.within(over.frames, up.p.many === b.p.many ? o : 0, b.frames, o, b.frames, o);
+      const o = i * 12, whose = Math.floor(i / each); e.i = i % each;
+      S.stands(b.p, e, b.frames, o); if (over) S.within(over.frames, (up.p.fit ? whose : whose * many + (many === each ? e.i : 0)) * 12, b.frames, o, b.frames, o);
       const s = b.p.size.at(e);
+      if (b.p.fit) fitted(b.p.fit, s, b.frames, o);
       if (rests) {
         // of many set down round them none lands where they stand, or against their face
         const x = b.frames[o + 9] - (within || [])[0], z = b.frames[o + 11] - (within || [])[2], far = Math.hypot(x, z), room = b.p.many > 1 && within ? Math.max(...s.map(Math.abs)) * 0.55 + (within[1] - rests(within[0], within[2])) * 1.2 : 0;
@@ -108,6 +110,20 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
     b.at = t;
     return b;
   }
+  // a thing made apart, whatever measure it was made to, comes out the size it is meant to be
+  // and is stood the way round that size says, when it was made lying another way
+  const WAYS_UP = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 1, 0]];     // which of its own ways goes across, up and along: as it is, or turned a quarter about one of them
+  function fitted({ mid, half, foot }, size, f, o) {
+    const by_ = (w) => w.map((own, h) => Math.max(Math.abs(size[h]), 1e-6) / Math.max(half[own] * 2, 1e-6)), off = (w) => ((b) => Math.log(Math.max(...b) / Math.min(...b)))(by_(w));
+    const w = WAYS_UP.reduce((m, x) => (off(x) < off(m) - 0.7 ? x : m)), by = by_(w).sort((a, b) => a - b)[1], c = [...mid], turned = f.slice(o, o + 9);
+    c[w[1]] -= foot * half[w[1]];
+    // a quarter turn about the way that stays: the two others change places, one of them the other way about
+    if (w !== WAYS_UP[0]) { const stays = [0, 1, 2].find((h) => w[h] === h), [a, b] = [0, 1, 2].filter((h) => h !== stays); for (let h = 0; h < 3; h++) { f[o + a * 3 + h] = turned[b * 3 + h]; f[o + b * 3 + h] = -turned[a * 3 + h]; } if (foot && a === 1) c[b] = mid[b] + half[b]; }
+    for (let k = 0; k < 9; k++) f[o + k] *= by;
+    for (let h = 0; h < 3; h++) f[o + 9 + h] -= f[o + h] * c[0] + f[o + 3 + h] * c[1] + f[o + 6 + h] * c[2];
+  }
+  // whether this is that part, or is fixed to it however far down
+  const partOf = (b, name, seen = 0) => same(b.p.part, name) || (seen < 6 && !!b.p.within && ((up) => !!up && partOf(up, name, seen + 1))(parent(b)));
   const moving = (b) => { const up = parent(b); return b.p.moves || !!b.p.lay || (b.p.flow && true) || (b.p.dots && b.p.dots.moves) || (up ? moving(up) : false); };
 
   // standing in it, what is close is seen closest: of a few places each mote could lie, it mostly takes the one nearest them.
@@ -254,7 +270,7 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
   }
   function fit() {
     // what is loose (a sky of stars, a spray) is round what they came to see, never what it is fitted to
-    const live = bodies.filter((b) => !b.dies && !b.p.way), firm = live.filter((b) => b.p.mesh), all = bounds(firm.length ? firm : live); if (!all) return;
+    const live = bodies.filter((b) => !b.dies && !b.p.way), firm = live.filter((b) => b.p.mesh), stood_ = firm.filter((b) => !b.edge), all = bounds(stood_.length ? stood_ : firm.length ? firm : live);     // nor to the ground or sea under it if (!all) return;
     level = LEVEL(); if (within) { goal.r = cam.r = all.r; whole = reach(all); return; }
     goal.p = all.mid; goal.r = all.r; goal.d = whole = reach(all);
     if (!(cam.r > all.r * 0.02 && cam.r < all.r * 50)) { cam.p = [...goal.p]; cam.d = goal.d * 1.35; }
@@ -274,7 +290,7 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
     for (let f = from; f < to; f++) { const v = m.idx[f] * 3; for (let h = 0; h < 3; h++) { const q = s[h] * m.pos[v] + s[3 + h] * m.pos[v + 1] + s[6 + h] * m.pos[v + 2] + s[9 + h]; lo[h] = Math.min(lo[h], q); hi[h] = Math.max(hi[h], q); } }
     return { mid: lo.map((v, h) => (v + hi[h]) / 2), wide: Math.hypot(hi[0] - lo[0], hi[2] - lo[2]) / 2, tall: (hi[1] - lo[1]) / 2 };
   }
-  const where = (it) => (it.k < 0 ? bounds(bodies.filter((b) => !b.dies && same(b.p.part, it.name))) : piece(it.b, it.k));
+  const where = (it) => (it.k < 0 ? bounds(bodies.filter((b) => !b.dies && partOf(b, it.name))) : piece(it.b, it.k));
   // all of these in view together
   // what they stand on or in is all round them: it is not turned to, nor coloured from end to end
   const about = (at) => !!within && Math.hypot(at.mid[0] - goal.p[0], at.mid[2] - goal.p[2]) < at.wide;
@@ -303,7 +319,7 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
   // what holds all the rest is never brought out: it would only cover it
   const holds = (name) => { const b = bodies.find((o) => !o.dies && !o.p.joint && same(o.p.part, name)); return !!b && b.p.clear && !b.p.later && bodies.length > 3 && bounds([b]).r > goal.r * 0.7; };
   // lit is what is brought out: [{b, k: which named piece of it or -1 for the whole, name}]
-  const isLit = (b) => !!lit && lit.some((x) => (x.k < 0 ? same(x.name, b.p.part) : x.b === b));
+  const isLit = (b) => !!lit && lit.some((x) => (x.k < 0 ? partOf(b, x.name) : x.b === b));
 
   // ---- what they can do with it ----
   // once it stands there it drifts a little, so it is plainly a thing with a far side. The first times, motes of the flock
@@ -520,11 +536,16 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
   says.addEventListener("click", () => { if (step >= 0) { until = 0; wake(); } });
 
   // ---- its lines ----
+  let lost = [];                           // what could not be used since they last asked, told when kin looks back at it
+  const letGo_ = (why, line) => { lost.push(`${why} ${line.slice(0, 120)}`); console.warn("a line of a space was let go:", why, line.slice(0, 120)); };
+  function read(text) {
+    const plain = text.trim().replace(/^[`,[\s]+|[`,\]\s]+$/g, "");
+    if (!plain.startsWith("{")) return null;
+    try { return JSON.parse(plain); } catch (_) { try { return JSON.parse(S.closed(S.quoted(plain))); } catch (e) { letGo_("could not be read:", plain); return null; } }
+  }
   // one line, as it comes: a part, a real file or place, a step to tell, or how it is seen. One that cannot be read is let go
   async function take(text) {
-    const plain = text.trim().replace(/^[`,[\s]+|[`,\]\s]+$/g, "");
-    let g; try { g = JSON.parse(plain); } catch (_) { try { g = JSON.parse(S.quoted(plain)); } catch (e) { if (plain.startsWith("{")) console.warn("a line of a space was let go:", plain.slice(0, 120)); return; } }
-    if (!g || typeof g !== "object") return;
+    let g = read(text); if (!g) return;
     try {
       if (g.again) return void turnNo++;
       if (g.let) return void S.lets(g.let);
@@ -536,14 +557,165 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
       if (g.place) { credit("© OpenStreetMap contributors"); return await place(g, text); }
       if (g.scan) { credit("Smithsonian"); return await scan(g); }
       if (g.file) { credit(String(g.file).includes("humanatlas.io") ? "Human Reference Atlas, CC BY 4.0" : "Smithsonian"); return await real(g); }
+      if (g.ground && indoors) return;
+      if (g.ground) { const p = { ...surface(String(g.ground), S.land(S.clamp(Number(g.hills) || 0, 0, 1), unit()), { says: g.says }) }; leave(p.part, turnNo); earth = p.part; return void add(p, g); }
+      if (g.path) return path(g);
+      if (!g.thing && g.part && g.is && !g.shape) g = { ...g, thing: g.part };
+      if (g.thing) {
+        const was = !g.is && !g.made && bodies.find((b) => !b.dies && b.given && b.given.thing && same(b.p.part, String(g.thing)));
+        if (was) g = { ...was.given, ...g };
+        g = wheeling(g);
+        if (within && !g.where && !g.at && !g.in) g = { ...g, where: earth || indoors ? "ahead, middle" : "round them" };     // not said where: they are inside the first of it
+        const root = put(S.part({ part: String(g.thing), says: g.says, at: g.at, turn: g.turn, size: g.size, many: g.many, on: g.on, in: g.in }), g);
+        if (Array.isArray(g.made)) return thing(g, root);
+        return void makes.push(make(g, text.trim(), root));
+      }
       if (!g.part && !g.shape) return;
       // a part named again with no shape is the one that is there with these changed
       const was = !g.shape && bodies.filter((b) => !b.dies && b.turn < turnNo && same(b.p.part, String(g.part)));
       const made = was && was.length ? was.map((b) => ({ ...b.given, ...g })) : [g];
       const ready = made.map((m) => [m.mesh ? { ...S.part({ ...m, shape: "box" }), mesh: m.mesh } : S.part(m), m]);
       leave(ready[0][0].part, turnNo);
-      for (const [p, m] of ready) add(p, m);
-    } catch (e) { console.warn("a line of a space was let go:", String(e && e.message || e), text.slice(0, 120)); }
+      for (const [p, m] of ready) add(put(p, m), m);
+    } catch (e) { letGo_(String(e && e.message || e), text); }
+  }
+  // each thing in it is modelled by a question of its own while the rest is still being written (ADR 0093), a few at a time.
+  // One that comes to nothing is asked for again; its place is kept for it meanwhile
+  const AT_ONCE = 6, waits = [];
+  let makes = [], making = 0;
+  async function make(g, line, root) {
+    const mine = id, ask = () => vow.space_make(mine, JSON.stringify(g));
+    if (making >= AT_ONCE) await new Promise((r) => waits.push(r)); else making++;
+    try {
+      for (let k = 0; k < 3 && id === mine; k++) {
+        if (k) await new Promise((r) => setTimeout(r, 1500 * k));
+        let said = "";
+        const job = await first(Number(await ask()), ask, (piece) => { said += piece; }, () => id !== mine, 6000);
+        vow.space_drop(job).catch(() => {});
+        const made = said.split(NEXT).map((l) => l.trim() && read(l)).filter((l) => l && (l.part || l.let));
+        if (id !== mine || !made.some((l) => l.part)) continue;
+        try { thing({ ...g, made }, root); } catch (e) { letGo_(String(e.message), line); continue; }
+        return [line, JSON.stringify({ ...g, made })];
+      }
+    } finally { const next = waits.shift(); if (next) next(); else making--; }
+  }
+  // all of them are up: kept with it, so they are never made twice
+  async function madeAll(mine) { for (const it of await Promise.all(makes.splice(0))) if (it && id === mine) await vow.space_found(mine, ...it); }
+  // a thing from lines of its own: {thing, at, turn, size, many, on, says, made: [its parts]}
+  const ALL = 6000;                        // how many of any one part there may be, in all of them
+  // what is round and flat (a wheel, a gear, a propeller) turns about the way it is thin, whichever way it was told to
+  function wheeling(g) {
+    const s = Array.isArray(g.size) && g.size.map(Number), thin = s && s.indexOf(Math.min(...s)), [a, b] = s ? s.filter((_, h) => h !== thin) : [];
+    if (!s || s.length !== 3 || !(s[thin] < 0.5 * Math.min(a, b)) || Math.max(a, b) > 1.3 * Math.min(a, b) || !Array.isArray(g.turn)) return g;
+    const goes = [0, 1, 2].filter((h) => { try { return S.sum(g.turn[h] ?? 0).of.includes("t"); } catch (_) { return false; } });
+    if (goes.length !== 1 || goes[0] === thin) return g;
+    const turn = [0, 1, 2].map((h) => g.turn[h] ?? 0); [turn[thin], turn[goes[0]]] = [turn[goes[0]], turn[thin]];
+    return { ...g, turn };
+  }
+  function thing(g, root) {
+    const name = String(g.thing), called = (n) => (words(name).every((w) => words(n).includes(w)) ? String(n) : `${name} ${n}`);
+    leave(name, turnNo); for (const b of bodies) if (!b.dies && b.turn < turnNo && partOf(b, name)) b.dies = now();
+    const its = S.own(() => g.made.flatMap((m) => {
+      if (m.let) S.lets(m.let);
+      if (!m.part) return [];
+      const given = { ...m, part: called(m.part), in: m.in ? called(m.in) : name, on: "" };
+      try { return [[S.part(given), given]]; } catch (e) { letGo_(String(e.message), JSON.stringify(m)); return []; }
+    }));
+    const fit = measured(name, its.map(([p]) => p), Array.isArray(g.size) ? g.size.map(Number) : null, g.where);
+    if (!fit) throw new Error("nothing of it could be made");
+    const most = Math.max(...its.map(([p]) => p.many)), times = Math.max(1, Math.min(root.many, Math.floor(ALL / most)));
+    add({ ...root, many: times, fit: { ...fit, foot: g.where ? 1 : 0 } }, g);     // one stood somewhere is on its foot; one given a place is there by its middle
+    for (const [p, given] of its) add({ ...p, each: p.many, many: p.many * times }, given);
+  }
+  // ---- where it stands, said in words (placing.js) ----
+  let placed = [], indoors = null, earth = "";     // what stands where so far; the room it is all in, if it is; the ground
+  const MOST = 70;                         // nothing in a place is larger than this many metres: what is (a planet, a mountain) is as large as it looks from there
+  const unit = () => (stature || 1.7) / 1.7, spot = (name) => placed.find((s) => same(s.name, name)) || placed.find((s) => words(name).every((w) => words(s.name).includes(w)));
+  function put(p, g) {
+    // something solid they would be inside of, and were not said to be, stands before them
+    if (!g.where && placed.length && p.mesh && !p.mesh.open && !p.clear && !p.within && !p.at.of && p.many === 1) {
+      const [x, y, z] = p.at.at({}), s = p.size.at({ t: 0, i: 0, n: 1, u: 0, v: 0 }), { mid, half } = extent(p.mesh), over = (h, at) => Math.abs(within[h] - at - mid[h] * s[h]) < half[h] * Math.abs(s[h]);
+      if (over(0, x) && over(2, z) && over(1, y)) g = { ...g, where: "ahead, middle" };
+    }
+    if (!g.where) return p;
+    if (!within) view({ turn: 0, up: 0, inside: [0, 1.7, 0] });
+    if (!placed.length) { const back = [within[0], within[2]]; for (const at of [within, goal.p, cam.p]) { at[0] -= back[0]; at[2] -= back[1]; } }     // all of it is laid out from where they stand
+    if (!placed.length && !theirs) { goal.yaw = cam.yaw = 0; goal.pitch = cam.pitch = 0; }     // what is ahead is ahead of them, and level
+    placed = placed.filter((s) => !same(s.name, p.part));
+    const where = String(g.where), asked = p.size.at({ t: 0, i: 0, n: p.many, u: 0, v: 0 }).map(Math.abs), small = Math.min(1, MOST * unit() / Math.max(...asked)), size = asked.map((v) => v * small), box = p.mesh && extent(p.mesh), true_ = box ? size.map((v, h) => v * box.half[h] * 2) : size, u = unit();
+    const own = typeof g.turn === "number" ? g.turn : undefined, [, rel, to] = where.match(/\b(over|across|around|round|beside|next to|by|on|in|at)\s+(?:the\s+)?(.+)$/i) || [], other = to && spot(to);
+    let all;
+    if (Placing.has(where, "round them|around them|encloses|surrounds")) { all = [{ x: 0, z: 0, r: 0, turn: own || 0 }]; indoors = true_; if (earth) leave(earth); }
+    else if (other && /over|across|round|on|in|at/i.test(rel) && !/next/i.test(rel)) all = Array.from({ length: p.many }, (_, i) => { const a = i * 2.4, d = p.many > 1 ? other.r * 0.8 * Math.sqrt((i + 0.5) / p.many) : 0; return { x: other.x + Math.cos(a) * d, z: other.z + Math.sin(a) * d, r: 0, turn: own ?? (p.many > 1 ? i * 77 : 0) }; });
+    else if (other) { const r = Placing.wide(true_), d = other.r + r + 0.3 * u; all = Array.from({ length: p.many }, (_, i) => { const a = [0.6, 2.5, 1.57, 0, 3.14, -0.7, 3.9, -1.57][i % 8], x = other.x + Math.cos(a) * d, z = other.z + Math.sin(a) * d; return { x, z, r, turn: own ?? Math.atan2(-x, -z) * 180 / Math.PI }; }); }
+    else if (p.many > 1 && Placing.has(where, "row|rows|sides|line|lining|along")) all = Placing.row(placed, where, true_, u, p.many, Number(g.gap) || undefined);
+    else if (p.many > 1) all = Placing.scattered(placed, where, true_, u, p.many, (k, q) => S.rand(k + p.part.length * 31, q));
+    else all = Placing.one(placed, where, true_, u, own);
+    if (!all.length) return p;
+    if (indoors && all[0].r) for (const s of all) for (const [h, side] of [["x", 0], ["z", 2]]) { const most = Math.max(0, indoors[side] / 2 - s.r); s[h] = S.clamp(s[h], -most, most); }
+    // what lies flat is stood on, and so is not in the way
+    const flat = true_[1] < 0.12 * Math.max(true_[0], true_[2]) && true_[1] < u * 0.4;
+    placed.push(...all.map((s) => ({ ...s, name: p.part, flat })));
+    const up = (box ? (box.half[1] - box.mid[1]) * size[1] : 0) + (Number(g.up) || 0) + (flat ? 0.05 * u : 0), lean = p.turn, big = p.size;
+    return { ...p, many: all.length, on: p.on || (other && /^on$/i.test(rel) ? other.name : earth && !indoors ? earth : ""), at: { at: (e) => [all[e.i].x, up * (all[e.i].by || 1), all[e.i].z], of: "" }, turn: { at: (e) => { const l = lean.at(e); return [l[0], all[e.i].turn + (own === undefined && l[1] || 0), l[2]]; }, of: lean.of }, size: { at: (e) => big.at(e).map((v) => v * small * (all[e.i].by || 1)), of: big.of } };
+  }
+  // a way from where they stand to a thing, or straight on into the distance
+  function path(g) {
+    const name = String(g.path), to = g.to && spot(String(g.to)), wide = Number(g.wide) || 1.4 * unit(), u = unit(), ground = bodies.find((b) => !b.dies && same(b.p.part, earth)), high = ground ? S.top(ground.p.mesh, ground.slots, 1) : () => 0;
+    const d = to && Math.hypot(to.x, to.z) || 1, end = to && [to.x * (1 - to.r * 0.9 / d), to.z * (1 - to.r * 0.9 / d)];
+    const through = to ? [[wide * 0.3, 5 * u], [0.2 * u, 0], [end[0] * 0.35 - end[1] * 0.12, end[1] * 0.35], [end[0] * 0.75 + end[1] * 0.06, end[1] * 0.75], end] : [[0, 24 * u], [0, -20 * u], [0, -68 * u]];
+    leave(name, turnNo);
+    add(surface(name, S.path(through, wide, high), { says: g.says, tone: g.tone }), g);
+  }
+  // how large it was made, by the corners of every part of it where they stand. A part that touches nothing is brought to
+  // what is nearest first: a model knows what a thing has better than exactly where
+  function measured(name, parts, size, stands) {
+    const was = bodies, boxes = [];
+    bodies = [S.part({ part: name }), ...parts].map((p) => ({ p, frames: new Float32Array(p.many * 12), slots: new Float32Array(p.many * 12), at: NaN }));
+    try {
+      for (const b of bodies) {
+        if (!b.p.mesh) continue;
+        const s = stood(b, 0).slots, P = b.p.mesh.pos, step = Math.max(3, Math.floor(P.length / 3 / 400) * 3), its = [];
+        for (let i = 0; i < b.p.many; i++) { const q = []; for (let v = 0; v < P.length; v += step) for (let h = 0; h < 3; h++) q.push(s[i * 12 + h] * P[v] + s[i * 12 + 3 + h] * P[v + 1] + s[i * 12 + 6 + h] * P[v + 2] + s[i * 12 + 9 + h]); its.push(extent({ pos: q })); }
+        boxes.push({ p: b.p, its });
+      }
+    } finally { bodies = was; }
+    if (!boxes.length) return null;
+    within_(boxes, size);
+    settled(boxes, (p) => same(p.within, name) && !p.at.of.includes("t"));
+    const { mid, half, r } = extent({ pos: boxes.flatMap(({ its }) => its.flatMap((x) => [...S.add(x.mid, x.half, -1), ...S.add(x.mid, x.half)])) }), low = mid[1] - half[1], top = mid[1] + half[1];
+    // its foot is at 0 when it was made to its size: what hangs lower (a stair, a root, a bridge let down) goes into the ground
+    if (stands && size && low < 0 && top > size[1] * 0.5 && top < size[1] * 2) return { mid: [mid[0], top / 2, mid[2]], half: [half[0], top / 2, half[2]], r };
+    return { mid, half, r };
+  }
+  // of many of a part, those that ran on past the size it was all to be are left out: a sum for where the last few go is
+  // what a model gets wrong most. Only where the rest of it was made to that size
+  function within_(boxes, size) {
+    const whole = boxes.filter(({ p }) => p.many === 1); if (!whole.length || !size || size.length !== 3 || !size.every(Number.isFinite)) return;
+    const { mid, half } = extent({ pos: whole.flatMap(({ its }) => its.flatMap((x) => [...S.add(x.mid, x.half, -1), ...S.add(x.mid, x.half)])) }), k = size.map((v, h) => half[h] * 2 / Math.abs(v || 1e-6)).sort((a, b) => a - b)[1];
+    if (k < 0.5 || k > 2) return;
+    for (const b of boxes) {
+      if (b.p.many === 1) continue;
+      const kept = b.its.map((_, i) => i).filter((i) => [0, 1, 2].every((h) => Math.abs(b.its[i].mid[h] - mid[h]) <= Math.max(half[h], Math.abs(size[h]) * k / 2) * 1.25 + b.its[i].half[h]));
+      if (!kept.length || kept.length === b.p.many) continue;
+      const n = b.p.many, of = (f) => ({ at: (e) => f.at({ ...e, i: kept[e.i], n }), of: f.of });
+      Object.assign(b.p, { many: kept.length, at: of(b.p.at), turn: of(b.p.turn), size: of(b.p.size) }); b.its = kept.map((i) => b.its[i]);
+    }
+  }
+  // from the largest out, each is one with what it touches; what is left over goes by the shortest way to that. Of a few of
+  // a part each goes by itself, of very many all go as one
+  function settled(boxes, fixed) {
+    const FEW = 40, all = boxes.flatMap(({ p, its }) => (p.many <= FEW ? its.map((x, i) => ({ p, i, its: [x] })) : [{ p, i: -1, its }])).map((b) => ({ ...b, r: Math.max(...b.its.map((x) => x.r)), far: 1 / 0 })), moves = new Map();
+    const reach = (a, b) => { for (const x of a.its.slice(0, 60)) for (const y of b.its.slice(0, 60)) { const g = [0, 1, 2].map((h) => { const d = y.mid[h] - x.mid[h], over = Math.abs(d) - x.half[h] - y.half[h]; return over > 0 ? Math.sign(d) * over : 0; }), far = Math.hypot(...g); if (far < a.far) { a.far = far; a.to = g; } } };
+    all.sort((a, b) => b.r - a.r);
+    const slack = all[0].r * 0.03;
+    for (let last = all.shift(); all.length;) {
+      for (const b of all) if (b.far > 0) reach(b, last);
+      const k = all.reduce((m, b, h) => (b.far < all[m].far ? h : m), 0), [b] = all.splice(k, 1);
+      if (b.far > slack && fixed(b.p)) { const by = moves.get(b.p) || new Map(); by.set(b.i, b.to); moves.set(b.p, by); for (const x of b.its) x.mid = S.add(x.mid, b.to); }
+      last = b;
+    }
+    for (const [p, by] of moves) { const at = p.at; p.at = { at: (e) => S.add(at.at(e), by.get(e.i) || by.get(-1) || [0, 0, 0]), of: at.of }; }
   }
   function view(v) {
     if (Number.isFinite(Number(v.turn))) goal.yaw = Number(v.turn) * Math.PI / 180;
@@ -699,7 +871,7 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
     begin(); inks();
     const fresh = id !== b.doc;
     if (fresh) {
-      close(true); id = b.doc; title = b.name || ""; clockAt = 0; pace = 1; theirs = false; within = null; high = null; round = 0; motes = MOTES; thin = 1; cam.r = 0; next = 0; ways = null; sway = { yaw: 0, pitch: 0, d: 1 }; S.forget(); goal.yaw = cam.yaw = -0.5; goal.pitch = cam.pitch = 0.28; turnNo = 0;
+      close(true); id = b.doc; title = b.name || ""; clockAt = 0; pace = 1; theirs = false; within = null; high = null; round = 0; placed = []; indoors = null; earth = ""; stature = 0; motes = MOTES; thin = 1; cam.r = 0; next = 0; ways = null; sway = { yaw: 0, pitch: 0, d: 1 }; S.forget(); goal.yaw = cam.yaw = -0.5; goal.pitch = cam.pitch = 0.28; turnNo = 0;
       Made.close(); Easel.close();
       document.body.classList.add("app", "space"); room.inert = false; credit(""); says.replaceChildren(); saidAt = "";
       dispatchEvent(new Event("front"));
@@ -707,7 +879,7 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
     steps = []; step = -1; lit = null; level = null; replays = false;
     if (b.text) say(b.text);
     const mine = id;
-    if (fresh && b.lines) { replays = true; for (const l of b.lines.split("\n")) { const done = take(l); if (/"(find|scan|file|place)"/.test(l)) await done; if (id !== mine) return; } replays = false; }
+    if (fresh && b.lines) { replays = true; for (const l of b.lines.split("\n")) { const done = take(l); if (/"(find|scan|file|place)"/.test(l)) await done; if (id !== mine) return; } replays = false; if (makes.length) { waiting++; there(); try { await madeAll(mine); } finally { waiting--; there(); } if (id !== mine) return; } }
     stands();
     if (next) await written(next, mine);
     if (id !== mine) return;
@@ -719,34 +891,61 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
   }
   // the same question is answered at once or after half a minute's thought, as a model's mind takes it. With nothing said in a
   // few seconds it is asked again beside the first, and the one that speaks first is heard
-  function first(job, again, onPiece, stop) {
+  function first(job, again, onPiece, stop, after = 3000) {
     return new Promise((end) => {
       const jobs = []; let won = 0;
       const over = (j) => { clearInterval(slow); for (const o of jobs) if (o !== j) vow.space_drop(o).catch(() => {}); end(j); };
       const listen = (j) => { jobs.push(j); tells([j], (m) => { if (!m.piece || (won && won !== j)) return; if (!won) { won = j; clearInterval(slow); } onPiece(m.piece); }, () => stop() || (won && won !== j)).then(() => { if (won ? won === j : jobs[0] === j || stop()) over(j); }); };
-      const slow = setInterval(async () => { if (jobs.length >= 3 || stop()) return clearInterval(slow); const j = Number(await again()); if (won || stop()) vow.space_drop(j).catch(() => {}); else listen(j); }, 3000);
+      const slow = setInterval(async () => { if (jobs.length >= 3 || stop()) return clearInterval(slow); const j = Number(await again()); if (won || stop()) vow.space_drop(j).catch(() => {}); else listen(j); }, after);
       listen(job);
     });
   }
-  const NEXT = /\n|(?<=\})\s*(?=\{\s*"(?:plan|let|view|part|step|remove|pace|again)")/;     // a new line begins where a new thing does
+  const NEXT = /\n|(?<=\})\s*(?=\{\s*"(?:plan|let|view|ground|path|part|thing|step|remove|pace|again|wrong)")/;     // a new line begins where a new thing does
   async function written(job, mine) {
-    turnNo++; theirs = false; waiting++; next = 0; there();
+    const from = bodies.length; let said = null;
+    turnNo++; asks++; theirs = false; waiting++; next = 0; lost = []; there();
     let text = "", done = Promise.resolve();
     const lines = (end) => { const all = text.split(NEXT); text = end ? "" : all.pop(); for (const l of all) if (l.trim()) done = done.then(() => (id === mine ? take(l) : null)); };
     try {
       job = await first(job, () => vow.space_again(mine), (piece) => { if (id === mine) { text += piece; lines(false); } }, () => id !== mine);
       text += "\n"; lines(true);
       await done;
-    } finally { waiting--; there(); stands(); }
-    const said = JSON.parse(await vow.space_written(mine, job).catch(() => "") || "{}");
+      said = JSON.parse(await vow.space_written(mine, job).catch(() => "") || "{}");
+      await madeAll(mine);
+    } finally { waiting--; there(); if (id === mine) stands(); }
     if (id !== mine) return;
     if (next) return written(next, mine);
     if (said.problem) { say(said.problem); if (!bodies.length) setTimeout(() => { if (id === mine && !bodies.length) close(); }, 5000); return; }
     if (steps.length) { step = 0; until = now() + (bodies.some((b) => now() - b.born < 1.6) ? 1.8 : 0.2); wake(); }
+    if (!from && !within && bodies.length) await looksBack(mine);
+  }
+  // one thing, just built, is looked at as it came out, and what is wrong with it is put right in front of them. They may be
+  // going round it by then: nothing waits for this, and anything they ask meanwhile comes before it
+  let asks = 0;
+  async function looksBack(mine) {
+    const mark = asks, stop = () => id !== mine || asks !== mark;
+    await new Promise((r) => setTimeout(r, 1800));
+    if (stop()) return;
+    const job = Number(await vow.space_look(mine, lost.join("\n"), theirs ? "" : shot())); if (!job) return;
+    let text = "";
+    await tells([job], (m) => { text += m.piece || ""; }, stop);
+    if (stop()) return void vow.space_drop(job).catch(() => {});
+    turnNo++; replays = true;
+    try { for (const l of text.split(NEXT)) if (!/^\s*\{\s*"(step|view|pace)"/.test(l)) await take(l); } finally { replays = false; }
+    await vow.space_written(mine, job).catch(() => "");
+    await madeAll(mine);
+  }
+  // it as it stands, on their own background
+  function shot() {
+    const c = document.createElement("canvas"), k = Math.min(1, 1000 / canvas.width), x = c.getContext("2d");
+    c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k);
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg"); x.fillRect(0, 0, c.width, c.height);
+    draw(now()); x.drawImage(canvas, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.8).split(",")[1];
   }
   function close(quiet = false) {
     if (!id) return false;
-    id = 0; for (const b of bodies) free(b); bodies = []; steps = []; step = -1; lit = null; asleep = true; keys.clear(); tip.classList.remove("on");
+    id = 0; for (const b of bodies) free(b); bodies = []; makes = []; steps = []; step = -1; lit = null; asleep = true; keys.clear(); tip.classList.remove("on");
     if (quiet) return true;
     room.inert = true; document.body.classList.remove("space", "formed"); if (!Made.front() && !Easel.on()) document.body.classList.remove("app");
     dispatchEvent(new Event("front"));
@@ -762,5 +961,10 @@ void main() { mat3 M; vec3 T; stand(gl_InstanceID, M, T); gl_Position = seen(M *
     say(blocks.map((b) => String(b.text || "").trim()).join(" ")); wake();
     return true;
   }
-  return { open, close, hears, on: () => id, building: () => waiting > 0, gathers: () => !!id && !bodies.length, begins: (h) => { tells = h; }, state: () => ({ ways: bodies.filter((b) => b.p.way && !b.dies).map((b) => b.p.way), parts: bodies.filter((b) => !b.dies && !b.p.way).map((b) => b.p.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), step, asleep, says: says.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
+  // where all there is of a part stands, for the tests: its lowest, its highest and how wide
+  function box(name) {
+    const got = bounds(bodies.filter((b) => !b.dies && b.p.mesh && partOf(b, name)));
+    return got && { low: got.mid[1] - got.tall, high: got.mid[1] + got.tall, wide: got.wide };
+  }
+  return { open, close, hears, box, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, begins: (h) => { tells = h; }, state: () => ({ ways: bodies.filter((b) => b.p.way && !b.dies).map((b) => b.p.way), parts: bodies.filter((b) => !b.dies && !b.p.way).map((b) => b.p.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), step, asleep, says: says.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
 })();

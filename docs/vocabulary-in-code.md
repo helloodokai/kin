@@ -95,6 +95,11 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **real** | the one real thing or place a space is; it is brought first, then a model takes them round it | `space_real()`, `find3D()`, `place()`, `space_tour`; `space_instead` when there is none |
 | **standing in it** | their eyes at eye height over its ground; what is spoken of is turned to | `within`, `foot`, `stature` in space.js |
 | **the ways it moves** | arrows of motes, each shown until they have moved it that way | `WAYS`, `point()`, `drift()`; `kin-ways` in localStorage |
+| **thing** (in a space) | one modelled apart by a question of its own, from the brief in its line; `made` holds its parts | `thing()`, `make()` in space.js, `thing_system()`, `space_make` |
+| **where** | a place said in words, worked out by kin | `Placing` in placing.js, `put()` in space.js |
+| **settled** | a piece that touched nothing, brought to what is nearest | `settled()` in space.js |
+| **look back** | one thing just built, shown to a model as it came out, and put right | `looksBack()` in space.js, `look_asked()`, `space_look` |
+| **the way back** | the flock ringing and pressing the cross, until they have left that way twice | `WayBack` in kin.js, `body.way-back`; `kin-way-back` in localStorage |
 | **asked again** | a second and third asking beside a model that is slow to begin; the first to speak is heard | `first()` in space.js, `space_again`, `space_drop` |
 | **a model that sees** | the one a picture is shown to, for that step alone, when the model kin runs on cannot see | `seeing_model()` in main.vow, `sees()` in model.vow; doc kind `eyes` |
 | **drawing kit** | what the maker draws how a thing works with: flat tones of the page's ink, three weights of line, one accent, names set out in two columns, stages in a row beneath (ADR 0067) | `kin.drawing`, `ui/drawing.js` | illustration kit |

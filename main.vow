@@ -3469,6 +3469,34 @@ pub fn space_again(id: i64) -> i64 uses Db, Model {
     return job;
 }
 
+// one thing in it, modelled by a question of its own (ADR 0093): the job its lines come in. The page asks as soon as the line
+// that names it is written, and keeps what comes with that line (space_found)
+pub fn space_make(id: i64, thing: str) -> i64 uses Db, Model {
+    let d = open();
+    let space = space_body(d, id);
+    let job = if space == "" or not json_valid(thing) { 0 } else { put_stream(d, light_stream(d, chat_add(chat_new(thing_system()), "user", thing_asked(space, thing))), "space", "") };
+    db_close(d);
+    return job;
+}
+
+// it is up: a look back at it for what came out wrong, with what could not be used and a picture of it (a JPEG, base64, or
+// "" for none), by a model that sees when there is one. The job the lines that put it right come in
+pub fn space_look(id: i64, lost: str, picture: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
+    let d = open();
+    let space = space_body(d, id);
+    if space == "" { db_close(d); return 0; }
+    let was = model_setting("model");
+    let eyes = if picture == "" { "" } else { seeing_model(d, was) };
+    let asked = look_asked(space, clip(lost, 2000), eyes != "");
+    let at = f"making/{id}-space.jpg";
+    if eyes != "" { write_file(at, base64_decode(picture)); model_set("model", eyes); }
+    let c = chat_new(space_system());
+    let job = put_stream(d, light_stream(d, if eyes == "" { chat_add(c, "user", asked) } else { chat_add_image(c, at, asked) }), "space", "");
+    if eyes != "" { write_file(at, ""); model_set("model", was); }
+    db_close(d);
+    return job;
+}
+
 // the one that was not needed
 pub fn space_drop(job: i64) uses Db, Model {
     let d = open();

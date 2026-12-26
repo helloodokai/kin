@@ -163,6 +163,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **offer to edit together** | kin asking, as you hand it a Word file, whether to work on it together in Word |
 | **space** | something in three dimensions kin becomes, to turn, go into and ask about: real, or imagined |
 | **part** (of a space) | one named thing in it; press it and kin says what it is |
+| **the way back** | kin flying up to ring the cross of whatever is open in front, a space, an app or the easel, and pressing it, until you have closed one or two yourself |
 | **the ways it moves** | arrows of motes that show how a space can be turned, tipped and come closer to, until you have done it |
 | **shared things** | an app reading and keeping your things through kin |
 | **check** | what the maker wrote to prove one thing an app is for; run in a copy nobody sees before you get it |

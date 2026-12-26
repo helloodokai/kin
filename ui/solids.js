@@ -20,17 +20,28 @@ const Solids = (() => {
   let names = {};
   const listed = (v) => (Array.isArray(v) ? v : typeof v === "string" && /^\s*\[?[-\d.\s]+(,[-\d.\s]+)+\]?\s*$/.test(v) ? v.replace(/[[\]]/g, "").split(",") : null);
   function lets(given) {
-    for (const [name, v] of Object.entries(given)) {
-      if (!/^[a-z_]\w*$/i.test(name) || VARIES.includes(name) || Object.hasOwn(DOES, name)) continue;
-      try { const l = listed(v); names = { ...names, [name]: l ? { list: l.map((x) => sum(x)) } : sum(v) }; } catch (e) { console.warn("a name in a space was let go:", name, String(e.message)); }
+    // one may be told before another it goes by, so what cannot be worked out yet is come back to
+    let left = Object.entries(given).filter(([name]) => /^[a-z_]\w*$/i.test(name) && !VARIES.includes(name) && !Object.hasOwn(DOES, name));
+    for (let was = -1; left.length && left.length !== was;) {
+      was = left.length;
+      left = left.filter(([name, v]) => { try { const l = listed(v); names = { ...names, [name]: l ? { list: l.map((x) => sum(x)) } : sum(v) }; return false; } catch (_) { return true; } });
     }
+    for (const [name] of left) console.warn("a name in a space was let go:", name);
   }
   const forget = () => { names = {}; };
+  // x, y and z of a surface or of loose motes, each a sum that may go by the ones beside it
+  const across = (g) => own(() => {
+    const got = {};
+    for (let round_ = 0; round_ < 3; round_++) for (const k of ["x", "z", "y"]) if (!got[k]) try { got[k] = sum(g[k] ?? 0); names = { ...names, [k]: got[k] }; } catch (e) { if (round_ === 2) throw e; }
+    return ["x", "y", "z"].map((k) => got[k]);
+  });
+  // done with names of its own, which nothing outside it sees; those there are already, it may go by
+  const own = (f) => { const was = names; try { return f(); } finally { names = was; } };
   const called = (p) => (Object.hasOwn(names, p) ? names[p] : names[Object.keys(names).find((k) => k.toLowerCase() === p.toLowerCase())]);
   // a sum as {at(env), of: the names it goes by}; a plain number goes by none
   function sum(given) {
     if (typeof given === "number" && Number.isFinite(given)) return { at: () => given, of: "" };
-    const said = String(given ?? "").replace(/\*\*/g, "^").replace(/math\./gi, "").replace(/["']/g, "");
+    const said = String(given ?? "").replace(/\*\*/g, "^").replace(/math\./gi, "").replace(/["']/g, "").replace(/[-+*/^,;\s]+$/, "").replace(/±/g, "(mod(i,2)*2-1)*");     // ± is one each side
     const parts = said.match(/\d*\.?\d+(?:e[-+]?\d+)?|[a-z_]\w*|[<>=!]=|&&|\|\||[<>]|[-+*/%^(),?:]|\S/gi) || [];
     let k = 0, of = "";
     const wrong = () => { throw new Error(`not a sum: ${String(given).slice(0, 60)}`); };
@@ -61,19 +72,36 @@ const Solids = (() => {
         k++;
         return a.length === 1 ? (e) => does(a[0](e)) : a.length === 2 ? (e) => does(a[0](e), a[1](e)) : (e) => does(...a.map((f) => f(e)));
       }
-      if (mine && mine.list) { if (parts[k] !== "[") wrong(); k++; const which = whole(), all = mine.list.map(goes); eat("]"); return (e) => all[Math.min(all.length - 1, Math.max(0, Math.round(which(e))))](e); }
+      if (mine && mine.list) {     // picked from, or by its name alone one for each of many
+        const all = mine.list.map(goes);
+        if (parts[k] !== "[") { if (!of.includes("i")) of += "i"; return (e) => all[e.i % all.length](e); }
+        k++; const which = whole(); eat("]"); return (e) => all[Math.min(all.length - 1, Math.max(0, Math.round(which(e))))](e);
+      }
       if (mine) return goes(mine);
       if (Object.hasOwn(KNOWN, p)) return () => KNOWN[p];
       if (p === "rand") { if (!of.includes("i")) of += "i"; return (e) => rand(e.i); }
+      if (p === "j" || p === "k") { if (!of.includes("i")) of += "i"; return (e) => e.i; }     // which of the many, by another letter
       if (VARIES.includes(p)) { if (!of.includes(p)) of += p; return (e) => e[p]; }
       return wrong();
     }
     const f = whole();
-    if (k !== parts.length) wrong();
+    if (k !== parts.length && parts[k] !== ",") wrong();
     return { at: (e) => { const x = f(e); return Number.isFinite(x) ? x : 0; }, of };
+  }
+  // a line of JSON left open, or closed in the wrong order or once too often, closed as it was opened
+  function closed(line) {
+    line = line.replace(/"(\w+)"\s*:\s*"\1"\s*:/g, '"$1":');
+    const open = []; let out = "";
+    for (const part of line.match(/"(?:[^"\\]|\\.)*"|[^"]/g) || []) {
+      if (part === "{" || part === "[") open.push(part === "{" ? "}" : "]");
+      if (part === "}" || part === "]") { if (!open.includes(part)) continue; while (open[open.length - 1] !== part) out += open.pop(); open.pop(); }
+      out += part;
+    }
+    return (out + open.reverse().join("")).replace(/,(\s*[}\]])/g, "$1");
   }
   // a line of JSON whose sums were written without their quotes, with them
   function quoted(line) {
+    line = line.replace(/"(-?\d*\.?\d+)(?=\s*[\],])/g, "$1").replace(/([[,]\s*-?\d*\.?\d+)"(?=\s*[\],])/g, "$1");     // a number with a quote on one side of it
     let out = "", bare = "", deep = 0;
     const put = () => { const w = bare.trim(); out += !w || /^(true|false|null)$/.test(w) || Number.isFinite(Number(w)) ? bare : JSON.stringify(w); bare = ""; };
     for (const part of line.match(/"(?:[^"\\]|\\.)*"|[^"]/g) || []) {
@@ -85,8 +113,10 @@ const Solids = (() => {
   }
   // three of them together; one alone stands for all three when it is a size
   function three(given, usual, alike = false) {
+    if (typeof given === "string" && /^\s*\[.*\]\s*$/s.test(given)) try { given = JSON.parse(quoted(given)); } catch (_) { /* a sum that begins with a list is one */ }
+    if (Array.isArray(given) && given.length === 1 && Array.isArray(given[0])) given = given[0];
     const held = typeof given === "string" && called(given.trim()), all = held && held.list ? held.list.map((_, k) => `${given.trim()}[${k}]`) : listed(given);
-    const list = given === undefined || given === null ? usual : all ? all : alike ? [given, given, given] : null;
+    const list = given === undefined || given === null ? usual : all && !(alike && all.length === 1) ? all : alike ? [all ? given[0] : given, all ? given[0] : given, all ? given[0] : given] : null;
     if (!list || list.length < 2) throw new Error("three numbers are needed");
     const [x, y, z] = [0, 1, 2].map((k) => sum(list[k] ?? usual[k]));
     return { at: (e) => [x.at(e), y.at(e), z.at(e)], of: x.of + y.of + z.of };
@@ -215,7 +245,7 @@ const Solids = (() => {
     // one stem carries on up through it, from none to 1; droop bends every limb down; leaf is how big what grows on its ends is
     branch: (g) => {
       const n = (k, usual, lo, hi) => { const v = Number(g[k] ?? usual); return clamp(Number.isFinite(v) ? v : usual, lo, hi); };
-      const forks = Math.round(n("forks", 3, 2, 8)), levels = Math.round(n("levels", 4, 1, 5)), spread = n("spread", 35, 0, 150) * Math.PI / 180, trunk = n("trunk", 0, 0, 1), droop = n("droop", 0, -90, 120) * Math.PI / 180, thick = n("r", 0.035, 0.002, 0.07), leaf = n("leaf", 0, 0, 0.07);
+      const forks = Math.round(n("forks", 3, 2, 8)), levels = Math.round(n("levels", 4, 1, 5)), spread = n("spread", 35, 0, 150) * Math.PI / 180, trunk = n("trunk", 0, 0, 1), droop = n("droop", 0, -90, 120) * Math.PI / 180, thick = n("r", 0.035, 0.002, 0.07), leaf = n("leaf", 0.035, 0, 0.07);
       const pos = [], idx = []; let seed = 1; const next = () => rand(seed++);
       const limb = (from, way, long, r, level) => {
         const side = unit(cross(way, Math.abs(way[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), stem = level === levels && trunk > 0, bend = level === levels ? 0 : droop / levels, steps = stem ? 10 : 4, up = [];
@@ -242,10 +272,13 @@ const Solids = (() => {
       let high = 0; for (let k = 1; k < pos.length; k += 3) high = Math.max(high, pos[k]);
       return still({ ...solid(pos.map((v) => v / high), idx), wild: true });
     },
+    // a flat patch lying on what is under it, 1 across, its edge never quite round: a pond, a clearing, a lake, a rug of moss;
+    // ripple is how far it moves, as water does
+    patch: (g) => { const uneven = clamp(Number(g.uneven ?? 0.5) || 0, 0, 1) * 0.3, ripple = clamp(Number(g.ripple ?? 0) || 0, 0, 1) * 0.012; return moves(ripple ? "t" : "", () => sheet(72, 14, (a, b, e) => { const th = -a * 2 * Math.PI, r = b * 0.5 * (1 - uneven * (0.5 + 0.5 * Math.sin(th * 2 + 1) * Math.cos(th * 3))), x = r * Math.cos(th), z = r * Math.sin(th), t = e ? e.t : 0; return [x, ripple * (Math.sin(x * 38 + t * 1.3) * Math.cos(z * 31 - t) + 1), z]; }, { open: true })); },
     // a stone, 1 across; rough is how far from round it is
     rock: (g) => { const rough = clamp(Number(g.rough ?? 0.5) || 0, 0, 1); return still({ ...sheet(40, 24, (a, b) => { const th = -a * 2 * Math.PI, f = b * Math.PI, d = [Math.sin(f) * Math.cos(th), -Math.cos(f), Math.sin(f) * Math.sin(th)], r = 0.5 * (1 - rough * 0.55 * (noise(d[0] * 1.7 + 5, d[1] * 1.7 + d[2] * 1.3) + 0.4 * noise(d[2] * 4 + 9, d[0] * 4 - d[1] * 3))); return d.map((v) => v * r); }), wild: true }); },
     sheet: (g) => {
-      const f = ["x", "y", "z"].map((k) => sum(g[k] ?? 0)), [u0, u1] = g.u || [0, 1], [v0, v1] = g.v || [0, 1], fine = f.some((x) => x.of.includes("t")) ? 40 : 90;
+      const f = across(g), [u0, u1] = g.u || [0, 1], [v0, v1] = g.v || [0, 1], fine = f.some((x) => x.of.includes("t")) ? 40 : 90;
       const e = { t: 0, i: 0, n: 1, u: 0, v: 0 };
       return moves(f.map((x) => x.of).join(""), (env) => sheet(fine, fine, (a, b, now) => { Object.assign(e, now || env); e.u = mix(Number(u0), Number(u1), a); e.v = mix(Number(v0), Number(v1), b); return [f[0].at(e), f[1].at(e), f[2].at(e)]; }, { open: true }));
     },
@@ -253,16 +286,18 @@ const Solids = (() => {
 
   // ---- a part: one line of a space, made ready. {part, shape, at, turn, size, many, in, tone, clear, says} ----
   const MANY = 1500, TONES = ["ink", "warm", "cool", "accent", "faint"];
+  // one number alone is how far round it is turned
+  const turned = (v) => (typeof v === "number" || (typeof v === "string" && !listed(v) && !(called(v.trim()) || {}).list) ? [0, v, 0] : v);
   function part(given) {
-    const shape = String(given.shape || "").toLowerCase().trim(), many = Math.round(clamp(Number(given.many) || 1, 1, MANY));
-    const at = three(given.at, [0, 0, 0]), turn = three(given.turn, [0, 0, 0]), size = three(given.size, [1, 1, 1], true);
+    const shape = (String(given.shape || "").toLowerCase().match(/no shape|[a-z]+/) || [""])[0], many = Math.round(clamp(Number(given.many) || 1, 1, MANY));
+    const at = three(given.at, [0, 0, 0]), turn = three(turned(given.turn), [0, 0, 0]), size = three(given.size, [1, 1, 1], true);
     const common = { part: String(given.part || shape), says: String(given.says || ""), within: String(given.in || ""), on: String(given.on || ""), tone: Math.max(0, TONES.indexOf(given.tone)), clear: given.clear === true, many, at, turn, size, moves: (at.of + turn.of + size.of).includes("t") };
     if (shape === "flow") {       // motes going along a line, for whatever runs: water, air, blood, traffic, a current
       const along = places(given.along), r = sum(given.r ?? 0.05), speed = sum(given.speed ?? 0.2);
       return { ...common, flow: { along: (e) => line(along.map((p) => p.at(e)), 80), r, speed, moves: along.some((p) => p.of.includes("t")) }, share: Number(given.share) || 1 };
     }
     if (shape === "dots") {       // loose motes, each at a place of its own: stars, dust, a cloud
-      const f = ["x", "y", "z"].map((k) => sum(given[k] ?? 0));
+      const f = across(given);
       return { ...common, dots: { place: (e) => f.map((x) => x.at(e)), count: Math.round(clamp(Number(given.dots) || 600, 1, 12000)), moves: f.some((x) => x.of.includes("t")) } };
     }
     if (!shape || ["joint", "group", "none", "no shape", "pivot"].includes(shape)) return { ...common, joint: true };       // nothing to see: a place for others to be fixed to
@@ -271,7 +306,25 @@ const Solids = (() => {
     // one whose own form differs for each of many is all of them made as one
     if (made.of.includes("i") && many > 1) return { ...common, many: 1, ...together(Array.from({ length: Math.min(many, 240) }, (_, i) => ({ ...env, i })), made), at: moved(at), turn: moved(turn) };
     const mesh = made.make(env); if (!mesh.pos.every(Number.isFinite)) throw new Error("its places are not numbers");
-    return { ...common, mesh, lay: made.of.includes("t") ? mesh.lay : null };
+    return { ...common, mesh, lay: made.of.includes("t") ? mesh.lay : null, size: meant(shape, mesh, common, given.size) };
+  }
+  // three sizes are how large it ends up, whatever measure it was drawn to. They may have been told as it lies once turned:
+  // what is round about its middle is as wide as it is deep, and what was drawn has its own proportions, so that shows which
+  const ROUND_ = ["cylinder", "cone", "ring", "lathe"], DRAWN = ["lathe", "slab", "sheet", "tube"];
+  function meant(shape, mesh, { size, turn, many }, given) {
+    if (!Array.isArray(given) || given.length < 2) return size;
+    const e = { t: 0, i: 0, n: many, u: 0, v: 0 }, asked = size.at(e).map(Math.abs), drawn = DRAWN.includes(shape), lo = [1 / 0, 1 / 0, 1 / 0], hi = lo.map((v) => -v);
+    for (let k = 0; k < mesh.pos.length; k++) { lo[k % 3] = Math.min(lo[k % 3], mesh.pos[k]); hi[k % 3] = Math.max(hi[k % 3], mesh.pos[k]); }
+    const is = lo.map((v, h) => hi[h] - v), scale = !drawn || asked.every((v) => v === 1) ? [1, 1, 1] : is.map((v) => (v > 1e-6 ? 1 / v : 0));
+    const f = new Float32Array(12); stands({ at: { at: () => [0, 0, 0] }, turn }, e, f, 0);
+    // which of its own ways each way of the world is, when it is turned by quarters
+    const from = [0, 1, 2].map((own) => [0, 1, 2].reduce((m, h) => (Math.abs(f[own * 3 + h]) > Math.abs(f[own * 3 + m]) ? h : m), 0)), quarter = [0, 1, 2].every((own) => Math.abs(f[own * 3 + from[own]]) > 0.98) && new Set(from).size === 3;
+    const off = (s) => (ROUND_.includes(shape) ? Math.abs(Math.log((s[0] || 1e-6) / (s[2] || 1e-6))) : 0) + (drawn ? (([a, b, c]) => Math.max(a, b, c) - Math.min(a, b, c))(s.map((v, h) => Math.log((v || 1e-6) / (is[h] || v || 1e-6)))) : 0);
+    const way = quarter && off(from.map((h) => asked[h])) < off(asked) - 0.2 ? from : [0, 1, 2];
+    // drawn much longer one way than another, and told a size nothing like it: it keeps the form it was drawn in, that large
+    const long = is.filter((v) => v > 1e-6), sized = way.map((h, own) => asked[h] / is[own]).filter(Number.isFinite).sort((a, b) => a - b);
+    if (drawn && Math.max(...long) > 3 * Math.min(...long) && off(way.map((h) => asked[h])) > 1.4) { const by = sized[Math.floor(sized.length / 2)]; return { at: () => [by, by, by], of: "" }; }
+    return { at: (x) => { const s = size.at(x); return way.map((h, own) => (scale[own] || 1) * (scale[own] ? s[h] : 1)); }, of: size.of };
   }
   const moved = (x) => (x.of.includes("i") ? { at: () => [0, 0, 0], of: "" } : x);
   function together(envs, made) {
@@ -490,5 +543,12 @@ const Solids = (() => {
   }
   const named = (m, tri) => { let name = ""; for (const [from, n] of m.names || []) { if (from > tri) break; name = n; } return name; };
 
-  return { sum, glb, quoted, apart, top, lets, forget, part, stands, within, lie, meets, named, tidy, opens, stood, ground, town, joined, facing, lightness, rand, unit, cross, sub, add, dot, clamp, mix, smooth, SHAPES: [...Object.keys(SHAPES), "flow", "dots"], TONES };
+  // the ground under a place, rolling as much as it is said to (0 to 1), level where they stand and closing round at its edge
+  const land = (hills, unit) => sheet(150, 150, (a, b) => { const x = (a - 0.5) * 150, z = (b - 0.5) * 150, far = Math.hypot(x, z); return [x * unit, unit * ((noise(x * 0.07 + 9, z * 0.07 + 4) - 0.5) * 9 * hills * smooth(5, 34, far) + noise(x * 0.4, z * 0.4) * 0.12 + smooth(38, 75, far) * (2 + 7 * hills)), z * unit]; }, { open: true });
+  // a way across it, lying on it: through these places, this wide
+  function path(through, wide, high) {
+    const L = line(through.map(([x, z]) => [x, 0, z]), 60);
+    return sheet(6, 60, (a, b) => { const k = Math.round(b * 60), p = L[k].p, q = L[Math.min(60, k + 1)].p, o = L[Math.max(0, k - 1)].p, d = unit([q[0] - o[0], 0, q[2] - o[2]]), s = (a - 0.5) * wide * (0.9 + 0.2 * noise(k * 0.3, a > 0.5 ? 5 : 9)), x = p[0] - d[2] * s, z = p[2] + d[0] * s; return [x, high(x, z) + wide * 0.02, z]; }, { open: true });
+  }
+  return { land, path, sum, glb, quoted, closed, apart, top, lets, forget, own, part, stands, within, lie, meets, named, tidy, opens, stood, ground, town, joined, facing, lightness, rand, unit, cross, sub, add, dot, clamp, mix, smooth, SHAPES: [...Object.keys(SHAPES), "flow", "dots"], TONES };
 })();

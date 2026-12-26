@@ -25,7 +25,7 @@ SHOWN = {
 pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
 kin = Doors(env)
-kin.call("gist")
+kin.call("gist", front=0)
 page = Page(kin, [])
 failed = []
 try:

@@ -15,7 +15,7 @@ pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 if not (HERE / "ui/lib/models.js").exists():
     subprocess.run([str(HERE / "parts.sh")], check=True)
 kin = Doors({k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}, files=True)
-kin.call("gist")
+kin.call("gist", front=0)
 failed = []
 
 # ---- the world outside, stood in for ----
@@ -163,6 +163,15 @@ try:
     check("what is in something solid is told from what is seen of it", """const box = (r, at) => ({ pos: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].flatMap((c) => c.map((v) => v * r)), idx: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5].map((k) => k + at) });
         const a = box(1, 0), b = box(0.5, 8), mesh = { pos: [...a.pos, ...b.pos], idx: [...a.idx, ...b.idx] }, l = Solids.outward(mesh, Solids.lie(mesh, 20000, false), 20000);
         const of = (from, to) => [...l.tri.slice(from, to)].filter((t) => t < 12).length / (to - from); return JSON.stringify([of(0, l.out) > 0.99, of(l.out, l.tri.length) < 0.05, Math.abs(l.seen - 0.8) < 0.03]);""", [True, True, True])
+    check("what is painted on a thing is seen between its corners, whichever way its maker kept it", """const line = (v) => new Uint8Array(new Float32Array(v).buffer), parts = [line([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), line([0, 0, 1, 0, 1, 1, 0, 1]), new Uint8Array(new Uint32Array([0, 1, 2, 0, 2, 3]).buffer), new Uint8Array(4)];
+        const at = parts.map((p, k) => parts.slice(0, k).reduce((s, q) => s + q.length, 0)), made = (material) => { const head = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }], materials: [material], textures: [{ source: 0 }], images: [{ bufferView: 3, mimeType: 'image/png' }],
+            accessors: [[5126, 'VEC3', 4], [5126, 'VEC2', 4], [5125, 'SCALAR', 6]].map(([componentType, type, count], bufferView) => ({ bufferView, componentType, type, count })), bufferViews: parts.map((p, k) => ({ buffer: 0, byteOffset: at[k], byteLength: p.length })) }).padEnd(1600)), out = new Uint8Array(28 + head.length + 108), v = new DataView(out.buffer);
+            v.setUint32(0, 0x46546c67, true); v.setUint32(4, 2, true); v.setUint32(8, out.length, true); v.setUint32(12, head.length, true); out.set(head, 20); parts.forEach((p, k) => out.set(p, 28 + head.length + at[k])); return out.buffer; };
+        const band = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).map((_, k) => (Math.abs((k >> 2) % 64 - 32) < 8 ? 10 : 240)) }, out = [];
+        for (const m of [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }, { extensions: { KHR_materials_pbrSpecularGlossiness: { diffuseTexture: { index: 0 } } } }]) {
+            const g = await S.glb(made(m), async () => band), of = (x) => { let best = 9, l = 0; for (let k = 0; k < g.light.length; k++) { const d = Math.hypot(g.pos[k * 3] - x, g.pos[k * 3 + 1] - 0.3); if (d < best) { best = d; l = g.light[k]; } } return l; };
+            out.push(of(0.1) > of(0.5) + 0.5, of(0.9) > of(0.5) + 0.5); }
+        return JSON.stringify(out);""", [True] * 4)
     clock = keep("A clock", {"find": "a clock", "part": "clock"})
     page.js("""window.pieces = [JSON.stringify({ step: 'The bell on top.', at: [500, 180] })]; return '1'""")
     check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",
@@ -177,9 +186,13 @@ try:
     check("each line of it was asked after, from every side", lambda: [says["pointed"][0].startswith("1. That is the bell."), "2. " in says["pointed"][0], says["pointed"][1:]], [True, True, [4, True]])
     check("asked of again from close by, all of it is looked at", "window.pieces = [JSON.stringify({ step: 'The bell, once more.', at: [500, 180] })]; const near = is().d; present([" + json.dumps({"type": "space", "doc": clock, "name": "A clock", "lines": kept(clock)["lines"], "tell": "what is on top?"}) + "]); for (let k = 0; k < 120 && is().says !== 'The bell, once more.'; k++) await after(50); const at = is().spot; return JSON.stringify([is().says, !!at && at[1] > 1.4]);", ["The bell, once more.", True])
     check("what is said of all of it lights no one place, and all of it is seen", "window.pieces = [JSON.stringify({ n: 1, box: [20, 520, 480, 980] })]; const near = is().d; present([{ type: 'say', text: 'It stands two metres tall.' }]); await after(2600); return JSON.stringify([is().says, is().spot, is().d > near * 1.1]);", ["It stands two metres tall.", None, True])
+    check("asked to go closer or round it, it does at once, with nowhere pointed at", "window.pieces = [JSON.stringify({ n: 1, box: [220, 550, 280, 630] })]; present([{ type: 'say', text: 'That is the bell.' }]); await after(2200); const was = is(); present([{ type: 'say', text: '', move: 'closer' }]); await after(1500); const near = is(); present([{ type: 'say', text: '', move: 'around' }]); await after(1500); const round = is(); present([{ type: 'say', text: '', move: 'whole' }]); await after(1500); return JSON.stringify([near.d < was.d * 0.7, !!near.spot, Math.abs(Math.abs(round.yaw - near.yaw) - Math.PI) < 0.3, round.spot, is().d > near.d * 1.5, is().says]);", [True, True, True, None, True, "That is the bell."])
+    check("and that was not asked after", lambda: says["pointed"][0], "1. That is the bell.")
+    check("when they speak, kin leaves off telling", "window.pieces = [1, 2, 3].map((k) => JSON.stringify({ step: `Line ${k} of what there is to tell of it.`, at: [500, 400] })); present([" + json.dumps({"type": "space", "doc": clock, "name": "A clock", "lines": kept(clock)["lines"], "tell": "all about it"}) + "]); for (let k = 0; k < 80 && !is().says.startsWith('Line 1'); k++) await after(50); Space.asked(); await after(5500); return JSON.stringify([is().says, is().step]);", ["Line 1 of what there is to tell of it.", -1])
+    check("what is open is the title, by its name", "await titled(); await after(900); const up = document.getElementById('gist').textContent.replace(/\\u00a0/g, ' '); return JSON.stringify(up);", "A clock")
     check("a place is the best known of its name, with the or without", "return JSON.stringify((await Seek.what({ place: 'the Peak' }, 0, () => false)).lat);", 46)
     check("what its maker wrote of it is kept with it, in plain words", lambda: json.loads(kept(clock)["lines"]).get("about"), "Its hammer strikes the bell.")
-    check("closed", "document.getElementById('shut').click(); await after(300); return JSON.stringify([Space.on(), body.contains('space'), body.contains('app')]);", [0, False, False])
+    check("closed", "document.getElementById('shut').click(); await after(300); await after(900); return JSON.stringify([Space.on(), body.contains('space'), body.contains('app'), document.getElementById('gist').textContent]);", [0, False, False, ""])
     before = len(asked)
     check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])
     check("nothing was asked of the libraries", lambda: [u for u in asked[before:] if "api" in u], [])
@@ -233,6 +246,7 @@ try:
     lost = keep("A pier", {"stand": "a pier"})
     check("with the libraries out of reach, that is what is said", up(lost, "A pier", {"stand": "a pier"}) + " for (let k = 0; k < 100 && window.flat !== " + str(lost) + "; k++) await after(50); return JSON.stringify([Space.on(), window.later]);", [0, True])
     says["down"] = False
+    check("the flock is asked for as something else, and this is let go", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " present([{ type: 'say', text: 'A key.', thing: 'key', formation: '🔑', held: true }]); await after(600); const on = Space.on(); stage.replaceChildren(); return JSON.stringify(on);", 0)
     check("kin puts it away", up(clock, "A clock", kept(clock)["lines"]) + " await after(300); present([{ type: 'close' }]); await after(400); return JSON.stringify([Space.on(), body.contains('space')]);", [0, False])
 finally:
     page.close()

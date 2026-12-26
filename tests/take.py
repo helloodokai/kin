@@ -14,7 +14,7 @@ from journey import Page  # noqa: E402
 
 pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 kin = Doors({k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}, files=True)
-kin.call("gist")
+kin.call("gist", front=0)
 (kin.dir / "Downloads").mkdir(exist_ok=True)
 logs = []
 page = Page(kin, logs)
@@ -90,7 +90,7 @@ try:
     menu, ways = press("document.querySelector('#look img')")
     check("looked at closer, the same ways", not menu and ways == PICTURE, (menu, ways))
     shot("closer")
-    page.js("Take.close(); Blocks.unlook(); await new Promise((r) => setTimeout(r, 800))")
+    page.js("Take.close(); Look.close(); await new Promise((r) => setTimeout(r, 800))")
 
     check("on nothing, no menu", page.other(1000, 60) == "" and page.js(WAYS) == "[]")
     check("where they type, the window's menu", page.other(*middle("document.querySelector('#line textarea, #line [contenteditable], textarea, [contenteditable]')"), sure=True) == "menu")

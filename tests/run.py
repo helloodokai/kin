@@ -99,7 +99,7 @@ def play(case, record):
                         problems.append(f"at {inp['keeper']} the keeper said {w!r}")
                 continue
             if "seed" in inp:   # something kin kept before the case begins (a habit built over days), put straight in the store
-                d.call("gist")
+                d.call("gist", front=0)
                 db = sqlite3.connect(d.dir / "kin.db")
                 db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (inp["seed"]["kind"], json.dumps(inp["seed"]["body"])))
                 db.commit()

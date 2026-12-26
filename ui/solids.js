@@ -84,6 +84,23 @@ const Solids = (() => {
 
   // how light each corner is is all kin keeps of a picture laid on a surface: motes show light, never colour
   const lightness = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
+  // a surface with a picture on it, cut finer until its corners are close enough together to hold what the picture shows:
+  // each triangle in four, all of them alike, so no edge comes apart
+  const FINE = 400000, DOTS = 24;      // triangles at most, and how many dots of the picture one may cover
+  function finer({ pos, idx, uv }, pic) {
+    for (;;) {
+      let dots = 0; for (let f = 0; f < idx.length; f += 3) { const [a, b, c] = [idx[f] * 2, idx[f + 1] * 2, idx[f + 2] * 2]; dots += Math.abs((uv[b] - uv[a]) * (uv[c + 1] - uv[a + 1]) - (uv[c] - uv[a]) * (uv[b + 1] - uv[a + 1])) / 2 * pic.width * pic.height; }
+      if (idx.length * 4 / 3 > FINE || dots / (idx.length / 3) <= DOTS) return { pos, idx, uv };
+      const P = Array.from(pos), U = Array.from(uv), out = new Uint32Array(idx.length * 4), had = new Map();
+      const half = (a, b) => {
+        const key = a < b ? a * 4194304 + b : b * 4194304 + a; let m = had.get(key);
+        if (m === undefined) { m = P.length / 3; had.set(key, m); for (let h = 0; h < 3; h++) P.push((pos[a * 3 + h] + pos[b * 3 + h]) / 2); for (let h = 0; h < 2; h++) U.push((uv[a * 2 + h] + uv[b * 2 + h]) / 2); }
+        return m;
+      };
+      for (let f = 0; f < idx.length; f += 3) { const [a, b, c] = [idx[f], idx[f + 1], idx[f + 2]], x = half(a, b), y = half(b, c), z = half(c, a); out.set([a, x, z, x, b, y, z, y, c, x, y, z], f * 4); }
+      pos = Float32Array.from(P); uv = Float32Array.from(U); idx = out;
+    }
+  }
   async function glb(bytes, picture, unpack) {
     const view = new DataView(bytes);
     if (bytes.byteLength < 20 || view.getUint32(0, true) !== 0x46546c67) throw new Error("not a 3D file kin can read");
@@ -105,9 +122,12 @@ const Solids = (() => {
       for (const p of d.mesh === undefined ? [] : g.meshes[d.mesh].primitives) {
         if ((p.mode ?? 4) !== 4 || p.attributes.POSITION === undefined) continue;
         const k3 = packed(p), v3 = k3 && g.bufferViews[k3.bufferView], came = k3 && open(new Int8Array(bytes, body + (v3.byteOffset || 0), v3.byteLength), k3.attributes);
-        const pos = came ? came.pos : read(p.attributes.POSITION), idx = came ? came.idx : p.indices === undefined ? Uint32Array.from({ length: pos.length / 3 }, (_, k) => k) : Uint32Array.from(read(p.indices));
+        let pos = came ? came.pos : read(p.attributes.POSITION), idx = came ? came.idx : p.indices === undefined ? Uint32Array.from({ length: pos.length / 3 }, (_, k) => k) : Uint32Array.from(read(p.indices));
         for (let k = 0; k < pos.length; k += 3) { const [x, y, z] = [pos[k], pos[k + 1], pos[k + 2]]; for (let h = 0; h < 3; h++) pos[k + h] = own[h] * x + own[4 + h] * y + own[8 + h] * z + own[12 + h]; }
-        const stuff = (g.materials || [])[p.material]?.pbrMetallicRoughness || {}, base = stuff.baseColorFactor || [1, 1, 1], flat = lightness(base[0], base[1], base[2]), tex = stuff.baseColorTexture, pic = tex && pictures[(g.textures[tex.index] || {}).source], uv = came ? pic && came.uv : pic && p.attributes[`TEXCOORD_${tex.texCoord || 0}`] !== undefined ? read(p.attributes[`TEXCOORD_${tex.texCoord || 0}`]) : null;
+        const made = (g.materials || [])[p.material] || {}, older = made.extensions?.KHR_materials_pbrSpecularGlossiness, stuff = made.pbrMetallicRoughness || {};     // its colour is kept in one of two ways
+        const base = (older ? older.diffuseFactor : stuff.baseColorFactor) || [1, 1, 1], flat = lightness(base[0], base[1], base[2]), tex = older ? older.diffuseTexture : stuff.baseColorTexture, pic = tex && pictures[(g.textures[tex.index] || {}).source];
+        let uv = came ? pic && came.uv : pic && p.attributes[`TEXCOORD_${tex.texCoord || 0}`] !== undefined ? read(p.attributes[`TEXCOORD_${tex.texCoord || 0}`]) : null;
+        if (uv) ({ pos, idx, uv } = finer({ pos, idx, uv }, pic));
         const light = new Float32Array(pos.length / 3).fill(flat);
         if (uv) for (let k = 0; k < light.length; k++) { const x = Math.floor(fract(uv[k * 2]) * pic.width), y = Math.floor(fract(uv[k * 2 + 1]) * pic.height), o = (y * pic.width + x) * 4; light[k] = flat * lightness(pic.data[o], pic.data[o + 1], pic.data[o + 2]) / 255; }
         out.push({ pos, idx, nor: facing(pos, idx), light, name: tidy(g.meshes[d.mesh].name || called) });
@@ -119,10 +139,13 @@ const Solids = (() => {
     if (!out.length) throw new Error("there is no surface in it");
     return evenly(joined(out.length > 1 ? out : out.map((m) => ({ ...m, name: "" }))));
   }
-  // its own darks and lights spread over all there is to show them with, so a brown thing is not all black
+  // its own darks and lights spread over all there is to show them with, so a brown thing is not all black: half by how light
+  // each is, half by how much of it is darker, so what is only a little lighter than what is round it still stands out
   function evenly(m) {
     const all = Float32Array.from(m.light).sort(), lo = all[Math.floor(all.length * 0.03)], hi = all[Math.floor(all.length * 0.97)];
-    for (let k = 0; k < m.light.length; k++) m.light[k] = hi - lo < 0.02 ? 0.75 : 0.25 + 0.8 * clamp((m.light[k] - lo) / (hi - lo));
+    const first = (v, past) => { let a = 0, b = all.length; while (a < b) { const mid = (a + b) >> 1; if (all[mid] < v || past && all[mid] === v) a = mid + 1; else b = mid; } return a; };
+    const darker = (v) => (first(v, false) + first(v, true)) / 2 / all.length;
+    for (let k = 0; k < m.light.length; k++) m.light[k] = hi - lo < 0.02 ? 0.75 : 0.25 + 0.4 * (clamp((m.light[k] - lo) / (hi - lo)) + darker(m.light[k]));
     return m;
   }
   // a surface turned by a quaternion and moved, as its makers stand it
@@ -275,15 +298,16 @@ const Solids = (() => {
   const named = (m, tri) => { let name = ""; for (const [from, n] of m.names || []) { if (from > tri) break; name = n; } return name; };
 
   // which way round it is best seen from first: the one that shows most of it, a little to one side so it has depth, and
-  // from the front, as its maker has it, when that is as good
+  // from the front, as its maker has it, when that is as good. Of a thing with a picture on it, the side with most to see in it
   function side(m) {
     const n = m.pos.length / 3, step = Math.max(1, Math.floor(n / 6000)), CELLS = 40, [lo, hi] = [0, 1, 2].reduce(([l, h], k) => { let a = 1 / 0, b = -1 / 0; for (let v = k; v < m.pos.length; v += 3 * step) { a = Math.min(a, m.pos[v]); b = Math.max(b, m.pos[v]); } return [[...l, a], [...h, b]]; }, [[], []]);
     const mid = lo.map((v, k) => (v + hi[k]) / 2), wide = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
     let best = 0, most = -1;
     for (let k = 0; k < 16; k++) {
-      const yaw = k * Math.PI / 8 - Math.PI, c = Math.cos(yaw), s = Math.sin(yaw), seen = new Set();
+      const yaw = k * Math.PI / 8 - Math.PI, c = Math.cos(yaw), s = Math.sin(yaw), seen = new Set(); let many = 0, sum = 0, square = 0;
       for (let v = 0; v < m.pos.length; v += 3 * step) seen.add(Math.floor(((m.pos[v] - mid[0]) * c - (m.pos[v + 2] - mid[2]) * s) / wide * CELLS) * 1000 + Math.floor((m.pos[v + 1] - mid[1]) / wide * CELLS));
-      const much = seen.size * (1 + 0.12 * Math.cos(yaw)); if (much > most) { most = much; best = yaw; }
+      if (m.light) for (let v = 0; v < n; v += step) if (m.nor[v * 3] * s + m.nor[v * 3 + 2] * c > 0.3) { const l = m.light[v]; many++; sum += l; square += l * l; }
+      const varied = many ? Math.sqrt(Math.max(0, square / many - (sum / many) ** 2)) : 0, much = seen.size * (1 + 0.12 * Math.cos(yaw)) * (1 + 3 * varied); if (much > most) { most = much; best = yaw; }
     }
     return best;
   }

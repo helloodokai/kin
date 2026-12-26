@@ -297,17 +297,18 @@ body.easel:has(#stage > *) #easel { opacity: .16; filter: blur(5px); }
 body.space #space { opacity: 1; visibility: visible; transition-delay: 0s; }
 #space canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #space.held canvas { cursor: grabbing; }
-#space .says { position: absolute; left: 50%; bottom: calc(var(--foot, 84px) + 34px); width: min(640px, calc(100vw - 112px)); margin: 0; transform: translateX(-50%); text-align: center; text-wrap: balance; font-size: 19px; line-height: 1.45; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 14px var(--bg), 0 0 5px var(--bg); }
-#space .w { white-space: pre-wrap; opacity: 0; animation: easel-form .8s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 26ms); }
+#space .says, #look .says { position: absolute; left: 50%; bottom: calc(var(--foot, 84px) + 34px); width: min(640px, calc(100vw - 112px)); margin: 0; transform: translateX(-50%); text-align: center; text-wrap: balance; font-size: 19px; line-height: 1.45; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 14px var(--bg), 0 0 5px var(--bg); }
+#space .w, #look .w { white-space: pre-wrap; opacity: 0; animation: easel-form .8s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 26ms); }
 #space .tip { position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 500; opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity .25s ease; text-shadow: 0 0 8px var(--bg), 0 0 8px var(--bg), 0 0 3px var(--bg); }
 #space .tip.on { opacity: 1; }
 #space .from { position: absolute; right: 22px; bottom: 18px; font-size: 11px; color: var(--soft); pointer-events: none; text-shadow: 0 0 8px var(--bg), 0 0 8px var(--bg), 0 0 3px var(--bg); }
 #space i { transition: none; }
-body.app.space #gist { display: inline; }
+body.app.space #gist, body.app.looking #gist { display: inline; }
 body.app.space:not(.busy) #kin { opacity: 1; }
 body.app.space.formed:not(.busy, .way-back) #kin { opacity: 0 !important; }   /* over what the person set: it has all gone into the space */
 body.space:has(#stage > *) #space { opacity: .16; }
-@media (prefers-reduced-motion: reduce) { #space, #space * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
+body.looking :is(#stage, #strip) { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #space, #space *, #look, #look * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
 @media (max-width: 760px) { #easel .foot { flex-wrap: wrap; gap: 10px; } #easel .says { flex-basis: 100%; } #easel .versions { max-width: 100%; } }
 @media (prefers-reduced-motion: reduce) { #easel, #easel * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } #easel .sheet img.come { mask-image: none; -webkit-mask-image: none; } }
 /* kin's question about a file worked on in its own app, beside it */
@@ -568,18 +569,21 @@ body:has(#held.on) #strip { transform: translate(-50%, -34px); }
   filter: blur(6px); opacity: 0; transition: opacity 1.1s ease, filter .6s ease; }
 #strip figure.pic.in img { opacity: 1; filter: none; }
 #strip figcaption { display: none; }
-body.looking #strip { opacity: 0; }
 /* a picture in the middle of a sentence */
 .say img.pic { display: block; max-width: 100%; max-height: 60vh; border-radius: 4px; margin: .4em 0 .8em; opacity: 0; transition: opacity var(--fade) ease; }
 .say img.pic.in { opacity: 1; }
-/* looking closer: the picture alone on kin's own ground, its caption beneath; the rest steps back */
-#look { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: .8em; padding: 5vh 4vw;
+/* looking closer (look.js): the picture alone on kin's own ground, what kin says of it beneath; the rest steps back */
+#look { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; padding: 88px 4vw calc(var(--foot, 84px) + 118px);
   background: var(--bg); opacity: 0; pointer-events: none; transition: opacity var(--fade) ease; cursor: zoom-out; }
 #look.on { opacity: 1; pointer-events: auto; }
-#look img { max-width: 72vw; max-height: 66vh; object-fit: contain; border-radius: 4px; filter: blur(10px); transform: scale(.98); transition: filter .9s ease, transform .9s ease; }
-#look.on img { filter: none; transform: none; }
-#look p { margin: 0; font-size: 13px; letter-spacing: .02em; color: var(--soft); }
-body.looking main { opacity: 0; transition: opacity var(--fade) ease; }
+#look .frame { position: relative; overflow: hidden; border-radius: 4px; }
+#look .near { position: relative; transform-origin: 0 0; transition: transform 1.3s cubic-bezier(.4, 0, .15, 1); }
+#look img { display: block; max-width: 84vw; max-height: calc(100vh - 88px - var(--foot, 84px) - 118px); filter: blur(10px); transition: filter .9s ease; }
+#look.on img { filter: none; }
+/* what is not spoken of, dimmed toward the ground it stands on */
+#look .veil { position: absolute; inset: 0; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .9s ease;
+  -webkit-mask-image: radial-gradient(ellipse var(--w) var(--h) at var(--x) var(--y), transparent 78%, #000 100%); mask-image: radial-gradient(ellipse var(--w) var(--h) at var(--x) var(--y), transparent 78%, #000 100%); }
+#look .veil.on { opacity: .66; }
 /* taking a picture or a link out of kin: it stays where it is, its ways form under it, and the rest steps back */
 #take { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 97%, transparent); opacity: 0; transition: opacity .28s ease; }
 #take.on { opacity: 1; }
@@ -1152,7 +1156,7 @@ body.seeing #part { right: 352px; }
 body.app.with { --shut: 60px; }
 body.app.with.talking { --shut: 148px; }
 body.app.with.seeing { --shut: 388px; }
-body.app #shut, body.app:not(.easel, .space, .coming) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
+body.app #shut, body.app:not(.easel, .space, .looking, .coming) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
 body.app.way-back #shut { opacity: 1; color: var(--ink); }
 body.app.way-back #shut::after { opacity: 1; filter: none; transition-delay: 1s; }
 body:has(#settings.on) :is(#shut, #amiss) { opacity: 0; pointer-events: none; }

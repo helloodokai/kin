@@ -52,7 +52,7 @@ CHECKS = {
 
 pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 kin = Doors({k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")})
-kin.call("gist")
+kin.call("gist", front=0)
 # a turn waits until the test answers it, through a door the page has no other use for here; the newest is the one answered
 turns, real = [], kin.call
 

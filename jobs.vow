@@ -377,6 +377,11 @@ example "a model that thinks at length is waited for, until it answers promptly"
     db_close(d);
 }
 
+// how long ago a job was begun, in milliseconds
+pub fn age_of(d: i64, job: i64) -> i64 uses Db(read) {
+    return json_i64(db_query(d, f"SELECT {now_ms()} - CAST(? AS INTEGER) AS age", list_of([f"{job}"])), "0.age", 0);
+}
+
 // the pages being written that will never be done: one gone quiet, and one the model writes in circles, the same words
 // over and over, which only its limit would end
 pub fn past_hope(d: i64, first: i64, next: i64) -> List[i64] uses Db(read), Alloc {

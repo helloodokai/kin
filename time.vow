@@ -483,13 +483,14 @@ pub fn first_held(body: str, now: str) -> str uses Alloc
 // and one whose time today has gone from the time after. `now` is when they asked
 pub fn from_now(body: str, now: str) -> str uses Alloc
   example json_str(from_now("{\"at\": \"21:00\", \"every\": \"day\"}", "2026-12-26T09:31"), "at", "") == "2026-12-26T21:00"
+  example json_str(from_now("{\"at\": \"T14:00\", \"every\": \"day\"}", "2026-12-26T09:31"), "at", "") == "2026-12-26T14:00"
   example json_str(from_now("{\"at\": \"08:00\", \"every\": \"day\"}", "2026-12-26T09:31"), "at", "") == "2026-12-27T08:00"
   example json_str(from_now("{\"at\": \"2026-12-26T09:00\", \"every\": \"day\"}", "2026-12-26T09:31"), "at", "") == "2026-12-27T09:00"
   example json_str(from_now("{\"at\": \"08:00\"}", "2026-12-26T09:31"), "at", "") == "08:00"
 {
     if json_str(body, "every", "") == "" or now.len != 16 { return body; }
     let at = json_str(body, "at", "");
-    let dated = if re_test(at, "^[0-9]{2}:[0-9]{2}$") { set_text(body, "at", f"{now[0..10]}T{at}") } else { body };
+    let dated = if re_test(at, "^T?[0-9]{2}:[0-9]{2}$") { set_text(body, "at", f"{now[0..10]}T{at[at.len - 5..at.len]}") } else { body };
     if json_str(dated, "at", "").len != 16 or json_str(dated, "at", "") >= now or next_held(dated, now) == "" { return dated; }
     return set_text(dated, "at", next_held(dated, now));
 }

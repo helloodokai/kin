@@ -274,6 +274,8 @@ pub fn system_prompt() -> str {
          + "  Link a thing to the others it involves with links (an event with a person, at a place; money at the shop):\n"
          + "  to is a thing's id, or the thing itself {\"kind\": .., \"body\": {..}}, kept if new, the kept one if named the\n"
          + "  same. What is in a list is never written into the event about it: the link is enough, and lists change.\n"
+         + "  A place they only name (the Olive Tree) is kept as they said it, near where they are: never one of that name\n"
+         + "  found in another city.\n"
          + "  Where they live, work or often go is a place too (named Home, Work, ...), not only a line in about.\n"
          + "- A table body is {\"columns\": [..], \"rows\": [[..]]}. A chart body is {\"labels\": [..], \"series\":\n"
          + "  [{\"name\": .., \"values\": [..]}], \"type\": \"bar\" or \"line\"}. Tables and charts are for data found, given, or that you know well.\n"
@@ -336,14 +338,24 @@ fn figures_in(text: str) -> i64
     return n;
 }
 
+fn has_year(text: str) -> bool uses Alloc
+  example has_year("she was born in 1984.")
+  example not has_year("I have 1450 of them")
+{
+    for w in plain_words(text) { if w.len == 4 and is_i64(w) and parse_i64(w, 0) >= 1900 and parse_i64(w, 0) < 2100 { return true; } }
+    return false;
+}
+
 // said just before their words when there are figures to work with, so a sum is written as one the first time
-fn sums_told(said: str, screen: str) -> str
+fn sums_told(said: str, screen: str) -> str uses Alloc
   example sums_told("Split 186.40 between 5", "").contains("{=")
   example sums_told("take 24 off her share", "said: 41.94 each, 209.70 in all").contains("{=")
+  example sums_told("How old will she be? She was born in 1984", "").contains("{=")
   example sums_told("Remind me at 9", "") == ""
 {
     let n = figures_in(said);
-    if n == 0 or (n == 1 and figures_in(screen) < 2) { return ""; }
+    // a year alone is worked with too: how old, how long ago
+    if n == 0 or (n == 1 and figures_in(screen) < 2 and not has_year(said)) { return ""; }
     return "Any figure you work out for this is written as its whole sum, {= 2 * 3.5 : 2 =}, once, and never beside what it comes to.\n";
 }
 

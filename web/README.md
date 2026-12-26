@@ -4,7 +4,7 @@ The original site (`site/`, at helloodokai.github.io/kin) stays, and the two say
 `src/shared.html`, and the films are in `src/films.json`. After changing either, or kin's flock in `ui/`:
 
     python3 web/build.py           # fills in both sites
-    python3 web/build.py --check   # says what is behind; runs on every pull request (.github/workflows/sites.yml)
+    python3 web/build.py --check   # says what is behind; run it by hand before a merge and before publishing
 
 - `index.html` and `site.js`: the first page. Each pinned section is a scene, told in beats: what was typed, what kin said,
   the room's colour, what the flock became. Words in scenes from a film are the film's own, but for the mountain's answers.

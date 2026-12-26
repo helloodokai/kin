@@ -291,6 +291,7 @@ const Settings = (() => {
     voices(now.voices, now.voice);
     lacking("r-live", "live", true);
 
+    set("s-embed-label", `How I find what you said before that fits now. Now: ${now.embed_label}.`);
     set("s-search-label", needs.assistant.text ? "How I look things up." : `Now: ${now.search_label}.`);
     menu($("s-search"), [option("auto", "Automatic"), ...(k.firecrawl ? [option("firecrawl", "Firecrawl")] : []), ...(k.ollama ? [option("ollama", "Ollama")] : []), ...(["openai", "anthropic"].includes(by) ? [option("model", "The main model's own")] : []), option("off", "Off")], now.search, "");
     menu($("s-embed"), [option("auto", "Automatic"), ...(k.openai ? [option("openai", "OpenAI")] : []), ...(k.google ? [option("google", "Google")] : []), ...(by === "up" ? [option("up", "Up")] : []), option("mac", "Ollama on this Mac"), option("off", "Off")],

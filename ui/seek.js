@@ -191,11 +191,12 @@ const Seek = (() => {
     return n ? { stand: g.stand, photo: `photo:${n}`, by: "Painted for you" } : null;
   }
 
-  // a real place on the map: as it was said, then plainer, without what was put beside it, then the first of its names with the last
+  // a real place on the map: as it was said, then plainer, without what was put beside it, then the first of its names with the last.
+  // Many places share a name, and one with "the" before it mostly goes without on the map: the best known is the one meant
   async function place(g, stop) {
-    const bits = String(g.place).split(",").map((x) => x.trim()), lone = bits[0].split(/ (?:and|&) /)[0], tries = [...new Set([String(g.place), [lone, ...bits.slice(1)].join(", "), [lone, bits[bits.length - 1]].join(", "), lone])];
+    const said = String(g.place).replace(/^the /i, ""), bits = said.split(",").map((x) => x.trim()), lone = bits[0].split(/ (?:and|&) /)[0], tries = [...new Set([said, [lone, ...bits.slice(1)].join(", "), [lone, bits[bits.length - 1]].join(", "), lone])];
     for (const q of tries) {
-      const [it] = stop() ? [] : await json(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`).catch(() => []);
+      const all = stop() ? [] : await json(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`).catch(() => []), [it] = all.sort((a, b) => b.importance - a.importance);
       if (it) return { ...g, lat: Number(it.lat), lon: Number(it.lon), by: "© OpenStreetMap contributors" };
     }
     return null;

@@ -59,10 +59,13 @@ const PARTS_TOLD: i64 = 4000;
 pub fn space_told(id: i64, space: str) -> str uses Alloc
   example space_told(3, set_field(space_new("A boat"), "pressed", "\"mast\"")).contains("pressed mast")
   example not space_told(3, space_new("A boat")).contains("pressed")
+  example space_told(3, space_with(space_new("A quay"), "{\"stand\": \"a quay\", \"photo\": \"x\"}")).contains("have not seen")
+  example not space_told(3, space_new("A boat")).contains("have not seen")
 {
     let pressed = json_str(space, "pressed", "");
     let meant = if pressed == "" { "" } else { f" They last pressed {pressed}: this, that and it mean that part." };
-    return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} {called(space)}Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To walk them through it, or show them how it works or what happens where in it: space, doc {id}, brief saying what they want told. It is real, so nothing in it can be changed. For something else to look at in three dimensions: space with no doc. Done with it, close.";
+    let unseen = if json_has(sought(space), "stand") { f"They stand in a photo of it that you have not seen, so what is in it is not yours to say: asked what is there, or anything about what they can see: space, doc {id}, brief being what they asked, and it is looked at for them. " } else { "" };
+    return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} {called(space)}{unseen}Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To walk them through it, or show them how it works or what happens where in it: space, doc {id}, brief saying what they want told. It is real, so nothing in it can be changed. For something else to look at in three dimensions: space with no doc. Done with it, close.";
 }
 
 // the few they had up lately, so one can be asked for again

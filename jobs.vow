@@ -36,7 +36,7 @@ pub fn stream_job(d: i64, run: i64) -> i64 uses Db(read), Alloc { return job_on(
 pub fn request_job(d: i64, run: i64) -> i64 uses Db(read), Alloc { return job_on(d, "request", run); }
 
 fn job_on(d: i64, line: str, run: i64) -> i64 uses Db(read), Alloc {
-    return json_i64(db_query(d, "SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = ? AND json_extract(body, '$.run') = CAST(? AS INTEGER)", list_of([line, f"{run}"])), "0.n", 0);
+    return json_i64(db_query(d, "SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = ? AND CAST(? AS INTEGER) IN (json_extract(body, '$.run'), json_extract(body, '$.beside'))", list_of([line, f"{run}"])), "0.n", 0);
 }
 
 example "a reply waiting to be taken is never the next one's, nor a page's" {
@@ -117,14 +117,97 @@ pub fn start_step(d: i64, messages: List[str], extra: str) -> i64 uses Model, Db
     let run = chat_stream(c);
     if extra != "" { let back = model_set("extra", was); }
     let id = put_stream(d, run, "step", chat_text(messages));
+    if extra == "" { set_job(d, id, "chat", c); }
     if extra != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.plain', json('true')) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"])); }
     return id;
+}
+
+// ---- a step slow to speak is asked a second time beside the first (ADR 0094) ----
+
+// The same model, asked the same at the same level, thinks forty times as long one time as another. Past twice what it
+// mostly takes, the odds are that a second asking speaks before the first; whichever does is the one kept.
+const BESIDE_LEAST: i64 = 4000;
+const PACE_UNKNOWN: i64 = 2500;
+
+// how long the model mostly takes to its first word, once one more was heard
+pub fn pace_after(pace: i64, took: i64) -> i64
+  example pace_after(0, 0) == PACE_UNKNOWN
+  example pace_after(0, 40000) > pace_after(0, 1000)
+  example pace_after(2000, 6000) == 3000
+  example pace_after(2000, 0) == 2000
+{
+    let was = if pace > 0 { pace } else { PACE_UNKNOWN };
+    return if took > 0 { (was * 3 + took) / 4 } else { was };
+}
+
+// the steps that have said nothing for twice that long, and are still asked only once
+fn slow_to_speak(d: i64, pace: i64) -> List[i64] uses Db(read), Alloc {
+    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.beside') IS NULL AND json_extract(body, '$.chat') IS NOT NULL AND {now_ms()} - json_extract(body, '$.job') > {max(BESIDE_LEAST, pace_after(pace, 0) * 2)}", list(str));
+    var out = list(i64);
+    for i in 0..json_len(rows, "") { out.push(json_i64(rows, f"{i}.n", 0)); }
+    return out;
+}
+pub fn ask_beside(d: i64, pace: i64) uses Model, Db, Alloc {
+    for id in slow_to_speak(d, pace) {
+        let run = chat_stream(json_str(job_body(d, id), "chat", ""));
+        db_exec(d, "UPDATE docs SET body = json_set(body, '$.beside', CAST(? AS INTEGER)) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{run}", f"{id}"]));
+    }
+}
+
+// a word on one of a step's two lines: that is the one it goes on with, and the other is let go. How long it took, 0 when
+// it had been heard already
+pub fn speaks_first(d: i64, id: i64, run: i64) -> i64 uses Model, Db, Alloc {
+    let j = job_body(d, id);
+    if json_str(j, "for", "") != "step" or json_has(j, "heard") { return 0; }
+    let took = if json_has(j, "chat") { age_of(d, id) } else { 0 };
+    if json_has(j, "beside") {
+        chat_stream_stop(other_line(j, run));
+        one_line(d, id, run);
+    }
+    return took;
+}
+// one of a step's two lines came to nothing: the step goes on with the other. False when it had only the one
+pub fn goes_on(d: i64, id: i64, run: i64) -> bool uses Db, Alloc {
+    let j = job_body(d, id);
+    if not json_has(j, "beside") { return false; }
+    one_line(d, id, other_line(j, run));
+    return true;
+}
+fn other_line(j: str, run: i64) -> i64
+  example other_line("{\"run\": 3, \"beside\": 5}", 3) == 5
+  example other_line("{\"run\": 3, \"beside\": 5}", 5) == 3
+{
+    return if json_i64(j, "run", 0) == run { json_i64(j, "beside", 0) } else { json_i64(j, "run", 0) };
+}
+fn one_line(d: i64, id: i64, run: i64) uses Db {
+    db_exec(d, "UPDATE docs SET body = json_remove(json_set(body, '$.run', CAST(? AS INTEGER)), '$.beside') WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{run}", f"{id}"]));
+}
+fn set_job(d: i64, id: i64, field: str, value: str) uses Db {
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.' || ?, ?) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([field, value, f"{id}"]));
+}
+
+example "a step slow to speak is asked beside, and goes on with whichever speaks" {
+    let d = store_open(":memory:");
+    let id = put_stream(d, 3, "step", "");
+    set_job(d, id, "chat", "[]");
+    check slow_to_speak(d, 0).len == 0;
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') - 9000) WHERE kind = 'job'", list(str));
+    let late = id - 9000;
+    check slow_to_speak(d, 0) == list_of([late]);
+    check slow_to_speak(d, 10000).len == 0;            // from a model that mostly takes so long, that is not slow
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.beside', 5) WHERE kind = 'job'", list(str));
+    check slow_to_speak(d, 0).len == 0;
+    check stream_job(d, 3) == late and stream_job(d, 5) == late;
+    check goes_on(d, late, 3);
+    check stream_job(d, 5) == late and stream_job(d, 3) == 0;
+    check not goes_on(d, late, 5);
+    db_close(d);
 }
 
 // the one small question a drawing takes (ADR 0074): what the thing is, never how it looks, as kin finds its picture. With
 // so little to read, any model is quick and sure at it
 fn drawing_system() -> str uses Alloc {
-    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}\n\nWhen they ask for anything but to see a thing itself (an answer, a change to a plan or to something you told them, something explained or made to use), do not draw: reply only {drawing_not()}";
+    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}\n\nWhen they ask for anything but to see a thing itself (an answer, a change to a plan or to something you told them, something explained or made to use, or anything to turn, go round or go into, or to be put, taken, stood or walked somewhere, in three dimensions or as a scan, a model, an inside or a place's own ground), do not draw: reply only {drawing_not()}";
 }
 
 // what the small question answers when it was never a drawing they asked for: the whole of kin takes it up instead
@@ -156,8 +239,8 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
         if part.says == part_of_page(before).says { return more; }
         return set_field(set_field(if more == "" { f"{{\"job\": {id}}}" } else { more }, "part", json_quote(part.says)), "like", json_quote(part.like));
     }
-    // an app hears its answer as it is written
-    if kind == "chat" { return f"{{\"job\": {id}, \"piece\": {json_quote(piece)}}}"; }
+    // an app hears its answer, and a space its lines, as they are written
+    if kind == "chat" or kind == "space" { return f"{{\"job\": {id}, \"piece\": {json_quote(piece)}}}"; }
     if kind != "step" { return ""; }
     // words that come with a change to the app they have open are of work not done yet
     let change = json_str(begun(text), "action", "") == "make" and json_i64(json_str(latest_doc(d, "state"), "body", "{}"), "front", 0) > 0;
@@ -227,7 +310,7 @@ fn plain_by(k: str) -> str
     if k == "launch" or k == "fill" or k == "scroll" or k == "keys" { return "app"; }
     if k == "folder" { return "folder"; }
     if k == "use" { return "name"; }
-    if k == "make" { return "title"; }
+    if k == "make" or k == "space" { return "title"; }
     if k == "put" or k == "save" or k == "read" or k == "look" or k == "mac" { return ""; }
     return "-";
 }
@@ -437,10 +520,16 @@ example "a page nobody is writing any more is known, and one still coming is lef
     db_close(d);
 }
 
+// a stream's line is let go, or both of them
+pub fn stop_lines(j: str) uses Model {
+    chat_stream_stop(json_i64(j, "run", 0));
+    if json_has(j, "beside") { chat_stream_stop(json_i64(j, "beside", 0)); }
+}
+
 // what a job left, as its document's body ("" if there is none), and the job is let go
 pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = job_body(d, id);
-    if j != "" and not json_bool(j, "done", false) and json_str(j, "line", "") == "stream" { chat_stream_stop(json_i64(j, "run", 0)); }
+    if j != "" and not json_bool(j, "done", false) and json_str(j, "line", "") == "stream" { stop_lines(j); }
     db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"]));
     return j;
 }

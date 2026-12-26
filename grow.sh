@@ -122,7 +122,7 @@ while kill -0 $PPID 2>/dev/null; do
     kind=$(cat "$w")
     rm -f "$w"
     {
-      case "$kind" in jpg) "${KIN_SEE:-kin-see}" "$n.jpg" ;; lift) "${KIN_SEE:-kin-see}" --lift "$n.lift" ;; mac) "${KIN_READ:-kin-read}" --mac ;; *) "${KIN_READ:-kin-read}" --file "$n.$kind" ;; esac > "$n.part" 2>/dev/null \
+      case "$kind" in jpg) "${KIN_SEE:-kin-see}" "$n.jpg" ;; lift) "${KIN_SEE:-kin-see}" --lift "$n.lift" ;; deep) "${KIN_SEE:-kin-see}" --deep "$n.deep" ;; mac) "${KIN_READ:-kin-read}" --mac ;; *) "${KIN_READ:-kin-read}" --file "$n.$kind" ;; esac > "$n.part" 2>/dev/null \
         || echo '{"problem":"That is not one I can read"}' > "$n.part"
       rm -f "$n.$kind"; mv "$n.part" "$n.came"
       find seeing -name '*.came' -mmin +1 -exec rm -f {} +

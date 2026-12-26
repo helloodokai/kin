@@ -27,6 +27,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/kin" && git archive HEAD | tar -x -C "$work/kin"
 rm -rf "$out" && mkdir -p "$out"
 cd "$work/kin"
+./parts.sh
 app="$work/Kin.app"   # built outside the folder, where synced folders cannot tag it
 "$V" build main.vow --app --release -o "$app"
 mv "$app/Contents/MacOS/Kin" "$app/Contents/MacOS/Kin-vow"
@@ -36,7 +37,8 @@ clang -O2 -fobjc-arc -framework Cocoa -framework WebKit printer.m -o "$app/Conte
 clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$app/Contents/MacOS/kin-film"
 clang -O2 -fobjc-arc -framework Cocoa speller.m -o "$app/Contents/MacOS/kin-spell"
 clang -O2 -fobjc-arc -framework Cocoa -framework Quartz -framework Vision -framework UniformTypeIdentifiers -framework IOKit -framework CoreAudio -framework AudioToolbox -framework CoreWLAN -framework SystemConfiguration reader.m vitals.m handle.m here.m changes.m -o "$app/Contents/MacOS/kin-read"
-clang -O2 -fobjc-arc -framework Foundation -framework Vision -framework CoreImage -framework CoreGraphics -framework CoreVideo seer.m -o "$app/Contents/MacOS/kin-see"
+clang -O2 -fobjc-arc -framework Foundation -framework Vision -framework CoreImage -framework CoreGraphics -framework CoreVideo -framework CoreML seer.m -o "$app/Contents/MacOS/kin-see"
+mkdir -p "$app/Contents/Resources" && cp -R deep.mlpackage "$app/Contents/Resources/"
 "$V" build "$UP/main.vow" --release -o "$app/Contents/MacOS/kin-up"
 mkdir -p "$app/Contents/Resources/home" "$app/Contents/Resources/vow"
 cp kin.sh grow.sh "$app/Contents/Resources/home/"

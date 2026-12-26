@@ -1,0 +1,241 @@
+"""a space (ADR 0092, 0093) on the real page, with no model and no network: a true model found and gone round, a photo stood
+in, what is not free to use left out, a part pressed, no true one, the ways it can be moved, and closing it.
+
+  python3 tests/space.py [pictures DIR]
+"""
+import base64, json, os, sqlite3, struct, subprocess, sys, time, zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(HERE / "bench"), str(HERE / "journeys")]
+from doors import Doors  # noqa: E402
+from journey import Page  # noqa: E402
+
+pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
+if not (HERE / "ui/lib/models.js").exists():
+    subprocess.run([str(HERE / "parts.sh")], check=True)
+kin = Doors({k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}, files=True)
+kin.call("gist")
+failed = []
+
+# ---- the world outside, stood in for ----
+
+
+def glb(boxes):
+    """a file of boxes, {name, at, size} each, as a maker's program writes one"""
+    faces = [(a, s) for a in range(3) for s in (-1, 1)]
+    blob, views, reads, meshes, nodes = b"", [], [], [], []
+    for b in boxes:
+        pos, idx = [], []
+        for a, s in faces:
+            u, v, first = (a + 1) % 3, (a + 2) % 3, len(pos)
+            for du, dv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                p = [0, 0, 0]
+                p[a], p[u], p[v] = s, du * s, dv
+                pos.append([b["at"][k] + p[k] * b["size"][k] / 2 for k in range(3)])
+            idx += [first, first + 1, first + 2, first, first + 2, first + 3]
+        for data, kind, what in ((b"".join(struct.pack("<3f", *p) for p in pos), 5126, "VEC3"), (struct.pack(f"<{len(idx)}I", *idx), 5125, "SCALAR")):
+            views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+            reads.append({"bufferView": len(views) - 1, "componentType": kind, "type": what, "count": len(pos) if what == "VEC3" else len(idx),
+                          **({"min": [min(p[k] for p in pos) for k in range(3)], "max": [max(p[k] for p in pos) for k in range(3)]} if what == "VEC3" else {})})
+            blob += data
+        meshes.append({"primitives": [{"attributes": {"POSITION": len(reads) - 2}, "indices": len(reads) - 1}]})
+        nodes.append({"name": b["name"], "mesh": len(meshes) - 1})
+    head = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes, "accessors": reads, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}).encode()
+    head += b" " * (-len(head) % 4)
+    return struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(blob)) + struct.pack("<I4s", len(head), b"JSON") + head + struct.pack("<I4s", len(blob), b"BIN\0") + blob
+
+
+def png(w, h, shade):
+    rows = b"".join(b"\0" + bytes(shade(x / w, y / h) for x in range(w)) for y in range(h))
+    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">2I5B", w, h, 8, 0, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows, 1)) + part(b"IEND", b"")
+
+
+# a field under a bright sky with a dark post in it, near and to the right
+POST = lambda x, y: 0.62 < x < 0.7 and 0.3 < y < 0.85
+FIELD = png(640, 400, lambda x, y: 30 if POST(x, y) else 235 if y < 0.5 else 110 + int(60 * (int(x * 40) % 2)))
+DEEP = base64.b64encode(b"".join(struct.pack("<H", 40000 if POST(x / 517, y / 391) else 0 if y < 196 else int((y - 196) / 196 * 60000)) for y in range(392) for x in range(518))).decode()
+UID = "1795f6e907634afda88fdaf45f67b279"     # one that is in Objaverse, so where its file is can be looked up
+CLOCK = glb([{"name": "case", "at": [0, 0, 0], "size": [2, 3, 1]}, {"name": "bell", "at": [0, 2, 0], "size": [0.6, 0.6, 0.6]}])
+HEART = glb([{"name": "VH_F_left_valve", "at": [-1, 0, 0], "size": [1, 1, 1]}, {"name": "VH_F_right_valve", "at": [1, 0, 0], "size": [1, 1, 1]}])
+
+
+def made(uid, licence): return {"uid": uid, "name": f"A clock ({licence})", "description": "Its *hammer* strikes the [bell](https://a.example/bell).", "faceCount": 5000, "license": {"label": licence}, "user": {"displayName": "Ada"}, "archives": {"glb": {"size": 9000}}, "thumbnails": {"images": [{"width": 256, "url": f"https://media.sketchfab.com/models/{uid}/small.jpeg"}]}}
+
+
+def shot(k, licence): return {"title": f"File:Field {k}.jpg", "index": k, "imageinfo": [{"mime": "image/jpeg", "width": 4000, "height": 2500, "thumburl": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/1280px-{k}.jpg", "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a href='#'>Grace</a>"}}}]}
+
+def kept_small(): return {"title": "File:Lane 1.jpg", "imageinfo": [{"mime": "image/jpeg", "width": 1280, "height": 960, "thumburl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Lane_1.jpg", "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}, "Artist": {"value": "Joan"}}}]}
+
+
+def slope():      # ground that climbs 255 m from one side of a tile to the other, as elevation is kept in pictures
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 256, 256, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + b"".join(bytes([128, x, 0]) for x in range(256))) * 256)) + chunk(b"IEND", b"")
+
+
+def spot_on(lat, importance): return {"lat": str(lat), "lon": "7.6", "importance": importance}
+
+
+asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"], "within": True}
+WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
+         ("https://cdn.humanatlas.io/", lambda u: HEART),
+         ("https://nominatim.openstreetmap.org/", lambda u: json.dumps([spot_on(1, 0.1)] if "q=the" in u else [spot_on(2, 0.2), spot_on(46, 0.6)]).encode()),
+         ("https://s3.amazonaws.com/elevation-tiles-prod/", lambda u: slope()),
+         ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
+         ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
+         ("https://huggingface.co/", lambda u: CLOCK),
+         ("https://commons.wikimedia.org/w/api.php?format=json&action=query&titles=", lambda u: json.dumps({"query": {"pages": {"1": kept_small()}}}).encode()),
+         ("https://commons.wikimedia.org/", lambda u: json.dumps({"query": {"pages": {str(k): shot(k, "CC BY-SA 4.0") for k in range(1, 11)}}}).encode()),
+         ("https://media.sketchfab.com/", lambda u: FIELD), ("https://thumb.wikimedia.org/", lambda u: FIELD)]
+real = kin.call
+
+
+def call(name, **a):
+    first = next(iter(a.values()), None)
+    if name == "space_fetch":
+        asked.append(first)
+        found = next((give(first) for at, give in WORLD if first.startswith(at)), b"")
+        job = 9000 + len(asked)
+        answers[job] = "" if says.get("down") or first.endswith(says.get("gone", "nothing")) else "!" if first.split("?")[0] in busy else base64.b64encode(found).decode()
+        busy.discard(first.split("?")[0])
+        return str(job)
+    if name == "space_photos" and says.get("web"):
+        answers[8000] = base64.b64encode(json.dumps({"data": {"images": [{"title": "Lane", "url": "https://commons.wikimedia.org/wiki/File:Lane_1.jpg", "imageUrl": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lane_1.jpg/{w}px-Lane_1.jpg", "imageWidth": 1280, "imageHeight": 960} for w in range(1280, 1292)]}}).encode()).decode()
+        return "8000"
+    if name == "space_came": return answers[first]
+    if name == "space_seek": return "7001"
+    if name == "space_choose":
+        says["titles"], says["opened"] = a["titles"], a["inside"]
+        return "7002"
+    if name == "space_answer": return json.dumps({"q": says["q"], "inside": says["within"]} if int(first) == 7001 else {"n": says.get("n", 1), "on": says.get("on", [])})
+    if name == "space_tour":
+        says["side"] = a["side"]
+        return "7003"
+    if name == "space_point":
+        says["pointed"] = [a["lines"], a["views"], bool(a["picture"])]
+        return "7003"
+    if name in ("space_paint", "space_drop"): return "0"
+    if name == "space_written": return ""
+    if name == "deepen": return "1"
+    if name == "see_came": return json.dumps({"w": 518, "h": 392, "near": DEEP})
+    return real(name, **a)
+
+
+kin.call = call
+page = Page(kin, [])
+
+
+def keep(name, line):
+    db = sqlite3.connect(kin.dir / "kin.db")
+    doc = db.execute("INSERT INTO docs(kind, body) VALUES ('space', ?)", (json.dumps({"name": name, "want": name, "lines": json.dumps(line), "pressed": "", "holds": []}),)).lastrowid
+    db.commit()
+    db.close()
+    return doc
+
+
+def kept(doc):
+    db = sqlite3.connect(kin.dir / "kin.db")
+    out = json.loads(db.execute("SELECT body FROM docs WHERE id = ?", (doc,)).fetchone()[0])
+    db.close()
+    return out
+
+
+def up(doc, name, line): return "present([" + json.dumps({"type": "space", "doc": doc, "name": name, "lines": line if isinstance(line, str) else json.dumps(line), "text": "Here it is."}) + "]);"
+
+
+def check(name, js, want=True):
+    got = json.loads(page.js("const S = Solids, after = (ms) => new Promise((r) => setTimeout(r, ms)), is = () => Space.state(), body = document.body.classList; " + js)) if isinstance(js, str) else js()
+    print(f"{'ok  ' if got == want else 'FAIL'} {name}" + ("" if got == want else f": {got}, not {want}"))
+    if got != want:
+        failed.append(name)
+    if pictures:
+        page.shot(pictures / f"{name.replace(' ', '-')}.png")
+
+
+HERE_IT_IS = " for (let k = 0; k < 80 && !is().parts.length; k++) await after(50); await after(2200);"
+POINT = """const c = document.querySelector('#space canvas'), send = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, bubbles: true, button: 0, buttons: 1, isPrimary: true }));
+    const drag = async (by) => { send('pointerdown', 400, 300); for (let k = 1; k <= 15; k++) send('pointermove', 400 + by * k / 15, 300); send('pointerup', 400 + by, 300); await after(900); }; """
+try:
+    time.sleep(1)
+    page.js("""localStorage.removeItem('kin-ways'); window.pieces = []; window.flat = 0;
+        Space.begins(async (jobs, onPiece) => { if (onPiece && jobs[0] === 7003) for (const p of window.pieces) onPiece({ piece: p + '\\n' }); }, (doc, later) => { window.flat = doc; window.later = later; }, (stage) => (window.stages ||= []).push(stage)); return '1'""")
+    check("what is in something solid is told from what is seen of it", """const box = (r, at) => ({ pos: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].flatMap((c) => c.map((v) => v * r)), idx: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5].map((k) => k + at) });
+        const a = box(1, 0), b = box(0.5, 8), mesh = { pos: [...a.pos, ...b.pos], idx: [...a.idx, ...b.idx] }, l = Solids.outward(mesh, Solids.lie(mesh, 20000, false), 20000);
+        const of = (from, to) => [...l.tri.slice(from, to)].filter((t) => t < 12).length / (to - from); return JSON.stringify([of(0, l.out) > 0.99, of(l.out, l.tri.length) < 0.05, Math.abs(l.seen - 0.8) < 0.03]);""", [True, True, True])
+    clock = keep("A clock", {"find": "a clock", "part": "clock"})
+    page.js("""window.pieces = [JSON.stringify({ step: 'The bell on top.', at: [500, 180] })]; return '1'""")
+    check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",
+          [clock, True, ["clock"], "A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab"])
+    check("only what is there is looked at", lambda: says["titles"], "1. A clock (CC Attribution-NonCommercial)")
+    check("asked what is inside it, one laid open is chosen", lambda: says["opened"], True)
+    check("what was found is kept", lambda: json.loads(kept(clock)["lines"])["file"].endswith(f"000-117/{UID}.glb"))
+    check("the ways it moves are shown", "await after(600); return JSON.stringify([...new Set(is().ways)]);", ["turn", "tip", "near"])
+    check("turned by a drag, and not told again", POINT + "const was = window.came = is().yaw; await drag(160); return JSON.stringify([Math.abs(is().yaw - was) > 0.3, is().ways, JSON.parse(localStorage.getItem('kin-ways')).turn]);", [True, [], True])
+    check("a line is said of the place it was pointed at", "for (let k = 0; k < 60 && !is().spot; k++) await after(50); const at = is().spot; return JSON.stringify([!!at && at[1] > 1.4, is().says]);", [True, "The bell on top."])
+    check("an answer goes round to what it is about, and close to it", "window.pieces = [JSON.stringify({ n: 1, box: [220, 550, 280, 630] }).replace(']}', '], }')]; const was = window.came, far = is().d; present([{ type: 'say', text: 'That is the bell. ' + 'It rings on the hour, and again at the half, for as long as the spring in the case below is wound. '.repeat(3) }]); await after(2600); return JSON.stringify([Math.abs(Math.abs(is().yaw - was) - Math.PI) < 0.5, is().d < far, is().spot && is().spot[1] > 1.2, is().says.startsWith('That is the bell.'), stage.innerText.trim()]);", [True, True, True, True, ""])
+    check("each line of it was asked after, from every side", lambda: [says["pointed"][0].startswith("1. That is the bell."), "2. " in says["pointed"][0], says["pointed"][1:]], [True, True, [4, True]])
+    check("asked of again from close by, all of it is looked at", "window.pieces = [JSON.stringify({ step: 'The bell, once more.', at: [500, 180] })]; const near = is().d; present([" + json.dumps({"type": "space", "doc": clock, "name": "A clock", "lines": kept(clock)["lines"], "tell": "what is on top?"}) + "]); for (let k = 0; k < 120 && is().says !== 'The bell, once more.'; k++) await after(50); const at = is().spot; return JSON.stringify([is().says, !!at && at[1] > 1.4]);", ["The bell, once more.", True])
+    check("what is said of all of it lights no one place, and all of it is seen", "window.pieces = [JSON.stringify({ n: 1, box: [20, 520, 480, 980] })]; const near = is().d; present([{ type: 'say', text: 'It stands two metres tall.' }]); await after(2600); return JSON.stringify([is().says, is().spot, is().d > near * 1.1]);", ["It stands two metres tall.", None, True])
+    check("a place is the best known of its name, with the or without", "return JSON.stringify((await Seek.what({ place: 'the Peak' }, 0, () => false)).lat);", 46)
+    check("what its maker wrote of it is kept with it, in plain words", lambda: json.loads(kept(clock)["lines"]).get("about"), "Its hammer strikes the bell.")
+    check("closed", "document.getElementById('shut').click(); await after(300); return JSON.stringify([Space.on(), body.contains('space'), body.contains('app')]);", [0, False, False])
+    before = len(asked)
+    check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])
+    check("nothing was asked of the libraries", lambda: [u for u in asked[before:] if "api" in u], [])
+
+    hill = keep("The Peak", {"place": "the Peak", "across": 12000})
+    check("ground is told by the side it is seen from", "window.pieces = []; " + up(hill, "The Peak", {"place": "the Peak", "across": 12000}) + HERE_IT_IS + " await after(2200); return JSON.stringify(is().parts.length);", 1)
+    check("which is the south-west, turned a little as it first stands", lambda: says["side"], "south-west")
+    check("stood at the foot of it, they stay there for what is said next", "window.pieces = [JSON.stringify({ step: 'You are at the foot.', from: 'below' }) + '\\n' + JSON.stringify({ step: 'The top is up there.', at: [500, 300] })]; present([" + json.dumps({"type": "space", "doc": hill, "name": "The Peak", "lines": kept(hill)["lines"], "tell": "stand me at the bottom"}) + "]); for (let k = 0; k < 80 && is().says !== 'You are at the foot.'; k++) await after(50); await after(2000); const low = is().d; for (let k = 0; k < 200 && is().says !== 'The top is up there.'; k++) await after(50); await after(1500); return JSON.stringify([is().says, Math.abs(is().d / low - 1) < 0.05]);", ["The top is up there.", True])
+
+    heart = keep("A heart", {"find": "human heart", "part": "heart"})
+    page.js("window.pieces = []; return '1'")
+    check("an organ is known by its parts", up(heart, "A heart", {"find": "human heart", "part": "heart"}) + HERE_IT_IS + " return JSON.stringify([is().parts, is().from]);", [["left valve", "right valve"], "Human Reference Atlas, CC BY 4.0"])
+    check("kin brings out what it speaks of", "present([" + json.dumps({"type": "space", "doc": heart, "text": "This lets the blood through.", "go": "left valve"}) + "]); await after(900); return JSON.stringify([is().lit, is().says]);", [["left valve"], "This lets the blood through."])
+    check("a part pressed says what it is", POINT + """let hit = null;
+        for (let y = 60; y < innerHeight - 40 && !hit; y += 8) for (let x = 60; x < innerWidth - 60 && !hit; x += 8) { const it = Space.under(x, y); if (it && it.name === 'right valve') hit = [x, y]; }
+        if (hit) for (const type of ['pointerdown', 'pointerup']) send(type, ...hit); await after(700); return JSON.stringify([!!hit, is().lit]);""", [True, ["right valve"]])
+    check("what they pressed is kept", lambda: kept(heart)["pressed"], "right valve")
+    check("asked to be inside a part, they are", "window.pieces = [JSON.stringify({ n: 1, go: 'left valve', inside: true })]; present([{ type: 'say', text: 'You are in it now.' }]); await after(1800); return JSON.stringify([is().lit, is().d < 0.3]);", [["left valve"], True])
+    check("what is not only words is told over it, and it falls quiet", "present([{ type: 'say', text: '- one\\n- two' }]); await after(1200); return JSON.stringify([is().says, stage.innerText.includes('two'), is().step]);", ["", True, -1])
+    page.js("window.pieces = []; stage.replaceChildren(); return '1'")
+
+    field = keep("A field", {"stand": "a field"})
+    busy.add("https://commons.wikimedia.org/w/api.php")
+    says["q"] = ["a field"]
+    t = time.time()
+    check("a photo is opened up to stand in", "window.pieces = [JSON.stringify({ step: 'A post.', at: [660, 500] })];" + up(field, "A field", {"stand": "a field"}) + " for (let k = 0; k < 300 && !is().parts.length; k++) await after(50); await after(2500); const s = is(); return JSON.stringify([s.stands, Math.abs(s.p[1] - 1.7) < 0.01, s.from]);", [True, True, "Grace, CC BY-SA 4.0, Wikimedia Commons"])
+    check("a library that is busy is waited for", lambda: time.time() - t > 9)
+    check("the post is nearer than the field behind it", "for (let k = 0; k < 160 && !is().spot; k++) await after(50); const at = is().spot; return JSON.stringify(!!at && at[0] > 0 && at[2] > -6 && at[2] < -2);")
+    check("they step ahead, and are gently stopped", """const key = (type, key) => document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true })), was = is().p[2]; key('keydown', 'ArrowUp'); await after(700); const some = is().p[2]; await after(4000); const end = is().p[2]; key('keyup', 'ArrowUp'); key('keydown', 'ArrowDown'); await after(500); key('keyup', 'ArrowDown'); await after(300);
+        return JSON.stringify([some < was - 0.2, end > -1.75 && end < -1.3, is().p[2] > end + 0.1]);""", [True, True, True])
+    says["on"] = [3]
+    road = keep("A road", {"stand": "a road"})
+    check("the flock is shown looking, choosing and bringing it, then let go", up(keep("A pond", {"stand": "a pond"}), "A pond", {"stand": "a pond"}).replace("return", "window.stages = []; return", 0) + HERE_IT_IS + " return JSON.stringify(window.stages.slice(-4));", ["looking", "choosing", "bringing", ""])
+    check("they walk on, out of one picture into the next", up(road, "A road", {"stand": "a road"}) + HERE_IT_IS + """ await after(600); const key = (type, key) => document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+        const first = is().walked; key('keydown', 'ArrowUp'); for (let k = 0; k < 120 && !is().walked; k++) await after(50); key('keyup', 'ArrowUp'); await after(1500); return JSON.stringify([first, is().walked, is().stands, is().p[2] < 0.5]);""", [0, 1, True, True])
+    check("and back again", """const key = (type, key) => document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true })); key('keydown', 'ArrowDown'); for (let k = 0; k < 120 && is().walked; k++) await after(50); key('keyup', 'ArrowDown'); await after(900); return JSON.stringify(is().walked);""", 0)
+    says.update(n=4, on=[5], gone="1280px-4.jpg")
+    check("a photo that will not open makes way for the next", up(keep("A hedge", {"stand": "a hedge"}), "A hedge", {"stand": "a hedge"}) + HERE_IT_IS + " return JSON.stringify([is().stands, is().walked, window.flat || 0]);", [True, 0, 0])
+    says.update(n=1, on=[], gone="nothing", web=True)
+    check("a photo the web found has its photographer's name, however large it is kept", up(keep("A lane", {"stand": "a lane"}), "A lane", {"stand": "a lane"}) + HERE_IT_IS + " return JSON.stringify(is().from);", "Joan, CC BY 2.0, Wikimedia Commons")
+    says.update(web=False)
+    says.update(n=1, on=[3])
+    check("the room goes light, and the photo is drawn anew", """const r = document.documentElement.style, ink = (v) => r.setProperty('--ink', v), dark = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(); ink(S.lightness(...[1, 3, 5].map((k) => parseInt(dark.slice(k, k + 2), 16) / 255)) > 0.5 ? '#1d1d1b' : '#ecebe6'); await after(700); const both = is().parts.length; await after(1500); r.removeProperty('--ink'); await after(2500); return JSON.stringify([both >= 1, is().parts.length]);""", [True, 1])
+    check("the way back is shown", "localStorage.removeItem('kin-way-back'); dispatchEvent(new Event('front')); await after(9500); return JSON.stringify([body.contains('way-back'), kin.forming()]);", [True, True])
+    check("and is learnt by leaving", "document.getElementById('shut').click(); await after(300); return JSON.stringify([localStorage.getItem('kin-way-back'), Space.on(), body.contains('way-back')]);", ["1", 0, False])
+
+    says["n"] = 0
+    none = keep("A thing nobody made", {"find": "a thing nobody made", "part": "thing"})
+    check("with no true one it goes, and kin is told", up(none, "A thing nobody made", {"find": "a thing nobody made", "part": "thing"}) + " for (let k = 0; k < 100 && !window.flat; k++) await after(50); return JSON.stringify([Space.on(), window.flat, window.later]);", [0, none, False])
+    says.update(down=True, q=["a pier"])
+    lost = keep("A pier", {"stand": "a pier"})
+    check("with the libraries out of reach, that is what is said", up(lost, "A pier", {"stand": "a pier"}) + " for (let k = 0; k < 100 && window.flat !== " + str(lost) + "; k++) await after(50); return JSON.stringify([Space.on(), window.later]);", [0, True])
+    says["down"] = False
+    check("kin puts it away", up(clock, "A clock", kept(clock)["lines"]) + " await after(300); present([{ type: 'close' }]); await after(400); return JSON.stringify([Space.on(), body.contains('space')]);", [0, False])
+finally:
+    page.close()
+    kin.close()
+print("a space:", "all passed" if not failed else f"FAILED {failed}")
+sys.exit(bool(failed))

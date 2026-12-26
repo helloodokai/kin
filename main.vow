@@ -152,8 +152,16 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
 fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
     let first = if up_on(d) or slow_to_begin(d, model_setting("model")) { PATIENT } else { PROMPT };
     for j in past_hope(d, first, 30000) {
-        if json_i64(job_body(d, j), "heard", 0) == 0 { found_slow(d, model_setting("model")); }
-        chat_stream_stop(json_i64(job_body(d, j), "run", 0));
+        let run = json_i64(job_body(d, j), "run", 0);
+        if json_i64(job_body(d, j), "heard", 0) == 0 {
+            // a line with nothing on it may be a model thinking, which most say: that one is waited for as long as any
+            let p = chat_stream_poll(run);
+            if p.text != "" { tell(job_piece(d, j, p.text)); continue; }
+            if p.done { tell(job_end(d, j, p.error == "", 0, p.error)); continue; }
+            if p.thinking and age_of(d, j) < PATIENT { continue; }
+            found_slow(d, model_setting("model"));
+        }
+        chat_stream_stop(run);
         tell(job_end(d, j, false, 0, "the model went quiet, or round in circles"));
     }
     // a step its model is still only thinking about is let go too, and asked again without (carry_out)
@@ -3690,7 +3698,7 @@ pub fn point_out(photo: i64) -> i64 uses Db, Model, Fs(read, "making"), Fs(write
     if names.len > 0 and body != "" {
         let at = f"making/{photo}-named.png";
         write_file(at, base64_decode(body));
-        job = ask_maker(d, chat_add_image(chat_new("You find things in pictures, exactly."), at, point_words(names)));
+        job = ask_maker(d, chat_add_image(chat_new("You find things in pictures, exactly."), at, point_words(names)), false);
         write_file(at, "");
     }
     db_close(d);
@@ -8354,7 +8362,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         let whole = with_given(d, kept_title(d, t.outcome, own_app(d, t.outcome, made_over(d, t, a))), in_sight(d, t));
         // drawn by kin itself, a picture needs no image model after all
         t.unmet = without(t.unmet, "pictures");
-        t.jobs = list_of([start_making(d, t.outcome, t.now, whole)]);
+        t.jobs = list_of([start_making(d, t.outcome, t.now, whole, false)]);
         t.held = whole;
         // words with a change to an app tell of a change not made yet; it opening again is what says so
         return meanwhile(waiting_on(doing(a), k, t.jobs), if t.unasked or json_i64(whole, "doc", 0) > 0 { "" } else { json_str(a, "text", "") });
@@ -9071,11 +9079,16 @@ const DATA_BAR: f64 = 0.6;
 const MAKING_SECONDS: i64 = 600;
 
 // a chat with the maker begun, streaming: the job that will hold its page
-fn ask_maker(d: i64, chat: str) -> i64 uses Db, Model, Alloc {
+// lightly: asked to think as little as it can, for a page it thought about and never began
+fn ask_maker(d: i64, chat: str, lightly: bool) -> i64 uses Db, Model, Alloc {
+    let extra = model_setting("extra");
+    // a model on this Mac has its limit set with how it thinks, and a page needs all the room it has
+    if lightly and not extra.contains("max_tokens") { let lighter = model_set("extra", thinking_extra(model_setting("model"), "off", levels_of(d, model_setting("model")).has)); }
     let was = model_setting("timeout");
     let longer = model_set("timeout", f"{MAKING_SECONDS}");
     let job = put_stream(d, chat_stream(chat), "make", "");
     let back = model_set("timeout", if was == "" { "60" } else { was });
+    if lightly { let as_it_was = model_set("extra", extra); }
     return job;
 }
 
@@ -9174,7 +9187,7 @@ example "the maker hears of the abilities a page may use, and not of one that go
     db_close(d);
 }
 
-fn start_making(d: i64, said: str, now: str, a: str) -> i64 uses Db, Model, Alloc {
+fn start_making(d: i64, said: str, now: str, a: str, lightly: bool) -> i64 uses Db, Model, Alloc {
     var data = list(str);
     for id in ids_at(a, "data") {
         let doc = get_doc(d, id);
@@ -9183,7 +9196,7 @@ fn start_making(d: i64, said: str, now: str, a: str) -> i64 uses Db, Model, Allo
     let was = get_doc(d, json_i64(a, "doc", 0));
     let page = if json_str(was, "kind", "") == "app" { json_str(json_str(was, "body", ""), "html", "") } else { "" };
     let ask = maker_ask(said, now, json_str(a, "title", ""), json_str(a, "brief", ""), join(data, "\n\n"), page);
-    return ask_maker(d, chat_add(chat_new(maker_told(d)), "user", ask));
+    return ask_maker(d, chat_add(chat_new(maker_told(d)), "user", ask), lightly);
 }
 
 // the maker's page is back: kept as an app, with what it was asked, so it can be made better, and shown
@@ -9191,11 +9204,11 @@ fn made(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Alloc {
     let j = take_job(d, job);
     let page = page_of(json_str(j, "text", ""));
     let title = json_str(a, "title", "");
-    // the page is asked for once more before kin turns to anything else: from the brief alone, which says all of it, as a
-    // model that lost its way over the same words loses it again
+    // the page is asked for once more before kin turns to anything else: from the brief alone, which says all of it, and
+    // with as little thought as the model can give it, as one that lost its way over the same words loses it again
     if page == "" and not json_bool(a, "again", false) {
         t.held = set_field(a, "again", "true");
-        t.jobs = list_of([start_making(d, if json_str(a, "brief", "") == "" { t.outcome } else { "" }, t.now, a)]);
+        t.jobs = list_of([start_making(d, if json_str(a, "brief", "") == "" { t.outcome } else { "" }, t.now, a, true)]);
         return waiting_on(doing(a), "make", t.jobs);
     }
     if page == "" {
@@ -9732,7 +9745,7 @@ fn show_maker(d: i64, chat: str) -> i64 uses Net, Db, Model, Alloc {
     let eyes = seeing_model(d, was);
     if eyes == "" { return 0; }
     model_set("model", eyes);
-    let job = ask_maker(d, chat);
+    let job = ask_maker(d, chat, false);
     model_set("model", was);
     return job;
 }
@@ -9765,7 +9778,7 @@ pub fn make_better(app: i64, page: str, errors: str, picture: str) -> i64 uses N
     var job = 0;
     if want != "" and (errors != "" or picture != "") {
         let c = chat_add(chat_add(chat_new(maker_told(d)), "user", maker_ask(want, "", json_str(body, "title", ""), "", data_lines(d, body), "")), "assistant", page);
-        if errors != "" { job = ask_maker(d, chat_add(c, "user", wrong_words(clip(errors, 7000)))); }
+        if errors != "" { job = ask_maker(d, chat_add(c, "user", wrong_words(clip(errors, 7000))), false); }
         else {
             let at = f"making/{app}.jpg";
             write_file(at, base64_decode(picture));
@@ -9789,7 +9802,7 @@ pub fn make_right(app: i64, page: str, said: str, told: str, picture: str) -> i6
     let sees = picture != "" and seeing_model(d, model) == model;
     let at = f"making/{app}.jpg";
     if sees { write_file(at, base64_decode(picture)); }
-    let job = ask_maker(d, if sees { chat_add_image(c, at, words) } else { chat_add(c, "user", words) });
+    let job = ask_maker(d, if sees { chat_add_image(c, at, words) } else { chat_add(c, "user", words) }, false);
     if sees { write_file(at, ""); }
     record(d, f"Looked into {title}, which was not working", app);
     db_close(d);

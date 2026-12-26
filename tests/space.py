@@ -61,7 +61,7 @@ CLOCK = glb([{"name": "case", "at": [0, 0, 0], "size": [2, 3, 1]}, {"name": "bel
 HEART = glb([{"name": "VH_F_left_valve", "at": [-1, 0, 0], "size": [1, 1, 1]}, {"name": "VH_F_right_valve", "at": [1, 0, 0], "size": [1, 1, 1]}])
 
 
-def made(uid, licence): return {"uid": uid, "name": f"A clock ({licence})", "faceCount": 5000, "license": {"label": licence}, "user": {"displayName": "Ada"}, "archives": {"glb": {"size": 9000}}, "thumbnails": {"images": [{"width": 256, "url": f"https://media.sketchfab.com/models/{uid}/small.jpeg"}]}}
+def made(uid, licence): return {"uid": uid, "name": f"A clock ({licence})", "description": "Its *hammer* strikes the [bell](https://a.example/bell).", "faceCount": 5000, "license": {"label": licence}, "user": {"displayName": "Ada"}, "archives": {"glb": {"size": 9000}}, "thumbnails": {"images": [{"width": 256, "url": f"https://media.sketchfab.com/models/{uid}/small.jpeg"}]}}
 
 
 def shot(k, licence): return {"title": f"File:Field {k}.jpg", "index": k, "imageinfo": [{"mime": "image/jpeg", "width": 4000, "height": 2500, "thumburl": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/1280px-{k}.jpg", "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a href='#'>Grace</a>"}}}]}
@@ -175,7 +175,9 @@ try:
     check("an answer goes round to what it is about, and close to it", "window.pieces = [JSON.stringify({ n: 1, box: [220, 550, 280, 630] }).replace(']}', '], }')]; const was = window.came, far = is().d; present([{ type: 'say', text: 'That is the bell. ' + 'It rings on the hour, and again at the half, for as long as the spring in the case below is wound. '.repeat(3) }]); await after(2600); return JSON.stringify([Math.abs(Math.abs(is().yaw - was) - Math.PI) < 0.5, is().d < far, is().spot && is().spot[1] > 1.2, is().says.startsWith('That is the bell.'), stage.innerText.trim()]);", [True, True, True, True, ""])
     check("each line of it was asked after, from every side", lambda: [says["pointed"][0].startswith("1. That is the bell."), "2. " in says["pointed"][0], says["pointed"][1:]], [True, True, [4, True]])
     check("asked of again from close by, all of it is looked at", "window.pieces = [JSON.stringify({ step: 'The bell, once more.', at: [500, 180] })]; const near = is().d; present([" + json.dumps({"type": "space", "doc": clock, "name": "A clock", "lines": kept(clock)["lines"], "tell": "what is on top?"}) + "]); for (let k = 0; k < 120 && is().says !== 'The bell, once more.'; k++) await after(50); const at = is().spot; return JSON.stringify([is().says, !!at && at[1] > 1.4]);", ["The bell, once more.", True])
+    check("what is said of all of it lights no one place, and all of it is seen", "window.pieces = [JSON.stringify({ n: 1, box: [20, 520, 480, 980] })]; const near = is().d; present([{ type: 'say', text: 'It stands two metres tall.' }]); await after(2600); return JSON.stringify([is().says, is().spot, is().d > near * 1.1]);", ["It stands two metres tall.", None, True])
     check("a place is the best known of its name, with the or without", "return JSON.stringify((await Seek.what({ place: 'the Peak' }, 0, () => false)).lat);", 46)
+    check("what its maker wrote of it is kept with it, in plain words", lambda: json.loads(kept(clock)["lines"]).get("about"), "Its hammer strikes the bell.")
     check("closed", "document.getElementById('shut').click(); await after(300); return JSON.stringify([Space.on(), body.contains('space'), body.contains('app')]);", [0, False, False])
     before = len(asked)
     check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])

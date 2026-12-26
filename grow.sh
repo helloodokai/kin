@@ -35,8 +35,13 @@ JS
 # read again as kin opens only once they are allowed: the first asking waits until kin has worked in Chrome for them
 [ -f browser/profiles ] && chrome_profiles
 film=
-trap 'kill $film $there 2>/dev/null; exit 0' INT TERM
-while :; do
+# it sleeps until something is put in one of these folders, which kin-read says; without kin-read it looks ten times a second
+rm -f folders/changes; mkfifo folders/changes
+"${KIN_READ:-kin-read}" --changes abilities print film update browser spelling folders seeing up > folders/changes 2>/dev/null & changes=$!
+exec 3< folders/changes
+trap 'kill $film $there $changes 2>/dev/null; exit 0' INT TERM
+# and ends with kin, however kin ended
+while kill -0 $PPID 2>/dev/null; do
   for w in abilities/*/want; do
     [ -f "$w" ] || continue
     d="${w%/want}"
@@ -151,5 +156,6 @@ while :; do
     film=
     if [ "$wish" = play ]; then "${KIN_FILM:-kin-film}" film/spec.json & film=$!; fi
   fi
-  sleep 0.1
+  read -r -t 5 _ <&3 || sleep 0.1
 done
+kill $film $there $changes 2>/dev/null

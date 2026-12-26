@@ -33,6 +33,7 @@ PARTS = {
     "keeper": ([VOWC, "test", "keeper/keeper.vow"], ["keeper/*", "*.vow"]),
     "first": (page("first"), ["*.vow", *LOOKS]),
     "up": (page("up"), ["*.vow", "tests/stand_in.py"]),
+    "grower": (page("grower"), ["grow.sh", "*.m", "handle.h", "run.sh"]),
 }
 
 

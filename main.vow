@@ -4705,6 +4705,32 @@ fn pins_asked(d: i64, t: Thread, a: str) -> str uses Db(read), Model, Alloc {
     return if new and asked_to_pin(said_before(t), t.outcome) < HOLD_BAR { set_field(a, "pin", "[]") } else { a };
 }
 
+// an action without a change to kin's flock that nobody asked for
+fn flock_asked(t: Thread, a: str) -> str uses Model, Alloc
+  example flock_asked(load_thread("{\"outcome\": \"Goodnight\", \"unasked\": true}"), "{\"action\": \"say\", \"flock\": {\"hide\": true}}") == "{\"action\": \"say\", \"flock\": {}}"
+{
+    if flock_of(a, "flock") == "" { return a; }
+    return if t.unasked or flock_change(t.outcome, said_last(t)) < 0.5 { set_field(a, "flock", "{}") } else { a };
+}
+
+// the probability that they ask for a lasting change to kin's flock: a model sets one of its own accord to suit a moment
+// (faint and hidden at goodnight), and that would stay
+fn flock_change(said: str, before: str) -> f64 uses Model, Alloc
+  example flock_change("hide", "") > 0.6
+  example flock_change("Calm down a bit", "") > 0.6
+  example flock_change("you're too distracting", "") > 0.6
+  example flock_change("Come back!", "Gone, right under the edge.") > 0.6
+  example flock_change("a bit bigger", "Smaller now, and out of your way.") > 0.6
+  example flock_change("I can barely see you", "") > 0.6
+  example flock_change("Goodnight", "Here's your cuppa, fresh as can be") < 0.4
+  example flock_change("I've had a day. Breathe with me?", "") < 0.4
+  example flock_change("Dim the lights", "") < 0.4
+  example flock_change("I got the job!", "") < 0.4
+  example flock_change("make it shorter", "Dear Ruth, thank you so much for having us.") < 0.4
+{
+    return decide("Kin shows itself on screen as a flock of moving dots. Do they ask for that flock, or for kin itself, to look or move another way from now on: calmer, livelier, smaller, larger, fainter, easier to see, out of the way, hidden, or back again? No when they say goodnight, talk about themselves or their day, want the lights, the room or the screen changed, want something kin wrote made shorter or put another way, or ask for anything else.", f"{if before == "" { "" } else { f"kin had just said: {clip(before, 400)}\n" }}They say: {said}");
+}
+
 // the probability that what they said asks kin to hold on to something for them, rather than only being about it
 fn asked_to_hold(before: str, said: str, what: str) -> f64 uses Model, Alloc
   example asked_to_hold("", "Keep Anna in mind for now.", "") > 0.5
@@ -8259,7 +8285,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     let named = if json_str(given, "text", "").contains("#") { set_field(given, "text", json_quote(with_names(d, json_str(given, "text", ""), shown_ids(t, known)))) } else { given };
-    let a = as_app_says(show_whole(d, if yes { named } else { pins_asked(d, t, named) }, t.talk), t.recent);
+    let a = as_app_says(show_whole(d, if yes { named } else { flock_asked(t, pins_asked(d, t, named)) }, t.talk), t.recent);
     if a == "" {
         // up let its model go, or moved it, since this ask began: the step waits for it and is taken again
         if up_on(d) {

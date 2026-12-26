@@ -66,7 +66,10 @@ def built_host():
     out, src = BUILD / "host", HERE / "host.swift"
     if not out.exists() or out.stat().st_mtime < src.stat().st_mtime:
         BUILD.mkdir(exist_ok=True)
-        subprocess.run(["swiftc", "-O", str(src), "-o", str(out)], check=True)
+        # tests started together each build their own, and the last one done is kept
+        mine = BUILD / f"host-{os.getpid()}"
+        subprocess.run(["swiftc", "-O", str(src), "-o", str(mine)], check=True)
+        mine.rename(out)
     return out
 
 
@@ -83,6 +86,7 @@ def bridge():
         m = re.search(r'const char vow_app_js\[\] = "((?:[^"\\]|\\.)*)";', c.read_text())
         raw = m.group(1).encode("latin-1").decode("unicode_escape").encode("latin-1").decode("utf-8")
         js.write_text(CLOCK + HUM + raw)
+        shutil.rmtree(t, ignore_errors=True)
     return js
 
 

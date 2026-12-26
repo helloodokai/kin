@@ -62,6 +62,10 @@ def built():
             if done.returncode or not (home / "building").exists():
                 raise RuntimeError(f"kin did not build: {(done.stdout + done.stderr)[-1500:]}")
             (home / "building").rename(home / "kin")
+            # a build for code as it was goes once no test has asked for it in a day
+            for old in home.parent.glob("kin-built-*"):
+                if time.time() - (old / "lock").stat().st_mtime > 86400:
+                    shutil.rmtree(old, ignore_errors=True)
     return str(home / "kin")
 
 
@@ -76,6 +80,8 @@ class Doors:
     def __init__(self, env=None, store=None, grow=False, mac=False, files=False, paints=False):
         self.dir = Path(tempfile.mkdtemp(prefix="kin-"))
         self.grower = None
+        # a home made for this kin alone goes with it
+        self.home = next((h for h in [(env or {}).get("HOME")] if h and Path(h).name.startswith("kin-home-")), None)
         self.answered = None    # told when an answer is done, for a stand-in model that settles only then
         if store:   # start from this store (a copy), not an empty one
             copy_store(store, self.dir / "kin.db")
@@ -207,5 +213,8 @@ class Doors:
             pass
         self.proc.kill()
         if self.grower:
-            self.grower.kill()
+            self.grower.terminate()     # asked, so it takes its own helpers with it
+        self.proc.wait()
         shutil.rmtree(self.dir, ignore_errors=True)
+        if self.home:
+            shutil.rmtree(self.home, ignore_errors=True)

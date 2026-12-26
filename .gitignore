@@ -32,3 +32,7 @@ __pycache__/
 dist/
 # written by the Vow compiler beside the page
 ui/vow.d.ts
+
+# fetched by parts.sh
+/deep.mlpackage
+/ui/lib/models.js

@@ -1,6 +1,6 @@
 # 0092: A space to go into
 
-26 December 2026. Accepted.
+26 December 2026. Accepted. ADR 0093 took out what a model built, and what follows from it below: a space is only what is real.
 
 ## What was wrong
 

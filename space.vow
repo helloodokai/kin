@@ -1,25 +1,24 @@
-// a space (ADR 0092): something in three dimensions that the flock becomes, for them to go round, into and ask about. It is
-// kept as lines, one JSON object to a line, that a small question of its own writes (never the whole of kin) and the page
-// builds as each comes (space.js). What is kept is one doc: {name, want: what they asked for, asked: the question last put to the model and tour: whether it was to take them round, lines, pressed: the part they pressed last, holds: what
-// is named in a real place or model}
+// a space (ADR 0092, 0093): something real in three dimensions that the flock becomes, for them to go round, step into and ask
+// about. kin makes none of it up: it is a true model someone made or scanned, the ground and streets of a real place, or a
+// photo opened up to stand in. It is kept as lines, one JSON object to a line: what it is (space.js brings it), then what
+// is told of it. What is kept is one doc: {name, want: what they asked for, lines, pressed: the part they pressed last, holds: what is named in it}
 import "store";
 import "turn";
 
 pub fn space_new(name: str) -> str uses Alloc
   example json_str(space_new("Our solar system"), "name", "") == "Our solar system"
 {
-    return f"{{\"name\": {json_quote(name)}, \"want\": \"\", \"asked\": \"\", \"tour\": false, \"lines\": \"\", \"pressed\": \"\", \"holds\": []}}";
+    return f"{{\"name\": {json_quote(name)}, \"want\": \"\", \"lines\": \"\", \"pressed\": \"\", \"holds\": []}}";
 }
 
-// what was written this time, after what was there. A mark goes between, so that a part written again takes the place of
-// the one before, while two of the same name written together are both there
+// what was written this time, after what was there
 pub fn space_with(space: str, lines: str) -> str uses Alloc
   example json_str(space_with(space_new("a"), "{\"part\": \"x\"}\n"), "lines", "") == "{\"part\": \"x\"}"
-  example json_str(space_with(space_with(space_new("a"), "{}"), "{}"), "lines", "") == "{}\n{\"again\": true}\n{}"
+  example json_str(space_with(space_with(space_new("a"), "{}"), "{}"), "lines", "") == "{}\n{}"
 {
     let was = json_str(space, "lines", "");
     let next = lines.trim();
-    return if next == "" { space } else { set_field(space, "lines", json_quote(if was == "" { next } else { f"{was}\n{{\"again\": true}}\n{next}" })) };
+    return if next == "" { space } else { set_field(space, "lines", json_quote(if was == "" { next } else { f"{was}\n{next}" })) };
 }
 
 // a line that asked for something real, as what it turned out to be, so it is never looked for twice
@@ -29,12 +28,11 @@ pub fn space_became(space: str, was: str, now: str) -> str uses Alloc
     return if was == "" { space } else { set_field(space, "lines", json_quote(json_str(space, "lines", "").replace(was, now))) };
 }
 
-// for the page: the job its next lines are being written in, or 0
-pub fn space_block(id: i64, space: str, job: i64, says: str) -> str uses Alloc
-  example json_i64(space_block(4, space_new("a"), 9, ""), "job", 0) == 9
-  example json_str(space_block(4, space_new("The \"heart\""), 0, "Here."), "name", "") == "The \"heart\""
+// for the page: tell is what more they want told of one that is brought back, "" for nothing
+pub fn space_block(id: i64, space: str, tell: str, says: str) -> str uses Alloc
+  example json_str(space_block(4, space_new("The \"heart\""), "", "Here."), "name", "") == "The \"heart\""
 {
-    return f"{{\"type\": \"space\", \"doc\": {id}, \"name\": {json_quote(json_str(space, "name", ""))}, \"lines\": {json_quote(json_str(space, "lines", ""))}, \"job\": {job}, \"text\": {json_quote(says)}}}";
+    return f"{{\"type\": \"space\", \"doc\": {id}, \"name\": {json_quote(json_str(space, "name", ""))}, \"lines\": {json_quote(json_str(space, "lines", ""))}, \"tell\": {json_quote(tell)}, \"text\": {json_quote(says)}}}";
 }
 
 // a say about the space in front of them, with the part of it to go to
@@ -45,29 +43,14 @@ pub fn with_part(block: str, part: str) -> str uses Alloc
     return if part.trim() == "" { block } else { set_field(block, "go", json_quote(part.trim())) };
 }
 
-// the parts of it by name, each once, with what is said of it; of a thing modelled apart, those there is something to say of
+// what is named in it, each once
 fn parts_told(space: str) -> str uses Alloc
-  example parts_told(space_with(space_new("a"), "{\"part\": \"mast\", \"says\": \"Holds the sail.\"}\n{\"part\": \"mast\"}\nnot a line\n{\"part\": \"hull\"}")) == "mast (Holds the sail.), hull"
-  example parts_told(space_with(space_new("a"), "{\"thing\": \"boat\", \"made\": [{\"part\": \"hull\"}, {\"part\": \"winch\", \"says\": \"Hauls the net.\"}]}")) == "boat, boat winch (Hauls the net.)"
+  example parts_told(set_field(space_with(space_new("a"), "{\"part\": \"boat\"}\nnot a line"), "holds", "[\"hull\", \"boat\"]")) == "boat, hull"
 {
     var out = list(str);
-    var seen = list(str);
-    for l in json_str(space, "lines", "").split("\n") {
-        if not json_valid(l) { continue; }
-        let thing = json_str(l, "thing", "");
-        part_told(seen, out, if thing == "" { json_str(l, "part", "") } else { thing }, json_str(l, "says", ""));
-        for i in 0..json_len(l, "made") {
-            let says = json_str(l, f"made.{i}.says", "");
-            if says != "" { part_told(seen, out, f"{thing} {json_str(l, f"made.{i}.part", "")}", says); }
-        }
-    }
-    for i in 0..json_len(space, "holds") { let part = json_str(space, f"holds.{i}", ""); if part != "" and not seen.contains(part) { out.push(part); } }
+    for l in json_str(space, "lines", "").split("\n") { let part = if json_valid(l) { json_str(l, "part", "") } else { "" }; if part != "" and not out.contains(part) { out.push(part); } }
+    for part in lines_at(space, "holds") { if part != "" and not out.contains(part) { out.push(part); } }
     return join(out, ", ");
-}
-fn part_told(mut seen: List[str], mut out: List[str], part: str, says: str) uses Alloc {
-    if part == "" or seen.contains(part) { return; }
-    seen.push(part);
-    out.push(if says == "" { part } else { f"{part} ({says})" });
 }
 
 const PARTS_TOLD: i64 = 4000;
@@ -79,7 +62,7 @@ pub fn space_told(id: i64, space: str) -> str uses Alloc
 {
     let pressed = json_str(space, "pressed", "");
     let meant = if pressed == "" { "" } else { f" They last pressed {pressed}: this, that and it mean that part." };
-    return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To change it, add to it, take something out, show how it works or what happens next, or walk them through it: space, doc {id}, brief saying the change. For something else to look at in three dimensions: space with no doc. Done with it, close.";
+    return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To walk them through it, or show them how it works or what happens where in it: space, doc {id}, brief saying what they want told. It is real, so nothing in it can be changed. For something else to look at in three dimensions: space with no doc. Done with it, close.";
 }
 
 // the few they had up lately, so one can be asked for again
@@ -90,161 +73,113 @@ pub fn spaces_before(d: i64) -> str uses Db(read), Alloc {
     return if out.len == 0 { "" } else { f"Spaces they had up before (when they ask for one back: space, its number in doc and no brief): {join(out, "; ")}" };
 }
 
-// how they are taken round what is up, built or real
+// how they are taken round what is up
 fn step_rules() -> str {
-    return "STEPS, last, only to explain or to show them round: {\"step\": \"one or two short sentences said to them\", \"go\": \"part\", \"light\": [\"part\", ...], \"pace\": 0.3} go takes them there, light brings parts out, pace slows or stops (0) the movement; 3 to 6 steps, in the order it happens. Say it as a friend beside them would: no headings, no capitals for weight, no dashes, each sentence begun with a capital. An environment just to be in has none, or one.\n";
+    return "Reply with lines only, one JSON object to a line, no prose and no code fence. Say it as a friend beside them would: no headings, no capitals for weight, no dashes, each sentence begun with a capital. Say only what is true, and answer what they asked with it.";
 }
 
-// how a part is written, whoever writes it (ADR 0093)
-fn part_rules() -> str uses Alloc {
-    return "A PART: {\"part\": \"its name in plain words\", \"shape\": ..., \"at\": [x,y,z], \"turn\": [x,y,z in degrees], \"size\": [x,y,z] or one number, \"says\": \"what it is or does, one short sentence\"}\n"
-         + "size is how large it ends up. shapes, each centred on at:\n"
-         + "- box, ball, cylinder, cone: 1 across and 1 high before size; cylinder and cone stand upright\n"
-         + "- ring (with thick): 1 across, lying flat\n"
-         + "- tube (with what follows): along [[x,y,z], ...], r a number or a list of them along it: a smooth curve through the places (pipes, limbs, vessels, cables, branches); its places are where they are, so leave out at\n"
-         + "- lathe (with what follows): profile [[out, up], ...]: a line turned round the upright (vases, domes, wheels, bells, rockets, chambers)\n"
-         + "- slab (with what follows): outline [[x,z], ...], height: a flat outline raised up (floors, gears, plates, letters, map shapes); turn [90,0,0] stands it up, facing them\n"
-         + "- sheet (with what follows): x, y, z as sums of u and v, each from 0 to 1: any other surface (ground, water, waves, sails, leaves, curved roofs, shells, graphs)\n"
-         + "- branch (with what follows): 1 high from its foot, forks, levels (1 to 5), spread in degrees, r of its stem (0.03) and leaf (0.04, or 0 for none) as shares of its height, trunk (0 it splits as an oak, 1 one stem runs up through it as a fir), droop in degrees: whatever branches (trees, bushes, coral, roots, vessels, nerves)\n"
-         + "- patch (with what follows): 1 across, uneven 0 to 1, ripple 0 to 1: anything flat lying on the ground (a pond, a clearing, a lake, a rug)\n"
-         + "- rock (with what follows): rough 0 to 1, 1 across: stones, boulders, asteroids\n"
-         + "- flow (with what follows): along, r, speed, share: motes running along a line, for what moves through it (blood, water, air, current, traffic)\n"
-         + "- dots (with what follows): dots (how many), x, y, z as sums of i, u and v (u and v are random from 0 to 1 for each): stars, dust, rain, mist, a crowd\n"
-         + "- no shape: a joint to put others in\n"
-         + "more, only when needed: many: how many of it, each with i from 0 to n-1. in: the name of the part it is fixed to, so it moves and turns with it (at is then from that part's middle). clear: true for a wall or skin seen through to what is inside it. tone: warm, cool, accent or faint, only where a difference means something (hot and cold, light in the dark); most parts have none.\n"
-         + "{\"let\": {\"r\": 0.6, \"turn\": \"t*90\"}} before them gives names to what several parts share; a list of numbers is picked from as cut[i].\n"
-         + "Any number may be a sum in double quotes: t (seconds), i, n, pi, + - * / % ^, ?:, && ||, sin cos (radians) abs min max mod floor sqrt pow exp noise(x,z) rand(i) smooth(a,b,x) mix(a,b,x). No other letter is known, no j or k or a: of many in rows, mod(i,4) is which column and floor(i/4) which row. So \"turn\": [0, \"t*40\", 0] spins, \"at\": [\"cos(i*2*pi/n)*3\", 0, \"sin(i*2*pi/n)*3\"] with many stands them in a circle, \"(i/(n-1)-0.5)*6\" in a row 6 long, \"(mod(i,4)/3-0.5)*6\" with \"(floor(i/4)-0.5)*4\" in rows of four.";
-}
-
-// the question that lays one out. It says how lines are written, never what of: every subject is the model's own to know.
-// It names what is there and says in words where; each thing is modelled by a question of its own, and the page puts it there
-pub fn space_system() -> str uses Alloc {
-    return "You lay out things in three dimensions for someone to look at from every side, go into, and learn from. You write lines; as each arrives it takes shape in front of them as thousands of points of light.\n"
-         + "\n"
-         + "Reply with lines only, one JSON object to a line, no prose and no code fence. y is up, x right, z toward them. Metres, or any one unit throughout.\n"
-         + "\n"
-         + "There are two kinds of ask.\n"
-         + "\n"
-         + "SOMEWHERE TO BE (a garden, a street, a room, a shore, another world, and any building or town, seen from where someone would stand to look at it). You say what is there; each thing in it is made by a modeller working on that thing alone, and is stood where you say in words, at the right distance. Never give at for these. In this order:\n"
-         + "1. {\"view\": {\"turn\": 0, \"up\": 0, \"inside\": [0, 1.7, 0]}} they stand in it; y is how high their eyes are.\n"
-         + "2. {\"ground\": \"mossy earth\", \"hills\": 0.2, \"says\": \"...\"} what is underfoot, hills from 0 flat to 1 steep. None in the air, in space or under a roof. Inside anything (a room, a ship, a cave, a cell), no ground: first what they are inside of, as a thing with where \"round them\", its size the true size inside, its walls, floor and roof clear.\n"
-         + "3. 6 to 9 THINGS, what the place is known by first, great and small:\n"
-         + "{\"thing\": \"tea house\", \"is\": \"two sentences for its modeller, who sees nothing else: what kind it is, its true form, its main pieces, what is worn or curved or particular about it\", \"size\": [across, up, front to back], \"where\": \"ahead right, middle\", \"says\": \"one short sentence they hear when they press it\"}\n"
-         + "size is true, beside someone 1.7 tall. where is a side (ahead, ahead left, ahead right, left, right, behind) and how far (near, middle, far); or \"on the hill\", \"over the pond\", \"in the pond\", \"beside the tea house\". many of a thing: \"row on both sides\", \"row on the left\" (gap: metres between them, 0 joined up), or \"scattered, middle\". \"up\": 6 holds it that high in the air.\n"
-         + "4. what lies flat and leads on: {\"part\": \"pond\", \"shape\": \"patch\", \"size\": [9, 1, 6], \"ripple\": 0.5, \"tone\": \"cool\", \"where\": \"ahead left, near\"}, {\"path\": \"gravel path\", \"to\": \"tea house\", \"wide\": 1.4}; with no to it runs straight on into the distance, as a street does.\n"
-         + "5. what is plain and plentiful, straight from the shapes: trees, stones, grass, reeds, each {\"part\": \"pine\", \"shape\": \"branch\", ..., \"size\": [4, 8, 4], \"many\": 60, \"where\": \"scattered, far\"}; have some near, some middling and very many far, so the place is full and closed in on every side.\n"
-         + "6. what moves: leaves, rain, mist and snow are dots, hundreds or thousands of them, spread 60 metres across; birds, a flag, light on water.\n"
-         + "Compose it as a painter would: something tall close on one side, what matters most ahead in the middle distance, something behind it.\n"
-         + "\n"
-         + "ONE THING OR HOW SOMETHING WORKS (a machine, a creature, an organ, a molecule).\n"
-         + "1. {\"plan\": \"which way its long axis runs, always x for what is longer than it is wide, seen from the side; where the middle is; then each piece with the exact numbers of where it starts and ends in x and in y, so that they meet; then what drives what, and in what order\"}\n"
-         + "2. {\"let\": {...}} the sizes, the places several pieces share (each axle, hinge or joint as ax, ay) and how far along the movement is, all by t.\n"
-         + "3. what it is made of, biggest first, then what is inside, then the small: 12 to 40 lines, no ground, no backdrop. Give the frame, body or case first, as tubes, a lathe or a sheet that go through those shared places. An assembly that is a thing in itself (a wheel, a head, an engine, a keyboard) is a THING, modelled apart: {\"thing\": \"wheel\", \"is\": \"...\", \"at\": [\"ax\", \"ay\", 0] its middle, \"size\": [across x, up y, along z] as it sits there, \"turn\" only for what moves or leans, \"many\", \"in\", \"says\"}. What the ask is about you write yourself, piece by piece, larger than life beside the rest if it is small. Whatever is round what matters is clear, so it is seen.\n"
-         + "4. {\"view\": {\"turn\": 25, \"up\": 12}}\n"
-         + "When a thing moves in life it moves here, in its true order and proportion, slowly enough to follow: a cycle takes 3 to 8 seconds, and everything goes by the same t."
-         + f"\n\n{part_rules()}\n" + "A living or shaped thing is tubes with changing r, lathes and sheets, not boxes and balls. Never write a word in it that is not true."
-         + f"\n\n{step_rules()}\n"
-         + "For example, a place, a fishing harbour at dusk:\n"
-         + "{\"view\": {\"turn\": 0, \"up\": 0, \"inside\": [0, 1.7, 0]}}\n"
-         + "{\"ground\": \"quay\", \"hills\": 0, \"says\": \"Granite, two centuries of rope worn into its edge.\"}\n"
-         + "{\"part\": \"harbour water\", \"shape\": \"patch\", \"size\": [30, 1, 20], \"ripple\": 0.6, \"tone\": \"cool\", \"where\": \"ahead left, middle\", \"says\": \"Slack water. It will turn within the hour.\"}\n"
-         + "{\"thing\": \"fishing boat\", \"is\": \"A small wooden trawler, blunt bow and square stern, its hull a curved shell of planks. A wheelhouse with three windows aft of the middle, a mast with two stays, a net drum at the stern, tyres hung along the side.\", \"size\": [8, 5.5, 3], \"where\": \"on the harbour water\", \"says\": \"She goes out at four.\"}\n"
-         + "{\"thing\": \"net loft\", \"is\": \"A tall narrow tarred timber shed on stone footings, steep pitched roof, double doors, a hoist beam and pulley over an upper loading door, an outside stair.\", \"size\": [6, 9, 7], \"where\": \"ahead right, middle\", \"says\": \"Nets are mended upstairs, where the light is.\"}\n"
-         + "{\"thing\": \"quay lamp\", \"is\": \"A cast iron lamp: fluted post on a stepped base, a crossbar near the top, a six sided lantern with a small peaked cap and a light in it.\", \"size\": [0.6, 3.6, 0.6], \"many\": 6, \"gap\": 6, \"where\": \"row on both sides\"}\n"
-         + "{\"thing\": \"lobster pots\", \"is\": \"Five lobster pots stacked loosely: half round cages of hoops and netting on slatted bases, a coil of rope and two floats on top.\", \"size\": [1.8, 1.3, 1], \"where\": \"ahead left, near\"}\n"
-         + "{\"thing\": \"cottage\", \"is\": \"...\", \"size\": [7, 6, 6], \"many\": 7, \"gap\": 0.5, \"where\": \"scattered, far\"}\n"
-         + "{\"part\": \"gull\", \"shape\": \"sheet\", \"x\": \"(u-0.5)*1.1\", \"y\": \"abs(u-0.5)*0.5*sin(t*5+i)+0.1\", \"z\": \"(v-0.5)*0.22*(1-abs(u-0.5))\", \"at\": [\"cos(t*0.3+i*2)*(9+i*2)\", \"8+i\", \"sin(t*0.3+i*2)*(9+i*2)-9\"], \"turn\": [0, \"0-(t*0.3+i*2)*57.3\", 0], \"many\": 5}\n"
-         + "What another is on, in, over or beside is written before it.";
-}
-
-// the question that models one thing in it, knowing nothing of the rest
-pub fn thing_system() -> str uses Alloc {
-    return "You are a modeller. You make one thing in three dimensions, finely, as thousands of points of light. Someone else puts it where it goes in a larger scene.\n"
-         + "\n"
-         + "Reply with lines only, one JSON object to a line, each a part of it, no prose and no code fence. y is up, x right, z toward the front. Its foot is at y 0, its middle at x 0, z 0, and it fills the size you are given."
-         + f"\n\n{part_rules()}\n\n"
-         + "Make 8 to 20 parts, the biggest first. Someone who knows the thing should see at a glance exactly what it is: get its outline right, then what is particular to it, then the small things that make it real (joints, rims, rails, rafters, handles, cracks). Every part touches another. A round flat thing (a wheel, a gear, a dial, a propeller) you model lying flat, whole, whatever way round its size is: its rim a lathe or ring, its spokes or teeth by cos and sin of i in x and z; it is stood up for you. Curves where it is curved: a hull, a roof that sweeps, a limb or a petal is a sheet, a lathe or a tube with changing r, never a box or a ball. Repeated pieces (posts, planks, spokes, tiles, windows) use many. Give tone only to a light or fire (warm), water or glass (cool), leaves (accent), or the one thing on it that is truly bright. says only on the few parts worth asking about.\n"
-         + "\n"
-         + "For example, a village well, size [2.4, 3.2, 2]:\n"
-         + "{\"part\": \"wall\", \"shape\": \"lathe\", \"profile\": [[0.72,0],[0.98,0],[0.95,0.75],[1.02,0.78],[1.02,0.9],[0.7,0.9],[0.7,0.1]], \"says\": \"Dry stone, worn smooth where buckets are set down.\"}\n"
-         + "{\"part\": \"stone\", \"shape\": \"rock\", \"at\": [\"cos(i*2*pi/14+floor(i/14)*0.22)*0.95\", \"0.14+floor(i/14)*0.2\", \"sin(i*2*pi/14+floor(i/14)*0.22)*0.95\"], \"turn\": [0, \"0-i*360/14-floor(i/14)*12.6\", 0], \"size\": [0.22, 0.19, 0.42], \"rough\": 0.3, \"many\": 56}\n"
-         + "{\"part\": \"post\", \"shape\": \"box\", \"at\": [\"(i-0.5)*2\", 1.55, 0], \"size\": [0.13, 1.6, 0.13], \"many\": 2}\n"
-         + "{\"part\": \"roller\", \"shape\": \"cylinder\", \"at\": [0, 1.75, 0], \"turn\": [0, 0, 90], \"size\": [0.2, 1.9, 0.2]}\n"
-         + "{\"part\": \"rope turns\", \"shape\": \"ring\", \"at\": [\"(i/(n-1)-0.5)*0.6\", 1.75, 0], \"turn\": [0, 0, 90], \"size\": 0.27, \"thick\": 0.14, \"many\": 12}\n"
-         + "{\"part\": \"rope\", \"shape\": \"tube\", \"along\": [[0.1, 1.72, 0.12], [0.1, 1.1, 0.12]], \"r\": 0.018}\n"
-         + "{\"part\": \"bucket\", \"shape\": \"lathe\", \"at\": [0.1, 0.78, 0.12], \"profile\": [[0,0],[0.13,0],[0.17,0.3],[0.15,0.3],[0.12,0.03]]}\n"
-         + "{\"part\": \"crank\", \"shape\": \"tube\", \"along\": [[1.05, 1.75, 0], [1.25, 1.75, 0], [1.25, 1.45, 0], [1.4, 1.45, 0]], \"r\": 0.03}\n"
-         + "{\"part\": \"roof\", \"shape\": \"sheet\", \"x\": \"(u-0.5)*2.7\", \"y\": \"3.15-abs(v-0.5)*1.7+0.05*sin(u*60)*sin(v*40)\", \"z\": \"(v-0.5)*2.2\", \"says\": \"Shingles, to keep leaves out of the water.\"}\n"
-         + "{\"part\": \"rafter\", \"shape\": \"tube\", \"along\": [[\"(floor(i/2)-1)*1.2\", 3.1, 0], [\"(floor(i/2)-1)*1.2\", 2.3, \"(mod(i,2)-0.5)*2.1\"]], \"r\": 0.04, \"many\": 6}";
-}
-pub fn thing_asked(space: str, thing: str) -> str uses Alloc
-  example thing_asked(set_field(space_new("A bay"), "want", "\"a harbour\""), "{\"thing\": \"boat\", \"is\": \"A small trawler.\", \"size\": [8, 5, 3]}").contains("Make: boat. A small trawler.\nIts size, across, up and front to back: [8, 5, 3]")
+// the one real thing or place it is, for the page to bring, and how they are to see it: all of a thing, how it works within,
+// the ground of a place from above, or standing there. The line that asks for it, "" when none was named
+pub fn space_real(real: str, view: str, across: i64) -> str uses Alloc
+  example space_real(" human heart ", "thing", 0) == "{\"find\": \"human heart\", \"part\": \"human heart\"}"
+  example space_real("a lock", "workings", 0) == "{\"find\": \"a lock\", \"part\": \"a lock\", \"works\": true}"
+  example space_real("Mont Blanc, France", "above", 12000) == "{\"place\": \"Mont Blanc, France\", \"across\": 12000}"
+  example space_real("a rainforest", "stand", 0) == "{\"stand\": \"a rainforest\"}"
+  example space_real("photo:12", "thing", 0) == "{\"stand\": \"photo:12\", \"photo\": \"photo:12\"}"
+  example space_real("", "stand", 500) == ""
 {
-    return f"The scene: {json_str(space, "want", "")}\n\nMake: {json_str(thing, "thing", "")}. {json_str(thing, "is", "")}\nIts size, across, up and front to back: {json_raw(thing, "size")}\n\n{at_once()}";
+    let name = real.trim();
+    let of = json_quote(name);
+    if name == "" { return ""; }
+    if name.starts_with("photo:") { return f"{{\"stand\": {of}, \"photo\": {of}}}"; }
+    if view == "stand" { return f"{{\"stand\": {of}}}"; }
+    if view == "above" or (view == "" and across > 0) { return f"{{\"place\": {of}, \"across\": {if across > 0 { across } else { 1500 }}}}"; }
+    return f"{{\"find\": {of}, \"part\": {of}{if view == "workings" { ", \"works\": true" } else { "" }}}}";
 }
 
-// what was written is shown back once it is up, with what could not be used and, when a model can see, a picture of it
-pub fn look_asked(space: str, lost: str, seen: bool) -> str uses Alloc
-  example look_asked(space_with(space_new("A clock"), "{\"part\": \"hand\"}"), "not a sum: k", false).contains("so they are missing:\nnot a sum: k")
-  example not look_asked(space_new("A clock"), "", false).contains("picture")
+// what it is, as the line that brings it says
+fn sought(space: str) -> str uses Alloc
+  example sought(space_with(space_new("a"), "{\"find\": \"lock\"}\n{}")) == "{\"find\": \"lock\"}"
 {
-    let gone = if lost == "" { "" } else { f"These could not be used, so they are missing:\n{lost}\n\n" };
-    let picture = if seen { "The picture is how it came out; the curved arrows round it are not part of it. " } else { "" };
-    return f"They want: {json_str(space, "want", "")}\n\nYou wrote this, and it is up in front of them:\n{lines_told(space)}\n\n{gone}{picture}Look at it as an expert in the subject would, piece by piece with its numbers. What is missing, apart where it should meet, in the wrong place or the wrong way round, out of proportion, or would not be recognised? First {{\"wrong\": \"in two sentences, the worst of it\"}}, then only the lines that put it right, complete, each under its same name to take the place of the old one; {{\"remove\": \"part\"}} takes one out. No steps, no view.\n\n{at_once()}";
+    return json_str(space, "lines", "").split("\n")[0];
 }
 
-// its lines as a model is shown them: of a thing modelled apart, only what its parts are called
-fn lines_told(space: str) -> str uses Alloc
-  example lines_told(space_with(space_new("a"), "{\"thing\": \"boat\", \"made\": [{\"part\": \"hull\", \"r\": 2}, {\"let\": {}}]}\n{\"part\": \"sea\"}")) == "{\"thing\": \"boat\", \"made\": [\"hull\"]}\n{\"part\": \"sea\"}"
+// what is looked for, by name; "" when nothing in it says
+pub fn space_named(space: str) -> str uses Alloc
+  example space_named(space_with(space_new("a"), "{\"find\": \"lock\"}")) == "lock"
+  example space_named(space_with(space_new("a"), "{\"part\": \"lock\", \"file\": \"x\"}")) == "lock"
+  example space_named(space_with(space_new("a"), "{\"plan\": \"it lies along x\"}")) == ""
 {
-    var out = list(str);
-    for l in json_str(space, "lines", "").split("\n") {
-        if not json_valid(l) or json_len(l, "made") <= 0 { out.push(l); continue; }
-        var names = list(str);
-        for i in 0..json_len(l, "made") { let part = json_str(l, f"made.{i}.part", ""); if part != "" { names.push(part); } }
-        out.push(set_field(l, "made", quoted_list(names)));
-    }
-    return join(out, "\n");
+    let what = sought(space);
+    return json_str(what, "find", json_str(what, "stand", json_str(what, "place", json_str(what, "part", ""))));
 }
 
-// the one real thing or place it is, for the page to bring: the line that asks for it, "" for one to build
-pub fn space_real(real: str, across: i64) -> str uses Alloc
-  example space_real(" human heart ", 0) == "{\"find\": \"human heart\", \"part\": \"human heart\"}"
-  example space_real("Mont Blanc, France", 12000) == "{\"place\": \"Mont Blanc, France\", \"across\": 12000}"
-  example space_real("", 500) == ""
+// the words to look for it by, where people file such things
+pub fn seek_asked(space: str) -> str uses Alloc
+  example seek_asked(space_with(space_new("a"), "{\"stand\": \"a harbour\"}")).contains("photographs")
+  example seek_asked(space_with(space_new("a"), "{\"find\": \"a lock\", \"works\": true}")).contains("inside")
 {
-    let of = json_quote(real.trim());
-    if real.trim() == "" { return ""; }
-    return if across > 0 { f"{{\"place\": {of}, \"across\": {across}}}" } else { f"{{\"find\": {of}, \"part\": {of}}}" };
+    let what = sought(space);
+    let stand = json_str(what, "stand", "");
+    let want = f"They want: {clip(json_str(space, "want", ""), 600)}\n\n";
+    if stand != "" { return f"{want}Photographs of it are wanted, taken by someone standing there: {stand}. Give the words to look for them by in a library of photographs: the place or scene in two to four words; the same in other words; and the kind of place it is as a library names a shelf, in the plural (Railway stations). Reply only {{\"q\": [\"...\", \"...\", \"...\"]}}"; }
+    let inside = if json_bool(what, "works", false) { " It must show the inside of it, so say cutaway, inside or mechanism in the first, and in no other." } else { "" };
+    return f"{want}One whole 3D model is wanted that shows it: {json_str(what, "find", "")}. Give the words to look for it by among the titles of 3D models: two to four words; the best known one of what they named, by its own name; its plainest name alone, in one or two.{inside} Reply only {{\"q\": [\"...\", \"...\", \"...\"]}}";
 }
 
-// the question that takes them round something real once it is up
-pub fn tour_system() -> str uses Alloc {
-    return f"Something real is in front of someone in three dimensions, made of thousands of points of light. They can turn it, go into it and press what is named in it. You take them round it. Reply with lines only, one JSON object to a line, no prose and no code fence.\n\n{step_rules()}\nIt is true to life but it stands still: leave out pace, and never say it moves or beats; tell what each part does when it does. Names in go and light are exactly as listed. Say only what is true of this very thing, and answer what they asked with it.";
-}
-pub fn tour_asked(space: str) -> str uses Alloc
-  example tour_asked(set_field(space_new("The heart"), "want", "\"how do valves work\"")).contains("how do valves work")
+// which of those found shows it, by eye when the model can see: the pictures of them are on one sheet, each with its number
+pub fn choose_asked(space: str, titles: str, seen: bool) -> str uses Alloc
+  example choose_asked(space_with(space_new("a"), "{\"stand\": \"a harbour\"}"), "1. Harbour", true).contains("their feet")
+  example not choose_asked(space_with(space_new("a"), "{\"find\": \"a lock\"}"), "1. Lock", false).contains("picture")
 {
-    return f"In front of them: {json_str(space, "name", "")}\nNamed in it: {parts_told(space)}\n\nThey want: {json_str(space, "want", "")}\n\n{at_once()}";
+    let what = sought(space);
+    let stand = json_str(what, "stand", "");
+    let sheet = if seen { "The picture is a sheet of them, each with its number at its top left. " } else { "" };
+    let want = f"They want: {clip(json_str(space, "want", ""), 600)}\n\n{sheet}";
+    if stand != "" { return f"{want}These are photographs that may be of {stand}:\n{titles}\n\nOne will be opened up around them, so that they stand in it. Choose the one that is best to stand in: truly of what they asked, by its place, its time of day and its weather where they said; seen from where their feet could be, with ground or floor leading away and things both near and far; a real photograph, taken by someone with a camera. Never one a computer made up (too smooth and perfect, its signs and faces not quite right, or from a site of such pictures: the site is named after each), one from the air, of one thing close to, of a face, of a painting, a drawing, a model, a map or a sign, nor one with a border, writing or a seller's mark across it (what a shop of pictures shows has one). Then up to four more of them that are as good and as truly it, in the order someone walking on from there would come to them; none when no other is. Reply only {{\"n\": its number, \"on\": [their numbers], \"inside\": true when it is a room or other close place}}, or {{\"n\": 0}} when none is truly it."; }
+    let inside = if json_bool(what, "works", false) { " They want to see how it works, so only one that plainly shows its workings will do: a cutaway, or one with its cover off or its parts laid open. One that is only its outside is not it." } else { "" };
+    return f"{want}These are 3D models that may be of {json_str(what, "find", "")}:\n{titles}\n\nChoose the one that shows it best: that very thing, whole, true to life and finely made. Go by their own words, the first line of what they want: when they named a make or one particular thing it must be that one, never another of its kind; when they left open which one of a make or a kind, any that is truly of it will do, even where a narrower one was guessed for them. One marked as a museum's own scan before another as good. Never a toy, a cartoon, a low or blocky one, one piece of it, something near it, or several things together.{inside} Reply only {{\"n\": its number}}, or {{\"n\": 0}} when none is truly it.";
 }
 
-// they watch it being made: a model that drafts every line in its head first leaves them half a minute with nothing
-fn at_once() -> str { return "They are waiting and watch it being made. Do not draft the lines beforehand: think in under 100 words, then write them once."; }
-
-// what it is asked: a new one, or a change to the one there is
-pub fn space_asked(space: str, want: str) -> str uses Alloc
-  example space_asked(space_new("A boat"), "a boat").starts_with("They want: a boat")
-  example space_asked(space_with(space_new("A boat"), "{\"part\": \"mast\"}"), "taller").contains("mast")
+// there was nothing true to bring: what kin hears, so it shows it flat and says so
+pub fn no_space() -> str { return "there is no true one of it to bring in three dimensions"; }
+pub fn space_none(space: str, later: bool) -> str uses Alloc
+  example space_none(space_with(space_new("a"), "{\"find\": \"a lock\", \"works\": true}"), false).contains("make")
+  example space_none(space_with(space_new("a"), "{\"find\": \"a lock\"}"), false).contains("draw")
+  example space_none(space_with(space_new("a"), "{\"stand\": \"a pier\"}"), true).contains("busy")
 {
-    let lines = json_str(space, "lines", "");
-    if lines == "" { return f"They want: {want}\n\n{at_once()}"; }
-    let holds = if json_len(space, "holds") > 0 { f"\n\nNamed in it: {join(lines_at(space, "holds"), ", ")}" } else { "" };
-    return f"This is up now, {json_str(space, "name", "")}:\n{lines_told(space)}{holds}\n\nThey want: {want}\n\nWrite only the lines that are new or different; everything else stays as it is. A part of the same name takes the place of the old one: with no shape, it is the old one with only the fields you give changed, and so is a thing with no is. {{\"remove\": \"part\"}} takes one out. To explain what is there, write only steps.\n\n{at_once()}";
+    let what = sought(space);
+    let flat = if json_bool(what, "works", false) { "make them an animated diagram of how it works" } else if json_str(what, "stand", "") != "" { "find them one good photo of it with search, or when it is only imagined draw what is most telling in it" } else { "draw it" };
+    let why = if later { f"the libraries it is looked for in are too busy to answer just now (for {space_named(space)}), so it could not be brought. Say so in a few words, and that asking again in a minute will do it" } else { f"{no_space()} (you looked: {space_named(space)}), so it is not a space. Say in a few words that you found no true one to go round" };
+    return f"{why}. Meanwhile show it flat, now, with those words: {flat}";
 }
 
-// which of these a museum has is the thing they want
-pub fn pick_asked(name: str, titles: str) -> str uses Alloc {
-    return f"Someone wants to see, in three dimensions: {name}\n\nThere are true models of these:\n{titles}\n\nReply only with {{\"n\": the number of the one that is that very thing, whole}}. A picture, mask, toy or vessel of it is not it, nor one piece of it, nor something near it. When none is, {{\"n\": 0}}.";
+// the picture of it for an image model, when nobody could have taken one: a place that is only imagined, or a moment no photo has
+pub fn stand_painted(space: str) -> str uses Alloc
+  example stand_painted(space_with(space_new("a"), "{\"stand\": \"a dragon's cave\"}")).contains("a dragon's cave")
+{
+    return f"{json_str(sought(space), "stand", "")}. {clip(json_str(space, "want", ""), 400)}\n\nAs a photograph taken by someone standing in it, at the height of their eyes: ground leading away from their feet, things near on both sides, more in the middle distance, and far off behind. Natural light, sharp from near to far. No writing and no border.";
+}
+
+// the question that takes them round it once it is up: by what is named in it, or, standing in a picture, by what is seen there
+pub fn tour_system(space: str, shown: bool) -> str uses Alloc
+  example tour_system(space_with(space_new("a"), "{\"stand\": \"a harbour\", \"photo\": \"x\"}"), true).contains("stands in the place")
+  example tour_system(space_with(space_new("a"), "{\"file\": \"x\"}"), true).contains("as it looks from where they are")
+  example tour_system(space_with(space_new("a"), "{\"file\": \"x\"}"), false).contains("light")
+{
+    let place = json_str(sought(space), "stand", "") != "";
+    if shown and place { return f"Someone stands in the place in this picture: it has been opened up around them in three dimensions. You are beside them, and point out what is worth seeing. {step_rules()} Two to four lines, each {{\"step\": \"one or two short sentences said to them\", \"at\": [x, y]}}, at being where in the picture it is, from 0 to 1000 across from the left and down from the top. Speak only of what you can plainly see, or surely know of this very place; never of the picture, the camera or the points."; }
+    let true_one = "It is truly what it is named: a true model, or measured ground. Its points only look rough, so never doubt what it is, nor say how it is drawn.";
+    if shown { return f"Something real is in front of someone in three dimensions, made of points of light. The picture is it, as it looks from where they are. {true_one} You take them round it. {step_rules()} Three to five lines, each {{\"step\": \"one or two short sentences said to them\", \"at\": [x, y]}}, at being where in the picture that part of it is, from 0 to 1000 across from the left and down from the top. Point only at what you can plainly make out; for the rest leave at out. Never say it moves, but tell what each part does when it does."; }
+    return f"Something real is in front of someone in three dimensions, made of thousands of points of light. They can turn it, go into it and press what is named in it. {true_one} You take them round it. {step_rules()} Three to six lines, in the order it happens or is best seen, each {{\"step\": \"one or two short sentences said to them\", \"go\": \"part\", \"light\": [\"part\", ...]}}: go takes them there, light brings parts out. Names in go and light are exactly as listed; with nothing listed, leave both out. It stands still: never say it moves or beats, but tell what each part does when it does.";
+}
+pub fn tour_asked(space: str, want: str) -> str uses Alloc
+  example tour_asked(space_new("The heart"), "how do valves work").contains("how do valves work")
+  example tour_asked(space_with(space_new("The heart"), "{\"part\": \"the left atrium\"}"), "").contains("left atrium")
+{
+    let parts = parts_told(space);
+    let named = if parts == "" { "" } else { f"Named in it: {clip(parts, PARTS_TOLD)}\n" };
+    return f"In front of them: {json_str(space, "name", "")}\n{named}\nThey want: {want}\n\nThey are waiting: think in under 60 words, then write the lines once.";
 }
 
 // where the page may bring something from for a space
@@ -252,9 +187,11 @@ pub fn space_source(url: str) -> bool uses Alloc
   example space_source("https://3d-api.si.edu/api/v1.0/content/file/search?q=bee")
   example space_source("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/1/0/0.png")
   example space_source("https://cdn.humanatlas.io/digital-objects/ref-organ/heart-female/v1.3/assets/3d-vh-f-heart.glb")
+  example space_source("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/x.jpg/1280px-x.jpg")
+  example not space_source("https://huggingface.co/other/x.glb")
   example not space_source("https://s3.amazonaws.com/other/x.png")
   example not space_source("https://3d-api.si.edu.example.com/x")
 {
-    for from in ["https://3d-api.si.edu/", "https://s3.amazonaws.com/elevation-tiles-prod/", "https://nominatim.openstreetmap.org/search?", "https://overpass-api.de/api/interpreter?", "https://apps.humanatlas.io/api/v1/reference-organs", "https://cdn.humanatlas.io/digital-objects/ref-organ/"] { if url.starts_with(from) { return true; } }
+    for from in ["https://3d-api.si.edu/", "https://s3.amazonaws.com/elevation-tiles-prod/", "https://nominatim.openstreetmap.org/search?", "https://overpass-api.de/api/interpreter?", "https://apps.humanatlas.io/api/v1/reference-organs", "https://cdn.humanatlas.io/digital-objects/ref-organ/", "https://api.sketchfab.com/v3/search?", "https://media.sketchfab.com/models/", "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/", "https://commons.wikimedia.org/w/api.php?", "https://en.wikipedia.org/w/api.php?", "https://thumb.wikimedia.org/wikipedia/commons/", "https://api.openverse.org/v1/images/"] { if url.starts_with(from) { return true; } }
     return false;
 }

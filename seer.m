@@ -3,10 +3,13 @@
 // grow.sh, beside it, runs this when kin leaves a picture in seeing/. The picture never leaves the Mac.
 //   kin-see FILE     prints {lines, things, faces, people, animals, codes}; places are 0 to 1 from the top left
 //   kin-see --lift FILE  prints {picture}: what stands out in it, lifted off its background, for the flock to form (ADR 0074)
+//   kin-see --deep FILE  prints {w, h, near}: how near each place in it is, as numbers of two bytes, for a space to stand in
+//                        (ADR 0093). By the model beside kin (deep.mlpackage), or the one KIN_DEEP names
 //   kin-see --ready  looks at nothing, so macOS gets its models ready: a new kin's first look can take it a minute
 #import <Foundation/Foundation.h>
 #import <Vision/Vision.h>
 #import <CoreImage/CoreImage.h>
+#import <CoreML/CoreML.h>
 
 static const float SURE = 0.3;      // a thing seen with less than this is a guess, and is left out
 
@@ -70,15 +73,65 @@ static NSString *lifted(NSString *path) {
     return png ? [@"data:image/png;base64," stringByAppendingString:[png base64EncodedStringWithOptions:0]] : @"";
 }
 
+// how near each place in a picture is, by a model that has seen a great many: made ready for this Mac once, which takes it a
+// few seconds, and kept in its caches
+static MLModel *judge(void) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *own = NSProcessInfo.processInfo.environment[@"KIN_DEEP"] ?: [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"deep.mlpackage"];
+    NSDictionary *is = [files attributesOfItemAtPath:[own stringByAppendingPathComponent:@"Data/com.apple.CoreML/weights/weight.bin"] error:nil];
+    if (!is) return nil;
+    NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *ready = [caches stringByAppendingPathComponent:[NSString stringWithFormat:@"dev.vow.app.kin/deep-%llu-%ld.mlmodelc", is.fileSize, (long)NSProcessInfo.processInfo.operatingSystemVersion.majorVersion]];
+    if (![files fileExistsAtPath:ready]) {
+        NSURL *made = [MLModel compileModelAtURL:[NSURL fileURLWithPath:own] error:nil];
+        if (!made) return nil;
+        [files createDirectoryAtPath:ready.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        if (![files moveItemAtURL:made toURL:[NSURL fileURLWithPath:ready] error:nil] && ![files fileExistsAtPath:ready]) return nil;
+    }
+    return [MLModel modelWithContentsOfURL:[NSURL fileURLWithPath:ready] error:nil];
+}
+static NSDictionary *deep(NSString *path) {
+    enum { W = 518, H = 392 };
+    CIImage *whole = [CIImage imageWithContentsOfURL:[NSURL fileURLWithPath:path] options:@{ kCIImageApplyOrientationProperty: @YES }];
+    MLModel *model = whole ? judge() : nil;
+    CVPixelBufferRef in = NULL;
+    if (!model || CVPixelBufferCreate(NULL, W, H, kCVPixelFormatType_32BGRA, NULL, &in)) return nil;
+    CIImage *there = [whole imageByApplyingTransform:CGAffineTransformMakeTranslation(-whole.extent.origin.x, -whole.extent.origin.y)];
+    [[CIContext context] render:[there imageByApplyingTransform:CGAffineTransformMakeScale(W / whole.extent.size.width, H / whole.extent.size.height)] toCVPixelBuffer:in];
+    NSString *given = model.modelDescription.inputDescriptionsByName.allKeys.firstObject, *told = model.modelDescription.outputDescriptionsByName.allKeys.firstObject;
+    MLDictionaryFeatureProvider *ask = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{ given: [MLFeatureValue featureValueWithPixelBuffer:in] } error:nil];
+    CVPixelBufferRef out = [[model predictionFromFeatures:ask error:nil] featureValueForName:told].imageBufferValue;
+    CVPixelBufferRelease(in);
+    if (!out || CVPixelBufferGetPixelFormatType(out) != kCVPixelFormatType_OneComponent16Half) return nil;
+    size_t w = CVPixelBufferGetWidth(out), h = CVPixelBufferGetHeight(out), row = CVPixelBufferGetBytesPerRow(out);
+    CVPixelBufferLockBaseAddress(out, kCVPixelBufferLock_ReadOnly);
+    const char *at = CVPixelBufferGetBaseAddress(out);
+    float lo = INFINITY, hi = -INFINITY;
+    for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) { float v = ((const __fp16 *)(at + y * row))[x]; lo = MIN(lo, v); hi = MAX(hi, v); }
+    NSMutableData *near = [NSMutableData dataWithLength:w * h * 2];
+    uint16_t *to = near.mutableBytes;
+    for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) to[y * w + x] = (uint16_t)((((const __fp16 *)(at + y * row))[x] - lo) / MAX(hi - lo, 1e-6f) * 65535);
+    CVPixelBufferUnlockBaseAddress(out, kCVPixelBufferLock_ReadOnly);
+    return @{ @"w": @(w), @"h": @(h), @"near": [near base64EncodedStringWithOptions:0] };
+}
+
+static void say(NSDictionary *said) {
+    [NSFileHandle.fileHandleWithStandardOutput writeData:[NSJSONSerialization dataWithJSONObject:said options:NSJSONWritingWithoutEscapingSlashes error:nil]];
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc < 2) return 1;
         if (!strcmp(argv[1], "--lift")) {
             NSString *only = argc > 2 ? lifted(@(argv[2])) : @"";
-            NSDictionary *said = only.length ? @{ @"picture": only } : @{ @"problem": @"nothing in it stands out" };
-            [NSFileHandle.fileHandleWithStandardOutput writeData:[NSJSONSerialization dataWithJSONObject:said options:NSJSONWritingWithoutEscapingSlashes error:nil]];
+            say(only.length ? @{ @"picture": only } : @{ @"problem": @"nothing in it stands out" });
             return 0;
         }
+        if (!strcmp(argv[1], "--deep")) {
+            say((argc > 2 ? deep(@(argv[2])) : nil) ?: @{ @"problem": @"how far off things are could not be told" });
+            return 0;
+        }
+        if (!strcmp(argv[1], "--ready")) judge();
         VNRecognizeTextRequest *words = [VNRecognizeTextRequest new];
         words.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
         words.usesLanguageCorrection = YES;
@@ -133,8 +186,7 @@ int main(int argc, const char **argv) {
                 return d;
             }),
         };
-        NSData *out = [NSJSONSerialization dataWithJSONObject:seen options:0 error:nil];
-        [NSFileHandle.fileHandleWithStandardOutput writeData:out];
+        say(seen);
     }
     return 0;
 }

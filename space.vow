@@ -45,21 +45,29 @@ pub fn with_part(block: str, part: str) -> str uses Alloc
     return if part.trim() == "" { block } else { set_field(block, "go", json_quote(part.trim())) };
 }
 
-// the parts of it by name, each once, with what is said of it
+// the parts of it by name, each once, with what is said of it; of a thing modelled apart, those there is something to say of
 fn parts_told(space: str) -> str uses Alloc
   example parts_told(space_with(space_new("a"), "{\"part\": \"mast\", \"says\": \"Holds the sail.\"}\n{\"part\": \"mast\"}\nnot a line\n{\"part\": \"hull\"}")) == "mast (Holds the sail.), hull"
+  example parts_told(space_with(space_new("a"), "{\"thing\": \"boat\", \"made\": [{\"part\": \"hull\"}, {\"part\": \"winch\", \"says\": \"Hauls the net.\"}]}")) == "boat, boat winch (Hauls the net.)"
 {
     var out = list(str);
     var seen = list(str);
     for l in json_str(space, "lines", "").split("\n") {
-        let part = if json_valid(l) { json_str(l, "part", "") } else { "" };
-        if part == "" or seen.contains(part) { continue; }
-        seen.push(part);
-        let says = json_str(l, "says", "");
-        out.push(if says == "" { part } else { f"{part} ({says})" });
+        if not json_valid(l) { continue; }
+        let thing = json_str(l, "thing", "");
+        part_told(seen, out, if thing == "" { json_str(l, "part", "") } else { thing }, json_str(l, "says", ""));
+        for i in 0..json_len(l, "made") {
+            let says = json_str(l, f"made.{i}.says", "");
+            if says != "" { part_told(seen, out, f"{thing} {json_str(l, f"made.{i}.part", "")}", says); }
+        }
     }
     for i in 0..json_len(space, "holds") { let part = json_str(space, f"holds.{i}", ""); if part != "" and not seen.contains(part) { out.push(part); } }
     return join(out, ", ");
+}
+fn part_told(mut seen: List[str], mut out: List[str], part: str, says: str) uses Alloc {
+    if part == "" or seen.contains(part) { return; }
+    seen.push(part);
+    out.push(if says == "" { part } else { f"{part} ({says})" });
 }
 
 const PARTS_TOLD: i64 = 4000;
@@ -87,40 +95,116 @@ fn step_rules() -> str {
     return "STEPS, last, only to explain or to show them round: {\"step\": \"one or two short sentences said to them\", \"go\": \"part\", \"light\": [\"part\", ...], \"pace\": 0.3} go takes them there, light brings parts out, pace slows or stops (0) the movement; 3 to 6 steps, in the order it happens. Say it as a friend beside them would: no headings, no capitals for weight, no dashes, each sentence begun with a capital. An environment just to be in has none, or one.\n";
 }
 
-// the question that writes one. It says how lines are written, never what of: every subject is the model's own to know
-pub fn space_system() -> str uses Alloc {
-    return "You build things in three dimensions for someone to look at from every side, go into, and learn from. You write lines; as each arrives its part takes shape in front of them as thousands of points of light.\n\n"
-         + "Reply with lines only, one JSON object to a line, no prose and no code fence. y is up, x right, z toward them. Any units, the same throughout; the view fits itself.\n\n"
-         + "FIRST, two lines:\n"
-         + "{\"plan\": \"how it lies: which way its main axis runs and where the middle is; then each main part with the exact numbers of where it starts and ends, so that they meet; then what drives what\"}\n"
-         + "{\"let\": {\"r\": 0.6, \"turn\": \"t*90\", \"lift\": \"r*cos(turn*pi/180)\"}} names for what several parts share: sizes, and how far along the movement is. Any sum after it may use them, so nothing drifts apart. A name may be a sum of the ones before it, or a list of numbers picked from as cut[i]. No other names, and nothing else, can be in a sum.\n\n"
-         + "A PART: {\"part\": \"its name in plain words\", \"shape\": ..., \"at\": [x,y,z], \"turn\": [x,y,z in degrees], \"size\": [x,y,z] or one number, \"says\": \"what it is or does, one short sentence\"}\n"
-         + "shapes, each centred on at:\n"
+// how a part is written, whoever writes it (ADR 0093)
+fn part_rules() -> str uses Alloc {
+    return "A PART: {\"part\": \"its name in plain words\", \"shape\": ..., \"at\": [x,y,z], \"turn\": [x,y,z in degrees], \"size\": [x,y,z] or one number, \"says\": \"what it is or does, one short sentence\"}\n"
+         + "size is how large it ends up. shapes, each centred on at:\n"
          + "- box, ball, cylinder, cone: 1 across and 1 high before size; cylinder and cone stand upright\n"
-         + "- ring, thick: 1 across, lying flat\n"
-         + "- tube, along [[x,y,z], ...], r a number or a list of them along it: a smooth curve through the places (pipes, limbs, vessels, cables, branches); its places are where they are, so leave out at\n"
-         + "- lathe, profile [[out, up], ...]: a line turned round the upright (vases, domes, wheels, bells, rockets, chambers)\n"
-         + "- slab, outline [[x,z], ...], height: a flat outline raised up (floors, gears, plates, letters, map shapes)\n"
-         + "- sheet, x, y, z as sums of u and v, with \"u\": [from, to], \"v\": [from, to]: any other surface (ground, waves, sails, leaves, shells, graphs)\n"
-         + "- branch, 1 high from its foot, forks, levels (1 to 5), spread in degrees, r of its stem (0.03) and leaf (how big its leaves are, 0.04, or 0 for none) as shares of its height, trunk (0 it splits as an oak, 1 one stem runs up through it as a fir), droop in degrees: whatever branches (trees, bushes, coral, roots, vessels, nerves)\n"
-         + "- rock, rough 0 to 1, 1 across: stones, boulders, asteroids\n"
-         + "- flow, along, r, speed, share: motes running along a line, for what moves through it (blood, water, air, current, traffic); speed is lengths of the line a second, minus for the other way\n"
-         + "- dots, dots (how many), x, y, z as sums of i, u and v (u and v are random from 0 to 1 for each): stars, dust, a crowd, molecules\n"
+         + "- ring (with thick): 1 across, lying flat\n"
+         + "- tube (with what follows): along [[x,y,z], ...], r a number or a list of them along it: a smooth curve through the places (pipes, limbs, vessels, cables, branches); its places are where they are, so leave out at\n"
+         + "- lathe (with what follows): profile [[out, up], ...]: a line turned round the upright (vases, domes, wheels, bells, rockets, chambers)\n"
+         + "- slab (with what follows): outline [[x,z], ...], height: a flat outline raised up (floors, gears, plates, letters, map shapes); turn [90,0,0] stands it up, facing them\n"
+         + "- sheet (with what follows): x, y, z as sums of u and v, each from 0 to 1: any other surface (ground, water, waves, sails, leaves, curved roofs, shells, graphs)\n"
+         + "- branch (with what follows): 1 high from its foot, forks, levels (1 to 5), spread in degrees, r of its stem (0.03) and leaf (0.04, or 0 for none) as shares of its height, trunk (0 it splits as an oak, 1 one stem runs up through it as a fir), droop in degrees: whatever branches (trees, bushes, coral, roots, vessels, nerves)\n"
+         + "- patch (with what follows): 1 across, uneven 0 to 1, ripple 0 to 1: anything flat lying on the ground (a pond, a clearing, a lake, a rug)\n"
+         + "- rock (with what follows): rough 0 to 1, 1 across: stones, boulders, asteroids\n"
+         + "- flow (with what follows): along, r, speed, share: motes running along a line, for what moves through it (blood, water, air, current, traffic)\n"
+         + "- dots (with what follows): dots (how many), x, y, z as sums of i, u and v (u and v are random from 0 to 1 for each): stars, dust, rain, mist, a crowd\n"
          + "- no shape: a joint to put others in\n"
-         + "more, only when needed: many: how many of it, each with i from 0 to n-1. in: the name of the part it is fixed to, so it moves and turns with it (at is then from that part's middle). clear: true for a wall or skin seen through to what is inside it. tone: warm, cool, accent or faint, only where a difference means something (hot and cold, in and out); most parts have none.\n\n"
-         + "Any number may be a sum in double quotes: t (seconds), i, n, pi, + - * / % ^, ?:, && ||, sin cos (radians) abs min max mod floor sqrt pow exp noise rand smooth(a,b,x) mix(a,b,x). So \"turn\": [0, \"t*40\", 0] spins, \"at\": [\"cos(i*2*pi/n)*3\", 0, \"sin(i*2*pi/n)*3\"] with many stands them in a circle. When a thing moves in life it moves here, in its true order and proportion, slowly enough to follow: a cycle takes 3 to 8 seconds, and everything in it goes by the same t so it stays in step.\n\n"
-         + step_rules()
-         + "{\"view\": {\"turn\": 30, \"up\": 15}} where they stand at first, in degrees; \"inside\": [x,y,z], in the same view, puts them in it: y is how high their eyes are over the ground there, and turn 0 looks to minus z, 90 to minus x.\n\n"
-         + "SOMEWHERE TO BE (a garden, a wood, a street, a room, another world): write the view first, always with inside, so they stand in it while it grows round them. The ground is one sheet with a rise and fall in it, reaching far past what is on it. \"on\": \"ground\" sets a part down on it wherever it is, so give at only its own height above that, 0 for a tree or a stone. What stands there is as big as it is beside someone 1.7 tall, and there is a lot of it, near, middling and far, over their head as well as at their feet: scatter with many and rand, as \"at\": [\"(rand(i)-0.5)*60\", 0, \"(rand(i+50)-0.5)*60\"], \"turn\": [0, \"i*77\", 0], \"size\": \"4+rand(i+9)*3\". Leave a clearing where they stand, and put what matters most a few steps in front of them. Then what moves: water, leaves, light, weather.\n\n"
-         + "Build it as an expert would model it: true shapes, true proportions, joined up, nothing floating, detail where it matters. 12 to 40 parts, biggest first so it is recognised at once, then what is inside it, then the small. Repeated things use many. A living or shaped thing is tubes with changing r, lathes and sheets, not boxes and balls. Never write a word in it that is not true.\n\n"
-         + "For example, a desk fan:\n"
-         + "{\"part\": \"base\", \"shape\": \"lathe\", \"profile\": [[0,0],[1.1,0],[1.1,0.12],[0.25,0.3],[0.14,0.5]], \"says\": \"Heavy, so it does not tip.\"}\n"
-         + "{\"part\": \"stem\", \"shape\": \"tube\", \"along\": [[0,0.4,0],[0,2.6,0]], \"r\": 0.1}\n"
-         + "{\"part\": \"head\", \"at\": [0,2.9,0], \"turn\": [0,\"sin(t*0.8)*35\",0]}\n"
-         + "{\"part\": \"motor\", \"shape\": \"cylinder\", \"in\": \"head\", \"at\": [0,0,-0.35], \"turn\": [90,0,0], \"size\": [0.7,0.8,0.7], \"says\": \"Turns the blades.\"}\n"
-         + "{\"part\": \"cage\", \"shape\": \"ring\", \"thick\": 0.03, \"in\": \"head\", \"at\": [0,0,\"0.1+i*0.2\"], \"turn\": [90,0,0], \"size\": 2.6, \"many\": 3, \"clear\": true}\n"
-         + "{\"part\": \"blade\", \"shape\": \"sheet\", \"x\": \"(0.2+u)*cos(v*1.1)\", \"y\": \"(0.2+u)*sin(v*1.1)\", \"z\": \"v*0.25\", \"in\": \"head\", \"at\": [0,0,0.2], \"turn\": [0,0,\"i*120+t*300\"], \"many\": 3, \"says\": \"Each is tilted, so it pushes air forward.\"}\n"
-         + "{\"part\": \"air\", \"shape\": \"flow\", \"in\": \"head\", \"along\": [[0,0,0.4],[0,0,4]], \"r\": 1, \"speed\": 0.5, \"tone\": \"cool\"}";
+         + "more, only when needed: many: how many of it, each with i from 0 to n-1. in: the name of the part it is fixed to, so it moves and turns with it (at is then from that part's middle). clear: true for a wall or skin seen through to what is inside it. tone: warm, cool, accent or faint, only where a difference means something (hot and cold, light in the dark); most parts have none.\n"
+         + "{\"let\": {\"r\": 0.6, \"turn\": \"t*90\"}} before them gives names to what several parts share; a list of numbers is picked from as cut[i].\n"
+         + "Any number may be a sum in double quotes: t (seconds), i, n, pi, + - * / % ^, ?:, && ||, sin cos (radians) abs min max mod floor sqrt pow exp noise(x,z) rand(i) smooth(a,b,x) mix(a,b,x). No other letter is known, no j or k or a: of many in rows, mod(i,4) is which column and floor(i/4) which row. So \"turn\": [0, \"t*40\", 0] spins, \"at\": [\"cos(i*2*pi/n)*3\", 0, \"sin(i*2*pi/n)*3\"] with many stands them in a circle, \"(i/(n-1)-0.5)*6\" in a row 6 long, \"(mod(i,4)/3-0.5)*6\" with \"(floor(i/4)-0.5)*4\" in rows of four.";
+}
+
+// the question that lays one out. It says how lines are written, never what of: every subject is the model's own to know.
+// It names what is there and says in words where; each thing is modelled by a question of its own, and the page puts it there
+pub fn space_system() -> str uses Alloc {
+    return "You lay out things in three dimensions for someone to look at from every side, go into, and learn from. You write lines; as each arrives it takes shape in front of them as thousands of points of light.\n"
+         + "\n"
+         + "Reply with lines only, one JSON object to a line, no prose and no code fence. y is up, x right, z toward them. Metres, or any one unit throughout.\n"
+         + "\n"
+         + "There are two kinds of ask.\n"
+         + "\n"
+         + "SOMEWHERE TO BE (a garden, a street, a room, a shore, another world, and any building or town, seen from where someone would stand to look at it). You say what is there; each thing in it is made by a modeller working on that thing alone, and is stood where you say in words, at the right distance. Never give at for these. In this order:\n"
+         + "1. {\"view\": {\"turn\": 0, \"up\": 0, \"inside\": [0, 1.7, 0]}} they stand in it; y is how high their eyes are.\n"
+         + "2. {\"ground\": \"mossy earth\", \"hills\": 0.2, \"says\": \"...\"} what is underfoot, hills from 0 flat to 1 steep. None in the air, in space or under a roof. Inside anything (a room, a ship, a cave, a cell), no ground: first what they are inside of, as a thing with where \"round them\", its size the true size inside, its walls, floor and roof clear.\n"
+         + "3. 6 to 9 THINGS, what the place is known by first, great and small:\n"
+         + "{\"thing\": \"tea house\", \"is\": \"two sentences for its modeller, who sees nothing else: what kind it is, its true form, its main pieces, what is worn or curved or particular about it\", \"size\": [across, up, front to back], \"where\": \"ahead right, middle\", \"says\": \"one short sentence they hear when they press it\"}\n"
+         + "size is true, beside someone 1.7 tall. where is a side (ahead, ahead left, ahead right, left, right, behind) and how far (near, middle, far); or \"on the hill\", \"over the pond\", \"in the pond\", \"beside the tea house\". many of a thing: \"row on both sides\", \"row on the left\" (gap: metres between them, 0 joined up), or \"scattered, middle\". \"up\": 6 holds it that high in the air.\n"
+         + "4. what lies flat and leads on: {\"part\": \"pond\", \"shape\": \"patch\", \"size\": [9, 1, 6], \"ripple\": 0.5, \"tone\": \"cool\", \"where\": \"ahead left, near\"}, {\"path\": \"gravel path\", \"to\": \"tea house\", \"wide\": 1.4}; with no to it runs straight on into the distance, as a street does.\n"
+         + "5. what is plain and plentiful, straight from the shapes: trees, stones, grass, reeds, each {\"part\": \"pine\", \"shape\": \"branch\", ..., \"size\": [4, 8, 4], \"many\": 60, \"where\": \"scattered, far\"}; have some near, some middling and very many far, so the place is full and closed in on every side.\n"
+         + "6. what moves: leaves, rain, mist and snow are dots, hundreds or thousands of them, spread 60 metres across; birds, a flag, light on water.\n"
+         + "Compose it as a painter would: something tall close on one side, what matters most ahead in the middle distance, something behind it.\n"
+         + "\n"
+         + "ONE THING OR HOW SOMETHING WORKS (a machine, a creature, an organ, a molecule).\n"
+         + "1. {\"plan\": \"which way its long axis runs, always x for what is longer than it is wide, seen from the side; where the middle is; then each piece with the exact numbers of where it starts and ends in x and in y, so that they meet; then what drives what, and in what order\"}\n"
+         + "2. {\"let\": {...}} the sizes, the places several pieces share (each axle, hinge or joint as ax, ay) and how far along the movement is, all by t.\n"
+         + "3. what it is made of, biggest first, then what is inside, then the small: 12 to 40 lines, no ground, no backdrop. Give the frame, body or case first, as tubes, a lathe or a sheet that go through those shared places. An assembly that is a thing in itself (a wheel, a head, an engine, a keyboard) is a THING, modelled apart: {\"thing\": \"wheel\", \"is\": \"...\", \"at\": [\"ax\", \"ay\", 0] its middle, \"size\": [across x, up y, along z] as it sits there, \"turn\" only for what moves or leans, \"many\", \"in\", \"says\"}. What the ask is about you write yourself, piece by piece, larger than life beside the rest if it is small. Whatever is round what matters is clear, so it is seen.\n"
+         + "4. {\"view\": {\"turn\": 25, \"up\": 12}}\n"
+         + "When a thing moves in life it moves here, in its true order and proportion, slowly enough to follow: a cycle takes 3 to 8 seconds, and everything goes by the same t."
+         + f"\n\n{part_rules()}\n" + "A living or shaped thing is tubes with changing r, lathes and sheets, not boxes and balls. Never write a word in it that is not true."
+         + f"\n\n{step_rules()}\n"
+         + "For example, a place, a fishing harbour at dusk:\n"
+         + "{\"view\": {\"turn\": 0, \"up\": 0, \"inside\": [0, 1.7, 0]}}\n"
+         + "{\"ground\": \"quay\", \"hills\": 0, \"says\": \"Granite, two centuries of rope worn into its edge.\"}\n"
+         + "{\"part\": \"harbour water\", \"shape\": \"patch\", \"size\": [30, 1, 20], \"ripple\": 0.6, \"tone\": \"cool\", \"where\": \"ahead left, middle\", \"says\": \"Slack water. It will turn within the hour.\"}\n"
+         + "{\"thing\": \"fishing boat\", \"is\": \"A small wooden trawler, blunt bow and square stern, its hull a curved shell of planks. A wheelhouse with three windows aft of the middle, a mast with two stays, a net drum at the stern, tyres hung along the side.\", \"size\": [8, 5.5, 3], \"where\": \"on the harbour water\", \"says\": \"She goes out at four.\"}\n"
+         + "{\"thing\": \"net loft\", \"is\": \"A tall narrow tarred timber shed on stone footings, steep pitched roof, double doors, a hoist beam and pulley over an upper loading door, an outside stair.\", \"size\": [6, 9, 7], \"where\": \"ahead right, middle\", \"says\": \"Nets are mended upstairs, where the light is.\"}\n"
+         + "{\"thing\": \"quay lamp\", \"is\": \"A cast iron lamp: fluted post on a stepped base, a crossbar near the top, a six sided lantern with a small peaked cap and a light in it.\", \"size\": [0.6, 3.6, 0.6], \"many\": 6, \"gap\": 6, \"where\": \"row on both sides\"}\n"
+         + "{\"thing\": \"lobster pots\", \"is\": \"Five lobster pots stacked loosely: half round cages of hoops and netting on slatted bases, a coil of rope and two floats on top.\", \"size\": [1.8, 1.3, 1], \"where\": \"ahead left, near\"}\n"
+         + "{\"thing\": \"cottage\", \"is\": \"...\", \"size\": [7, 6, 6], \"many\": 7, \"gap\": 0.5, \"where\": \"scattered, far\"}\n"
+         + "{\"part\": \"gull\", \"shape\": \"sheet\", \"x\": \"(u-0.5)*1.1\", \"y\": \"abs(u-0.5)*0.5*sin(t*5+i)+0.1\", \"z\": \"(v-0.5)*0.22*(1-abs(u-0.5))\", \"at\": [\"cos(t*0.3+i*2)*(9+i*2)\", \"8+i\", \"sin(t*0.3+i*2)*(9+i*2)-9\"], \"turn\": [0, \"0-(t*0.3+i*2)*57.3\", 0], \"many\": 5}\n"
+         + "What another is on, in, over or beside is written before it.";
+}
+
+// the question that models one thing in it, knowing nothing of the rest
+pub fn thing_system() -> str uses Alloc {
+    return "You are a modeller. You make one thing in three dimensions, finely, as thousands of points of light. Someone else puts it where it goes in a larger scene.\n"
+         + "\n"
+         + "Reply with lines only, one JSON object to a line, each a part of it, no prose and no code fence. y is up, x right, z toward the front. Its foot is at y 0, its middle at x 0, z 0, and it fills the size you are given."
+         + f"\n\n{part_rules()}\n\n"
+         + "Make 8 to 20 parts, the biggest first. Someone who knows the thing should see at a glance exactly what it is: get its outline right, then what is particular to it, then the small things that make it real (joints, rims, rails, rafters, handles, cracks). Every part touches another. A round flat thing (a wheel, a gear, a dial, a propeller) you model lying flat, whole, whatever way round its size is: its rim a lathe or ring, its spokes or teeth by cos and sin of i in x and z; it is stood up for you. Curves where it is curved: a hull, a roof that sweeps, a limb or a petal is a sheet, a lathe or a tube with changing r, never a box or a ball. Repeated pieces (posts, planks, spokes, tiles, windows) use many. Give tone only to a light or fire (warm), water or glass (cool), leaves (accent), or the one thing on it that is truly bright. says only on the few parts worth asking about.\n"
+         + "\n"
+         + "For example, a village well, size [2.4, 3.2, 2]:\n"
+         + "{\"part\": \"wall\", \"shape\": \"lathe\", \"profile\": [[0.72,0],[0.98,0],[0.95,0.75],[1.02,0.78],[1.02,0.9],[0.7,0.9],[0.7,0.1]], \"says\": \"Dry stone, worn smooth where buckets are set down.\"}\n"
+         + "{\"part\": \"stone\", \"shape\": \"rock\", \"at\": [\"cos(i*2*pi/14+floor(i/14)*0.22)*0.95\", \"0.14+floor(i/14)*0.2\", \"sin(i*2*pi/14+floor(i/14)*0.22)*0.95\"], \"turn\": [0, \"0-i*360/14-floor(i/14)*12.6\", 0], \"size\": [0.22, 0.19, 0.42], \"rough\": 0.3, \"many\": 56}\n"
+         + "{\"part\": \"post\", \"shape\": \"box\", \"at\": [\"(i-0.5)*2\", 1.55, 0], \"size\": [0.13, 1.6, 0.13], \"many\": 2}\n"
+         + "{\"part\": \"roller\", \"shape\": \"cylinder\", \"at\": [0, 1.75, 0], \"turn\": [0, 0, 90], \"size\": [0.2, 1.9, 0.2]}\n"
+         + "{\"part\": \"rope turns\", \"shape\": \"ring\", \"at\": [\"(i/(n-1)-0.5)*0.6\", 1.75, 0], \"turn\": [0, 0, 90], \"size\": 0.27, \"thick\": 0.14, \"many\": 12}\n"
+         + "{\"part\": \"rope\", \"shape\": \"tube\", \"along\": [[0.1, 1.72, 0.12], [0.1, 1.1, 0.12]], \"r\": 0.018}\n"
+         + "{\"part\": \"bucket\", \"shape\": \"lathe\", \"at\": [0.1, 0.78, 0.12], \"profile\": [[0,0],[0.13,0],[0.17,0.3],[0.15,0.3],[0.12,0.03]]}\n"
+         + "{\"part\": \"crank\", \"shape\": \"tube\", \"along\": [[1.05, 1.75, 0], [1.25, 1.75, 0], [1.25, 1.45, 0], [1.4, 1.45, 0]], \"r\": 0.03}\n"
+         + "{\"part\": \"roof\", \"shape\": \"sheet\", \"x\": \"(u-0.5)*2.7\", \"y\": \"3.15-abs(v-0.5)*1.7+0.05*sin(u*60)*sin(v*40)\", \"z\": \"(v-0.5)*2.2\", \"says\": \"Shingles, to keep leaves out of the water.\"}\n"
+         + "{\"part\": \"rafter\", \"shape\": \"tube\", \"along\": [[\"(floor(i/2)-1)*1.2\", 3.1, 0], [\"(floor(i/2)-1)*1.2\", 2.3, \"(mod(i,2)-0.5)*2.1\"]], \"r\": 0.04, \"many\": 6}";
+}
+pub fn thing_asked(space: str, thing: str) -> str uses Alloc
+  example thing_asked(set_field(space_new("A bay"), "want", "\"a harbour\""), "{\"thing\": \"boat\", \"is\": \"A small trawler.\", \"size\": [8, 5, 3]}").contains("Make: boat. A small trawler.\nIts size, across, up and front to back: [8, 5, 3]")
+{
+    return f"The scene: {json_str(space, "want", "")}\n\nMake: {json_str(thing, "thing", "")}. {json_str(thing, "is", "")}\nIts size, across, up and front to back: {json_raw(thing, "size")}\n\n{at_once()}";
+}
+
+// what was written is shown back once it is up, with what could not be used and, when a model can see, a picture of it
+pub fn look_asked(space: str, lost: str, seen: bool) -> str uses Alloc
+  example look_asked(space_with(space_new("A clock"), "{\"part\": \"hand\"}"), "not a sum: k", false).contains("so they are missing:\nnot a sum: k")
+  example not look_asked(space_new("A clock"), "", false).contains("picture")
+{
+    let gone = if lost == "" { "" } else { f"These could not be used, so they are missing:\n{lost}\n\n" };
+    let picture = if seen { "The picture is how it came out; the curved arrows round it are not part of it. " } else { "" };
+    return f"They want: {json_str(space, "want", "")}\n\nYou wrote this, and it is up in front of them:\n{lines_told(space)}\n\n{gone}{picture}Look at it as an expert in the subject would, piece by piece with its numbers. What is missing, apart where it should meet, in the wrong place or the wrong way round, out of proportion, or would not be recognised? First {{\"wrong\": \"in two sentences, the worst of it\"}}, then only the lines that put it right, complete, each under its same name to take the place of the old one; {{\"remove\": \"part\"}} takes one out. No steps, no view.\n\n{at_once()}";
+}
+
+// its lines as a model is shown them: of a thing modelled apart, only what its parts are called
+fn lines_told(space: str) -> str uses Alloc
+  example lines_told(space_with(space_new("a"), "{\"thing\": \"boat\", \"made\": [{\"part\": \"hull\", \"r\": 2}, {\"let\": {}}]}\n{\"part\": \"sea\"}")) == "{\"thing\": \"boat\", \"made\": [\"hull\"]}\n{\"part\": \"sea\"}"
+{
+    var out = list(str);
+    for l in json_str(space, "lines", "").split("\n") {
+        if not json_valid(l) or json_len(l, "made") <= 0 { out.push(l); continue; }
+        var names = list(str);
+        for i in 0..json_len(l, "made") { let part = json_str(l, f"made.{i}.part", ""); if part != "" { names.push(part); } }
+        out.push(set_field(l, "made", quoted_list(names)));
+    }
+    return join(out, "\n");
 }
 
 // the one real thing or place it is, for the page to bring: the line that asks for it, "" for one to build
@@ -155,7 +239,7 @@ pub fn space_asked(space: str, want: str) -> str uses Alloc
     let lines = json_str(space, "lines", "");
     if lines == "" { return f"They want: {want}\n\n{at_once()}"; }
     let holds = if json_len(space, "holds") > 0 { f"\n\nNamed in it: {join(lines_at(space, "holds"), ", ")}" } else { "" };
-    return f"This is up now, {json_str(space, "name", "")}:\n{lines}{holds}\n\nThey want: {want}\n\nWrite only the lines that are new or different; everything else stays as it is. A part of the same name takes the place of the old one: with no shape, it is the old one with only the fields you give changed. {{\"remove\": \"part\"}} takes one out. To explain what is there, write only steps.\n\n{at_once()}";
+    return f"This is up now, {json_str(space, "name", "")}:\n{lines_told(space)}{holds}\n\nThey want: {want}\n\nWrite only the lines that are new or different; everything else stays as it is. A part of the same name takes the place of the old one: with no shape, it is the old one with only the fields you give changed, and so is a thing with no is. {{\"remove\": \"part\"}} takes one out. To explain what is there, write only steps.\n\n{at_once()}";
 }
 
 // which of these a museum has is the thing they want

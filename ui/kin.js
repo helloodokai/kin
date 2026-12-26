@@ -2312,7 +2312,9 @@ async function clearAnswer() {
 }
 document.getElementById("clear").addEventListener("click", clearAnswer);
 document.getElementById("amiss").addEventListener("click", () => Made.mend());
-document.getElementById("shut").addEventListener("click", () => { if (!Easel.close() && !Space.close()) Made.close(); });
+// what is in front is left by the cross or Escape, and they are back with kin
+function backToKin() { const was = inFront(); if (!Easel.close() && !Space.close()) Made.close(); if (was) WayBack.known(); }
+document.getElementById("shut").addEventListener("click", backToKin);
 // what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
 new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
 // a letter typed at an app that has no use for keys is the start of something said to kin
@@ -2354,7 +2356,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) {
     // what kin said goes first, then the app in front; an Esc pressed in the app itself may be the app's own, so it never
     // closes it
-    if (stage.childElementCount) clearAnswer(); else if (ev.isTrusted && !Easel.close() && !Space.close()) Made.close();
+    if (stage.childElementCount) clearAnswer(); else if (ev.isTrusted) backToKin();
   }
 });
 
@@ -3203,13 +3205,36 @@ function beside(el) {
 // a formation (dots from formations.js) formed for a moment, when kin is free to: never while it works, attends,
 // tends a form or is the cog
 let forming = 0;
-function formation(points, ms, sway = null) {
+function formation(points, ms, sway = null, by = null) {
   if (!points || !points.length || document.body.classList.contains("busy") || kin.attending() || kin.forming() || settingsOpen()) return;
   clearTimeout(forming);
   kin.tend(null);
-  kin.form(points, null, sway);
+  kin.form(points, by, sway);
   forming = setTimeout(() => { kin.form(null); aside(); tendForm(); }, ms);
 }
+
+// the way back: with something open in front, whatever it is, the cross is how they come back to kin. Until they have left
+// that way themselves a time or two, kin shows it once they have had a look round: it flies up out of its place, closes
+// round the cross in a ring, presses it twice with its whole self, and goes home. Left open and quiet, it shows it once more
+const WayBack = (() => {
+  const LEARNT = 2, FIRST = 7000, AGAIN = 45000, SHOWN = 5200, RING = 62, KEEPS = "kin-way-back";
+  const times = () => Number(localStorage.getItem(KEEPS)) || 0, marks = document.body.classList;
+  let soon = 0, left = 0;
+  const then = (ms) => { clearTimeout(soon); soon = setTimeout(shows, ms); };
+  const free = () => !document.hidden && !onItsWay() && !marks.contains("busy") && !settingsOpen() && !Easel.works() && !(Space.on() && (Space.building() || Space.telling())) && !kin.attending() && !kin.forming() && !stage.childElementCount;
+  function shows() {
+    if (!inFront() || !left) return;
+    if (!free()) return then(1500);
+    const a = document.getElementById("shut").getBoundingClientRect(), x = a.left + a.width / 2, y = a.top + a.height / 2, from = performance.now() + 1500;
+    left--; marks.add("way-back");
+    // two presses, each in and out again
+    formation(Formations.ring(x, y, RING), SHOWN, null, (now) => { const u = (now - from) / 900; return u > 0 && u < 2 ? 1 - 0.42 * Math.sin((u % 1) * Math.PI) ** 2 : 1; });
+    setTimeout(() => marks.remove("way-back"), SHOWN);
+    then(SHOWN + AGAIN);
+  }
+  addEventListener("front", () => { clearTimeout(soon); marks.remove("way-back"); left = inFront() && times() < LEARNT ? 2 : 0; if (left) then(FIRST); });
+  return { known: () => { if (times() < LEARNT) localStorage.setItem(KEEPS, String(times() + 1)); } };
+})();
 
 // body language: a face that nods for a yes, shakes for a no, hops at good news, tips when kin cannot tell or winks. It forms, moves
 // and goes, in the open beside the words

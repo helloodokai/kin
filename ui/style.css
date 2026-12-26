@@ -305,7 +305,7 @@ body.space #space { opacity: 1; visibility: visible; transition-delay: 0s; }
 #space i { transition: none; }
 body.app.space #gist { display: inline; }
 body.app.space:not(.busy) #kin { opacity: 1; }
-body.app.space.formed:not(.busy) #kin { opacity: 0 !important; }   /* over what the person set: it has all gone into the space */
+body.app.space.formed:not(.busy, .way-back) #kin { opacity: 0 !important; }   /* over what the person set: it has all gone into the space */
 body.space:has(#stage > *) #space { opacity: .16; }
 @media (prefers-reduced-motion: reduce) { #space, #space * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
 @media (max-width: 760px) { #easel .foot { flex-wrap: wrap; gap: 10px; } #easel .says { flex-basis: 100%; } #easel .versions { max-width: 100%; } }
@@ -1138,6 +1138,8 @@ body.talking #part { right: 112px; }
 #part svg { display: block; width: 14px; height: 14px; }
 /* where the cross stands, by what else has that corner; the way to say an app is not working is just left of it */
 body { --shut: 24px; }
+/* kin showing the way back: its few words stand under the cross while it is on it */
+#shut::after { content: "Press here to come back to me"; position: absolute; right: 6px; top: 62px; white-space: nowrap; font: inherit; font-size: var(--size, 15px); color: var(--ink); opacity: 0; filter: blur(6px); pointer-events: none; transition: opacity .6s ease, filter .6s ease; }
 body.talking { --shut: 112px; }
 #shut, #amiss { position: fixed; top: 44px; right: var(--shut); z-index: 6; padding: 6px; border: 0; background: none; color: var(--soft); cursor: pointer;
   visibility: hidden; opacity: 0; filter: blur(6px); transition: opacity .5s ease, filter .5s ease, visibility 0s .5s; }
@@ -1151,6 +1153,8 @@ body.app.with { --shut: 60px; }
 body.app.with.talking { --shut: 148px; }
 body.app.with.seeing { --shut: 388px; }
 body.app #shut, body.app:not(.easel, .space, .coming) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
+body.app.way-back #shut { opacity: 1; color: var(--ink); }
+body.app.way-back #shut::after { opacity: 1; filter: none; transition-delay: 1s; }
 body:has(#settings.on) :is(#shut, #amiss) { opacity: 0; pointer-events: none; }
 body.with #part { visibility: visible; opacity: .7; filter: none;
   transition: opacity .5s ease, filter .5s ease, right .6s cubic-bezier(.4, 0, .2, 1); }

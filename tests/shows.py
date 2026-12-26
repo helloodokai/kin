@@ -245,18 +245,13 @@ try:
     print(f"{'ok  ' if got == ['Ready at ten.', True] else 'FAIL'} an answer stays while a timer runs" + ("" if got == ["Ready at ten.", True] else f": {got}"))
     if got != ["Ready at ten.", True]:
         failed.append("timer")
-    # opened again it is in the colour they gave it from the first frame, never the theme's on its way there
-    page.js("Paint.to('#f8c8dc', '', 'default'); setTimeout(() => location.reload(), 50); return ''")
-    time.sleep(0.15)
-    got = []
-    for _ in range(40):
-        try:
-            got = json.loads(page.js("return JSON.stringify([performance.now() < 1200, getComputedStyle(document.documentElement).getPropertyValue('--bg')])", 2))
-            if got[0]:
-                break
-        except Exception:
-            pass
-        time.sleep(0.05)
+    # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on
+    got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame);
+        Paint.to("#f8c8dc", "", "default"); root.style.transition = "none"; root.removeAttribute("data-paint");
+        for (const v of ["--bg", "--ink", "--soft", "--line", "--accent"]) root.style.removeProperty(v);
+        const themes = bg(); root.style.transition = ""; bg(); await frame();
+        const again = document.createElement("script"); again.textContent = "{" + await (await fetch("theme.js")).text() + "}"; document.head.append(again); again.remove(); await frame(); await frame();
+        return JSON.stringify([themes !== "rgb(248, 200, 220)", bg()]);"""))
     print(f"{'ok  ' if got == [True, 'rgb(248, 200, 220)'] else 'FAIL'} kin opens in its own colour" + ("" if got == [True, "rgb(248, 200, 220)"] else f": {got}"))
     if got != [True, "rgb(248, 200, 220)"]:
         failed.append("opens in its colour")

@@ -15,7 +15,9 @@ const Caret = (() => {
   const motes = Array.from({ length: MOTES }, (_, i) => ({ x: 0, y: 0, vx: 0, vy: 0, a: chance(i) * TAU, r: Math.sqrt(chance(i + 50)), s: 0.65 + 0.6 * chance(i + 130) }));
   // the line it is while they look elsewhere: the thirty and many more, which stand in the point unseen
   const LINE = 360, FOOT = 7, FAINT = 0.26;
-  const along = Array.from({ length: LINE }, (_, i) => { const u = (i + chance(i + 400)) / LINE; return { u, y: (chance(i + 700) + chance(i + 1000) - 1) * 2.6, s: 0.35 + 0.5 * chance(i + 1300), dim: Math.min(1, Math.min(u, 1 - u) / 0.07) }; });
+  const along = Array.from({ length: LINE }, (_, i) => { const u = (i + chance(i + 400)) / LINE; return { u, y: (chance(i + 700) + chance(i + 1000) - 1) * 2.6, s: 0.35 + 0.5 * chance(i + 1300), dim: Math.ceil(Math.min(1, Math.min(u, 1 - u) / 0.07) * 6) / 6 }; });
+  const SHADES = [...new Set(along.map((m) => m.dim))].map((dim) => ({ dim, motes: along.filter((m) => m.dim === dim) }));   // each filled in one go: the line is there all day
+  const CALM = 50;                                             // a line with nothing going through it moves so slowly that 20 a second look the same
   // a mark is a few strokes with the motes spread evenly along them
   function strokes(lines) {
     const long = lines.map(([a, b, c, d]) => Math.hypot(c - a, d - b)), all = long.reduce((a, b) => a + b, 0);
@@ -36,21 +38,22 @@ const Caret = (() => {
     return [back ? 5 + Math.abs(u) * 4 : 21 - Math.abs(u) * 4, u * 5];
   });
   let form, box, busy, said, canvas, pen, laid, does, W = 0, H = 0;
-  let last = 0, drawn = "", size = 1, grows = 0, light = 1, loose = 0, left = 0, at = [2, 0];
+  let last = 0, drawn = "", size = 1, grows = 0, light = 1, loose = 0, left = 0, at = [2, 0], calm = -1;
   let telling = "", timer = 0, rungs = null, going = null, knock = null;
 
   // where the next letter goes, on any row: their words laid again unseen, with a mark where they are in them
   const here = document.createElement("span");
   here.textContent = "\u200b";
-  let words = "", spot = [0, 0];
+  let words = "", spot = [0, 0], down = 0;   // down: how far a long one is scrolled
   function next() {
-    const v = box.value, c = box.selectionDirection === "backward" ? box.selectionStart : box.selectionEnd, now = `${c}|${box.clientWidth}|${box.clientHeight}|${v}`;
+    const v = box.value, c = box.selectionDirection === "backward" ? box.selectionStart : box.selectionEnd, now = `${c}|${W}|${H}|${v}`;   // nothing here asks the page to be laid out, as this is asked every frame
     if (now !== words) {
       words = now;
       laid.replaceChildren(v.slice(0, c), here, v.slice(c));
+      down = box.scrollTop;
       spot = [here.offsetLeft + (c ? 4 : 2), here.offsetTop + here.offsetHeight + 3];
     }
-    return [spot[0], spot[1] - box.scrollTop - H];   // up from the foot of the line, which never moves
+    return [spot[0], spot[1] - down - H];   // up from the foot of the line, which never moves
   }
   const attended = () => document.hasFocus() && document.activeElement === box;
   const ease = (u) => { const t = Math.min(1, Math.max(0, u)); return t * t * (3 - 2 * t); };
@@ -64,7 +67,10 @@ const Caret = (() => {
     return from.map((v, i) => v + (to[i] - v) * back);
   }
 
-  function step(now) { requestAnimationFrame(step); draw(now); }
+  function step(now) {
+    requestAnimationFrame(step);
+    if (Math.floor(now / CALM) !== calm || attended()) draw(now);
+  }
   function draw(now) {
     // a spring takes small steps however slow the frames are; what only eases goes by the clock
     const passed = Math.max(0, now - last) / 1000, dt = Math.min(0.03, passed), nears = (rate) => 1 - Math.exp(-rate * passed);
@@ -102,15 +108,21 @@ const Caret = (() => {
       }
       if (!m.out) { m.x = x; m.y = y; m.vx = m.vy = 0; }
     });
+    calm = loose === 1 && !line.quick && !flying && !telling ? Math.floor(now / CALM) : -1;
     // at rest there is nothing to draw again, unless the ink or the line changed
-    const ink = getComputedStyle(canvas).color, now_ = [at, size, light.toFixed(3), loose, loose && !less.matches && (line.quick ? now : Math.floor(now / 50)), W, H, ink, !!telling, !!rungs, going && going.further].join();
+    const ink = getComputedStyle(canvas).color, now_ = [at, size, light.toFixed(3), loose, loose && !less.matches && (line.quick ? now : Math.floor(now / CALM)), W, H, ink, !!telling, !!rungs, going && going.further].join();
     if (!flying && now_ === drawn) return;
     drawn = now_;
     pen.clearRect(0, 0, W + 2 * SIDE, H + 2 * OVER);
     pen.fillStyle = ink;
     const dot = (x, y, r, alpha) => { pen.globalAlpha = alpha; pen.beginPath(); pen.arc(SIDE + x, OVER + H + y, r, 0, TAU); pen.fill(); };
     if (loose < 1) for (const m of motes) dot(at[0] + m.x, at[1] + m.y, m.s * (m.out ? 0.98 : 0.55 + 0.45 * size), 0.95 * light * m.dim * (1 - loose) ** 2);
-    if (loose) for (const m of along) dot(at[0] + (m.u * W - at[0]) * loose, at[1] + (m.y - FOOT - line.lift(m.u) - at[1]) * loose, m.s, FAINT * (1 + (m.dim - 1) * loose));
+    if (loose) for (const { dim, motes: some } of SHADES) {
+      pen.globalAlpha = FAINT * (1 + (dim - 1) * loose);
+      pen.beginPath();
+      for (const m of some) { const x = SIDE + at[0] + (m.u * W - at[0]) * loose, y = OVER + H + at[1] + (m.y - FOOT - line.lift(m.u) - at[1]) * loose; pen.moveTo(x + m.s, y); pen.arc(x, y, m.s, 0, TAU); }
+      pen.fill();
+    }
   }
   // where a mote is to be, from the caret: in the point, along a mark in the margin, in a chevron or in a rung
   function aim(m, i, wide) {
@@ -158,6 +170,7 @@ const Caret = (() => {
     fit();
     new ResizeObserver(fit).observe(form);
     box.addEventListener("keydown", hush);
+    box.addEventListener("scroll", () => { down = box.scrollTop; }, { passive: true });
     requestAnimationFrame(step);
   }
   return {

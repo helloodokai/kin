@@ -1,18 +1,18 @@
 /* themes: system follows the Mac; light and dark are fixed (data-theme on <html>) */
 :root {
-  --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a;
+  --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; --kin: #9edb2e;
   --series-1: #2a9270; --series-2: #b5602b; --series-3: #5b78c9; --series-4: #b55d86;   /* a chart's series, told apart by every eye */
   --fade: 420ms;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad;
+  --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --kin: #9edb2e;
   --series-1: #4faa8a; --series-2: #cf7f45; --series-3: #6f8ade; --series-4: #cc6d98;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad;
+    --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --kin: #9edb2e;
   --series-1: #4faa8a; --series-2: #cf7f45; --series-3: #6f8ade; --series-4: #cc6d98;
     color-scheme: dark;
   }
@@ -23,14 +23,15 @@ html, body { height: 100%; margin: 0; }
    room that feels a little warmer or cooler */
 @property --mood { syntax: "<color>"; inherits: true; initial-value: rgb(128 128 128); }
 @property --mood-amt { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-/* kin's colour (ADR 0035): its five colours are registered so a change of colour is a slow glide, the whole room
+/* kin's colour (ADR 0035): its colours are registered so a change of colour is a slow glide, the whole room
    at once, never a cut */
 @property --bg { syntax: "<color>"; inherits: true; initial-value: #f6f5f2; }
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #1d1d1b; }
 @property --soft { syntax: "<color>"; inherits: true; initial-value: #8a8984; }
 @property --line { syntax: "<color>"; inherits: true; initial-value: #e2e0da; }
 @property --accent { syntax: "<color>"; inherits: true; initial-value: #3d6b5a; }
-:root { transition: --mood 6s ease, --mood-amt 6s ease, --bg 1.6s ease, --ink 1.6s ease, --soft 1.6s ease, --line 1.6s ease, --accent 1.6s ease; }
+@property --kin { syntax: "<color>"; inherits: true; initial-value: #9edb2e; }
+:root { transition: --mood 6s ease, --mood-amt 6s ease, --bg 1.6s ease, --ink 1.6s ease, --soft 1.6s ease, --line 1.6s ease, --accent 1.6s ease, --kin 1.6s ease; }
 body {
   background: var(--bg);
   background: color-mix(in srgb, var(--bg) calc(100% - var(--mood-amt)), var(--mood)); color: var(--ink);
@@ -42,11 +43,14 @@ header { height: 28px; flex: none; }
 /* The thread, kin's one place to speak about the work: at rest, what this is about and how it is going; while
    it works, what it is doing now, just beneath it. It sits in the top left, set firm, so its words can change
    length without anything seeming to slide off the middle. Letters form and dissolve. */
-#thread { position: fixed; top: 46px; left: 28px; right: 28vw; margin: 0; display: grid; justify-items: start;
+#thread { position: fixed; top: 46px; left: 12px; padding-left: 16px; right: 28vw; margin: 0; display: grid; justify-items: start;
   font-size: 13px; letter-spacing: .01em; color: var(--soft); pointer-events: none; z-index: 4; white-space: nowrap; overflow-x: clip; }
 /* the gist: what the whole conversation is about, in kin's ink and a firm weight, only while it is worth a title */
 #gist { font-size: 17px; font-weight: 600; letter-spacing: -.005em; color: var(--ink); }
-#note { margin-top: .35em; font-size: 13px; font-weight: 500; color: var(--ink); opacity: .55; }
+#note { position: relative; margin-top: .35em; font-size: 13px; font-weight: 500; color: color-mix(in srgb, var(--ink) 55%, transparent); }
+/* kin's own colour by the words, only while it works (ADR 0096). It stands before them, so they keep their place under the title */
+#note::before { content: ""; position: absolute; left: -13px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--kin); opacity: 0; transition: opacity .7s ease; }
+body.busy #note.says::before { opacity: 1; }
 #gist:empty + .echo, #thread:has(#gist:empty):has(#echo[hidden]) #note { margin-top: 0; }
 /* the echo: what they just asked. It has two lines, the second fading off when there is more, and glides open under the
    pointer; while kin works it keeps to one and the note has the other, so the two never take more room than after */
@@ -161,7 +165,7 @@ body.dragging #composer { opacity: 1; }
 .way[data-state="saving"], .way[data-state="saved"] { cursor: default; }
 .way[data-state="saving"] i { animation: way-breathe 1.6s ease-in-out infinite; }
 .way[data-state="saved"] { color: var(--ink); }
-.way[data-state="saved"] svg { color: var(--accent); transform: none; animation: way-in .6s ease both; }
+.way[data-state="saved"] svg { color: var(--ink); transform: none; animation: way-in .6s ease both; }
 .ways .note { font-size: 15px; line-height: 24px; letter-spacing: 0; color: var(--soft); animation: way-in .7s ease 600ms both; }
 .ways .note:empty { display: none; }
 @keyframes way-in { from { opacity: 0; filter: blur(5px); transform: translateY(5px); } }
@@ -169,9 +173,9 @@ body.dragging #composer { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .way, .way i, .way svg { animation: none !important; transition: none; } }
 .say ul, .say ol { margin: 0 0 .7em; padding-left: 1.3em; white-space: normal; }
 .say ol li, .say li { margin: 0 0 .35em; }
-.say a, td a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em;
-  text-decoration-color: color-mix(in srgb, var(--accent) 30%, transparent); transition: text-decoration-color var(--fade) ease; }
-.say a:hover, td a:hover { text-decoration-color: var(--accent); }
+.say a, td a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em;
+  text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); transition: text-decoration-color var(--fade) ease; }
+.say a:hover, td a:hover { text-decoration-color: var(--ink); }
 .ask h2, .show h2 { font-size: 22px; font-weight: 300; color: var(--ink); letter-spacing: -.01em; margin: 0 0 1em; }
 .ask .draft { color: var(--soft); white-space: pre-wrap; max-height: 14em; overflow: auto; margin: -.4em 0 1.4em; font-size: 15px; line-height: 1.5; }
 .ask label { display: block; margin: 0 0 1.1em; }
@@ -182,9 +186,9 @@ body.dragging #composer { opacity: 1; }
   transition: box-shadow var(--fade) ease;
 }
 .ask textarea { resize: none; overflow: hidden; line-height: 1.5; }
-.ask input:focus, .ask textarea:focus, .ask select:focus { box-shadow: inset 0 -1px 0 var(--accent); }
+.ask input:focus, .ask textarea:focus, .ask select:focus { box-shadow: inset 0 -1px 0 var(--ink); }
 .ask button {
-  font: inherit; font-size: 15px; font-weight: 500; color: var(--accent); background: none;
+  font: inherit; font-size: 15px; font-weight: 500; color: var(--ink); background: none;
   border: 0; padding: .4em 0; cursor: pointer; margin-top: .6em; display: inline-flex; align-items: center; gap: .5em;
 }
 .ask button svg { width: 18px; height: 18px; transition: transform var(--fade) ease; }
@@ -314,7 +318,7 @@ body.looking :is(#stage, #strip) { opacity: 0; pointer-events: none; }
 /* kin's question about a file worked on in its own app, beside it */
 #held .offer { margin-left: 6px; white-space: nowrap; }
 #held .offer button { margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-a { color: var(--accent); }
+a { color: var(--ink); }
 
 /* the composer you type into lives at the bottom of the window, where everyone expects it, in the answer's column;
    a long message grows up the page from there */
@@ -409,7 +413,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings .tabs button:hover, #settings .tabs button[aria-selected="true"] { color: var(--ink); }
 #settings .tabs button[aria-selected="true"] { font-weight: 600; }
 /* a tab with something kin still needs in it has a small mote beside its name */
-#settings .tabs button.lacks::after { content: ""; position: absolute; right: -12px; top: 14px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+#settings .tabs button.lacks::after { content: ""; position: absolute; right: -12px; top: 14px; width: 4px; height: 4px; border-radius: 50%; background: var(--ink); }
 #settings .page { animation: page-in var(--fade) ease both; }
 @keyframes page-in { from { opacity: 0; transform: translateY(4px); } }
 #settings h2 { font-size: 30px; line-height: 36px; font-weight: 300; letter-spacing: -.015em; margin: 0; }
@@ -427,7 +431,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings button.quiet, .choices button { font: inherit; font-size: 15px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; transition: color .3s ease; }
 .choices button[aria-pressed="true"] { color: var(--ink); }
 #settings button.quiet:hover, .choices button:hover { color: var(--ink); }
-#settings button.do, #s-update.go { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+#settings button.do, #s-update.go { font: inherit; font-size: 15px; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; }
 #settings select, #settings input { font: inherit; font-size: 15px; color: var(--ink); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--soft) 45%, transparent);
   border-radius: 0; padding: 5px 0; width: 100%; box-sizing: border-box; outline: none; transition: border-color var(--fade) ease; }
 /* a menu: plain words on the line with a small quiet chevron, no box; the Mac's own menu opens from it */
@@ -456,8 +460,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
   font: inherit; color: var(--ink); background: none; border: 0; padding: 11px 0; cursor: pointer; }
 #settings .provider .mark { width: 18px; height: 18px; opacity: .8; }
 #settings .provider .stands { font-size: 14px; color: var(--soft); transition: color .3s ease; }
-#settings .provider.there .stands { color: var(--accent); }
-#settings .provider.wrong .stands { color: var(--ink); }
+#settings .provider:is(.there, .wrong) .stands { color: var(--ink); }
 #settings .provider > button:hover .stands { color: var(--ink); }
 #settings .provider .inside { padding: 4px 0 22px 36px; font-size: 15px; animation: page-in var(--fade) ease both; }
 #settings .provider .line { display: flex; gap: 18px; align-items: baseline; }
@@ -488,14 +491,14 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings .version { position: absolute; right: 0; top: -63px; display: flex; gap: 18px; align-items: baseline; font-size: 13px; line-height: 18px; color: var(--soft); }
 #settings .version button { font-size: 13px; }
 /* a newer kin is out: a small mote by the cog until it is here */
-#cog.newer::after { content: ""; position: absolute; right: 0; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-/* "Built by Odokai": small and quiet along the bottom edge; the mark's arc wears kin's accent */
+#cog.newer::after { content: ""; position: absolute; right: 0; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
+/* "Built by Odokai": small and quiet along the bottom edge; the mark's arc is in ink */
 #settings .made { flex: none; margin: 0; padding: 18px 0 21px; text-align: center; font-size: 13px; line-height: 18px; color: var(--soft); }
 #settings .made a { color: inherit; text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 #settings .made a:hover { color: var(--ink); }
 #settings .made svg { width: 11px; height: 11px; overflow: visible; fill: none; stroke-width: 8.57; }
 #settings .made .ink { stroke: currentColor; }
-#settings .made .arc { stroke: var(--accent); }
+#settings .made .arc { stroke: var(--ink); }
 /* narrow: the tabs run along the top, and what a thing is set by goes under it */
 @media (max-width: 760px) {
   #settings .sheet { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 92px; align-content: start; }
@@ -508,7 +511,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 /* what kin needs before it can do something, and the way there (setup.vow): on its own it is the answer; under an
    answer it is quiet */
 .setup p { margin: 0; }
-.setup button { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 0; margin-top: 14px; cursor: pointer; }
+.setup button { font: inherit; font-size: 15px; color: var(--ink); background: none; border: 0; padding: 0; margin-top: 14px; cursor: pointer; }
 .setup.also { margin-top: 28px; font-size: 15px; line-height: 23px; color: var(--soft); }
 .setup.also button { margin: 0 0 0 .5em; }
 .setup.also p { display: inline; }
@@ -535,7 +538,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 .first .two button { align-self: start; }
 .first .whose { display: grid; grid-template-columns: max-content 1fr max-content; gap: 12px 32px; margin-top: 28px; align-items: baseline; }
 .first .can { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
-.first .can svg { width: 20px; height: 20px; margin-bottom: 10px; display: block; color: var(--accent); }
+.first .can svg { width: 20px; height: 20px; margin-bottom: 10px; display: block; color: var(--ink); }
 .first .can .t { font-size: 18px; }
 .first .can .no :is(.t, svg) { color: var(--soft); }
 .first .try { display: grid; gap: 10px; justify-items: start; margin-top: 26px; }
@@ -555,7 +558,7 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 .ask button.later:hover { color: var(--ink); }
 /* while a sign-in waits, the note is how to stop waiting */
 body.signing #note { pointer-events: auto; cursor: pointer; }
-body.signing #note:hover { opacity: 1; }
+body.signing #note:hover { color: var(--ink); }
 /* pictures an answer brings sit apart from the words: a quiet strip of small thumbnails standing on the composer,
    as they are, with nothing happening under the pointer; a click looks closer. Until one comes, a faint place breathes. */
 #strip { position: fixed; left: 50%; bottom: calc(var(--line-top, 96px) + 42px); transform: translateX(-50%); z-index: 3; display: flex; gap: 10px;
@@ -846,7 +849,7 @@ body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); poin
 #cues .at.on.lit, #cues .at.on:hover, #cues .at.on.minded { opacity: 1; }
 /* an event whose time has come: full strength, its mark in the accent, until it is ticked */
 #cues .at.on.due { opacity: 1; }
-#cues .at.due .face { color: var(--accent); border-color: var(--accent); transition: color var(--fade) ease, border-color var(--fade) ease; }
+#cues .at.due .face.marked:not(.photo) { box-shadow: inset 0 0 0 1.5px var(--ink); }
 /* under the hand a thing comes forward: its name in kin's ink, its ring a little firmer */
 #cues .at.on:hover .name, #cues .at.minded .name { color: var(--ink); }
 #cues .at.on:hover .face.marked:not(.photo), #cues .at.minded .face.marked:not(.photo) { box-shadow: inset 0 0 0 1px var(--soft); }
@@ -1091,7 +1094,7 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #pins .s:empty { display: none; }
 #pins .pin[data-until]:not([data-until=""]) .v, #pins .pin[data-clock]:not([data-clock=""]) .v { font-variant-numeric: tabular-nums; }
-#pins .pin.done .v { color: var(--accent); }
+#pins .pin.done .v { font-weight: 500; }
 #pins .v, #pins .s, #pins .pin.pictured .pic { transition: filter .3s ease, opacity .3s ease; }
 #pins .pin.changing .v, #pins .pin.changing .s, #pins .pin.changing .pic, #pins .pin.changing .shown { filter: blur(5px); opacity: 0; }
 #pins .pin.looking .pic, #pins .pin.looking:not(.pictured) .face::before { animation: pin-looking 2.4s ease-in-out infinite; }
@@ -1107,7 +1110,7 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 #recall.pinned .lines li { padding: 0; margin-top: 11px; text-wrap: balance; }
 #recall.pinned .lines li::before { content: none; }
 #recall.pinned .lines a { color: inherit; text-decoration: none; transition: color .25s ease; }
-#recall.pinned .lines a:hover, #recall.pinned .lines a:focus-visible { color: var(--accent); outline: none; }
+#recall.pinned .lines a:hover, #recall.pinned .lines a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; outline: none; }
 #recall.pinned .looked { margin-top: 10px; font-size: 13px; color: var(--soft); }
 #recall.pinned .way { margin-top: 2px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); opacity: .7; cursor: pointer; transition: opacity .2s ease; }
 #recall.pinned .way:hover { opacity: 1; }
@@ -1130,7 +1133,7 @@ body.large main { -webkit-mask-image: none; mask-image: none; }
 #pins { transition: opacity .5s ease, filter .5s ease; }
 body.with:not(.seam-left) #pins, body.seam-left #cues { visibility: hidden; opacity: 0; filter: blur(8px); transition: opacity .5s ease, filter .5s ease, visibility 0s .5s; }
 body.with #thread { transition: left .6s cubic-bezier(.4, 0, .2, 1); }
-body.marked #thread { left: 76px; }
+body.marked #thread { left: 60px; }
 canvas.emblem { transition: opacity .5s ease; }
 body:has(#settings.on) canvas.emblem { opacity: 0 !important; }
 body.seam-left #composer { --lean: 20px; }

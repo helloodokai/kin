@@ -3,10 +3,10 @@ document.documentElement.dataset.theme = localStorage.getItem("kin-theme") || "s
 
 // kin's colour (ADR 0035): one background, named or picked by the person, and everything else drawn from it: an ink
 // of the same hue that reads on it, a soft grey between the two, a faint line, and an accent of the same hue, deeper
-// or lighter. The flock and the icons read the ink, so they follow by themselves. Painted at once from the last one
+// or lighter; and kin's own colour, which it picks itself (ADR 0096). The flock and the icons read the ink, so they follow by themselves. Painted at once from the last one
 // kept, so kin opens in its colour, never the theme's first. The ink can be theirs too (ADR 0078)
 const Paint = (() => {
-  const VARS = ["--bg", "--ink", "--soft", "--line", "--accent"];
+  const VARS = ["--bg", "--ink", "--soft", "--line", "--accent", "--kin"];
   const root = document.documentElement;
   const rgbOf = (c) => {
     const s = String(c).trim();
@@ -28,7 +28,7 @@ const Paint = (() => {
     const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
     return [0, 8, 4].map((n) => 255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
   };
-  // an ink they chose, or the accent, moved away from the background only as far as it needs to be read on it
+  // an ink, theirs or its own, or the accent, moved away from the background only as far as it needs to be read on it
   const READS = 4.5;
   const between = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   function readable(ink, bg) {
@@ -36,12 +36,44 @@ const Paint = (() => {
     for (let at = l; at >= 0 && at <= 1; at += dark ? 0.02 : -0.02) { const c = fromHsl(h, s, at); if (between(c, bg) >= READS) return c; }
     return dark ? [255, 255, 255] : [0, 0, 0];
   }
+  // ---- kin's own colour (ADR 0096): lime where the background has none of its own, else whichever of these sits best with it.
+  // Worked out in OKLab, where colours are as far apart as they look: how light, and a place on the wheel
+  const OWN = ["#9edb2e", "#ffb224", "#ff6f4f", "#ff86bd", "#a98bff", "#4c7dff", "#5fcbff", "#35d9a8"].map(rgbOf);
+  const toLab = (c) => {
+    const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    return { light: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, hue: Math.atan2(y, x) * 180 / Math.PI, vivid: Math.hypot(x, y) };
+  };
+  // back again, as vivid as asked or as a screen can show it
+  function fromLab(light, hue, vivid) {
+    const x = vivid * Math.cos(hue * Math.PI / 180), y = vivid * Math.sin(hue * Math.PI / 180);
+    const l = (light + 0.3963377774 * x + 0.2158037573 * y) ** 3, m = (light - 0.1055613458 * x - 0.0638541728 * y) ** 3, s = (light - 0.0894841775 * x - 1.291485548 * y) ** 3;
+    const c = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+    if (vivid > 0.02 && c.some((v) => v < -0.001 || v > 1.001)) return fromLab(light, hue, vivid - 0.005);
+    return c.map((v) => { v = Math.max(0, v); return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); });
+  }
+  const GREY = 0.035, STANDS_OFF = 0.15, OFF_INK = 0.07, SHADES = Array.from({ length: 41 }, (_, i) => 0.52 + i * 0.01);
+  function owned(bg, ink) {
+    const room = toLab(bg), words = toLab(ink), least = (all, cost) => all.reduce((a, b) => cost(b) < cost(a) ? b : a);
+    // a strong background takes a neighbour on the wheel, as two strong opposites fight; a quiet one takes a colour from well across it
+    const strong = Math.max(0, Math.min(1, (room.vivid - 0.065) / 0.05)), across = 140 - 78 * strong;
+    const tried = OWN.map((c, i) => {
+      const is = toLab(c), browns = is.hue > 50 && is.hue < 110 ? 3 : 1;       // a yellow made darker is a brown
+      // its shade gives way until it stands off the background and is not the ink
+      const cost = (light) => Math.abs(light - is.light) * (light < is.light ? browns : 1) + 6 * Math.max(0, STANDS_OFF - Math.abs(light - room.light)) + 3 * Math.max(0, OFF_INK - Math.abs(light - words.light));
+      const light = least(SHADES, cost), shown = fromLab(light, is.hue, is.vivid), away = Math.abs(((is.hue - room.hue + 540) % 360) - 180);
+      const sits = room.vivid < GREY ? (i ? 0 : 1) : 1 - Math.abs(away - across) / 90;
+      return { shown: Math.abs(light - is.light) < 0.006 ? c : shown, worth: sits - 3 * cost(light) + 1.5 * toLab(shown).vivid };
+    });
+    return least(tried, (t) => -t.worth).shown;
+  }
   // the palette for a background: dark backgrounds get light ink, light ones dark ink, both quietly of its hue
   function palette(bg, chosen = null) {
     const dark = lum(bg) < 0.22, [h, s] = hsl(bg), grey = s < 0.08;
-    const ink = chosen ? readable(chosen, bg) : fromHsl(h, Math.min(s, 0.16), dark ? 0.92 : 0.12);
+    const ink = readable(chosen || fromHsl(h, Math.min(s, 0.16), dark ? 0.92 : 0.12), bg);
     const accent = readable(grey ? (dark ? [143, 193, 173] : [61, 107, 90]) : fromHsl(h, Math.max(0.32, Math.min(0.6, s + 0.12)), dark ? 0.74 : 0.3), bg);
-    return { dark, "--bg": hex(bg), "--ink": hex(ink), "--soft": hex(mix(bg, ink, 0.52)), "--line": hex(mix(bg, ink, 0.12)), "--accent": hex(accent) };
+    return { dark, "--bg": hex(bg), "--ink": hex(ink), "--soft": hex(mix(bg, ink, 0.52)), "--line": hex(mix(bg, ink, 0.12)), "--accent": hex(accent), "--kin": hex(owned(bg, ink)) };
   }
   // an ink on the theme's own background leaves the rest to the theme
   const inked = (ink) => { const { "--ink": i, "--soft": s, "--line": l } = palette(themeBg(), ink); return { "--ink": i, "--soft": s, "--line": l }; };

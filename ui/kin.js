@@ -1501,6 +1501,7 @@ function note(text) {
     }
     if (was) { noteEl.classList.add("go"); await wait(600); }
     noteEl.classList.remove("go");
+    noteEl.classList.toggle("says", !!text);      // not :empty, which WebKit does not look at again as words come
     noteEl.replaceChildren(...letters(text));
   });
 }

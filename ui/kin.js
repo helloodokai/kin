@@ -946,8 +946,12 @@ setInterval(() => {
 const freshened = new Map();
 // the pins whose last look came back with nothing
 const missed = new Set();
-// one that came back with nothing, or has nothing yet, is left this long before it is tried again
-const MISSED_RESTS = 60000;
+// how many looks in a row each pin has had nothing from: it is left a minute, then twice as long each time, so one with
+// nothing to say never asks the model all day; at most five minutes for something live, half an hour for the rest. The
+// network coming back starts it afresh
+const misses = new Map();
+const missRests = (n, every) => Math.min(60000 * 2 ** (n - 1), 30 * 60000, Math.max(5 * 60000, every * 6000));
+window.addEventListener("online", () => misses.clear());
 // each pin from the world at its own pace, as kin set it (ADR 0050), while kin is in sight and has nothing of theirs in hand
 function pinsKeepPace() {
   if (document.hidden || working()) return;
@@ -961,7 +965,8 @@ function pinsKeepPace() {
 setInterval(pinsKeepPace, 1000);
 // asked for (the refresh on an open pin, or in words) it is looked up at once, however lately it was
 async function freshen(p, asked, empty) {
-  if (freshening.has(p.id) || (!asked && (empty || missed.has(p.id)) && Date.now() - (freshened.get(p.id) || 0) < MISSED_RESTS)) return;
+  const tries = asked ? 0 : misses.get(p.id) || 0;
+  if (freshening.has(p.id) || (tries && Date.now() - freshened.get(p.id) < missRests(tries, p.every))) return;
   freshening.add(p.id);
   freshened.set(p.id, Date.now());
   const before = clock().now;
@@ -987,10 +992,12 @@ async function freshen(p, asked, empty) {
   if (el) el.classList.remove("looking");
   freshening.delete(p.id);
   if (el && recalling === el) recallEl.classList.remove("looking");
+  misses.set(p.id, tries + 1);     // until it is seen to have come back with something
   await keepPins();
   // still as it was before this look: it says so where it is open, until one comes back
   const stands = el && el.p.at === p.at && p.at < before;
   if (stands) missed.add(p.id); else missed.delete(p.id);
+  if (!stands && !(el && el.p.stale)) misses.delete(p.id);
   if (stands && recalling === el) pinToMind(el);
 }
 keepPins();

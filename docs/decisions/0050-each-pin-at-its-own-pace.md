@@ -22,7 +22,9 @@ is playing, needless for what changes once a day, and too dear to simply do more
 - **With no one source, a minute is the quickest**, since each look is the model finding it afresh.
 - **A pin never looked at is looked at at once**, so what kin said when it pinned it, perhaps a guess, does not stay.
 - **It is quiet.** A pin keeping its pace does not breathe; only a new reading shows. Nothing is looked at while kin is
-  out of sight or on their work, and one that came back with nothing rests a minute.
+  out of sight or on their work, and one that came back with nothing rests a minute, then
+  twice as long each time (at most five minutes for something live, half an hour for the rest), until it has something,
+  they ask, or the network comes back. The pages a pin is read from go once it is read.
 - **A job's number is kin's own.** Vow reuses a stream's number as soon as it ends, and counts requests separately, so
   with many looks at once one piece of work could be given another's reply. Each job now has a number never used again.
 

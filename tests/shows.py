@@ -245,15 +245,40 @@ try:
     print(f"{'ok  ' if got == ['Ready at ten.', True] else 'FAIL'} an answer stays while a timer runs" + ("" if got == ["Ready at ten.", True] else f": {got}"))
     if got != ["Ready at ten.", True]:
         failed.append("timer")
+    # a pin that has nothing to show is tried less and less often, at once when asked, and afresh once it has something
+    PIN = {"id": 7, "what": "build", "on": "", "value": "", "line": "", "ask": "the build", "size": "medium", "icon": "", "svg": "", "link": "", "picture": "", "until": "",
+           "stale": True, "every": 300, "again": False, "at": "2026-01-01T09:00", "lines": [], "held": False, "place": 0, "spot": 0, "clock": ""}
+    looks, pinned = [], [PIN]
+    doors = kin.call
+    empty = {"pins": lambda a: json.dumps(pinned), "pin_fresh": lambda a: looks.append(a["id"]) or "0"}
+    kin.call = lambda door, **a: empty[door](a) if door in empty else doors(door, **a)
+    def looked(ms):
+        was = len(looks)
+        page.js(f"if (freshened.has(7)) freshened.set(7, freshened.get(7) - {ms}); await keepPins(); await new Promise((r) => setTimeout(r, 250)); return ''")
+        return len(looks) - was
+    ask = "await freshen(pinsEl.querySelector('[data-id=\"7\"]').p, true); return JSON.stringify(misses.size)"
+    got = [looked(0), looked(1000), looked(61000), looked(61000), looked(61000)]
+    was = len(looks); page.js(ask); got.append(len(looks) - was)
+    got += json.loads(page.js("return JSON.stringify([missRests(20, 10), missRests(20, 300), missRests(20, 86400)].map((ms) => ms / 60000))"))
+    pinned[0] = {**PIN, "stale": False, "value": "green", "at": time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 3600))}
+    got.append(json.loads(page.js(ask)))
+    kin.call = doors
+    want = [1, 0, 1, 0, 1, 1, 5, 30, 30, 0]
+    print(f"{'ok  ' if got == want else 'FAIL'} a pin with nothing to show is tried less and less often" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("empty pin")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
-    # This kin's own colour is the theme's: when it puts that back meanwhile, nothing was kept to open in, and it is asked again
+    # theme.js is got before the colour is set, so nothing is waited for between keeping it and opening in it but one
+    # frame; should this kin put its own colour back in that frame, nothing was kept to open in, and it is asked again
     for _ in range(4):
         got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame);
+        const theme = await (await fetch("theme.js")).text();
         Paint.to("#f8c8dc", "", "default"); root.style.transition = "none"; root.removeAttribute("data-paint");
         for (const v of ["--bg", "--ink", "--soft", "--line", "--accent"]) root.style.removeProperty(v);
         const themes = bg(); root.style.transition = ""; bg(); await frame();
-        const again = document.createElement("script"); again.textContent = "{" + await (await fetch("theme.js")).text() + "}"; document.head.append(again); again.remove(); await frame(); await frame();
-        return JSON.stringify([themes !== "rgb(248, 200, 220)", bg(), localStorage.getItem("kin-paint").includes("#f8c8dc")]);"""))
+        const kept = localStorage.getItem("kin-paint").includes("#f8c8dc");
+        const again = document.createElement("script"); again.textContent = "{" + theme + "}"; document.head.append(again); again.remove();
+        return JSON.stringify([themes !== "rgb(248, 200, 220)", bg(), kept]);"""))
         kept = got.pop()
         if kept: break
     print(f"{'ok  ' if got == [True, 'rgb(248, 200, 220)'] else 'FAIL'} kin opens in its own colour" + ("" if got == [True, "rgb(248, 200, 220)"] else f": {got}"))

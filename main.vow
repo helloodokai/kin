@@ -5840,9 +5840,12 @@ pub fn pin_fresh(id: i64) -> i64 uses Db {
     return lane_id;
 }
 
-// the quiet lane a pin was looked up in, gone
+// the quiet lane a pin was looked up in, gone, and the pages it read with it: the pin has its reading, and looks afresh
 pub fn pin_done(lane_id: i64) -> bool uses Db {
     let d = open();
+    for id in stored_ids(away_thread(d, lane_id).recent) {
+        db_exec(d, "DELETE FROM docs WHERE id = ? AND kind IN ('fetched', 'search', 'used')", list_of([f"{id}"]));
+    }
     let ok = json_str(get_doc(d, lane_id), "kind", "") == "away" and drop_doc(d, lane_id);
     db_close(d);
     return ok;
@@ -8827,11 +8830,24 @@ pub fn stored_id(line: str) -> i64 uses Alloc
   example stored_id("used x: ok (stored as #7) kept") == 7
   example stored_id("fetch failed") == 0
 {
-    let at = line.find("stored as #");
-    if at < 0 { return 0; }
-    var end = at + 11;
-    while end < line.len and "0123456789".contains(line[end..end + 1]) { end = end + 1; }
-    return parse_i64(line[at + 11..end], 0);
+    let ids = stored_ids(line);
+    return if ids.len == 0 { 0 } else { ids[0] };
+}
+
+// every document some steps' work stored, by the lines that say so
+pub fn stored_ids(lines: str) -> List[i64] uses Alloc
+  example stored_ids("fetched a: status 200, stored as #12\nused x: ok (stored as #7) kept").len == 2
+  example stored_ids("fetch failed").len == 0
+  example stored_ids("12 things found").len == 0
+{
+    var out = list(i64);
+    let parts = lines.split("stored as #");
+    for i in 1..parts.len {
+        var end = 0;
+        while end < parts[i].len and "0123456789".contains(parts[i][end..end + 1]) { end = end + 1; }
+        if end > 0 { out.push(parse_i64(parts[i][0..end], 0)); }
+    }
+    return out;
 }
 
 // how sure the model must be that a reply points at an app before kin puts the app on the screen with it

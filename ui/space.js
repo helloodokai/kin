@@ -88,7 +88,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
 
   // ---- the space that is up ----
   // bodies: each a surface with its motes, {part, says, mesh, clear, faint, way, mark, weight, least}
-  let id = 0, title = "", bodies = [], steps = [], turnNo = 0, high = null, motes = MOTES, lit = null, asleep = true, last = 0, slow = 0, thin = 1, fading = 0, tells = null, flat = null, stages = null, waiting = 0, whole = 1, round = 0, rest = { yaw: 0, pitch: 0 };     // rest: the side it is best seen from
+  let id = 0, title = "", bodies = [], steps = [], afoot = false, turnNo = 0, high = null, motes = MOTES, lit = null, asleep = true, last = 0, slow = 0, thin = 1, fading = 0, tells = null, flat = null, stages = null, waiting = 0, whole = 1, round = 0, rest = { yaw: 0, pitch: 0 };     // rest: the side it is best seen from
   const cam = { p: [0, 0, 0], yaw: -0.5, pitch: 0.28, d: 4, r: 1 }, goal = { ...cam, p: [0, 0, 0] };
   let stands = null;                       // the picture they stand in: {mesh, light: the picture as lights and darks, wide, high}
   let walks = null, pushed = 0;            // the pictures to walk through: {all: [{photo, by, inside}], at: which, ready, since: when they came to its end, going}; when they last pushed on
@@ -233,7 +233,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   function lights(at, r, from) {
     leave();
     spot = { ...spot, at, r, to: 1 };
-    if (theirs) return;
+    if (theirs || afoot) return;
     if (from && !stands) { faces(from.yaw, from.pitch); goal.p = [...at]; goal.d = S.clamp(reach({ wide: r, tall: r }) * 1.6, whole * 0.58, whole * 0.88); return; }
     if (stands) { goal.yaw = Math.atan2(-at[0], -at[2]) * 0.35; goal.pitch = -Math.atan2(at[1] - Opened.EYES, Math.hypot(at[0], at[2])) * 0.4; goal.p = [at[0] / Math.abs(at[2] || 1) * 0.4, Opened.EYES, -0.7]; return; }
     const all = bounds(up_()); goal.p = [0, 1, 2].map((h) => S.mix(all.mid[h], at[h], 0.2)); goal.d = whole * 0.9;
@@ -475,12 +475,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const go = s.go && find(s.go), on = [s.light || []].flat().flatMap(finds).filter((x) => !holds(x.name) && !alone(x));
     if (s.from === "above" || s.from === "below") {
       // the ground is not seen from under it: they stand low on it, and what rises there is over them
-      const all = bounds(up_()), low = high && s.from === "below";
+      const all = bounds(up_()), low = !!high && s.from === "below"; afoot = low;
       if (!stands && all) { goal.p = [...all.mid]; goal.d = low ? whole * 0.5 : whole; faces(goal.yaw, s.from === "above" ? 1.35 : low ? 0.03 : -1.1); }
       return void wake();
     }
     // said of all of it: all of it is what they see, and no one place in it is lit
-    if (s.all) { spot.to = 0; if (!theirs) { goal.p = [...bounds(up_()).mid]; goal.d = whole; } }
+    if (s.all) { spot.to = 0; if (!theirs && !afoot) { goal.p = [...bounds(up_()).mid]; goal.d = whole; } }
     if (s.spot) lights(s.spot, s.r, s.from);
     if (s.go) { if (go && answers && !theirs && !stands) bestSide(where(go)); show(s.go, !theirs, s.inside); }
     if (on.length) { lit = on; if (!theirs && on.length > 1) around(go && !holds(go.name) && !on.some((x) => x.name === go.name) ? [...on, go] : on); }
@@ -699,7 +699,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     begin(); inks();
     const fresh = id !== b.doc;
     if (fresh) {
-      close(true); id = b.doc; title = b.name || ""; theirs = arrived = false; stands = null; walks = null; high = null; round = 0; motes = MOTES; thin = 1; cam.r = 0; ways = null; sway = STILL; spot = { ...spot, on: 0, to: 0 }; goal.yaw = cam.yaw = -0.5; goal.pitch = cam.pitch = 0.28; rest = { yaw: -0.5, pitch: 0.28 };
+      close(true); id = b.doc; title = b.name || ""; theirs = arrived = afoot = false; stands = null; walks = null; high = null; round = 0; motes = MOTES; thin = 1; cam.r = 0; ways = null; sway = STILL; spot = { ...spot, on: 0, to: 0 }; goal.yaw = cam.yaw = -0.5; goal.pitch = cam.pitch = 0.28; rest = { yaw: -0.5, pitch: 0.28 };
       Made.close(); Easel.close();
       document.body.classList.add("app", "space"); room.inert = false; credit(""); says.replaceChildren(); saidAt = ""; said_ = null;
       dispatchEvent(new Event("front"));

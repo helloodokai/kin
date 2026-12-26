@@ -241,3 +241,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 }
 @media (max-width: 640px) { .try > span { display: none; } .try button { margin: 0 .3em; } .hero .echo { left: 24px; right: 80px; } .composer input, .composer .hint { font-size: 21px; } .hero .words { padding: 0 20px; } header { padding: 16px 18px; } header nav { gap: 10px; } header nav a[data-wide] { display: none; } }
 @media (prefers-reduced-motion: reduce) { .film-card img { transition: none; } .cue { animation: none; } }
+/* a short phone: the line keeps its place and the words draw closer */
+@media (max-height: 740px) and (max-width: 640px) {
+  .hero .words { top: calc(46% + 28px); } .hero h1 { font-size: 26px; } .hero p { margin-top: .6em; font-size: 14px; line-height: 1.4; } .hero .go { margin-top: 1em; }
+  .hero .early { display: none; } .composer { bottom: 62px; } .try { bottom: 16px; }
+}

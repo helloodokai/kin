@@ -2108,12 +2108,14 @@ pub fn settings() -> str uses Model, Secret, Db {
 
 // settings, with the store already open
 fn settings_in(d: i64) -> str uses Model, Secret, Db {
+    // which keys are kept is as last asked, at their last request or as one came or went: asking macOS again for each takes a tenth of a second
+    if latest_doc(d, "held") == "" { note_held(d); }
     let m = model_now();
     var theme = json_str(latest_doc(d, "theme"), "body", "system");
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
     let paints = paint_choice(d);
-    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra"), levels_of(d, model_setting("model")).has))}, \"thinks_known\": {if levels_of(d, model_setting("model")).known { "true" } else { "false" }}, \"thinks\": {thinks_json(offered(model_provider(model_setting("model")), levels_of(d, model_setting("model"))))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, has_secret("OLLAMA_API_KEY"), has_secret("FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {has_secret("ANTHROPIC_API_KEY")}, \"ollama\": {has_secret("OLLAMA_API_KEY")}, \"subq\": {has_secret("SUBQ_API_KEY")}, \"typesafe\": {has_secret("TYPESAFE_API_KEY")}, \"decide\": {has_secret("VOW_DECIDE_KEY")}, \"firecrawl\": {has_secret("FIRECRAWL_API_KEY")}, \"google\": {has_secret("GEMINI_API_KEY")}}}, \"needs\": {needs_json(d)}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra"), levels_of(d, model_setting("model")).has))}, \"thinks_known\": {if levels_of(d, model_setting("model")).known { "true" } else { "false" }}, \"thinks\": {thinks_json(offered(model_provider(model_setting("model")), levels_of(d, model_setting("model"))))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, holds(d, "OLLAMA_API_KEY"), holds(d, "FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {holds(d, "ANTHROPIC_API_KEY")}, \"ollama\": {holds(d, "OLLAMA_API_KEY")}, \"subq\": {holds(d, "SUBQ_API_KEY")}, \"typesafe\": {holds(d, "TYPESAFE_API_KEY")}, \"decide\": {holds(d, "VOW_DECIDE_KEY")}, \"firecrawl\": {holds(d, "FIRECRAWL_API_KEY")}, \"google\": {holds(d, "GEMINI_API_KEY")}}}, \"needs\": {needs_json(d)}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 // what each of the four things kin rests on still needs (setup.vow)
@@ -2123,7 +2125,7 @@ fn lack_of(d: i64, need: str) -> Lack uses Model, Secret, Db(read), Alloc {
     if need == "live" { return live_lack(openai_own(d), holds(d, "OPENAI_API_KEY") and not openai_own(d)); }
     // one given to the runtime by hand (a test, the bench) is one
     let choice = if model_setting("decide_model") != "" { "main" } else { decide_choice(d) };
-    return quick_lack(choice, decide_ready(decide_provider(choice)));
+    return quick_lack(choice, decide_ready(d, decide_provider(choice)));
 }
 
 // every service kin has, as it is told of them (setup.vow)
@@ -2285,7 +2287,7 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Secret, Alloc {
     let by = decide_provider(decide);
     // the key kept for Ollama's cloud is never sent to an Ollama on another machine
     let gone = if by == "ollama" and host_label(address_at(d, by)) != "this Mac" { keychain_delete("VOW_DECIDE_KEY") } else { false };
-    give("decide_model", "VOW_DECIDE_MODEL", if decide_ready(by) { decide_setting(decide, address_at(d, by)) } else { "" });
+    give("decide_model", "VOW_DECIDE_MODEL", if decide_ready(d, by) { decide_setting(decide, address_at(d, by)) } else { "" });
     let embed = embed_choice(d);
     give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, if up_on(d) { up_embed(up) } else if s.embed == "" and not openai_own(d) { "ollama:nomic-embed-text" } else { s.embed }));
     give("ollama_host", "OLLAMA_HOST", s.ollama_host);
@@ -2401,9 +2403,9 @@ fn mind_ask(d: i64, said: str) -> str uses Clock, Fs(read, "up"), Fs(write, "up"
 
 // whether a decision model has the key it needs; without it every quick choice would fail first, so kin's own model
 // makes them
-fn decide_ready(provider: str) -> bool uses Secret {
+fn decide_ready(d: i64, provider: str) -> bool uses Secret, Db(read), Alloc {
     let k = decide_key(provider);
-    return k == "" or has_secret(key_name(k));
+    return k == "" or holds(d, key_name(k));
 }
 
 // the decision model the person chose; before they choose, the best one kin has a key for
@@ -7476,6 +7478,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
         if not t.active { return "[]"; }
         noted(t, signin_finish(d));
     } else if json_str(input, "event", "") == "tick" {
+        store_sweep(d);
         let due = due_when(d, json_str(input, "now", ""));
         if due == "" { return due_reminder(d, json_str(input, "now", ""), 10); }
         let ask = json_str(json_str(due, "body", "{}"), "ask", "");

@@ -19,6 +19,7 @@ fn main() uses Db, Clock, Notify, Schedule, Io, Proc, Mcp, Fs(read, "abilities")
     // `keeper at 2026-12-21T19:00` keeps that minute and prints what it would tell, for tests and for checking by hand
     let at = what == "at" and arg_count() > 2;
     let d = store_open("kin.db");
+    store_sweep(d);
     let now = if at { arg(2) } else { minute_of(now_local()) };
     let says = keep(d, now);
     for i in 0..says.len / 2 {

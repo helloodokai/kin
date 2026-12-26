@@ -5,7 +5,7 @@
 "use strict";
 
 const Space = (() => {
-  const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip");
+  const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip"), whose_ = room.querySelector(".from");
   const MOTES = 220000, MOTES_PLACE = 420000, LINE = 240, SPOKEN = 900, THICK = 0.72, SIGHT = 0.42;   // half of how wide it sees, in radians
   const S = Solids, now = () => performance.now() / 1000;
   let gl = null, points = null, walls = null, tones = null;
@@ -19,7 +19,7 @@ vec4 seen(vec3 p, float near) { vec3 c = uSee * (p - uEye); float d = -c.z, n = 
 precision highp float;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aOf;   // how light it is, which name
 ${SEEN}
-uniform vec3 uFrom, uInk, uLitInk, uMid; uniform float uFit, uFromR, uBorn, uDies, uNow, uSize, uDpr, uR, uClear, uOpen, uDark, uStrong, uOthers, uPicture, uDist, uSpotOn, uLitNames[12]; uniform int uLitMany; uniform vec4 uRound, uSpot, uWords;
+uniform vec3 uFrom, uInk, uLitInk, uMid; uniform float uFit, uFromR, uBorn, uDies, uNow, uSize, uDpr, uR, uClear, uOpen, uDark, uStrong, uOthers, uPicture, uDist, uSpotOn, uLitNames[12]; uniform int uLitMany; uniform vec4 uRound, uSpot, uWords[2];
 out vec4 vC; out float vPx;
 float h(float n) { return fract(sin(n * 91.17 + 3.1) * 43758.5453); }
 void main() {
@@ -33,7 +33,7 @@ void main() {
   float gone = uDies > 0. ? clamp((uNow - uDies - a * .3) / .6, 0., 1.) : 0.; p += (p - uMid) * gone * .25;
   gl_Position = seen(p, .9965); float d = gl_Position.w; if (d <= 0.) { gl_Position = vec4(9., 9., 9., 1.); gl_PointSize = 0.; return; }
   float there = smoothstep(0., .25, e + .2) * (1. - gone);
-  vec2 off = max(abs(gl_Position.xy / d - uWords.xy) - uWords.zw, 0.) * vec2(uFit, 1.); there *= mix(.16, 1., smoothstep(0., .11, length(off)));     // they part for the words
+  for (int k = 0; k < 2; k++) { vec2 off = max(abs(gl_Position.xy / d - uWords[k].xy) - uWords[k].zw, 0.) * vec2(uFit, 1.); there *= mix(.16, 1., smoothstep(0., k == 0 ? .11 : .05, length(off))); }     // they part for the words, and for whose it is
   if (uPicture > 0.) { vC = vec4(uInk, .92 * there * mix(1., mix(.66, 1., spot), uSpotOn)); vPx = uDpr * (.8 + .45 * c); gl_PointSize = vPx + 1.; return; }
   vec3 to = normalize(uEye - p); float f = dot(n, to); if (uOpen > 0. && f < 0.) { n = -n; f = -f; }
   // a thing is lit from over their shoulder, the land by a low sun that stays where it is
@@ -354,7 +354,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     gl.colorMask(true, true, true, true); gl.depthMask(false);
     common(points); const u = points.at, about = bodies.find((b) => b.within && !b.dies), others = lit && bodies.some((b) => !b.dies && isLit(b));
     gl.uniform1f(u.uNow, at % 1e4); gl.uniform1f(u.uDpr, dpr); gl.uniform1f(u.uR, goal.r); gl.uniform1f(u.uDark, tones.dark ? 1 : 0); gl.uniform1f(u.uDist, about ? Math.max(cam.d, about.r) : cam.d); gl.uniform1f(u.uOthers, others ? 1 : 0); gl.uniform3fv(u.uLitInk, tones.accent); gl.uniform1f(u.uSize, motes > MOTES ? 1.15 : 1.4);
-    gl.uniform4f(u.uSpot, ...spot.at, spot.r); gl.uniform4f(u.uWords, ...(plain ? NOTHING : wordsAt())); gl.uniform1f(u.uFit, innerWidth / innerHeight);
+    gl.uniform4f(u.uSpot, ...spot.at, spot.r); gl.uniform4fv(u["uWords[0]"], plain ? [...NOTHING, ...NOTHING] : wordsAt()); gl.uniform1f(u.uFit, innerWidth / innerHeight);
     // as many motes as there is room to see: the nearer it is the more, so there is always more in it as they go in. What
     // they stand in is all round them, so most are its
     const px = l.y * innerHeight / 2; let total = 0;
@@ -371,17 +371,15 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     gl.bindVertexArray(null);
   }
 
-  // where the words at its foot are, as the drawing has it: their middle, and how far they go to each side
+  // where the words at its foot are, and those that say whose it is, as the drawing has it: their middle, and how far they go to each side
   const NOTHING = [0, -9, 0, 0];
   let said_ = null;
-  function wordsAt() {
-    if (!said_) {
-      const all = [...says.children].map((w) => w.getBoundingClientRect()).filter((r) => r.width); if (!all.length) return NOTHING;
-      const l = Math.min(...all.map((r) => r.left)), r = Math.max(...all.map((r) => r.right)), t = Math.min(...all.map((r) => r.top)), b = Math.max(...all.map((r) => r.bottom));
-      said_ = [(l + r) / innerWidth - 1, 1 - (t + b) / innerHeight, (r - l) / innerWidth, (b - t) / innerHeight];
-    }
-    return said_;
+  function room_(all) {
+    if (!all.length) return NOTHING;
+    const l = Math.min(...all.map((r) => r.left)), r = Math.max(...all.map((r) => r.right)), t = Math.min(...all.map((r) => r.top)), b = Math.max(...all.map((r) => r.bottom));
+    return [(l + r) / innerWidth - 1, 1 - (t + b) / innerHeight, (r - l) / innerWidth, (b - t) / innerHeight];
   }
+  const wordsAt = () => said_ = said_ || [says.children, [whose_]].flatMap((words) => room_([...words].map((w) => w.getBoundingClientRect()).filter((r) => r.width)));
 
   // ---- what is under the pointer ----
   function under(px, py) {
@@ -688,7 +686,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   let opener = null;
   const unpack = () => (opener = opener || Seek.script("lib/draco.js").then(() => DracoDecoderModule()).then((D) => S.opens(D)));
   // whose it is, for as long as it is up: what is real was made by someone
-  const credit = (whose) => { room.querySelector(".from").textContent = whose; };
+  const credit = (whose) => { whose_.textContent = whose; said_ = null; };
 
   // ---- up, and away ----
   // kin's own flock is the thing now; it is itself while there is nothing yet, in the middle where it will be
@@ -772,5 +770,5 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     answer(text, to && to.go).catch((e) => console.warn("an answer was not shown:", String(e && e.message || e)));
     return true;
   }
-  return { open, close, hears, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, begins: (hear, none, at) => { tells = hear; flat = none; stages = at; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: room.querySelector(".from").textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
+  return { open, close, hears, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, begins: (hear, none, at) => { tells = hear; flat = none; stages = at; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: whose_.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
 })();

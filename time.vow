@@ -470,28 +470,28 @@ pub fn next_held(body: str, after: str) -> str uses Alloc
 // whether a repeating thing is off on the day of `at`
 fn off_that_day(body: str, at: str) -> bool uses Alloc { return at.len >= 10 and json_has(body, "skip") and json_raw(body, "skip").contains(at[0..10]); }
 
-// when a repeating thing first comes, as it is put: on one of its own days, past the days it is off, and a new one not at
-// a time already gone today
-pub fn first_held(body: str, now: str, new: bool) -> str uses Alloc
-  example first_held("{\"at\": \"2026-12-26T09:00\", \"every\": \"day\"}", "2026-12-26T09:31", true) == "2026-12-27T09:00"
-  example first_held("{\"at\": \"2026-12-26T09:00\", \"every\": \"day\"}", "2026-12-26T09:31", false) == "2026-12-26T09:00"
-  example first_held("{\"at\": \"2026-12-29T18:30\", \"every\": \"tuesday, thursday\", \"skip\": [\"2026-12-29\"]}", "2026-12-26T10:00", true) == "2026-12-31T18:30"
-  example first_held("{\"at\": \"2027-01-01T08:30\", \"every\": \"monday, thursday\"}", "2026-12-26T10:00", true) == "2027-01-04T08:30"
+// when a repeating thing first comes, as it is put: on one of its own days, and past the days it is off
+pub fn first_held(body: str, now: str) -> str uses Alloc
+  example first_held("{\"at\": \"2026-12-29T18:30\", \"every\": \"tuesday, thursday\", \"skip\": [\"2026-12-29\"]}", "2026-12-26T10:00") == "2026-12-31T18:30"
+  example first_held("{\"at\": \"2027-01-01T08:30\", \"every\": \"monday, thursday\"}", "2026-12-26T10:00") == "2027-01-04T08:30"
 {
     let at = on_its_day(json_str(body, "at", ""), json_str(body, "every", ""), now);
-    if new and at < now and next_held(body, now) != "" { return next_held(body, now); }
     return if off_that_day(body, at) and next_held(body, at) != "" { next_held(body, at) } else { at };
 }
 
-// a repeating thing given only an o'clock ("08:00") comes at the next one: today's here, and first_held moves on one gone
-pub fn from_today(body: str, today: str) -> str uses Alloc
-  example json_str(from_today("{\"at\": \"08:00\", \"every\": \"day\"}", "2026-12-26"), "at", "") == "2026-12-26T08:00"
-  example json_str(from_today("{\"at\": \"2026-12-27T08:00\", \"every\": \"day\"}", "2026-12-26"), "at", "") == "2026-12-27T08:00"
-  example json_str(from_today("{\"at\": \"08:00\"}", "2026-12-26"), "at", "") == "08:00"
+// a repeating thing they have just asked for, at the next time it is due: one given only an o'clock ("08:00") from today,
+// and one whose time today has gone from the time after. `now` is when they asked
+pub fn from_now(body: str, now: str) -> str uses Alloc
+  example json_str(from_now("{\"at\": \"21:00\", \"every\": \"day\"}", "2026-12-26T09:31"), "at", "") == "2026-12-26T21:00"
+  example json_str(from_now("{\"at\": \"08:00\", \"every\": \"day\"}", "2026-12-26T09:31"), "at", "") == "2026-12-27T08:00"
+  example json_str(from_now("{\"at\": \"2026-12-26T09:00\", \"every\": \"day\"}", "2026-12-26T09:31"), "at", "") == "2026-12-27T09:00"
+  example json_str(from_now("{\"at\": \"08:00\"}", "2026-12-26T09:31"), "at", "") == "08:00"
 {
+    if json_str(body, "every", "") == "" or now.len != 16 { return body; }
     let at = json_str(body, "at", "");
-    if json_str(body, "every", "") == "" or not re_test(at, "^[0-9]{2}:[0-9]{2}$") { return body; }
-    return set_text(body, "at", f"{today}T{at}");
+    let dated = if re_test(at, "^[0-9]{2}:[0-9]{2}$") { set_text(body, "at", f"{now[0..10]}T{at}") } else { body };
+    if json_str(dated, "at", "").len != 16 or json_str(dated, "at", "") >= now or next_held(dated, now) == "" { return dated; }
+    return set_text(dated, "at", next_held(dated, now));
 }
 
 // a JSON object with one text field set

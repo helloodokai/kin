@@ -8233,8 +8233,8 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
     // several things put at once are kept one after another, in the one step
     var all = list(str);
     for one in puts_in(drawn_not_said(a)) {
-        let timed = json_str(one, "action", "") == "put" and among(json_str(one, "kind", ""), "event,when") and json_valid(json_str(one, "body", ""));
-        all.push(if timed { set_field(one, "body", json_quote(from_today(json_str(one, "body", ""), day_of(t.now, now_local())))) } else { one });
+        let timed = json_str(one, "action", "") == "put" and json_i64(one, "doc", 0) == 0 and among(json_str(one, "kind", ""), "event,when") and json_valid(json_str(one, "body", ""));
+        all.push(if timed { set_field(one, "body", json_quote(from_now(json_str(one, "body", ""), if t.at.len == 16 { t.at } else { minute_of(now_local()) }))) } else { one });
     }
     for i in 0..all.len - 1 { carry_out(d, t, of_kept(d, fact_not_put(all[i])), false); }
     let b = blank_is_forgotten(of_kept(d, fact_not_put(all[all.len - 1])));
@@ -10458,7 +10458,7 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
         let kind = put_kind(d, a);
         let given = json_str(a, "body", "");
         // a repeat on a day of the month, or some days of the week, starts on one of them, and never on a day it is off, counted here, never by the model
-        let body = if among(kind, "event,when") and json_str(given, "every", "") != "" { set_field(given, "at", json_quote(first_held(given, minute_of(now_local()), json_i64(a, "doc", 0) == 0))) } else { given };
+        let body = if among(kind, "event,when") and json_str(given, "every", "") != "" { set_field(given, "at", json_quote(first_held(given, minute_of(now_local())))) } else { given };
         // with a doc, put replaces that document whole (refusal has checked it may)
         let target = json_i64(a, "doc", 0);
         let was = json_str(get_doc(d, target), "kind", "");

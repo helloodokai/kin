@@ -2886,6 +2886,7 @@ async function showAlone(drawn) {
   letDrawingGo();
   const turn = drawing, { what, print } = await drawnFrom(drawn);
   if (turn !== drawing || document.body.classList.contains("busy")) return;   // they asked something else while it was found
+  if (flockNow.hide) flockTo({ hide: false });   // asked to be something, it comes out to be seen
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
   // asked for large, it has the window: the composer steps back until a key, as the caption stands where it was
   const large = drawn.size === "large", ceiling = large ? 28 : CEILING;
@@ -2969,7 +2970,12 @@ async function stillWords() {
 const OPEN_ENOUGH = 180;
 function openPlace() {
   const seen = (all) => [...document.querySelectorAll(all)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
-  const words = seen("#stage > *"), m = 36;
+  // the words themselves, not the column they stand in: a few of them leave most of it open
+  const words = seen("#stage img, #stage video, #stage canvas, #stage svg, #stage input, #stage textarea, #stage button"), m = 36;
+  for (const walk = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT); walk.nextNode();) {
+    const r = document.createRange(); r.selectNodeContents(walk.currentNode);
+    words.push(...[...r.getClientRects()].filter((b) => b.width && b.height));
+  }
   if (!words.length) return null;
   const left = Math.min(...words.map((r) => r.left)), right = Math.max(...words.map((r) => r.right));
   const top = Math.min(...words.map((r) => r.top)), foot = Math.max(...words.map((r) => r.bottom));
@@ -3190,15 +3196,15 @@ const GESTURES = {
   shake: { face: "concerned", sway: (u) => [24 * Math.sin(u * 5 * Math.PI), 0, 0] },
   hop: { face: "happy", sway: (u) => [0, -46 * Math.abs(Math.sin(u * 3 * Math.PI)) * (1 - 0.5 * u), 0.12 * Math.sin(u * 6 * Math.PI)] },
   tip: { face: "curious", sway: (u) => [0, 0, 0.36 * Math.sin(u * Math.PI)] },
-  wink: { face: "bright", then: "playful", sway: (u) => [0, 0, 0.1 * Math.sin(u * Math.PI)] },
+  wink: { face: "bright", then: "playful", ms: 3200, sway: (u) => [0, 0, 0.1 * Math.sin(u * Math.PI)] },
 };
 function gesture(kind) {
   const g = GESTURES[kind], place = g && openPlace();
   if (!place) return;
-  const from = performance.now() + GESTURE_FORMS;
-  formation(Formations.face(g.face, place.x, place.y), GESTURE_FORMS + GESTURE_MS + 500, (now) => { const u = (now - from) / GESTURE_MS; return u > 0 && u < 1 ? g.sway(u) : [0, 0, 0]; });
-  // one eye shuts for a moment, and opens again
-  if (g.then) for (const [face, at] of [[g.then, 0.25], [g.face, 0.8]]) setTimeout(() => { if (kin.forming()) kin.form(Formations.face(face, place.x, place.y)); }, GESTURE_FORMS + GESTURE_MS * at);
+  const from = performance.now() + GESTURE_FORMS, ms = g.ms || GESTURE_MS;
+  formation(Formations.face(g.face, place.x, place.y), GESTURE_FORMS + ms + 500, (now) => { const u = (now - from) / ms; return u > 0 && u < 1 ? g.sway(u) : [0, 0, 0]; });
+  // once the face is seen, one eye shuts for a moment, and opens again
+  if (g.then) for (const [face, at] of [[g.then, 0.3], [g.face, 0.7]]) setTimeout(() => { if (kin.forming()) kin.form(Formations.face(face, place.x, place.y)); }, GESTURE_FORMS + ms * at);
 }
 
 // the words of an answer that settle it: the flock lies under them a while, as a pen would, then lifts off

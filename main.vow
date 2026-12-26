@@ -4128,7 +4128,9 @@ fn recoloured(a: str) -> bool uses Alloc
 
 // how kin looks now, for its prompt and for the check on its words
 fn look_now(d: i64) -> str uses Db(read), Alloc {
-    return look_said(json_str(latest_doc(d, "colour"), "body", "").replace("\"", ""), json_str(latest_doc(d, "ink"), "body", "").replace("\"", ""));
+    let look = look_said(json_str(latest_doc(d, "colour"), "body", "").replace("\"", ""), json_str(latest_doc(d, "ink"), "body", "").replace("\"", ""));
+    let hidden = json_bool(json_str(latest_doc(d, "flock"), "body", "{}"), "hide", false);
+    return if hidden { f"{look}; your flock is hidden, until flock {{hide: false}} brings it back" } else { look };
 }
 
 // whether an action changes how kin itself looks, or offers colours to pick from

@@ -1,7 +1,7 @@
 """The store moves itself forward without losing anything: an old store (from before versions, without `of`), and,
 when there is one on this Mac, a copy of the person's own store, are opened by kin; every document must still be
 there, by kind, the version must be the newest, and a copy of the store from before must sit beside it."""
-import json, os, shutil, sqlite3, sys, tempfile
+import json, time, os, shutil, sqlite3, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -218,10 +218,17 @@ def check(name, store):
         db.execute("UPDATE versions SET at = datetime('now', '-31 days') WHERE doc = ?", (n,)); db.commit(); db.close()
         kept = Path(tempfile.mkdtemp(prefix="kin-grace-")) / "kin.db"
         copy_store(d.dir / "kin.db", kept)
+        # a tick does what is due, and nothing of theirs may be done from a copy of their store
+        quiet = sqlite3.connect(kept); quiet.execute("DELETE FROM docs WHERE kind IN ('event', 'ability', 'asking', 'away', 'model')"); quiet.commit(); quiet.close()
         d.close()
         d = Doors(store=kept)
         shutil.rmtree(kept.parent, ignore_errors=True)
-        d.call("turn", input=json.dumps({"event": "tick", "now": "2026-01-01T09:00"}))
+        for _ in range(5):      # one that finds the store being written is done again at the next
+            d.call("turn", input=json.dumps({"event": "tick", "now": "2026-01-01T09:00"}))
+            left = sqlite3.connect(d.dir / "kin.db")
+            gone = not left.execute("SELECT 1 FROM versions WHERE doc = ?", (n,)).fetchone(); left.close()
+            if gone: break
+            time.sleep(1)
         if d.call("undo", id=n) != "false":
             problems.append("a thing dropped 31 days ago came back")
         # everything exported as files, and a fresh kin fed kin.json holds the same things

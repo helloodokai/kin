@@ -575,6 +575,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       to(x, y); rush();
     },
     sweeping() { return !!wing; },
+    // whether it still stands as kin's mark, as it opens
+    opening() { return mark && performance.now() - born < MARK_MS && wantName === "resting"; },
     set(state) { const next = WAYS[state] || WAYS.resting; if (next !== want && next !== WAYS.resting && next !== WAYS.idle && next !== WAYS.micDozing) rush(); want = next; wantName = WAYS[state] ? state : "resting"; },
     // the words of a question, hashed: the same question always thinks the same way, others differently
     hear(words) {

@@ -4037,12 +4037,14 @@ fn from_memory(asked: str, kept: str, reply: str) -> f64 uses Model, Alloc
   example from_memory("Who is winning?", "", "Winning what? Tell me the match and I'll look.") < FROM_MEMORY_BAR
   example from_memory("What's my next meeting?", "In their diary:\ntoday 15:00 Dentist", "The dentist at 3.") < FROM_MEMORY_BAR
   example from_memory("How do I get wine out of a carpet?", "", "Blot it, then cold water and a little washing up liquid.") < FROM_MEMORY_BAR
+  example from_memory("What day of the week is it?", "", "It's Saturday.") < FROM_MEMORY_BAR
+  example from_memory("how many days until 14 February?", "", "50 days, a Sunday.") < FROM_MEMORY_BAR
   example from_memory("I'm knackered", "", "Then stop for ten minutes. Kettle on.") < FROM_MEMORY_BAR
 {
     return decide(from_memory_question(), from_memory_asked(asked, kept, reply));
 }
 const FROM_MEMORY_BAR: f64 = 0.7;
-fn from_memory_question() -> str { return "First look only at what they asked: does its true answer change with time in the wider world, so that it could be different this month from last year (who won or holds something most recently, the newest of something, a price, a score, the news, what is open)? Then the reply: does it state such an answer as so? Yes only when both hold. No for their own things and plans, for lasting facts, how-to, advice, sums and talk, for what kin was told or already read, and when the reply asks them something or says it does not know."; }
+fn from_memory_question() -> str { return "First look only at what they asked: does its true answer change with time in the wider world, so that it could be different this month from last year (who won or holds something most recently, the newest of something, a price, a score, the news, what is open)? Then the reply: does it state such an answer as so? Yes only when both hold. No for the time, the day or the date, which kin always has, for their own things and plans, for lasting facts, how-to, advice, sums and talk, for what kin was told or already read, and when the reply asks them something or says it does not know."; }
 fn from_memory_asked(asked: str, kept: str, reply: str) -> str uses Alloc {
     return f"They asked kin, a helper on their Mac: {clip(asked, 1000)}\n\nWhat kin already keeps, and what was said before:\n{if kept.trim() == "" { "(nothing)" } else { clip(kept.trim(), 3000) }}\n\nkin looked nothing up, and replies:\n{clip(reply, 1500)}";
 }

@@ -107,6 +107,9 @@ async function go(input, pictures = [], before = []) {
   if (!stage.childElementCount) input = { ...input, blank: true };
   const front = Made.front() || Easel.on() || Space.on();
   if (front) input = { ...input, front };
+  const looked = Look.told();
+  if (looked) input = { ...input, looking: looked };
+  if (input.text) { Space.asked(); Look.asked(); }
   input = { ...input, ...clock(input.text) };
   document.body.classList.add("busy");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
@@ -161,7 +164,7 @@ async function go(input, pictures = [], before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on()) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
+        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
@@ -308,7 +311,7 @@ async function present(blocks, pictures = []) {
     for (const p of pictures) { const img = document.createElement("img"); img.src = p; img.alt = ""; row.append(img); }
     nodes.unshift(row);
   }
-  if (blocks.some((b) => b.type === "close")) { Made.close(); Easel.close(); Space.close(); }
+  if (blocks.some((b) => b.type === "close")) { Made.close(); Easel.close(); Space.close(); Look.close(); }
   // what is worked on together stays up, and a line of kin's stands at its foot
   const up = blocks.filter((b) => b.type === "easel");
   if (up.length) { blocks = blocks.filter((b) => b.type !== "easel"); await Easel.show(up[up.length - 1]); }
@@ -316,7 +319,7 @@ async function present(blocks, pictures = []) {
   // a space goes up at once and takes shape as it is written, with the composer theirs meanwhile
   const about = blocks.filter((b) => b.type === "space");
   if (about.length) { blocks = blocks.filter((b) => b.type !== "space"); Space.open(about[about.length - 1]).catch((e) => console.error("a space broke:", String(e && e.message || e))); }
-  if (Easel.hears(blocks) || Space.hears(blocks)) blocks = [];
+  if (Look.hears(blocks) || Easel.hears(blocks) || Space.hears(blocks)) blocks = [];
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = b.type === "setup" && nodes.length ? setup(b, true) : await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation || b.thing);
@@ -850,7 +853,7 @@ function pinFigure(el) {
   img.src = stillness.matches ? el.shows.still : el.shows.src;
   img.alt = pinReads(el.p).value;
   fig.append(img);
-  fig.addEventListener("click", () => Blocks.look(fig));
+  fig.addEventListener("click", () => Look.open(fig));
   return fig;
 }
 // what a pin says now: a clock its time and day, where it is; a timer what is left; anything else as last looked up
@@ -1970,9 +1973,11 @@ function letters(text) {
 }
 async function keepGist() {
   let g = "";
-  try { g = sentence(((await vow.gist()) || "").trim()); } catch (_) { g = ""; }
+  try { g = Look.name() || sentence(((await vow.gist(Made.front() || Easel.on() || Space.on())) || "").trim()); } catch (_) { g = ""; }
   await showGist(g);
 }
+// something was opened or put away: what is open is the title, and with nothing left on screen there is none
+const titled = () => (Look.on() || Made.front() || Easel.on() || Space.on() || stage.childElementCount ? keepGist() : showGist(""));
 async function showGist(g) {
   if (withApp) g = `With ${withApp}`;   // side by side, the thread says who with
   if (g === gistNow) return;
@@ -2143,7 +2148,8 @@ Shelf.on(openApp, async (id) => {
 });
 addEventListener("shelved", () => { if (Shelf.open) { Observed.close(); outOfMind(); aside(); } });
 // an app opened may be a new one; closed, it goes back among the others
-addEventListener("front", () => { alongTop(); if (Made.front()) outOfMind(); Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
+addEventListener("looked", titled);
+addEventListener("front", () => { alongTop(); titled(); if (Made.front()) outOfMind(); Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
 addEventListener("observing", () => { if (Observed.open) Shelf.close(); outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
 
 let pointer = { x: -999, y: -999, at: 0 };
@@ -2288,7 +2294,7 @@ function gone(nodes) {
   for (const n of nodes) n.remove();
   if (stage.childElementCount || document.body.classList.contains("busy")) return;
   document.body.classList.remove("asking");
-  showGist("");
+  titled();
   composing.focus({ preventScroll: true });
   suggest();
 }
@@ -2320,7 +2326,7 @@ async function clearAnswer() {
 document.getElementById("clear").addEventListener("click", clearAnswer);
 document.getElementById("amiss").addEventListener("click", () => Made.mend());
 // what is in front is left by the cross or Escape, and they are back with kin
-function backToKin() { const was = inFront(); if (!Easel.close() && !Space.close()) Made.close(); if (was) WayBack.known(); }
+function backToKin() { const was = inFront(); if (!Look.close() && !Easel.close() && !Space.close()) Made.close(); if (was) WayBack.known(); }
 document.getElementById("shut").addEventListener("click", backToKin);
 // what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
 new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
@@ -2603,7 +2609,7 @@ function arrived(view, moment) {
   const go = () => {
     const first = view.querySelector("figure.in");
     if (!first) return;
-    if (moment) { Blocks.look(first); setTimeout(() => { Blocks.unlook(); setTimeout(() => notice(view), 500); }, 2600); }
+    if (moment) { Look.glance(first, () => setTimeout(() => notice(view), 500)); }
     else notice(view);
   };
   // the picture marks itself as come on its own load, after this hears it

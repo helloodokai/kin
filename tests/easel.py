@@ -15,7 +15,7 @@ pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 given = [Path(p) for p in sys.argv[3:5]]
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
 kin = Doors(env, files=True)
-kin.call("gist")
+kin.call("gist", front=0)
 page = Page(kin, [])
 failed = []
 LETTER = ["# Letter to Ruth", "Dear Ruth,", "I am writing to say that, after a great deal of thought, I would very much like to take the workshop.", "With thanks, Sam"]

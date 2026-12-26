@@ -97,6 +97,10 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **standing in it** | in a photo opened up: the Mac judges how far off each place in it is, and they stand where it was taken | `Opened` in opened.js, `photo()`, `stands` in space.js, `deepen`, `kin-see --deep` |
 | **the end of a picture** | as far as they can lean or step before what stood behind things would show; slower and slower, then no more | `ROOM`, `eased()` in space.js |
 | **an answer in it** | what they asked about a space, said a line at a time, each gone round to and lit where it belongs (ADR 0093) | `answer()`, `placed()`, `boxed()`, `sheet()` in space.js, `space_point`, `point_system()` |
+| **subject** | what is open in front of them, which nearly everything they say is about (ADR 0095): a space, a picture opened large, an app, the easel. Its name is the title | `titled()` in kin.js, `subject_open()`, `about` in `Thread` |
+| **another way to see it** | closer, back, round, all of it, above, below: chosen as they press Return, and done with no model asked for words | `Way`, `way_of()`, `way_asked()`, `move` in a block, `moved()` in space.js and look.js |
+| **looking closer** | a picture opened large: kin sees it, and goes to what it says of it | `Look` in look.js, `picture_point`, `picture_told()`, `looking` in a turn |
+| **what kin says of it** | an answer said a line at a time at the foot of what is open, each shown where it is once found | `Lines` in lines.js |
 | **seen from outside** | the places on something solid its motes are kept to, until they go in | `Solids.outward()`, `b.out` in space.js |
 | **walking on** | past the end of one photo of a place into the next one along, or back; each is made ready while they are in the one before | `on` in a space's line, `walks`, `onward()` in space.js |
 | **out getting it** | the flock while a space is found: a picture of each stage, looking, choosing, bringing | `FINDS`, `finding` in kin.js, `stages` in space.js and seek.js |

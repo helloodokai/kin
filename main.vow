@@ -3595,6 +3595,20 @@ pub fn space_photos(query: str) -> i64 uses Db, Net, Secret {
     return job;
 }
 // shops of pictures show them with their mark across, and they and the picture makers offer ones no camera took
+// what kin is shown for one ask and no longer: the one before it goes
+fn put_seen(d: i64, picture: str) -> i64 uses Db {
+    var old = json_i64(latest_doc(d, "seen"), "id", 0);
+    while old > 0 and drop_doc(d, old) { old = json_i64(latest_doc(d, "seen"), "id", 0); }
+    return put_doc(d, "seen", picture);
+}
+
+// a picture they have opened large, as kin is told of it
+fn picture_told(name: str) -> str uses Alloc
+  example picture_told("A harbour").contains("A harbour")
+{
+    return f"in front of them, opened large, is a picture{if name == "" { "" } else { f" ({name})" }}: you can see it now. This, that and it mean the picture, and nearly everything they say is about it. Say it in one or two short lines, naming the place in the picture each is about: they are taken nearer to it and it is lit. Never show the picture again, it is up";
+}
+
 fn picture_shops() -> str { return "stockcake.com,freepik.com,vecteezy.com,123rf.com,dreamstime.com,alamy.com,shutterstock.com,istockphoto.com,gettyimages.com,depositphotos.com,stock.adobe.com,lexica.art,midjourney.com,openart.ai"; }
 fn photo_search_body(query: str) -> str uses Alloc
   example photo_search_body("a pier").contains("images")
@@ -3655,7 +3669,17 @@ pub fn space_point(id: i64, lines: str, picture: str, views: i64) -> i64 uses Ne
     let space = space_body(d, id);
     let eyes = space_eyes(d, picture);
     let asked = json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "");
-    let job = if space == "" or (picture != "" and eyes == "") { 0 } else { space_question(d, id, point_system(picture == "", views, json_has(sought(space), "place")), picture, eyes, point_asked(space, asked, lines)) };
+    let job = if space == "" or (picture != "" and eyes == "") { 0 } else { space_question(d, id, point_system("something real in three dimensions, made of points of light", picture == "", views, json_has(sought(space), "place")), picture, eyes, point_asked(space, asked, lines)) };
+    db_close(d);
+    return job;
+}
+
+// where in a picture they have opened large each line of kin's answer is, as space_point does for a space
+pub fn picture_point(name: str, lines: str, picture: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
+    let d = open();
+    let eyes = space_eyes(d, picture);
+    let asked = json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "");
+    let job = if eyes == "" { 0 } else { space_question(d, 0, point_system("a picture", false, 0, false), picture, eyes, point_asked(space_new(name), asked, lines)) };
     db_close(d);
     return job;
 }
@@ -4065,6 +4089,7 @@ struct Thread {
     front: i64,      // the app of kin's making they have open, in front of everything (ADR 0056), 0 when none
     unmet: List[str], // what this ask needed and kin does not have (setup.vow), said under its answer
     drawing: bool,   // they only ask to see a thing itself, which the flock becomes (ADR 0074)
+    about: str,      // what is open in front of them, when what they ask is about it: nothing takes its place (ADR 0095); "" otherwise
 }
 
 // the trail: how much of an answer each line keeps, how far back it looks, how many lines a request gets
@@ -6601,11 +6626,11 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 
 // what is asked about their words, all of it at once, so nothing waits its turn: whether they have moved on, how they
 // follow what is on screen, what they mean as numbers, whether they only want a thing drawn;
-// and what the last thing said means as numbers, for the trail. 0 is one not asked
-struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64 }
+// what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
+struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64 }
 
-fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
-    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, }; }
+fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
+    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, }; }
     let known = json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
     let last = json_str(latest_doc(d, "trail"), "body", "{}");
     return Ahead {
@@ -6614,7 +6639,42 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool) -> Ahead uses Db(read
         meant: if known or embed_choice(d) == "off" { 0 } else { embed_start(typed) },
         drawing: if plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, pins_up(d))) },
         trail: if embed_choice(d) == "off" or last == "{}" or json_has(last, "vec") { 0 } else { embed_start(trail_words(last)) },
+        way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
     };
+}
+
+// asked only to see what is in front of them another way, it moves there and then, as it would under their own hand: nothing
+// has to be thought about, so the model is not asked (ADR 0095)
+const WAY_WORDS: i64 = 24;
+union Way {
+    Closer 'only to go nearer to it, or zoom in, naming nothing in it: go closer, zoom in, a bit nearer, get in close',
+    Back 'only to go further away, or zoom out: back a bit, zoom out, further away',
+    Around 'only to have it turned, or see its other side, naming no side or part: turn it round, spin it, what is the other side like, flip it',
+    Whole 'only to see all of it again: show me the whole thing, all of it, start again, reset',
+    Above 'only to look down on this same thing, naming nothing else: from above, from the top, a bird\'s eye view',
+    Below 'only to look up at it from under it: from below, underneath',
+    Another 'to have some other thing brought, drawn, made, opened or done, that is not this and not in it, on it or about it: something else to see, a thing to make or remember, this one closed',
+    Other 'anything about what is in front of them: a question, where something is or happened, show me where, a part of it, a place on it, what it was like',
+}
+
+fn way_asked(said: str, opened: str, solid: bool) -> str uses Alloc { return f"In front of them{if solid { ", in three dimensions" } else { "" }}: {opened}\nThey said: {said}"; }
+
+// the word the page moves it by, "here" for what is about it and moves nothing, "" for another thing
+fn way_of(w: Way) -> str
+  example way_of(Way.Closer) == "closer"
+  example way_of(Way.Other) == "here"
+  example way_of(Way.Another) == ""
+{
+    match w {
+        Closer => { return "closer"; }
+        Back => { return "back"; }
+        Around => { return "around"; }
+        Whole => { return "whole"; }
+        Above => { return "above"; }
+        Below => { return "below"; }
+        Another => { return ""; }
+        Other => { return "here"; }
+    }
 }
 
 // whether they only ask to see a thing itself, which the flock becomes with one small question to the model (ADR 0074):
@@ -7203,12 +7263,21 @@ fn heard(mut t: Thread, said: str) uses Model {
     t.turns = rest;
 }
 
-// gist: a few words on what they are doing together and how it is going, "" when that is not worth a title
-pub fn gist() -> str uses Db {
+// gist: a few words on what they are doing together and how it is going, "" when that is not worth a title. While something
+// is open in front of them that is the subject, by its own name, for as long as it is there (ADR 0095)
+pub fn gist(front: i64) -> str uses Db {
     let d = open();
-    let r = gist_in(d);
+    let subject = subject_open(d, front);
+    let r = if subject != "" { subject } else { gist_in(d) };
     db_close(d);
     return r;
+}
+
+// what is open in front of them, by name: a space, an app or what is on the easel; "" for nothing
+fn subject_open(d: i64, front: i64) -> str uses Db(read), Alloc {
+    if front <= 0 { return ""; }
+    let body = json_str(get_doc(d, front), "body", "{}");
+    return json_str(body, "name", json_str(body, "title", ""));
 }
 
 // gist, with the store already open
@@ -7519,7 +7588,7 @@ fn stop_away_in(d: i64, id: i64) -> bool uses Db {
 // or {"next": true} to take the next step of the work in cues; with "away": an offshoot's id, the step is
 // that offshoot's. The answer is a list of blocks; a last block {"type": "working", "text": ...} means the
 // work goes on and the page should call again.
-pub fn turn(input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+pub fn turn(input: str) -> str uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let d = open();
     let r = turn_in(d, input);
     db_close(d);
@@ -7527,7 +7596,7 @@ pub fn turn(input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), F
 }
 
 // turn, with the store already open
-fn turn_in(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn turn_in(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     come_back(d);
     // before anything is asked of the model on this Mac: it may have moved since
     if json_has(input, "text") and up_on(d) { let now = up_look(d); }
@@ -7620,7 +7689,7 @@ fn asked_now(before: str, said: str) -> str uses Alloc
 }
 
 // an offshoot comes home still working, with what they just changed: it keeps what it has found and goes on
-fn join_offshoot(d: i64, id: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn join_offshoot(d: i64, id: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     return if come_home_in(d, id) { carry_changed(d, input) } else { own_turn(d, input) };
 }
 
@@ -7633,7 +7702,7 @@ fn changes_own(d: i64, input: str) -> bool uses Db(read), Model, Alloc {
 }
 
 // the work in the person's own thread goes on with what they just changed about it
-fn carry_changed(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn carry_changed(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Screen, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     let said = json_str(input, "text", "").trim();
     // the step it was on was for the old ask
@@ -7891,14 +7960,14 @@ example "a lane's step cut short gives the person their thread back" {
     check json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "") == "theirs";
 }
 
-fn own_turn(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn own_turn(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let out = turn_itself(d, input);
     begin_settling(d);
     return with_unmet(d, out);
 }
 
 // the turn, but for settling what they said: that begins once the answer is asked for, as some models take one call at a time
-fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     // they kept an ability kin grew for this work: it can use it now, and carry on
     if json_has(input, "keep") {
@@ -8019,15 +8088,25 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
         }
         // they never say they are starting or ending anything: kin hears that they have moved on, and moves with them
         let before = t;
-        let ahead = asked_ahead(d, t, typed, keeps_up(ask) and not json_has(input, "form") and json_len(input, "given") == 0);
+        // what they have open, by name: a picture looked at closer stands in front of whatever it was opened from
+        let picture = json_str(input, "looking.name", "");
+        let looking = json_has(input, "looking");
+        let opened = if looking { f"a picture{if picture == "" { "" } else { f": {picture}" }}" } else { json_str(space_body(d, json_i64(input, "front", 0)), "name", "") };
+        let ahead = asked_ahead(d, t, typed, keeps_up(ask) and json_i64(input, "front", 0) == 0 and not looking and not json_has(input, "form") and json_len(input, "given") == 0, opened, not looking);
         if ahead.meant > 0 { keep_asked_vec(d, typed, embed_take(ahead.meant)); }
         if ahead.trail > 0 { trail_means(d, embed_take(ahead.trail)); }
         if ahead.moved > 0 { t = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved)); }
+        let meant = if ahead.way > 0 { way_of(classify_take(Way, ahead.way, Way.Another)) } else { "" };
+        // a picture has no other side to go round to: asked for one, kin says so
+        let way = if looking and (meant == "around" or meant == "above" or meant == "below") { "here" } else { meant };
         begin(d, t, input, if t.began == before.began { ahead.follow } else { 0 });
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR;
         t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form") and json_len(input, "given") == 0;
+        if way == "here" { t.about = opened; }
+        // nothing is said, thought about or kept: they are where they were, seeing it another way
+        if way != "" and way != "here" { put_state(d, thread_json(before)); return f"[{{\"type\": \"say\", \"text\": \"\", \"move\": {json_quote(way)}}}]"; }
         if t.docs == "" and before.turns.len > 0 and before.began != t.began { t.docs = just_before(before); }
         // whatever they type is settled while kin answers: "remember I'm vegetarian" can sound like a question of memory
         if typed != "" { t.settling = settle_begin(d, t, typed, changes(ask)); }
@@ -8078,6 +8157,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
     t.held = "";
     if json_bool(input, "blank", false) { t.screen = "nothing"; }
     t.front = json_i64(input, "front", 0);
+    t.about = "";
     t.out = ids_at(input, "out");
     t.fresh = false;
     t.image = 0;
@@ -8150,6 +8230,12 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
     if json_str(offered, "app", "") != "" {
         noted(t, f"{offered_line(json_str(offered, "app", ""), json_str(offered, "name", ""))}. If what they say now is a yes to that: with, app {json_str(offered, "app", "")}, folder {json_quote(json_str(offered, "folder", ""))}, name {json_quote(json_str(offered, "name", ""))}. Anything else they say, do that instead");
     }
+    // so is a picture they have opened large, which is one of theirs or only passing through
+    if json_has(input, "looking") and t.image == 0 {
+        let kept = json_i64(input, "looking.photo", 0);
+        t.image = if kept > 0 { kept } else { put_seen(d, json_str(input, "looking.picture", "")) };
+        noted(t, picture_told(json_str(input, "looking.name", "")));
+    }
     // the photo on the easel is what they mean, unless they hand over another
     if t.front > 0 and t.image == 0 { t.image = json_i64(easel_now(easel_body(d, t.front)), "photo", 0); }
     // asked to do something in an app (ADR 0037): kin hears which apps are open, so it works the Mac app when it is
@@ -8208,7 +8294,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
 }
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
-fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making"), Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     // what the step waited on is back: its own model call's reply is the action, and the step goes on from there;
     // the web work of an action that was held is finished, and the action goes on
     if t.jobs.len > 0 {
@@ -8263,22 +8349,40 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
     let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), rules: rule_lines(d, asked_vec(d, t.outcome), t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local()), now_local()), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: f"{called_by_name(d, t.outcome)}\n{files_saying(d, t.outcome)}".trim(), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{services_of(d)}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
-    let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
-    // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
-    // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
+    var m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
+    let extra = if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra"), levels_of(d, model_setting("model")).has) } else { "" };
+    // a photo is in view as long as it is in focus or a cue, as it would be on the table between two people
     let seen = in_sight(d, t);
-    if seen > 0 {
-        // a model that cannot see would only guess at it: this one step goes to one of the same provider's that can
-        let was = model_setting("model");
-        let eyes = seeing_model(d, was);
-        if eyes != "" and eyes != was { let looks = model_set("model", eyes); }
-        let said = try_ask_json_image(system_prompt(), if eyes == "" { f"{chat_text(m)}\n\n(Your model cannot see pictures: you do not see this one. Say so when what they ask turns on what is in it, and never guess what it shows.)" } else { chat_text(m) }, action_shape(), base64_decode(json_str(get_doc(d, seen), "body", "")), "");
-        if eyes != "" and eyes != was { let back = model_set("model", was); }
-        return act(d, t, fitted_action(said));
-    }
-    // a drawing's small question is asked again when its first answer comes to nothing, as now and then it does
-    t.jobs = list_of([if t.drawing and t.count <= 2 { start_drawing(d, t.outcome, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "asked", "") } else { "" }, if t.now == "" { today_utc() } else { t.now }, rule_lines(d, asked_vec(d, t.outcome), t.outcome)) } else { start_step(d, m, if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra"), levels_of(d, model_setting("model")).has) } else { "" }) }]);
+    // a model that cannot see would only guess at it: this one step goes to one of the same provider's that can
+    let eyes = if seen > 0 { seeing_model(d, model_setting("model")) } else { "" };
+    if seen > 0 and eyes == "" { m = told_blind(m); }
+    t.jobs = list_of([
+        if eyes != "" { seeing_step(d, m, extra, eyes, seen) }
+        // a drawing's small question is asked again when its first answer comes to nothing, as now and then it does
+        else if t.drawing and t.count <= 2 { start_drawing(d, t.outcome, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "asked", "") } else { "" }, if t.now == "" { today_utc() } else { t.now }, rule_lines(d, asked_vec(d, t.outcome), t.outcome)) }
+        else { start_step(d, m, extra) }
+    ]);
     return waiting_on("", "think", t.jobs);
+}
+
+// a step's call with a picture in view, in the background as any other is, so the app is free meanwhile
+fn seeing_step(d: i64, messages: List[str], extra: str, eyes: str, seen: i64) -> i64 uses Db, Model, Fs(read, "making"), Fs(write, "making"), Alloc {
+    let at = f"making/{seen}-seen.jpg";
+    write_file(at, base64_decode(json_str(get_doc(d, seen), "body", "")));
+    let job = start_seeing(d, messages, extra, eyes, at);
+    write_file(at, "");
+    return job;
+}
+
+// with a picture in view that none of its models can see
+fn told_blind(messages: List[str]) -> List[str] uses Alloc
+  example json_str(told_blind(list_of(["{\"role\": \"user\", \"text\": \"What is this?\"}"]))[0], "text", "").contains("cannot see")
+{
+    var out = list(str);
+    for i in 0..messages.len {
+        out.push(if i < messages.len - 1 { messages[i] } else { set_field(messages[i], "text", json_quote(f"{json_str(messages[i], "text", "")}\n\n(Your model cannot see pictures: you do not see this one. Say so when what they ask turns on what is in it, and never guess what it shows.)")) });
+    }
+    return out;
 }
 
 // the model a picture is shown to: the one kin runs on when it sees, else one of the same provider's that does; "" when
@@ -8682,6 +8786,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if seeing_begins(a) and not_shown(t.outcome, said_last(t)) >= SHOWN_BAR { "they did not ask you to see anything now, and their camera and screen are theirs to open: answer without see" }
         else if act == "say" and not t.unasked and not t.did and t.app == "" and t.misses < 2 and t.place != "" { f"they asked you to do this in {t.place}: do it there now, never from memory or a web search: look (app), or go to its search page in their browser, fill its search field, press what you choose to open it; then say what you found and that it is open there" }
         else if left != "" and t.misses < 2 { f"by what {t.app} shows now it is not done yet ({left}): look at it again, take the step that does what they asked, and only then say so; if you cannot, say plainly what is not done" }
+        else if t.about != "" and t.misses < 2 and (act == "space" or act == "draw" or act == "paint") and json_i64(a, "doc", 0) == 0 { f"what they asked is about {t.about}, open in front of them: bring nothing else. Say it (action say), naming the place on it or in it, and they are taken there and it is lit" }
         else if act == "space" and t.recent.contains(no_space()) { f"{no_space()}: show it flat, with draw or make" }
         else if act == "ask" and asks_provider_key(a, keys) != "" { asks_provider_key(a, keys) }
         else if act == "press" and t.misses < 2 and pressed_last(t.recent, without_role(json_str(a, "name", "").trim()), json_str(a, "app", "").trim()) { "you just pressed that: read what its window shows now and take the next step, never the same press again" }
@@ -9059,9 +9164,7 @@ fn look(d: i64) -> Done uses Screen, Db {
     if shot == "" {
         return Done { line: f"look at {app}: could not see it; kin needs Screen Recording allowed for it in System Settings, Privacy & Security", doc: "", ok: false, full: "", };
     }
-    var old = json_i64(latest_doc(d, "seen"), "id", 0);
-    while old > 0 and drop_doc(d, old) { old = json_i64(latest_doc(d, "seen"), "id", 0); }
-    put_doc(d, "seen", base64_encode(shot));
+    let seen = put_seen(d, base64_encode(shot));
     let title = clip(json_str(ws, f"{i}.title", ""), 80);
     return Done { line: f"looked at their screen: {app}, {title}. You can see it now; say what matters, the picture is gone after this turn", doc: "", ok: true, full: "", };
 }
@@ -10321,7 +10424,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"out\": [{ids_json(t.out)}], \"unmet\": {lines_json(t.unmet)}, \"drawing\": {if t.drawing { "true" } else { "false" }}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"out\": [{ids_json(t.out)}], \"unmet\": {lines_json(t.unmet)}, \"drawing\": {if t.drawing { "true" } else { "false" }}, \"about\": {json_quote(t.about)}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -10351,7 +10454,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), out: ids_at(s, "out"), unmet: lines_at(s, "unmet"), drawing: json_bool(s, "drawing", false), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), out: ids_at(s, "out"), unmet: lines_at(s, "unmet"), drawing: json_bool(s, "drawing", false), about: json_str(s, "about", ""), };
 }
 
 // the state is one document, replaced each step

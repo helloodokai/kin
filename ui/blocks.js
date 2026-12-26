@@ -315,38 +315,9 @@ const Blocks = (() => {
       if (typeof vow !== "undefined") source(url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; else instead(); }).catch(instead);
       else img.src = url;
     });
-    fig.addEventListener("click", () => look(fig));
+    fig.addEventListener("click", () => Look.open(fig));
     return fig;
   }
-
-  // looking closer: the picture alone, as large as the window allows, everything else stepped back; a click or
-  // Esc returns, the arrow keys move between pictures that sit together
-  let looking = null;
-  function look(fig) {
-    if (!fig.classList.contains("in") || fig.classList.contains("film")) return;
-    let view = document.getElementById("look");
-    if (!view) {
-      view = el("div"); view.id = "look"; document.body.append(view);
-      view.addEventListener("click", unlook);
-    }
-    const img = el("img"); img.src = fig.querySelector("img").src; img.alt = fig.querySelector("img").alt; img.dataset.src = fig.dataset.src;
-    view.replaceChildren(img, el("p", null, img.alt));
-    looking = fig;
-    document.body.classList.add("looking");
-    requestAnimationFrame(() => view.classList.add("on"));
-  }
-  function unlook() {
-    looking = null;
-    document.body.classList.remove("looking");
-    document.getElementById("look")?.classList.remove("on");
-  }
-  window.addEventListener("keydown", (ev) => {
-    if (!looking) return;
-    const all = [...looking.parentElement.querySelectorAll("figure.in:not(.film)")], at = all.indexOf(looking);
-    if (ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); unlook(); }
-    else if (ev.key === "ArrowRight" && at < all.length - 1) { ev.preventDefault(); look(all[at + 1]); }
-    else if (ev.key === "ArrowLeft" && at > 0) { ev.preventDefault(); look(all[at - 1]); }
-  }, true);
 
   // a picture in the middle of a sentence: kin fetches it (the page may only load from kin), and it fades in when it comes
   function picture(alt, url) {
@@ -456,7 +427,7 @@ const Blocks = (() => {
   }
   function watch(alt, url, still) {
     if (watching === url) return;
-    unlook();
+    Look.close();
     let view = document.getElementById("watch");
     if (!view) {
       view = el("div"); view.id = "watch"; document.body.append(view);
@@ -921,5 +892,5 @@ const Blocks = (() => {
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text, layout) => shortened(String(text || "").trim(), layout ? LAID : LONG);
-  return { on: (jobs) => { hear = jobs; }, say, app, builds, ask, show, table, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
+  return { on: (jobs) => { hear = jobs; }, say, app, builds, ask, show, table, glimpse, gathered, el, stopEyes, watch, unwatch, cut, settled, forming, keep, source };
 })();

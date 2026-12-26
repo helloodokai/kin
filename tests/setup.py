@@ -2,7 +2,7 @@
 page: no model, no image model, no classification model, no key for the voice, then each with one. No network and no
 real key: the model is a stand-in, and a HOME of its own with a keychain of its own stands in for this Mac's.
 
-  python3 tests/setup.py [pictures DIR]     # the scenarios run side by side, each with a kin and a stand-in of its own
+  python3 tests/setup.py [pictures DIR | 2/3]     # the scenarios run side by side, each with a kin and a stand-in of its own; 2/3: the second third
 """
 import json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
@@ -755,7 +755,9 @@ def played(scenario):
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
+with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong
     for k in Kin.all: print("\n".join(f"     a page said {l}" for l in k.logs if str(l).startswith("error")))
 for k in Kin.all: k.close()

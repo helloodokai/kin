@@ -1798,8 +1798,11 @@ async function unasked(event) {
       blocks = JSON.parse(await vow.turn(JSON.stringify({ next: true })));
     }
   } catch (_) { blocks = []; }
-  if (!blocks.length || !free() || (event === "opened" && stage.childElementCount)) return;
+  // looked at again once they are drawn: what came up meanwhile, a question most of all, is never swept away
+  const late = () => !free() || (event === "opened" && stage.childElementCount);
+  if (!blocks.length || late()) return;
   const drawn = await Promise.all(blocks.map(draw));
+  if (late()) return;
   if (event === "opened") drawn[0].classList.add("glance");
   stage.classList.add("in");
   stage.replaceChildren(...drawn);

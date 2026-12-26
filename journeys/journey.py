@@ -153,9 +153,9 @@ class Page:
     def js(self, code, timeout=60):
         return self.ask({"js": code}, timeout)
 
-    def other(self, x, y):
-        """a real press of the mouse's other button there: "menu" if the window's own menu would have opened"""
-        return self.ask({"x": float(x), "y": float(y)})
+    def other(self, x, y, sure=False):
+        """a real press of the mouse's other button there: "menu" if the window's own menu would have opened; sure waits for one"""
+        return self.ask({"x": float(x), "y": float(y), "sure": sure})
 
     def press(self, x, y):
         """a real press of the mouse there"""

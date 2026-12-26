@@ -43,6 +43,7 @@ const Settings = (() => {
     if (open || !now.thinks_known) levels();
     if (!open) return;
     reach();
+    known();
     lookHere();
     if (performance.now() - looked > 3600000) lookNewer();
     checkKeys();
@@ -371,6 +372,46 @@ const Settings = (() => {
     set("s-mac-note", r.refused.includes(b.dataset.v) ? `The Mac said no. Allow kin in System Settings, Privacy & Security, ${MAC_PANE[b.dataset.v]}.`
       : "I read these and keep up with them, and never change them.");
   });
+
+  // ---- memory: what they asked kin always to do, and what it knows about them, a line each, forgotten with one press ----
+  const SHOWN = 8;   // as many as are read at a glance; the rest on a press
+  const all = new Set();   // the lists opened whole
+  const HOW = { told: "You told me", seen: "I saw it in your things", guessed: "My guess" };
+  const day = (on) => /^\d{4}-\d\d-\d\d$/.test(on) ? `, ${new Date(`${on}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(on.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: "numeric" }) })}` : "";
+  async function known() {
+    const facts = JSON.parse(await vow.known_facts());
+    list("s-rules", facts.filter((f) => f.rule), "Nothing yet. Say “from now on, when I ask for the time, give me the date too”, and I’ll keep to it.");
+    list("s-facts", facts.filter((f) => !f.rule), "Nothing yet. Tell me something to remember, and it shows here.");
+  }
+  function list(id, facts, none) {
+    const some = all.has(id) || facts.length <= SHOWN + 1 ? facts : facts.slice(0, SHOWN);
+    $(id).replaceChildren(...(facts.length ? some.map(fact) : [make("p", "note", none)]));
+    if (some.length < facts.length) $(id).append(quiet(`Show all ${facts.length}`, () => { all.add(id); list(id, facts, none); }));
+  }
+  // forgotten, its line stays where it was with the way back, until they look at the settings again
+  function fact(f) {
+    const row = make("div", "row"), what = make("div", "what"), how = make("div", "how");
+    const says = make("span", "", `${HOW[f.from] || HOW.told}${day(f.on)}`);
+    const button = quiet("Forget", () => turn(!row.classList.contains("gone")));
+    const shows = (gone) => {
+      row.classList.toggle("gone", gone);
+      button.textContent = gone ? "Undo" : "Forget";
+      button.setAttribute("aria-label", `${button.textContent}: ${f.fact}`);
+      says.textContent = gone ? "Forgotten" : `${HOW[f.from] || HOW.told}${day(f.on)}`;
+    };
+    const turn = async (gone) => {
+      shows(gone);
+      button.disabled = true;
+      const done = await (gone ? vow.forget_fact(f.id) : vow.undo(f.id)).catch(() => false);
+      button.disabled = false;
+      if (!done) { shows(!gone); says.textContent = gone ? "I couldn’t forget that just now." : "I couldn’t bring that back."; }
+    };
+    what.append(make("b", "", f.fact), says);
+    how.append(button);
+    row.append(what, how);
+    shows(false);
+    return row;
+  }
 
   // ---- memory: everything kin has, as files in Downloads; and an export's kin.json taken back in ----
   $("s-export").addEventListener("click", async () => {

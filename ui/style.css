@@ -450,7 +450,14 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 #settings .note { color: var(--soft); font-size: 13px; line-height: 18px; margin: 8px 0 0; }
 #settings .note:empty { display: none; }
 #settings .note.wrong { color: var(--ink); }
-#s-reach .row { grid-template-columns: minmax(0, 1fr) auto; }
+#s-reach .row, #settings .known .row { grid-template-columns: minmax(0, 1fr) auto; }
+/* what kin knows: a line each, and Forget faint until the pointer or a key is on its line. Forgotten, the line stays with the way back */
+#settings .known .row { padding: 9px 0; }
+#settings .known .what b { font-weight: 400; overflow-wrap: anywhere; transition: opacity var(--fade) ease; }
+#settings .known .row button { opacity: .45; transition: opacity .3s ease, color .3s ease; }
+#settings .known .row:hover button, #settings .known .row button:focus-visible, #settings .known .gone button { opacity: 1; }
+#settings .known .gone .what b { opacity: .5; text-decoration: line-through; }
+#settings .known > button { margin-top: 10px; }
 .themes { display: flex; gap: 6px; }
 .themes button {
   color: var(--soft); background: none; cursor: pointer; border: 0; padding: 4px; width: 30px; height: 30px; opacity: .5;

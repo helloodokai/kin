@@ -168,6 +168,22 @@ const Formations = (() => {
   // still has its form. print: the picture is black ink on white, so only its ink is drawn, on any paper. On a dark paper the motes are the light, so it is the other way about. `across` pixels at its
   // longer side, centred on (cx, cy); [] when there is nothing to draw
   const SIDE = 400, GRID = 168, MOTES = 5600;
+  // words to be read ("09:41 Friday 9 January") stand one line under another, each as wide as there is room for, broken
+  // where the smallest letters come out largest: [{said, size}]. wide: how wide words are, for letters of size 1
+  const LEAD = 0.92, MOST = 0.78, UNEVEN = 1.9;
+  function laid(text, wide) {
+    const words = text.split(/\s+/).filter(Boolean);
+    while (words.length > 10) { const short = words.slice(1).map((w, i) => words[i].length + w.length), i = short.indexOf(Math.min(...short)); words.splice(i, 2, `${words[i]} ${words[i + 1]}`); }
+    let best = null;
+    for (let cuts = 0; cuts < 2 ** (words.length - 1); cuts++) {
+      const lines = [[]];
+      words.forEach((w, i) => { lines[lines.length - 1].push(w); if (i < words.length - 1 && cuts >> i & 1) lines.push([]); });
+      const said = lines.map((l) => l.join(" ")), fits = said.map((l) => Math.min(SIDE * MOST, SIDE * 0.96 / wide(l))), least = Math.min(...fits);
+      const sizes = fits.map((f) => Math.min(f, least * UNEVEN)), down = Math.min(1, SIDE * 0.96 / (sizes.reduce((a, b) => a + b, 0) * (sizes.length > 1 ? LEAD : 1)));
+      if (!best || least * down > best.least + 0.5) best = { least: least * down, lines: said.map((l, i) => ({ said: l, size: sizes[i] * down })) };
+    }
+    return best.lines;
+  }
   async function picture(what, cx, cy, across, print = false) {
     const from = document.createElement("canvas"); from.width = from.height = SIDE;
     const x = from.getContext("2d", { willReadFrequently: true });
@@ -192,12 +208,13 @@ const Formations = (() => {
       x.drawImage(img, 0, 0, SIDE, SIDE);
     } else {
       // an emoji as every Mac draws it; a word, in quotes, in heavy letters as wide as there is room for
-      const word = /^"(.+)"$/.exec(what.trim());
+      const word = /^"(.+)"$/s.exec(what.trim());
       const face = (size) => { x.font = word ? `700 ${size}px -apple-system, sans-serif` : `${size}px "Apple Color Emoji", sans-serif`; };
-      x.textAlign = "center"; x.textBaseline = "middle"; face(SIDE * 0.78);
-      const said = word ? word[1] : what.trim();
-      face(SIDE * 0.78 * Math.min(1, SIDE * 0.96 / x.measureText(said).width));
-      x.fillText(said, SIDE / 2, SIDE / 2);
+      x.textAlign = "center"; x.textBaseline = "middle";
+      const wide = (said) => { face(100); return x.measureText(said).width / 100; };
+      let y = 0;
+      const lines = laid(word ? word[1] : what.trim(), wide), tall = lines.reduce((sum, l) => sum + l.size, 0) * LEAD;
+      for (const { said, size } of lines) { face(size); x.fillText(said, SIDE / 2, SIDE / 2 - tall / 2 + y + size * LEAD / 2); y += size * LEAD; }
     }
     // what is really drawn, brought to a grid: its cover and its light, cell by cell
     const all = x.getImageData(0, 0, SIDE, SIDE).data;

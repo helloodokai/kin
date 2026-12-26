@@ -8,12 +8,13 @@ import "store";
 // untrue; and only when there are some, a second small call says what in them is still so. This is the pure part, and
 // the calls begun.
 
-// one thing true of them, and the last day it is ("" when it has no end)
-pub struct Fact { fact: str, until: str, }
+// one thing true of them, the last day it is ("" when it has no end), and whether it is a rule: how they want kin to do things
+pub struct Fact { fact: str, until: str, rule: bool, }
 // a person or place of theirs that changed: its field and what it is now
 pub struct Changed { id: i64, field: str, to: str, }
-// what they told: what is new, the facts it may bear on (by id), and the people and places it changes
-pub struct TheyTold { new: List[Fact], bears: List[i64], people: List[Changed], }
+// what they told: what is new, the facts it may bear on (by id), the people and places it changes, and which of the facts
+// kin has already are rules not marked as one
+pub struct TheyTold { new: List[Fact], bears: List[i64], people: List[Changed], rules: List[i64], }
 // a fact that stopped being so as it stands, and what in it still is (none: nothing of it)
 pub struct Still { id: i64, still: List[str], }
 
@@ -35,7 +36,7 @@ pub const NEAR_EACH: i64 = 3;
 pub const NEAR_MOST: i64 = 8;
 
 pub fn told_system() -> str {
-    return "You keep true what kin, a person's assistant, knows about them. You are given what kin knows, each line with its #id, and what the person just said. Say what they told, going only by what they said of their own life, themselves and the people in it. The lines are about this person, also those that call them by their own name.\n\nAnswer in this order:\n- told: what they told about themselves or their people, or of how they want kin to do things from now on, in a few words; \"nothing\" when they only asked, wondered, joked or wanted something done this once. A search, a recipe, a gift or a reminder for someone tells nothing about them, nor does asking kin to forget something or what it knows. When it is \"nothing\", the rest is empty.\n- new: every lasting thing they told that kin does not know yet: where they live or are, family, friends, work, health, diet, tastes, things they own, habits, how they want kin to do things. Keep every one, however many they tell at once, each once. What is true of a friend is a fact about the friend, by name. A home, a job or a tie that changed is a new fact too, as well as under people.\n- bears: the ids of the lines that what they told may make untrue, in whole or in part: a new job bears on each line about their work, a move on each about their home, what they ate on each about their diet, coming home on the trip. Not lines that only share a word.\n- people: a person or place (under People and places) whose line is now wrong: its id, the field (relation or address) and to, only its new value, like \"ex-partner\" or \"Bath\". Where they are for a few days is never their home.\n\nA fact is one thing, short and plain, without the person's own name (\"Lives in York\"), true on its own when read a year from now: names and dates, never \"last week\" or \"now\". Give until, YYYY-MM-DD, the last day it is so, only when they said or it is plain when it ends (a trip, a visit, six weeks in a cast).\nNever a passing mood, nor what they want done now, nor what kin already knows, nor one meeting, meal or appointment at a set time: that goes in their diary. Only what they said is so: never what they might do, nor what you suppose from it. Someone they never called he or she is they (\"Rowan lost their passport\"), whatever the name.\n\nReply with only one JSON object, no prose and no code fence, ids as numbers:\n{\"told\": str, \"new\": [{\"fact\": str, \"until\": str or null}], \"bears\": [1], \"people\": [{\"id\": 1, \"field\": str, \"to\": str}]}";
+    return "You keep true what kin, a person's assistant, knows about them. You are given what kin knows, each line with its #id, and what the person just said. Say what they told, going only by what they said of their own life, themselves and the people in it. The lines are about this person, also those that call them by their own name.\n\nAnswer in this order:\n- told: what they told about themselves or their people, or of how they want kin to do things from now on, in a few words; \"nothing\" when they only asked, wondered, joked or wanted something done this once. A search, a recipe, a gift or a reminder for someone tells nothing about them, nor does asking kin to forget something or what it knows. When it is \"nothing\", the rest is empty.\n- new: every lasting thing they told that kin does not know yet: where they live or are, family, friends, work, health, diet, tastes, things they own, habits, how they want kin to do things. Keep every one, however many they tell at once, each once. What is true of a friend is a fact about the friend, by name. A home, a job or a tie that changed is a new fact too, as well as under people.\n- bears: the ids of the lines that what they told may make untrue, in whole or in part: a new job bears on each line about their work, a move on each about their home, what they ate on each about their diet, coming home on the trip. Not lines that only share a word.\n- people: a person or place (under People and places) whose line is now wrong: its id, the field (relation or address) and to, only its new value, like \"ex-partner\" or \"Bath\". Where they are for a few days is never their home.\n- rules: the ids of the lines that say how they want kin to do things (\"When asked for a recipe, give metric amounts\", \"Wants short answers\") and do not say (a rule) yet, whatever they just said.\n\nWhat they want kin to do always, from now on, or whenever something happens is a rule: rule true, and the fact says when it holds and all they asked for, each detail of it (\"When asked for a recipe, give metric amounts and the oven in Celsius\"). Anything else is rule false.\nA fact is one thing, short and plain, without the person's own name (\"Lives in York\"), true on its own when read a year from now: names and dates, never \"last week\" or \"now\". Give until, YYYY-MM-DD, the last day it is so, only when they said or it is plain when it ends (a trip, a visit, six weeks in a cast).\nNever a passing mood, nor what they want done now, nor what kin already knows, nor one meeting, meal or appointment at a set time: that goes in their diary. Only what they said is so: never what they might do, nor what you suppose from it. Someone they never called he or she is they (\"Rowan lost their passport\"), whatever the name.\n\nReply with only one JSON object, no prose and no code fence, ids as numbers:\n{\"told\": str, \"new\": [{\"fact\": str, \"until\": str or null, \"rule\": bool}], \"bears\": [1], \"people\": [{\"id\": 1, \"field\": str, \"to\": str}], \"rules\": [1]}";
 }
 
 pub fn still_system() -> str {
@@ -77,13 +78,14 @@ pub fn told_of(reply: str) -> TheyTold uses Alloc
   example told_of("```json\n{\"new\": [{\"fact\": \"In Porto\", \"until\": \"2027-01-08\"}]}\n```").new[0].until == "2027-01-08"
   example told_of("{\"new\": [{\"fact\": \"In Porto\", \"until\": \"Friday\"}]}").new[0].until == ""
   example told_of("{\"new\": [{\"fact\": \" \"}]}").new.len == 0
+  example told_of("{\"new\": [{\"fact\": \"Prices in euros\", \"rule\": true}]}").new[0].rule
+  example not told_of("{\"new\": [\"Lives in Bath\"]}").new[0].rule
+  example told_of("{\"rules\": [\"#17\", null, 6]}").rules == list_of([17, 6])
   example told_of("{\"people\": [{\"id\": 32, \"field\": \"address\", \"to\": \"Bath\"}]}").people[0].to == "Bath"
   example told_of("{\"people\": [{\"id\": 32, \"field\": \"address\", \"to\": \"Home (place; Bath)\"}]}").people.len == 0
   example told_of("{\"people\": [{\"id\": 32, \"field\": \"name\", \"to\": \"Flat\"}]}").people.len == 0
 {
     let o = object_in(reply);
-    var bears = list(i64);
-    for i in 0..json_len(o, "bears") { if id_at(o, f"bears.{i}") > 0 { bears.push(id_at(o, f"bears.{i}")); } }
     var people = list(Changed);
     for i in 0..json_len(o, "people") {
         let field = json_str(o, f"people.{i}.field", "");
@@ -93,7 +95,7 @@ pub fn told_of(reply: str) -> TheyTold uses Alloc
             people.push(Changed { id: id_at(o, f"people.{i}.id"), field: field, to: to, });
         }
     }
-    return TheyTold { new: facts_at(o, "new"), bears: bears, people: people, };
+    return TheyTold { new: facts_at(o, "new"), bears: ids_in(o, "bears"), people: people, rules: ids_in(o, "rules"), };
 }
 
 // what is still so in each fact that stopped being so as it stood
@@ -127,8 +129,15 @@ fn facts_at(o: str, path: str) -> List[Fact] uses Alloc {
         let whole = json_raw(o, f"{path}.{i}").trim().starts_with("{");
         let fact = json_str(o, if whole { f"{path}.{i}.fact" } else { f"{path}.{i}" }, "").trim();
         let until = if whole { json_str(o, f"{path}.{i}.until", "") } else { "" };
-        if fact != "" { out.push(Fact { fact: fact, until: if full_date(until) { until } else { "" }, }); }
+        let rule = whole and json_bool(o, f"{path}.{i}.rule", false);
+        if fact != "" { out.push(Fact { fact: fact, until: if full_date(until) { until } else { "" }, rule: rule, }); }
     }
+    return out;
+}
+
+fn ids_in(o: str, path: str) -> List[i64] uses Alloc {
+    var out = list(i64);
+    for i in 0..json_len(o, path) { if id_at(o, f"{path}.{i}") > 0 { out.push(id_at(o, f"{path}.{i}")); } }
     return out;
 }
 
@@ -157,6 +166,21 @@ pub fn told_so(now: str, before: str, said: str, fact: str) -> f64 uses Model, A
 {
     let last = if before == "" { "" } else { f"kin had just said: {clip(before, 600)}\n" };
     return decide("Did this person, in these words, tell the fact, of themselves or of someone in their life? No when they only ask for something, wonder, or the fact is supposed from what they ask.", f"Today: {now}\n{last}They say: {clip(said, 2000)}\nFact: {fact}");
+}
+
+// the probability that they asked for this rule: something to be done from now on, not only this once
+pub fn asked_so(said: str, rule: str) -> f64 uses Model, Alloc
+  example asked_so("From now on when I ask what the time is, I want you to show me with your flock: the time, the day and the date", "When asked what the time is, show the time, the day and the date") > 0.7
+  example asked_so("always give me prices in euros", "Give prices in euros") > 0.7
+  example asked_so("remember I like short answers", "Keep answers short") > 0.7
+  example asked_so("whenever I share a recipe, turn it into metric", "When they share a recipe, turn it into metric") > 0.7
+  example asked_so("show me the time with your flock", "When asked the time, show it with the flock") < 0.7
+  example asked_so("make this one shorter", "Keep answers short") < 0.7
+  example asked_so("Remember I'm allergic to walnuts", "Is allergic to walnuts") < 0.7
+  example asked_so("remember my sister lives in York", "Has a sister in York") < 0.7
+  example asked_so("what's the price in euros?", "Give prices in euros") < 0.7
+{
+    return decide("Did this person, in these words, ask their assistant to do this as a rule: always, from now on, or whenever something happens, or say how they like it to do things? No when they only want it done this once, never asked for it, or it is a fact about them and their life (an allergy, a relation, where they live) and not something for the assistant to do.", f"They say: {clip(said, 2000)}\nThe rule: {rule}");
 }
 
 // their words with what kin took them to tell: "it's the 9th, not the 8th" says nothing on its own of what it is about

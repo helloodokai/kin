@@ -132,6 +132,11 @@ def play(case, record):
             problems.append("kin drew no formation for the answer's subject")
         if case.get("formation") == "held" and not any(b.get("held") for b in blocks):
             problems.append("kin did not hold the formation they asked to see")
+        # what the flock writes, for something to be read
+        written = " ".join(f"{b.get('formation', '')} {b.get('thing', '')}" for b in blocks)
+        for w in case.get("writes", []):
+            if w.lower() not in written.lower():
+                problems.append(f"the flock does not write {w}: {written[:200]}")
         for w in case.get("not_screen", []):
             if w.lower() in screen.lower():
                 problems.append(f"the screen says {w!r}")

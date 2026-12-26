@@ -47,8 +47,9 @@ pub fn best(scores: List[f64], n: i64) -> List[i64] uses Alloc
 // how near by meaning a line must be to bear on a request (cosine, text-embedding-3-small; unrelated text sits
 // near 0.1-0.2)
 pub const TRAIL_BAR: f64 = 0.3;
-pub const FACTS_SHOWN: i64 = 40;      // facts in a step's prompt: until there are more, all of them, since one left out is one kin denies
-const ABOUT_NEWEST: i64 = 4;      // of them, always the newest few
+pub const FACTS_SHOWN: i64 = 12;      // facts in a step's prompt: the nearest to what they say, and find brings any other
+pub const RULES_SHOWN: i64 = 20;      // rules in a step's prompt: every one, until there are more than are gone through well
+const ABOUT_NEWEST: i64 = 3;      // of the facts, always the newest few
 const WHO_MAX: i64 = 8;           // people and places in a step's prompt
 
 // a cosine on the scale the bar is on. Google's model (3072 numbers) puts what is unrelated near 0.5 and what is related
@@ -84,6 +85,18 @@ pub fn nearness(q: []f64, v: []f64, words: i64) -> f64
     return TRAIL_BAR + 0.01 * (words as f64);
 }
 
+// the same for choosing among facts, where one that is not near enough to stand by itself still comes before one further off:
+// "what don't I eat?" is a long way from "Dislikes coriander", and nothing else kept is nearer
+fn how_near(q: []f64, v: []f64, words: i64) -> f64
+  example how_near(json_vec("[1, 0]", ""), json_vec("[1, 0]", ""), 0) == 1.0
+  example how_near(json_vec("[1, 0]", ""), json_vec("[0.2, 0.98]", ""), 0) > how_near(json_vec("[1, 0]", ""), json_vec("[0.1, 0.99]", ""), 0)
+  example how_near(json_vec("[1, 0]", ""), json_vec("[0.2, 0.98]", ""), 0) < TRAIL_BAR
+{
+    let near = nearness(q, v, words);
+    if near > 0.0 or q.len == 0 or v.len != q.len { return near; }
+    let far = cosine(q, v) * TRAIL_BAR;
+    return if far > 0.0 { far } else { 0.0 };
+}
 
 // the facts, people and places that bear on a request: the facts nearest it by meaning (q, the request's
 // vector) or shared words, and the newest few always; the people and places it names, then those who are
@@ -94,13 +107,13 @@ pub fn about_text(facts: str, who: str, q: []f64, outcome: str, n: i64, floor: f
     var scores = list(f64);
     for i in 0..json_len(facts, "") {
         let b = json_str(facts, f"{i}.body", "{}");
-        let near = nearness(q, json_vec(b, "vec"), overlap(json_str(b, "fact", ""), outcome));
+        let near = how_near(q, json_vec(b, "vec"), overlap(json_str(b, "fact", ""), outcome));
         lines.push(fact_line(json_i64(facts, f"{i}.id", 0), b));
         scores.push(near + if i < ABOUT_NEWEST { 1.0 } else { floor });
     }
     var out = list(str);
     for k in best(scores, n) { out.push(lines[k]); }
-    if lines.len > out.len { out.push(f"({lines.len - out.len} more kept about them are not here: recall finds them)"); }
+    if lines.len > out.len { out.push(f"({lines.len - out.len} more kept about them are not here: find brings those nearest what you ask it)"); }
     var names = list(str);
     var near_who = list(f64);
     for i in 0..json_len(who, "") {
@@ -126,7 +139,7 @@ pub fn nearest_facts(facts: str, q: []f64, fact: str, n: i64) -> List[i64] uses 
     var scores = list(f64);
     for i in 0..json_len(facts, "") {
         let b = json_str(facts, f"{i}.body", "{}");
-        scores.push(nearness(q, json_vec(b, "vec"), overlap(json_str(b, "fact", ""), fact)));
+        scores.push(how_near(q, json_vec(b, "vec"), overlap(json_str(b, "fact", ""), fact)));
     }
     var out = list(i64);
     for k in best(scores, n) { out.push(json_i64(facts, f"{k}.id", 0)); }

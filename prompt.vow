@@ -2,12 +2,14 @@ import "things";
 // Each conversation is a chat (ADR 0031): its turns, this ask's header built fresh from the store, and this ask's
 // steps (kin's actions and what came of them) as messages.
 
-pub const PROMPT_MAX: i64 = 32000;
+pub const PROMPT_MAX: i64 = 36000;
 // their own words, in one go; anything longer is handed over as a document
 const SAID_MAX: i64 = 6000;
 // what is in focus and the cues have at least this much
 const ROOM_LEAST: i64 = 3000;
 const DOCS_MAX: i64 = 7500;
+const ABOUT_SHOWN: i64 = 2600;    // room for every fact, person and place a step is given (FACTS_SHOWN): cut short, the last were never seen
+const RULES_MAX: i64 = 2000;
 // what this conversation is about (at most 7 things), with what each holds
 const FOCUS_SHOWN: i64 = 16000;
 // the cues, newest first, the newest few with what they hold
@@ -15,7 +17,7 @@ const CUES_SHOWN: i64 = 8000;
 const SUMMARY_MAX: i64 = 1500;
 
 // what this ask starts from: what they say, and where things stand now (the conversation itself is the chat)
-pub struct Step { look: str, outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, seen: str, named: str, changed: str, mind: str, profiles: str, front: str, away: str, paints: str, }
+pub struct Step { look: str, outcome: str, screen: str, docs: str, keys: str, known: str, today: str, about: str, rules: str, apps: str, abilities: str, before: str, cues: str, focus: str, diary: str, pins: str, watched: str, seen: str, named: str, changed: str, mind: str, profiles: str, front: str, away: str, paints: str, }
 
 pub fn system_prompt() -> str {
     return "You are kin, on the person's Mac: curious, warm and quick. You help them reach what they want, and you\n"
@@ -236,7 +238,8 @@ pub fn system_prompt() -> str {
          + "- put: store a document; with doc, replace that document whole (a list, a table, an app's data) with the\n"
          + "  change made and the rest kept. Several to keep at once go in one put, body [{\"kind\": ..., \"body\": {...}}, ...].\n"
          + "  A correction goes everywhere what was wrong is kept (the event, the person, the note), all in that one put.\n"
-         + "  find: look up stored documents by kind or words.\n"
+         + "  find: look up stored documents by kind or words, and what you know about them by what it means (what they eat,\n"
+         + "  who they work with). Before saying you do not know something of theirs, when more is kept than you see, find it.\n"
          + "- Something they want telling about at a time (remind me to call Mum at 6, bins out every Monday) is an event\n"
          + "  with remind (minutes before; 0 at the time) and, if it repeats, every; kin tells them then, even when closed.\n  Half ten is 10:30, half past the hour named, never 9:30.\n"
          + "  Asked to put something in my calendar or my diary, keep it as an event: kin keeps their diary. Use a calendar\n"
@@ -303,16 +306,26 @@ pub fn system_prompt() -> str {
          + "  Carry on from it; never repeat a step that worked.";
 }
 
+// their rules, right before what they say, so each is gone through before anything is done (ADR 0090)
+pub fn rules_told(rules: str) -> str uses Alloc
+  example rules_told("") == ""
+  example rules_told("#7 Prices in euros").ends_with("#7 Prices in euros\n")
+{
+    if rules == "" { return ""; }
+    return f"Their rules, which they asked you to keep to from now on. Go through them first. Each one that fits what they say now is part of what they ask: do it in full, as if they had just said it, without a word about the rule, unless they ask for something else this time. One that does not fit is left alone:\n{clip(rules, RULES_MAX)}\n";
+}
+
 fn least(a: i64, b: i64) -> i64
   example least(2, 3) == 2
 { return if a < b { a } else { b }; }
 
 pub fn step_prompt(s: Step) -> str
-  example step_prompt(Step { look: "", outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).ends_with("They say: weather in Lisbon")
-  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
-  example not step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Keys:")
-  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
-  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("What you noticed and are keeping")
+  example step_prompt(Step { look: "", outcome: "what's the time?", screen: "", docs: "", keys: "", known: "", today: "", about: "", rules: "#7 When they ask the time, give the day too", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).ends_with("#7 When they ask the time, give the day too\nThey say: what's the time?")
+  example step_prompt(Step { look: "", outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", rules: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).ends_with("They say: weather in Lisbon")
+  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "WX_KEY for api.wx.example", known: "", today: "", about: "", rules: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Keys: WX_KEY for api.wx.example")
+  example not step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", rules: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Keys:")
+  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "api.example.com works", today: "", about: "", rules: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("Known (learned before):\napi.example.com works")
+  example step_prompt(Step { look: "", outcome: "o", screen: "", docs: "", keys: "", known: "", today: "", about: "", rules: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "13:02 Mail: writing back to Ruth about Saturday", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).contains("What you noticed and are keeping")
 {
     // when it is now
     var now = "";
@@ -333,7 +346,7 @@ pub fn step_prompt(s: Step) -> str
     if s.front != "" { p += f"{s.front}\n"; }
     if s.away != "" { p += f"Still being done by you, off to one side while you talk, none of it finished:\n{clip(s.away, 700)}\nIt comes back by itself when it is done. Until then never say it is done, fixed or ready, nor how it turned out, and never start it again; asked about it, say you are still on it.\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
-    if s.about != "" { p += f"About the person:\n{clip(s.about, 900)}\n"; }
+    if s.about != "" { p += f"About the person:\n{clip(s.about, ABOUT_SHOWN)}\n"; }
     if s.apps != "" { p += f"Apps made before:\n{clip(s.apps, 1500)}\n"; }
     if s.abilities != "" { p += f"Abilities you grew (call with use, its name and input):\n{clip(s.abilities, 1200)}\n"; }
     if s.profiles != "" { p += f"Their Chrome profiles: {clip(s.profiles, 600)}\n"; }
@@ -345,7 +358,7 @@ pub fn step_prompt(s: Step) -> str
     // what they say goes last and always whole: a full life never pushes their own words out. Then what they gave or asked
     // about; what is in focus and the cues have the room that is left
     let docs = if s.docs == "" { "" } else { f"Documents:\n{clip(s.docs, DOCS_MAX)}\n" };
-    let say = f"They say: {clip(s.outcome, SAID_MAX)}";
+    let say = f"{rules_told(s.rules)}They say: {clip(s.outcome, SAID_MAX)}";
     let taken = now.len + p.len + docs.len + say.len;
     let room = if taken + ROOM_LEAST > PROMPT_MAX { ROOM_LEAST } else { PROMPT_MAX - taken };
     var held = "";
@@ -647,7 +660,7 @@ fn layout_rules() -> str uses Alloc
 example "a full life never pushes out what they say" {
     let x = "word ".repeat(9000);
     let said = f"{"please ".repeat(200)}find the zebra";
-    let p = step_prompt(Step { look: "", outcome: said, screen: x, docs: x, keys: x, known: x, today: "2026-12-16", about: x, apps: x, abilities: x, before: x, cues: x, focus: x, diary: x, pins: x, watched: x, seen: x, named: x, changed: x, mind: x, profiles: x, front: "", away: "", paints: "", });
+    let p = step_prompt(Step { look: "", outcome: said, screen: x, docs: x, keys: x, known: x, today: "2026-12-16", about: x, rules: x, apps: x, abilities: x, before: x, cues: x, focus: x, diary: x, pins: x, watched: x, seen: x, named: x, changed: x, mind: x, profiles: x, front: "", away: "", paints: "", });
     check p.ends_with(f"They say: {said}");
     check p.contains("Documents:\n") and p.contains("In focus") and p.contains("Cues (") and p.contains("About the person:");
     check p.len <= PROMPT_MAX + ROOM_LEAST;

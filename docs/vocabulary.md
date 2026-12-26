@@ -181,6 +181,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | Word | What it is |
 |---|---|
 | **about / fact** | something lasting kin knows about you: told, seen or guessed |
+| **rule** | how you want kin to do things from now on; gone through before everything it does |
 | **settling** | checking what you just said against what kin knows, so facts stay true |
 | **until** | the last day a fact is so |
 | **what bears** | the few facts, people, places and things kin noticed that matter to this request |

@@ -13,16 +13,35 @@ pub fn figure_name(s: str) -> str uses Alloc
   example figure_name("\"hello\"") == ""
   example figure_name("photo:12") == ""
   example figure_name("null") == ""
+  example figure_name("01:18\nSaturday 26 December") == ""
   example figure_name("") == ""
 {
     let t = s.trim();
-    if t == "null" or t.starts_with("photo:") or t.starts_with("\"") or t.contains("<") or t.len > 60 { return ""; }
+    if t == "null" or t.starts_with("photo:") or t.starts_with("\"") or t.contains("<") or t.len > 60 or to_read(t) { return ""; }
     for i in 0..t.len {
         let c = t[i];
         if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') { return t; }
     }
     return "";
 }
+
+// words that can only be meant to be read: a time of day in them, or more than one line. No thing is named so, and looked
+// up it is found nowhere, then painted by an image model as whatever that makes of it (an elephant, once)
+fn to_read(t: str) -> bool
+  example to_read("01:18 Saturday 26 December")
+  example to_read("Happy birthday\nRosa")
+  example not to_read("Boeing 747")
+  example not to_read("Star Trek: Voyager")
+  example not to_read("lighthouse")
+{
+    if t.contains("<") { return false; }
+    for i in 0..t.len {
+        if t[i] == '\n' { return true; }
+        if t[i] == ':' and i > 0 and i + 2 < t.len and is_figure(t[i - 1]) and is_figure(t[i + 1]) and is_figure(t[i + 2]) { return true; }
+    }
+    return false;
+}
+fn is_figure(c: u8) -> bool { return c >= '0' and c <= '9'; }
 
 // a formation as the page may draw it: a safe drawing, an emoji, a word in quotes or a photo of theirs; "" for anything else
 pub fn figure_ready(s: str) -> str uses Alloc
@@ -33,15 +52,21 @@ pub fn figure_ready(s: str) -> str uses Alloc
   example figure_ready("\"\"") == ""
   example figure_ready("photo:12") == "photo:12"
   example figure_ready("photo:x") == ""
-  example figure_ready("12") == ""
+  example figure_ready("12") == "\"12\""
+  example figure_ready("00:50") == "\"00:50\""
+  example figure_ready("01:18\nSaturday 26 December") == "\"01:18\nSaturday 26 December\""
+  example figure_ready("?") == ""
   example figure_ready("<svg><script/></svg>") == ""
   example figure_ready("<svg viewBox=\"0 0 24 24\"><circle r=\"4\"/></svg>").starts_with("<svg")
 {
     let t = s.trim();
     if t.starts_with("<") { return safe_svg(t); }
     if t.starts_with("photo:") { return if t == f"photo:{parse_i64(t[6..t.len], 0)}" { t } else { "" }; }
-    if t.len > 2 and t.len <= 48 and t.starts_with("\"") and t.ends_with("\"") { return t; }
-    if t == "" or t.len > 48 or t[0] < 128 or figure_name(t) != "" { return ""; }
+    if t.len > 2 and t.len <= 64 and t.starts_with("\"") and t.ends_with("\"") { return t; }
+    if t.len <= 62 and to_read(t) { return f"\"{t}\""; }
+    if t == "" or t.len > 48 or figure_name(t) != "" { return ""; }
+    // figures alone (a time, a score) are drawn as they read
+    if t[0] < 128 { return if t[0] >= '0' and t[0] <= '9' { f"\"{t}\"" } else { "" }; }
     return t;
 }
 

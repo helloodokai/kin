@@ -187,6 +187,7 @@ try:
     hill = keep("The Peak", {"place": "the Peak", "across": 12000})
     check("ground is told by the side it is seen from", "window.pieces = []; " + up(hill, "The Peak", {"place": "the Peak", "across": 12000}) + HERE_IT_IS + " await after(2200); return JSON.stringify(is().parts.length);", 1)
     check("which is the south-west, turned a little as it first stands", lambda: says["side"], "south-west")
+    check("stood at the foot of it, they stay there for what is said next", "window.pieces = [JSON.stringify({ step: 'You are at the foot.', from: 'below' }) + '\\n' + JSON.stringify({ step: 'The top is up there.', at: [500, 300] })]; present([" + json.dumps({"type": "space", "doc": hill, "name": "The Peak", "lines": kept(hill)["lines"], "tell": "stand me at the bottom"}) + "]); for (let k = 0; k < 80 && is().says !== 'You are at the foot.'; k++) await after(50); await after(2000); const low = is().d; for (let k = 0; k < 200 && is().says !== 'The top is up there.'; k++) await after(50); await after(1500); return JSON.stringify([is().says, Math.abs(is().d / low - 1) < 0.05]);", ["The top is up there.", True])
 
     heart = keep("A heart", {"find": "human heart", "part": "heart"})
     page.js("window.pieces = []; return '1'")

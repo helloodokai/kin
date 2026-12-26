@@ -23,6 +23,7 @@ PARTS = {
     "examples": ([VOWC, "test", "main.vow"], ["*.vow", "main.cassette"]),
     **{f"setup {n}/4": ([*page("setup"), f"{n}/4"], ["*.vow", "tests/setup.py", *LOOKS]) for n in (1, 2, 3, 4)},
     "shows": (page("shows"), LOOKS),
+    "colour": (page("colour"), LOOKS),
     "store": (page("store"), ["*.vow"]),
     "easel": (page("easel"), LOOKS),
     "space": (page("space"), LOOKS),

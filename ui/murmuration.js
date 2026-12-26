@@ -142,8 +142,8 @@ void main() {
 }`;
   const SEEN = `${HEAD}${READ}
 layout(location = 0) in vec4 aPos; layout(location = 1) in vec4 aVel; layout(location = 3) in vec4 aSeed;
-uniform vec2 uWindow; uniform float uDpr, uSize, uClear, uR, uMist, uLime, uSpeed, uHush, uBirds, uFew; uniform vec4 uLight;
-out float vA; out float vLime; out float vPx;
+uniform vec2 uWindow; uniform float uDpr, uSize, uClear, uR, uMist, uLeads, uSpeed, uHush, uBirds, uFew, uOwn; uniform vec4 uLight, uStretch;
+out float vA; out float vOwn; out float vPx;
 void main() {
   vec3 p = aPos.xyz; float s = aSeed.x;
   float near = 1. / (1. + (p.z - uMid.z) / (uR * 5.) * (1. - uClear));    // nearer ones a little larger, and a little further out
@@ -155,27 +155,29 @@ void main() {
   // a few of them are seen as birds, with air between them; the rest are so fine they are the mist that gives it depth
   float bird = smoothstep(uBirds, uBirds + .02, fract(aSeed.y * 913.7 + s * 17.3));
   a *= mix(mix(.46, .66, uClear) * (1. - .78 * uFew), 1., bird) * (1. - .38 * uMist) * (1. + .7 * aVel.w + .8 * light) * aPos.w * uHush;
-  vLime = aSeed.w * uLime; vA = min(1., a);
+  // kin's own colour is on one stretch of it, its edges scattered; the rest is ink
+  float wide = uStretch.w * uOwn, off = abs(dot(p.xy - uMid.xy, uStretch.xy) - uStretch.z) + (fract(sin(s * 417.3) * 43758.5) - .5) * wide * 2.3;
+  vOwn = max(aSeed.w * uLeads, wide > .5 ? 1. - smoothstep(wide * .9, wide * 1.1, off) : 0.); vA = min(1., a);
   vPx = uSize * uDpr * mix(mix(.72, 1.5 + .5 * fract(aSeed.y * 57.), bird), mix(.85, 1.15, bird), uClear) * mix(near, 1., uClear) * (1. + .25 * aVel.w + .3 * light);
   gl_Position = vec4(at / uWindow * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
 `;
   const MOTE_V = `${SEEN}  gl_PointSize = max(vPx, .9) + 1.; }`;
   const MOTE_F = `#version 300 es
-precision highp float; in float vA, vLime, vPx; out vec4 o; uniform vec3 uInk, uGreen;
+precision highp float; in float vA, vOwn, vPx; out vec4 o; uniform vec3 uInk, uColour;
 void main() {
   float r = length(gl_PointCoord - .5) * (max(vPx, .9) + 1.), a = vA * smoothstep(max(vPx, .9) * .5 + .5, max(vPx, .9) * .5 - .5, r);
-  o = vec4(mix(uInk, uGreen, vLime) * a, a);
+  o = vec4(mix(uInk, uColour, vOwn) * a, a);
 }`;
   // the soft body: the same motes, each a wide faint breath of ink, gathered small and laid under them
   const HAZE_V = `${SEEN.replace("out float vA;", "uniform float uSoft; out float vA;")}  gl_PointSize = uSoft; }`;
   const HAZE_F = `#version 300 es
-precision highp float; in float vA, vLime, vPx; out vec4 o;
-void main() { vec2 d = gl_PointCoord - .5; float w = max(0., 1. - 4. * dot(d, d)); w *= w * vA; o = vec4(w, w * vLime, 0., w); }`;
+precision highp float; in float vA, vOwn, vPx; out vec4 o;
+void main() { vec2 d = gl_PointCoord - .5; float w = max(0., 1. - 4. * dot(d, d)); w *= w * vA; o = vec4(w, w * vOwn, 0., w); }`;
   const LAY_V = `#version 300 es
 out vec2 v; void main() { vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = q; gl_Position = vec4(q * 2. - 1., 0., 1.); }`;
   const LAY_F = `#version 300 es
-precision highp float; in vec2 v; out vec4 o; uniform sampler2D uHaze; uniform vec3 uInk, uGreen; uniform float uBody, uThick;
-void main() { vec4 h = texture(uHaze, v); float a = uBody * (1. - exp(-h.x * uThick)); o = vec4(mix(uInk, uGreen, h.x > 0. ? min(1., h.y / h.x) : 0.) * a, a); }`;
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uHaze; uniform vec3 uInk, uColour; uniform float uBody, uThick;
+void main() { vec4 h = texture(uHaze, v); float a = uBody * (1. - exp(-h.x * uThick)); o = vec4(mix(uInk, uColour, h.x > 0. ? min(1., h.y / h.x) : 0.) * a, a); }`;
 
   const HAZE_AT = 4;   // the soft body is gathered at a quarter of the window's points: it is soft, so none of it is lost
 

@@ -1594,11 +1594,12 @@ function swatchesOf(colours) {
 // the flock's own settings and temper (ADR 0036). How visible and how big it is are the person's (by asking, or in
 // the settings); its temper (pace, spread, curl, hidden away) the model sets when they ask, over the feeling, which
 // still moves it. The page holds them and keeps them in Vow.
-// how big they asked the flock to be; small while an app is in front (ADR 0056)
+// how big they asked the flock to be; small while an app is in front (ADR 0056), so that however it turns it keeps within
+// the foot of the window that apps leave for the composer
 let flockSize = 1;
 const inFront = () => document.body.classList.contains("app");
 const onItsWay = () => document.body.classList.contains("coming");
-const sized = () => kin.size(inFront() && !onItsWay() ? flockSize * 0.28 : flockSize);
+const sized = () => kin.size(inFront() && !onItsWay() ? Math.min(flockSize, 1) * 0.16 : flockSize);
 const SIZES = { small: 0.55, medium: 0.78, standard: 1, large: 1.35 };
 const kinCanvas = document.getElementById("kin");
 let flockNow = {}, flockKnown = false, feltNow = null;
@@ -2155,7 +2156,7 @@ function aside(drift = false) {
   if (Shelf.open) return kin.to(innerWidth * 0.8, innerHeight - 66);   // under the apps, off all of them
   if (onItsWay()) return kin.to(innerWidth / 2, innerHeight * 0.42);   // an app on its way has nothing to see yet: kin stands where it will be
   // in the strip an app leaves free, halfway between their line and the window's edge, so off both
-  if (inFront()) return kin.to((innerWidth + document.getElementById("composer").getBoundingClientRect().right) / 2, innerHeight - 46);
+  if (inFront()) return kin.to((innerWidth + document.getElementById("composer").getBoundingClientRect().right) / 2, innerHeight - 60);
   const over = First.room();     // over the words of the first opening, in the middle, as large as there is room for
   if (over) { const [, tall] = kin.reach(); kin.size(Math.min(flockSize, (over - 90) * 0.5 / tall)); return kin.to(innerWidth / 2, over * 0.45); }
   const rects = readable();

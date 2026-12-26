@@ -118,6 +118,12 @@ const Page = (() => {
       }
       return false;
     };
+    // the room's own colour, as the page was given it
+    const roomNow = () => {
+      const c = document.createElement("canvas"), x = context.call(c, "2d");
+      c.width = c.height = 1; x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(); x.fillRect(0, 0, 1, 1);
+      return x.getImageData(0, 0, 1, 1).data;
+    };
     // whether the drawings show anything: one that is a single dark, or the room's own colour, has nothing in it, and
     // neither has a world of one colour. A bright one is a lamp, and meant; the grain laid over a picture is no picture
     const drawnOn = () => {
@@ -126,8 +132,7 @@ const Page = (() => {
       for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) { const v = d[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
       if (hi.some((v, k) => v - lo[k] >= 10)) return true;
       if (document.querySelector("canvas[data-fills=world]")) return false;
-      x.fillStyle = "var(--bg)"; x.fillRect(0, 0, 1, 1);
-      const room = x.getImageData(0, 0, 1, 1).data;
+      const room = roomNow();
       return Math.max(...hi) >= 24 && hi.some((v, k) => Math.abs(v - room[k]) >= 10);
     };
     // and whether anything else on the page can be seen: a picture, or with no picture of kin's filling the window, words,
@@ -150,15 +155,16 @@ const Page = (() => {
       while (performance.now() < until) if (await stir(shows)) return false;
       return true;
     };
-    // its shade round the edges, where kin's own words sit
+    // its shade round the edges, where kin's own words sit. One drawn on the ground it was given has just that:
+    // with what else it shows (a photo, say) mixed in, the room would be coloured a little more each time it is looked at
     const shade = (c) => {
-      const w = c.width, h = c.height, d = c.getContext("2d").getImageData(0, 0, w, h).data, s = [0, 0, 0];
-      let n = 0;
+      const w = c.width, h = c.height, d = c.getContext("2d").getImageData(0, 0, w, h).data, s = [0, 0, 0], room = roomNow();
+      let n = 0, same = 0;
       for (let y = 0; y < h; y += 6) for (let x = 0; x < w; x += 6) {
         const i = (y * w + x) * 4;
-        if (y < h * .12 || y > h * .82 || x < w * .06 || x > w * .94) { n++; for (let k = 0; k < 3; k++) s[k] += d[i + k]; }
+        if (y < h * .12 || y > h * .82 || x < w * .06 || x > w * .94) { n++; for (let k = 0; k < 3; k++) s[k] += d[i + k]; if ([0, 1, 2].every((k) => Math.abs(d[i + k] - room[k]) < 4)) same++; }
       }
-      return "#" + s.map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("");
+      return "#" + (same > n * .4 ? [...room].slice(0, 3) : s.map((v) => v / n)).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
     };
     addEventListener("message", async (e) => {
       if (e.source === parent && e.data && e.data.dress) document.documentElement.style.setProperty("color-scheme", e.data.dress.dark ? "dark" : "light", "important");

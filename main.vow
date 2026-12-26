@@ -105,7 +105,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     // Escape stops what kin is doing, never kin (Vow would end the program otherwise)
     stop_events();
     // kin looks at nothing, and macOS asks for nothing, until it has a model to think about it with
-    var minded = has_mind();
+    var minded = has_mind(d);
     var marked = false;   // whether the menu bar shows a thought waiting
     while true {
         arena {
@@ -113,7 +113,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
             if e.kind == "call" { run_call(e.id); }
             else if e.kind == "timer" {
                 let_go_of_lost(d);
-                if not minded { minded = has_mind(); }
+                if not minded { minded = has_mind(d); }
                 let due = if minded and watching { watch_due(d, try_read_file("folders/here.json", "")) } else { "" };
                 let mull = minded and watching and may_think(d);
                 // a model on this Mac that has given its memory back is never woken only to look round, or to think
@@ -2115,12 +2115,12 @@ fn settings_in(d: i64) -> str uses Model, Secret, Db {
     if theme == "" { theme = "system"; }
     let search = search_choice(d);
     let paints = paint_choice(d);
-    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra"), levels_of(d, model_setting("model")).has))}, \"thinks_known\": {if levels_of(d, model_setting("model")).known { "true" } else { "false" }}, \"thinks\": {thinks_json(offered(model_provider(model_setting("model")), levels_of(d, model_setting("model"))))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, holds(d, "OLLAMA_API_KEY"), holds(d, "FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {holds(d, "ANTHROPIC_API_KEY")}, \"ollama\": {holds(d, "OLLAMA_API_KEY")}, \"subq\": {holds(d, "SUBQ_API_KEY")}, \"typesafe\": {holds(d, "TYPESAFE_API_KEY")}, \"decide\": {holds(d, "VOW_DECIDE_KEY")}, \"firecrawl\": {holds(d, "FIRECRAWL_API_KEY")}, \"google\": {holds(d, "GEMINI_API_KEY")}}}, \"needs\": {needs_json(d)}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
+    return f"{{\"name\": {json_quote(model_setting("model"))}, \"model\": {json_quote(m.model)}, \"provider\": {json_quote(m.provider)}, \"endpoint\": {json_quote(m.endpoint)}, \"thinking\": {json_quote(thinking_level(model_setting("extra"), levels_of(d, model_setting("model")).has))}, \"thinks_known\": {if levels_of(d, model_setting("model")).known { "true" } else { "false" }}, \"thinks\": {thinks_json(offered(model_provider(model_setting("model")), levels_of(d, model_setting("model"))))}, \"search\": {json_quote(search)}, \"embed\": {json_quote(embed_choice(d))}, \"embed_label\": {json_quote(if embed_choice(d) == "off" { "shared words only" } else { meaning_label(model_setting("embed_model"), mac_means(d)) })}, \"paint\": {json_quote(paints)}, \"paint_label\": {json_quote(painter_label(paints, paints_by(d)))}, \"search_label\": {json_quote(search_label(search, m.provider, holds(d, "OLLAMA_API_KEY"), holds(d, "FIRECRAWL_API_KEY")))}, \"decide\": {json_quote(decide_choice(d))}, \"keys\": {{\"openai\": {openai_own(d)}, \"anthropic\": {holds(d, "ANTHROPIC_API_KEY")}, \"ollama\": {holds(d, "OLLAMA_API_KEY")}, \"subq\": {holds(d, "SUBQ_API_KEY")}, \"typesafe\": {holds(d, "TYPESAFE_API_KEY")}, \"decide\": {holds(d, "VOW_DECIDE_KEY")}, \"firecrawl\": {holds(d, "FIRECRAWL_API_KEY")}, \"google\": {holds(d, "GEMINI_API_KEY")}}}, \"needs\": {needs_json(d)}, \"theme\": {json_quote(theme)}, \"side\": {json_quote(with_side(d))}, \"voice\": {json_quote(json_str(latest_doc(d, "voice"), "body", "kin"))}, \"voices\": {voices_json()}, \"mac\": {mac_json(d)}, \"version\": {json_quote(version())}, \"addresses\": {addresses_json(d)}}}";
 }
 
 // what each of the four things kin rests on still needs (setup.vow)
 fn lack_of(d: i64, need: str) -> Lack uses Model, Secret, Db(read), Alloc {
-    if need == "assistant" { return assistant_lack(has_mind() or up_on(d), if latest_doc(d, "model") == "" { "" } else { model_provider(model_setting("model")) }); }
+    if need == "assistant" { return assistant_lack(has_mind(d) or up_on(d), if latest_doc(d, "model") == "" { "" } else { model_provider(model_setting("model")) }); }
     if need == "pictures" { return pictures_lack(paint_choice(d), paints_by(d)); }
     if need == "live" { return live_lack(openai_own(d), holds(d, "OPENAI_API_KEY") and not openai_own(d)); }
     // one given to the runtime by hand (a test, the bench) is one
@@ -2289,11 +2289,32 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Secret, Alloc {
     let gone = if by == "ollama" and host_label(address_at(d, by)) != "this Mac" { keychain_delete("VOW_DECIDE_KEY") } else { false };
     give("decide_model", "VOW_DECIDE_MODEL", if decide_ready(d, by) { decide_setting(decide, address_at(d, by)) } else { "" });
     let embed = embed_choice(d);
-    give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, if up_on(d) { up_embed(up) } else if s.embed == "" and not openai_own(d) { "ollama:nomic-embed-text" } else { s.embed }));
+    give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, if up_on(d) { up_embed(up) } else { meaning_auto(d, model_provider(name), if s.embed == "" and not openai_own(d) { embed_model_for("mac", "") } else { s.embed }) }));
     give("ollama_host", "OLLAMA_HOST", s.ollama_host);
     give("ollama_cloud_url", "OLLAMA_CLOUD_URL", address_of(d, "ollama-cloud"));
     // the first call to the model on this Mac reads all of kin's own words, half a minute's work on a busy one
     give("timeout", "VOW_MODEL_TIMEOUT", if up_on(d) { "180" } else { "60" });
+}
+
+// what matches by meaning when they have not chosen
+fn meaning_auto(d: i64, main: str, picked: str) -> str uses Db(read), Secret, Alloc {
+    let at = address_of(d, main);
+    let local = main == "" or main == "up" or main == "ollama" or (at != "" and not at.starts_with("https://"));
+    return meaning_by(main, picked, mac_means(d), local, openai_own(d), holds(d, "GEMINI_API_KEY") and address_of(d, "google") == "");
+}
+
+// whether this Mac's Ollama was there to match by meaning when kin last looked; until it has looked, it is taken to be
+fn mac_means(d: i64) -> bool uses Db(read), Alloc { return json_str(latest_doc(d, "mac_means"), "body", "yes") == "yes"; }
+
+// Ollama on this Mac comes and goes with its app. Nothing says so when it has gone: every match simply came back empty. So
+// kin looks as it opens, and each minute while it rests on it, and moves to what does answer
+fn look_for_meaning(d: i64, opening: bool) uses Net, Env, Model, Secret, Db timeout 3 {
+    if not opening and model_setting("embed_model") != embed_model_for("mac", "") { return; }
+    let there = has_mac_meant(http_get(f"{ollama_host(d)}/api/tags"));
+    if there == mac_means(d) { return; }
+    db_exec(d, "DELETE FROM docs WHERE kind = 'mac_means'", list(str));
+    put_doc(d, "mac_means", if there { "yes" } else { "no" });
+    use_settings(d);
 }
 
 // ---- the model on this Mac (ADR 0057): up finds, gets and runs it; grow.sh, beside kin, runs up ----
@@ -2436,11 +2457,11 @@ fn give(setting: str, env_name: str, value: str) uses Env, Model {
 
 // the model kin runs on, as the runtime has it now
 fn model_now() -> ModelInfo uses Model, Secret, Alloc {
-    return model_info(model_setting("model"), model_setting("url"), model_setting("extra"), has_secret("ANTHROPIC_API_KEY"));
+    return model_info(model_setting("model"), model_setting("url"), model_setting("extra"), model_setting("model") == "" and has_secret("ANTHROPIC_API_KEY"));
 }
 
 // whether a key is kept. Asking macOS takes a hundredth of a second each, and one step asks dozens of times, so it is asked
-// once as a request begins (note_held) and again only when a key has come or gone
+// once a minute while kin rests (note_held), and again when a key has come or gone
 fn holds(d: i64, name: str) -> bool uses Secret, Db(read), Alloc {
     let held = json_str(latest_doc(d, "held"), "body", "");
     return if json_has(held, name) { json_bool(held, name, false) } else { has_secret(name) };
@@ -2451,8 +2472,21 @@ fn note_held(d: i64) uses Secret, Db {
     var names = list(str);
     for p in keyed_providers() { let n = key_name(p); names.push(f"{json_quote(n)}: {if has_secret(n) { "true" } else { "false" }}"); }
     names.push(f"\"VOW_DECIDE_KEY\": {if has_secret("VOW_DECIDE_KEY") { "true" } else { "false" }}");
-    // at a number no thing of theirs can have, so what they keep is numbered as if this were not here
-    db_exec(d, "INSERT INTO docs(id, kind, body) VALUES (-1, 'held', ?)", list_of([f"{{{join(names, ", ")}}}"]));
+    keep_held(d, f"{{{join(names, ", ")}}}");
+}
+
+// at a number no thing of theirs can have, so what they keep is numbered as if this were not here; and never the first
+// thing in a store, as the next would then be numbered 0, which is no thing at all
+fn keep_held(d: i64, held: str) uses Db {
+    db_exec(d, "INSERT INTO docs(id, kind, body) SELECT -1, 'held', ? WHERE EXISTS (SELECT 1 FROM docs WHERE id > 0)", list_of([held]));
+}
+
+example "the first thing kept is numbered 1, whatever kin has noted of the keys" {
+    let d = store_open(":memory:");
+    keep_held(d, "{}");
+    check put_doc(d, "note", "{}") == 1;
+    keep_held(d, "{}");
+    check put_doc(d, "note", "{}") == 2 and latest_doc(d, "held") != "";
 }
 
 fn forget_held(d: i64) uses Db {
@@ -2469,10 +2503,10 @@ fn openai_own(d: i64) -> bool uses Secret, Db(read), Alloc {
 // ---- the first opening (ADR 0041) ----
 
 // whether kin has a model it can ask: one on this Mac, one at an address of the person's own, or one whose key is kept
-fn has_mind() -> bool uses Model, Secret, Alloc {
+fn has_mind(d: i64) -> bool uses Model, Secret, Db(read), Alloc {
     if model_setting("model") == up_model("") { return false; }   // the model on this Mac, not running yet
     let k = model_key(model_provider(model_setting("model")));
-    return k == "" or model_setting("url") != "" or has_secret(key_name(k));
+    return k == "" or model_setting("url") != "" or holds(d, key_name(k));
 }
 
 // a kin with no model finds one: a provider whose key this Mac already keeps, else a good one in Ollama here. Only
@@ -2812,7 +2846,7 @@ pub fn set_model_key(provider: str, value: str) -> str uses Net, Secret, Db, Env
     let kept = not t.refused and keychain_set(n, v);
     if kept {
         if provider == "ollama" { let ok = keychain_set("VOW_DECIDE_KEY", v); }
-        if own_address(p) != "" and not has_mind() and not up_on(d) {
+        if own_address(p) != "" and not has_mind(d) and not up_on(d) {
             put_doc(d, "model", first_model(p));
             put_doc(d, "extra", "");
         }
@@ -3680,7 +3714,7 @@ fn search_start(d: i64, query: str, pictures: bool) -> Out uses Net, Secret, Mod
     let choice = search_choice(d);
     if choice == "off" { return Out { problem: "web search is off in the settings", jobs: jobs, }; }
     if choice == "ollama" and not has_secret("OLLAMA_API_KEY") { return Out { problem: "web search is set to Ollama's, which needs an Ollama key in the settings", jobs: jobs, }; }
-    if uses_firecrawl(choice) {
+    if uses_firecrawl(d, choice) {
         if not has_secret("FIRECRAWL_API_KEY") { return Out { problem: "web search is set to Firecrawl, which needs a Firecrawl key in the settings", jobs: jobs, }; }
         jobs.push(put_request(d, http_start("POST", "https://api.firecrawl.dev/v2/search", firecrawl_headers(), firecrawl_search_body(query)), "search", query));
     } else if choice != "model" and has_secret("OLLAMA_API_KEY") {
@@ -3721,8 +3755,8 @@ fn search_trouble(code: i64) -> str {
 
 // Firecrawl (ADR 0014): search when chosen, or on Automatic with its key; and a browser for pages a plain fetch
 // cannot read. Its key goes only to api.firecrawl.dev.
-fn uses_firecrawl(choice: str) -> bool uses Secret {
-    return choice == "firecrawl" or (choice == "auto" and has_secret("FIRECRAWL_API_KEY"));
+fn uses_firecrawl(d: i64, choice: str) -> bool uses Secret, Db(read), Alloc {
+    return choice == "firecrawl" or (choice == "auto" and holds(d, "FIRECRAWL_API_KEY"));
 }
 
 fn firecrawl_headers() -> List[str] uses Secret, Alloc {
@@ -3757,7 +3791,7 @@ fn web_pages(query: str) -> Sent uses Net, Secret, Model, Db {
     db_close(d);
     if choice == "off" { return Sent { problem: "web search is off in the settings", status: 0, body: "", }; }
     if choice == "ollama" and not has_secret("OLLAMA_API_KEY") { return Sent { problem: "web search is set to Ollama's, which needs an Ollama key in the settings", status: 0, body: "", }; }
-    if uses_firecrawl(choice) {
+    if uses_firecrawl(d, choice) {
         if not has_secret("FIRECRAWL_API_KEY") { return Sent { problem: "web search is set to Firecrawl, which needs a Firecrawl key in the settings", status: 0, body: "", }; }
         let r = http_request("POST", "https://api.firecrawl.dev/v2/search", firecrawl_headers(), firecrawl_search_body(query));
         if r.status != 200 { return Sent { problem: f"Firecrawl answered {r.status}{search_trouble(r.status)} {r.error}".trim(), status: r.status, body: "", }; }
@@ -6271,7 +6305,7 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 struct Ahead { follow: i64, meant: i64, drawing: i64 }
 
 fn asked_ahead(d: i64, t: Thread, typed: str) -> Ahead uses Db(read), Secret, Model, Alloc {
-    if typed == "" or not has_mind() { return Ahead { follow: 0, meant: 0, drawing: 0, }; }
+    if typed == "" or not has_mind(d) { return Ahead { follow: 0, meant: 0, drawing: 0, }; }
     let known = json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
     return Ahead {
         follow: if may_follow(t, typed) { classify_start(Follow, follow_asked(typed, t.outcome)) } else { 0 },
@@ -6884,8 +6918,8 @@ fn worth_a_title(active: bool, steps: i64, turns: i64, summary: str) -> bool
 }
 
 pub fn next(now: str, clear: bool) -> str uses Secret, Db, Model {
-    if not has_mind() { return "[]"; }   // nothing kin could do yet
     let d = open();
+    if not has_mind(d) { db_close(d); return "[]"; }   // nothing kin could do yet
     trail_meant(d);
     let r = next_in(d, now, clear);
     db_close(d);
@@ -7102,7 +7136,7 @@ fn turn_in(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "folde
     come_back(d);
     // before anything is asked of the model on this Mac: it may have moved since
     if json_has(input, "text") and up_on(d) { let now = up_look(d); }
-    if json_has(input, "text") { note_held(d); }
+    if json_has(input, "text") and latest_doc(d, "held") == "" { note_held(d); }
     let id = json_i64(input, "away", 0);
     if id == 0 {
         let with = with_said(d, input);
@@ -7479,6 +7513,8 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
         noted(t, signin_finish(d));
     } else if json_str(input, "event", "") == "tick" {
         store_sweep(d);
+        note_held(d);
+        look_for_meaning(d, false);
         let due = due_when(d, json_str(input, "now", ""));
         if due == "" { return due_reminder(d, json_str(input, "now", ""), 10); }
         let ask = json_str(json_str(due, "body", "{}"), "ask", "");
@@ -7493,10 +7529,11 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
             up_does("start");
             if not up_ready(now) { return "[]"; }
         }
-        if not has_mind() {
+        if not has_mind(d) {
             let found = find_mind(d);
             return if found == "" { f"[{mind_ask(d, "Hello, I'm kin.")}]" } else { f"[{say_block(found)}]" };
         }
+        look_for_meaning(d, true);
         warm_embeddings();
         // a reminder that came while kin was closed is said first, so nothing passed unseen
         let missed = due_reminder(d, json_str(input, "now", ""), 12 * 60);
@@ -7533,7 +7570,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "folders"), Fs(write, "f
         }
     } else if not (json_has(input, "next") and t.active) {
         // with no model there is nothing to do it with: said at once, every time, before anything is asked of one
-        if not has_mind() and not up_on(d) { return f"[{mind_ask(d, "")}]"; }
+        if not has_mind(d) and not up_on(d) { return f"[{mind_ask(d, "")}]"; }
         let typed = json_str(input, "text", "").trim();
         warm_embeddings();
         let heard_as = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks(typed) } else { Ask.Task };
@@ -8121,7 +8158,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
             let was = model_setting("model");
             if not up_ready(up_look(d)) or model_setting("model") != was { return working("Waking my model", "wait"); }
         }
-        if not has_mind() { t.active = false; return f"[{mind_ask(d, "")}]"; }
+        if not has_mind(d) { t.active = false; return f"[{mind_ask(d, "")}]"; }
         // one that was only busy, or gave nothing, is asked twice more; a key it won't take, or no credit, is said at once
         let why = why_unanswered(d);
         if t.misses < MAX_MISSES - 1 and not why.refused and why.word != "No credit" { t.misses += 1; return working("Asking my model again", "wait"); }
@@ -9928,13 +9965,13 @@ fn search_queries(a: str) -> List[str] uses Alloc {
 // start an action's web work in the background: a job per page or query; pictures: the request asks for them
 fn start_work(d: i64, a: str, keys: Map[str, str], pictures: bool) -> Out uses Net, Secret, Model, Db {
     if json_str(a, "action", "") == "fetch" {
-        if by_web(a) != "" { return Out { problem: "", jobs: list_of([put_request(d, http_start("POST", web_address(by_web(a)), firecrawl_headers(), web_body(a)), "fetch", json_str(a, "url", ""))]), }; }
+        if by_web(d, a) != "" { return Out { problem: "", jobs: list_of([put_request(d, http_start("POST", web_address(by_web(d, a)), firecrawl_headers(), web_body(a)), "fetch", json_str(a, "url", ""))]), }; }
         return send_start(d, json_str(a, "method", "GET"), json_str(a, "url", ""), fetch_headers(a), json_str(a, "body", ""), keys);
     }
     var jobs = list(i64);
     var failed = list(str);
     for q in search_queries(a) {
-        let among_ = if has_secret("FIRECRAWL_API_KEY") { among_address(json_str(a, "among", ""), q) } else { "" };
+        let among_ = if holds(d, "FIRECRAWL_API_KEY") { among_address(json_str(a, "among", ""), q) } else { "" };
         if among_ != "" { jobs.push(put_request(d, http_start("GET", among_, firecrawl_headers(), ""), "search", q)); continue; }
         let o = search_start(d, q, pictures);
         if o.problem != "" { failed.push(f"'{q}' ({o.problem})"); }
@@ -9945,7 +9982,7 @@ fn start_work(d: i64, a: str, keys: Map[str, str], pictures: bool) -> Out uses N
 }
 
 // which of Firecrawl's ways a fetch goes, "" for a plain one: so it is with no Firecrawl key, and kin reads the page itself
-fn by_web(a: str) -> str uses Secret, Alloc { return if has_secret("FIRECRAWL_API_KEY") { web_way(a) } else { "" }; }
+fn by_web(d: i64, a: str) -> str uses Secret, Db(read), Alloc { return if holds(d, "FIRECRAWL_API_KEY") { web_way(a) } else { "" }; }
 
 // what Firecrawl came back with, or why it did not
 fn web_sent(way: str, j: str) -> Sent uses Alloc
@@ -9962,7 +9999,7 @@ fn web_sent(way: str, j: str) -> Sent uses Alloc
 
 // what a fetch job brought back: the site's own answer, or Firecrawl's reading of it when it was scraped
 fn fetch_sent(d: i64, a: str, job: i64) -> Sent uses Model, Secret, Db, Alloc {
-    if by_web(a) != "" { return web_sent(by_web(a), take_job(d, job)); }
+    if by_web(d, a) != "" { return web_sent(by_web(d, a), take_job(d, job)); }
     return answer_sent(take_job(d, job), json_str(a, "url", ""), json_bool(a, "scraped", false));
 }
 
@@ -10381,7 +10418,7 @@ fn learn_fact(d: i64, told: Fact, from: str, on: str, said: str, corrects: bool)
     record(d, if corrects { f"Corrected what I know: {f.fact}" } else { f"Learned: {f.fact}" }, 0);
     let body = fact_kept(f, from, on, said);
     let v = meant(d, f.fact);
-    put_doc(d, "about", if v.len > 0 { f"{body[0..body.len - 1]}, \"vec\": {vec_json(v)}}}" } else { body });
+    put_doc(d, "about", if v.len > 0 { f"{body[0..body.len - 1]}, \"vec\": {meaning_json(v)}}}" } else { body });
 }
 
 // a fact as it is kept, with its last day when it has one, and marked when it is a rule
@@ -10462,7 +10499,7 @@ const ENDED_DAYS: i64 = 30;
 // begin holding what they said against what kin knows of them, beside the answer, which never waits for it. Its own
 // document keeps the words, and what the answer learns meanwhile
 fn settle_begin(d: i64, t: Thread, said: str, change: bool) -> i64 uses Secret, Db, Model, Clock, Alloc {
-    if not has_mind() { return 0; }
+    if not has_mind(d) { return 0; }
     db_exec(d, "DELETE FROM docs WHERE kind = 'settling' AND (json_extract(body, '$.state') != '' OR at < datetime('now', '-10 minutes'))", list(str));
     let before = if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "said", "") } else { "" };
     return put_doc(d, "settling", f"{{\"begun\": false, \"said\": {json_quote(said)}, \"before\": {json_quote(before)}, \"now\": {json_quote(t.now)}, \"on\": {json_quote(day_of(t.now, now_local()))}, \"change\": {if change { "true" } else { "false" }}, \"about\": [], \"state\": \"\"}}");
@@ -10662,21 +10699,17 @@ fn end_settling(d: i64, id: i64) uses Db, Model {
     give_meaning(d);
 }
 
-// facts kept with no meaning (matching by meaning was off, or could not be asked), or with another model's, are given it a
-// few at a time once an answer is done: without it they are only found by their words
+// what is kept with no meaning (matching by meaning was off, or could not be asked), or with another model's, is given it a
+// few at a time once an answer is done, facts first, then the latest of the trail: without it they are only found by their words
 const MEANT_AT_ONCE: i64 = 3;
+const TRAIL_MEANT: i64 = 200;
 fn give_meaning(d: i64) uses Db, Model {
     let long = json_len(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "vec");
     if long == 0 { return; }
-    let facts = facts_now(d, 1000);
-    var given = 0;
-    for i in 0..json_len(facts, "") {
-        let b = json_str(facts, f"{i}.body", "{}");
-        if given == MEANT_AT_ONCE { return; }
-        if json_len(b, "vec") == long { continue; }
-        let v = meant(d, json_str(b, "fact", ""));
-        given += 1;
-        if v.len > 0 { db_exec(d, "UPDATE docs SET body = json_set(body, '$.vec', json(?)) WHERE id = CAST(? AS INTEGER)", list_of([vec_json(v), f"{json_i64(facts, f"{i}.id", 0)}"])); }
+    let without = db_query(d, "SELECT id, CASE kind WHEN 'about' THEN json_extract(body, '$.fact') ELSE coalesce(json_extract(body, '$.asked'), '') || char(10) || coalesce(json_extract(body, '$.gist'), '') || char(10) || coalesce(json_extract(body, '$.said'), '') END AS words FROM docs WHERE (kind = 'about' OR id IN (SELECT id FROM docs WHERE kind = 'trail' ORDER BY id DESC LIMIT ?)) AND json_valid(body) AND coalesce(json_array_length(body, '$.vec'), 0) != CAST(? AS INTEGER) ORDER BY kind, id DESC LIMIT ?", list_of([f"{TRAIL_MEANT}", f"{long}", f"{MEANT_AT_ONCE}"]));
+    for i in 0..json_len(without, "") {
+        let v = meant(d, json_str(without, f"{i}.words", ""));
+        if v.len > 0 { db_exec(d, "UPDATE docs SET body = json_set(body, '$.vec', json(?)) WHERE id = CAST(? AS INTEGER)", list_of([meaning_json(v), f"{json_i64(without, f"{i}.id", 0)}"])); }
     }
 }
 
@@ -11066,7 +11099,7 @@ fn trail_meant(d: i64) uses Db, Model {
     let b = json_str(last, "body", "{}");
     if last == "" or json_has(b, "vec") { return; }
     let v = meant(d, f"{json_str(b, "asked", "")}\n{json_str(b, "gist", "")}\n{json_str(b, "said", "")}");
-    replace_doc(d, json_i64(last, "id", 0), set_field(b, "vec", vec_json(v)));
+    replace_doc(d, json_i64(last, "id", 0), set_field(b, "vec", meaning_json(v)));
 }
 
 // what kin said last, in full, or ""
@@ -11119,8 +11152,9 @@ fn nearest_said(d: i64, q: []f64, said: str, when: str, n: i64) -> List[str] use
     }
     var scores = list(f64);
     for id in ids {
-        let b = json_str(get_doc(d, id), "body", "{}");
-        scores.push(nearness(q, json_vec(b, "vec"), overlap(f"{json_str(b, "asked", "")} {json_str(b, "gist", "")} {json_str(b, "said", "")}", said)));
+        // only what is weighed is taken out, by the store: read whole, each line's long row of numbers was gone over for every word
+        let b = db_query(d, "SELECT coalesce(json_extract(body, '$.asked'), '') || ' ' || coalesce(json_extract(body, '$.gist'), '') || ' ' || coalesce(json_extract(body, '$.said'), '') AS words, json_extract(body, '$.vec') AS vec FROM docs WHERE id = ? AND json_valid(body)", list_of([f"{id}"]));
+        scores.push(nearness(q, json_vec(json_str(b, "0.vec", "[]"), ""), overlap(json_str(b, "0.words", ""), said)));
     }
     var out = list(str);
     while out.len < n {

@@ -498,11 +498,54 @@ pub fn embed_model_for(choice: str, auto: str) -> str
   example embed_model_for("up", "up/embeddings@http://127.0.0.1:82/v1") == "up/embeddings@http://127.0.0.1:82/v1"
   example embed_model_for("off", "x") == ""
 {
-    if choice == "mac" { return "ollama:nomic-embed-text"; }
+    if choice == "mac" { return mac_meant(); }
     if choice == "openai" { return "openai:text-embedding-3-small"; }
     if choice == "google" { return "google:gemini-embedding-2"; }
     if choice == "off" { return ""; }
     return auto;
+}
+
+// the model on this Mac that matches by meaning, in Ollama
+fn mac_meant() -> str { return "ollama:nomic-embed-text"; }
+
+// what matches by meaning on its own (auto): Google's for a Google main model with its key; else what the model settings
+// picked, unless that is this Mac's Ollama and it does not answer (here). Then a provider they gave kin a key for does it,
+// but only for a main model that is itself online: with one on this Mac nothing they say leaves it
+pub fn meaning_by(main: str, picked: str, here: bool, local: bool, openai: bool, google: bool) -> str
+  example meaning_by("ollama-cloud", "ollama:nomic-embed-text", true, false, true, true) == "ollama:nomic-embed-text"
+  example meaning_by("ollama-cloud", "ollama:nomic-embed-text", false, false, true, true) == "openai:text-embedding-3-small"
+  example meaning_by("ollama-cloud", "ollama:nomic-embed-text", false, false, false, true) == "google:gemini-embedding-2"
+  example meaning_by("ollama-cloud", "ollama:nomic-embed-text", false, false, false, false) == "ollama:nomic-embed-text"
+  example meaning_by("ollama", "ollama:nomic-embed-text", false, true, true, true) == "ollama:nomic-embed-text"
+  example meaning_by("google", "", true, false, true, true) == "google:gemini-embedding-2"
+  example meaning_by("anthropic", "", true, false, true, true) == ""
+{
+    if main == "google" and google and not local { return embed_model_for("google", ""); }
+    if picked != mac_meant() or here or local { return picked; }
+    if openai { return embed_model_for("openai", ""); }
+    return if google { embed_model_for("google", "") } else { picked };
+}
+
+// what the settings say matches by meaning now
+pub fn meaning_label(model: str, here: bool) -> str
+  example meaning_label("ollama:nomic-embed-text", true) == "Ollama on this Mac"
+  example meaning_label("ollama:nomic-embed-text", false) == "shared words only, as Ollama is not running here with nomic-embed-text"
+  example meaning_label("", true) == "OpenAI"
+  example meaning_label("google:gemini-embedding-2", false) == "Google"
+{
+    if model == mac_meant() { return if here { "Ollama on this Mac" } else { "shared words only, as Ollama is not running here with nomic-embed-text" }; }
+    if model.starts_with("google:") { return "Google"; }
+    return if model.starts_with("up/") { "up on this Mac" } else { "OpenAI" };
+}
+
+// whether Ollama's own list of its models (/api/tags) has the one that matches by meaning
+pub fn has_mac_meant(tags: str) -> bool
+  example has_mac_meant("{\"models\": [{\"name\": \"nomic-embed-text:latest\"}]}")
+  example not has_mac_meant("{\"models\": [{\"name\": \"gemma4:12b\"}]}")
+  example not has_mac_meant("")
+{
+    for i in 0..json_len(tags, "models") { if json_str(tags, f"models.{i}.name", "").starts_with("nomic-embed-text") { return true; } }
+    return false;
 }
 
 pub fn search_ok(choice: str) -> bool

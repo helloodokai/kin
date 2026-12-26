@@ -85,6 +85,17 @@ pub fn nearness(q: []f64, v: []f64, words: i64) -> f64
     return TRAIL_BAR + 0.01 * (words as f64);
 }
 
+// a text's meaning as it is kept: whole ten-thousandths. How near two are goes by their direction alone, so it is as true, in
+// a quarter of the room, and every one kept is read again for each request
+pub fn meaning_json(v: []f64) -> str uses Alloc
+  example meaning_json(json_vec("[0.0431465283, -0.00681585446, 0]", "")) == "[431,-68,0]"
+  example cosine(json_vec(meaning_json(json_vec("[0.31, -0.2, 0.07]", "")), ""), json_vec("[0.31, -0.2, 0.07]", "")) > 0.9999
+{
+    var out = list(str);
+    for x in v { out.push(f"{floor(x * 10000.0 + 0.5) as i64}"); }
+    return f"[{join(out, ",")}]";
+}
+
 // the same for choosing among facts, where one that is not near enough to stand by itself still comes before one further off:
 // "what don't I eat?" is a long way from "Dislikes coriander", and nothing else kept is nearer
 fn how_near(q: []f64, v: []f64, words: i64) -> f64

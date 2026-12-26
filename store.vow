@@ -9,7 +9,7 @@ pub const GRACE_DAYS: i64 = 30;
 // The store knows its version (SQLite's user_version) and moves itself forward when it is opened, one step per
 // version, all in one transaction (ADR 0017). A store that already holds documents is first copied whole beside
 // it, as kin-before-vN.db, so a move can never lose what was kept.
-pub const STORE_VERSION: i64 = 10;
+pub const STORE_VERSION: i64 = 11;
 
 pub fn store_open(path: str) -> i64 uses Db {
     let db = db_open(path);
@@ -114,6 +114,10 @@ fn store_step(db: i64, v: i64) -> bool uses Db {
         // as: now by its name
         return db_exec(db, "CREATE INDEX IF NOT EXISTS docs_kind ON docs(kind, id)", list(str))
             and name_shown(db, "trail", "said") and name_shown(db, "trail", "words") and name_shown(db, "recipe", "seen");
+    }
+    if v == 11 {
+        // a meaning is kept as whole numbers (person.vow, meaning_json): all of the trail's are read for every request
+        return db_exec(db, "UPDATE docs SET body = json_set(body, '$.vec', (SELECT json_group_array(CAST(round(value * 10000) AS INTEGER)) FROM json_each(docs.body, '$.vec'))) WHERE kind IN ('trail', 'about') AND CASE WHEN json_valid(body) THEN json_type(body, '$.vec') = 'array' END", list(str));
     }
     return false;
 }
@@ -438,7 +442,7 @@ pub fn internal_kind(kind: str) -> bool
 }
 // the same kinds, quoted for SQL
 fn internal_kinds() -> str uses Alloc {
-    return "'state', 'recipe', 'key', 'held', 'theme', 'colour', 'ink', 'flock', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'paint_choice', 'named', 'search', 'search_choice', 'embed_choice', 'up', 'stirred', 'voice', 'address', 'signing', 'home', 'hand', 'feel', 'signin', 'ability', 'growing', 'away', 'job', 'settling', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock', 'watching', 'noticed', 'thought', 'tab', 'word', 'library', 'still', 'easel', 'called', 'eyes', 'slow'";
+    return "'state', 'recipe', 'key', 'held', 'theme', 'colour', 'ink', 'flock', 'photo', 'trail', 'asked_vec', 'next_kept', 'model', 'extra', 'decide', 'paint_choice', 'named', 'search', 'search_choice', 'embed_choice', 'mac_means', 'up', 'stirred', 'voice', 'address', 'signing', 'home', 'hand', 'feel', 'signin', 'ability', 'growing', 'away', 'job', 'settling', 'seen', 'quiet', 'mac', 'asking', 'run', 'clock', 'watching', 'noticed', 'thought', 'tab', 'word', 'library', 'still', 'easel', 'called', 'eyes', 'slow'";
 }
 
 pub fn drop_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {

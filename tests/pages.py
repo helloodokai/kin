@@ -83,6 +83,20 @@ try:
         print(f"{'ok  ' if ok else 'FAIL'} {name}" + ("" if ok else f": {got}"))
         if not ok:
             failed.append(name)
+    # an app drawn on the ground it was given has that for its shade, whatever it shows; one with a sky of its own has the sky's
+    for name, ground, mixed in (("a red photo on the ground it was given", "getComputedStyle(document.documentElement).getPropertyValue('--bg')", False), ("a red photo on a sky of its own", "'#2244cc'", True)):
+        html = SCENE.format(body=CANVAS.format(draw=f"x.fillStyle = {ground}; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#e02020'; x.fillRect(c.width * .3, 0, c.width * .4, c.height * .7);"))
+        got = json.loads(page.js(f"""const f = Blocks.app({{ title: "Try", html: {json.dumps(html)} }}, 1, "{{}}", {{}}, true);
+            f.style.cssText = "position:fixed;inset:0;width:900px;height:700px"; document.body.append(f);
+            await Promise.race([f.ready, new Promise((r) => setTimeout(r, 4000))]);
+            const shade = await new Promise((r) => {{ addEventListener("message", (e) => {{ if (e.source === f.contentWindow && e.data && e.data.looked === 9) r(e.data.shade); }});
+              f.contentWindow.postMessage({{ look: 9 }}, "*"); setTimeout(() => r("#no"), 8000); }});
+            f.remove(); return JSON.stringify(shade);"""))
+        r, _, b = (int(got[i:i + 2], 16) for i in (1, 3, 5)) if len(got) == 7 else (0, 0, 0)
+        ok = len(got) == 7 and (b > 90 if mixed else abs(r - b) < 12)
+        print(f"{'ok  ' if ok else 'FAIL'} the shade of {name}" + ("" if ok else f": {got}"))
+        if not ok:
+            failed.append(name)
 finally:
     page.close()
     kin.close()

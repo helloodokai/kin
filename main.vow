@@ -4131,7 +4131,7 @@ fn kept_now(d: i64, t: Thread) -> str uses Db, Model, Clock, Alloc {
     // it has done today, a true answer is about that, not this ask
     // what a look back was given to answer from comes first and nearly whole: a true answer comes straight from it
     if t.docs != "" { out.push(f"What kin was given to answer from:\n{clip(t.docs, 1500)}"); }
-    for part in [["Said in this conversation, oldest first:\n", said_here(t.turns)], ["", about_for(d, t.outcome)], ["How kin looks now: ", look_now(d)], ["In their diary:\n", diary_lines(d, day)], ["What kin did for them earlier, newest first:\n", clip(record_lines(d, ""), 700)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
+    for part in [["Said in this conversation, oldest first:\n", said_here(t.turns)], ["Their rules:\n", rule_lines(d, asked_vec(d, t.outcome), t.outcome)], ["", about_for(d, t.outcome)], ["How kin looks now: ", look_now(d)], ["In their diary:\n", diary_lines(d, day)], ["What kin did for them earlier, newest first:\n", clip(record_lines(d, ""), 700)], ["Pinned on their screen:\n", pin_lines(d, day)], ["They asked you to hold on to:\n", cue_lines(d)], ["In focus:\n", focus_lines(d, t.focus)], ["Before:\n", trail_for(d, t)]] {
         if part[1] != "" { out.push(f"{part[0]}{clip(part[1], 700)}"); }
     }
     return join(out, "\n");
@@ -6091,6 +6091,59 @@ fn unquote(d: i64, source: str) uses Db {
     if source != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.source', '') WHERE kind = 'about' AND json_extract(body, '$.source') = ?", list_of([source])); }
 }
 
+// a fact is forgotten, by asking or in the settings: its words go too, and with a rule the talk it was made in, or kin
+// would go on keeping to it from there
+fn fact_gone(d: i64, id: i64, body: str) uses Db {
+    let source = json_str(body, "source", "");
+    unquote(d, source);
+    if is_rule(body) and source != "" { db_exec(d, "DELETE FROM docs WHERE kind = 'trail' AND json_extract(body, '$.asked') = ?", list_of([source])); }
+    record(d, f"Forgot that {json_str(body, "fact", body)}", id);
+}
+
+// what kin knows about them, for the settings: [{id, fact, rule, from, on}], newest first
+pub fn known_facts() -> str uses Db {
+    let d = open();
+    let r = known_facts_in(d);
+    db_close(d);
+    return r;
+}
+fn known_facts_in(d: i64) -> str uses Db(read) {
+    let rows = facts_now(d, 1000);
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        let b = json_str(rows, f"{i}.body", "{}");
+        out.push(f"{{\"id\": {json_i64(rows, f"{i}.id", 0)}, \"fact\": {json_quote(json_str(b, "fact", ""))}, \"rule\": {if is_rule(b) { "true" } else { "false" }}, \"from\": {json_quote(json_str(b, "from", "told"))}, \"on\": {json_quote(json_str(b, "on", ""))}}}");
+    }
+    return f"[{join(out, ", ")}]";
+}
+
+// one of them is forgotten, pressed in the settings; undo brings it back
+pub fn forget_fact(id: i64) -> bool uses Db {
+    let d = open();
+    let r = forget_fact_in(d, id);
+    db_close(d);
+    return r;
+}
+fn forget_fact_in(d: i64, id: i64) -> bool uses Db {
+    let doc = get_doc(d, id);
+    if json_str(doc, "kind", "") != "about" or not drop_doc(d, id) { return false; }
+    fact_gone(d, id, json_str(doc, "body", "{}"));
+    return true;
+}
+
+example "a fact is forgotten from the settings, and brought back" {
+    let d = store_open(":memory:");
+    let said = "from now on give prices in euros";
+    let id = put_doc(d, "about", fact_kept(Fact { fact: "Prices in euros", until: "", rule: true, }, "told", "2026-12-21", said));
+    put_doc(d, "trail", f"{{\"asked\": {json_quote(said)}, \"said\": \"Euros it is.\"}}");
+    let note = put_doc(d, "note", "{\"title\": \"Packing\", \"text\": \"Socks\"}");
+    check json_bool(known_facts_in(d), "0.rule", false) and json_str(known_facts_in(d), "0.fact", "") == "Prices in euros";
+    check forget_fact_in(d, id) and known_facts_in(d) == "[]" and latest_doc(d, "trail") == "";
+    check undo_in(d, id) and json_len(known_facts_in(d), "") == 1;
+    check not forget_fact_in(d, note) and not forget_fact_in(d, 999);
+    db_close(d);
+}
+
 example "a thing forgotten is not quoted behind another" {
     let d = store_open(":memory:");
     let said = "My mum's vegetarian and I can't stand coriander";
@@ -6124,8 +6177,7 @@ fn forget_ids(d: i64, mut t: Thread, a: str) uses Db, Model {
         }
         if k != "" and (k == "recipe" or k == "learned" or not internal_kind(k)) and drop_doc(d, id) {
             let b = json_str(doc, "body", "");
-            if k == "about" { unquote(d, json_str(b, "source", "")); }
-            record(d, if k == "about" { f"Forgot that {json_str(b, "fact", b)}" } else { record_words("Removed", k, b) }, id);
+            if k == "about" { fact_gone(d, id, b); } else { record(d, record_words("Removed", k, b), id); }
             noted(t, f"removed #{id} ({thing_label(doc)}); it can be brought back with undo [{id}]"); t.did = true;
         }
     }
@@ -7689,7 +7741,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
             if w.ok and json_str(a, "action", "") == "fetch" { t.data = stored_id(w.line); }
         }
         // the recipe knows how the table was made from what it fetched: make it again, with no model
-        if json_has(recipe, "shape") and t.data > 0 {
+        if json_has(recipe, "shape") and t.data > 0 and not ruled_since(d, json_str(recipe, "last", "")) {
             let table = apply_shape(json_str(get_doc(d, t.data), "body", ""), json_raw(recipe, "shape"));
             if table != "" { t.ready = put_doc(d, "table", table); }
         }
@@ -7751,7 +7803,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: f"{called_by_name(d, t.outcome)}\n{files_saying(d, t.outcome)}".trim(), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{services_of(d)}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
+    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), rules: rule_lines(d, asked_vec(d, t.outcome), t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local())), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: f"{called_by_name(d, t.outcome)}\n{files_saying(d, t.outcome)}".trim(), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{services_of(d)}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
     let m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     // with a picture the call is made whole; otherwise it runs in the background, and the app is free meanwhile.
     // A photo is in view as long as it is in focus or a cue, as it would be on the table between two people.
@@ -7766,7 +7818,7 @@ fn step(d: i64, mut t: Thread) -> str uses Env, Fs(read, "folders"), Fs(write, "
         return act(d, t, fitted_action(said));
     }
     // a drawing's small question is asked again when its first answer comes to nothing, as now and then it does
-    t.jobs = list_of([if t.drawing and t.count <= 2 { start_drawing(d, t.outcome, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "asked", "") } else { "" }) } else { start_step(d, m, if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra"), levels_of(d, model_setting("model")).has) } else { "" }) }]);
+    t.jobs = list_of([if t.drawing and t.count <= 2 { start_drawing(d, t.outcome, if t.turns.len > 0 { json_str(t.turns[t.turns.len - 1], "asked", "") } else { "" }, if t.now == "" { today_utc() } else { t.now }, rule_lines(d, asked_vec(d, t.outcome), t.outcome)) } else { start_step(d, m, if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra"), levels_of(d, model_setting("model")).has) } else { "" }) }]);
     return waiting_on("", "think", t.jobs);
 }
 
@@ -9499,6 +9551,8 @@ pub fn see(picture: str) -> str uses Rand, Fs(read, "seeing"), Fs(write, "seeing
 // what there is to draw a thing from, for the flock: {draw, photos} (figure_for)
 pub fn picture_of(thing: str, emoji: str) -> str uses Net, Model {
     let name = clip(thing, 60);
+    // words, a date or a number are written: looked up, they are a photo of whatever comes nearest, or painted as a scene
+    if emoji == "" and is_to_read(name) >= READ_BAR { return f"{{\"draw\": {json_quote(f"\"{name}\"")}, \"photos\": []}}"; }
     let same = emoji != "" and not figure_particular(name) and is_the_thing(name, emoji) >= EMOJI_BAR;
     return figure_for(name, if same { emoji } else { "" }, kin_agent());
 }
@@ -9524,6 +9578,21 @@ pub fn sketched(job: i64) -> str uses Db, Model {
     db_close(d);
     let kind = if picture == "" { "" } else { image_type(base64_decode(picture)) };
     return if kind == "" { "" } else { f"data:{kind};base64,{picture}" };
+}
+
+// whether what was given as a thing to draw is words to be read, with no picture of its own
+const READ_BAR: f64 = 0.6;
+fn is_to_read(name: str) -> f64 uses Model, Alloc
+  example is_to_read("00:50, Saturday 26 December") > 0.6
+  example is_to_read("Happy birthday Rosa") > 0.6
+  example is_to_read("21 degrees") > 0.6
+  example is_to_read("Boeing 747") < 0.6
+  example is_to_read("Nike logo") < 0.6
+  example is_to_read("infinity symbol") < 0.6
+  example is_to_read("Eiffel Tower") < 0.6
+  example is_to_read("grandfather clock") < 0.6
+{
+    return decide("Someone wants to be shown this. Is it words, a time, a date, a number or a message to be read as written? No when it is the name of a thing, a person, a place, a logo or a symbol that has a look of its own.", name);
 }
 
 // whether an emoji is a picture of the very thing: models give one that is only near it (a torch for a lighthouse)
@@ -10145,7 +10214,7 @@ fn used(d: i64, name: str, said: str) -> Done uses Db {
 }
 
 // the work done at once, with no waiting: using an ability, reading, putting, finding
-fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(read,"abilities"), Fs(write,"abilities") {
+fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Clock, Fs(read,"abilities"), Fs(write,"abilities") {
     if k == "use" {
         let name = json_str(a, "name", "");
         let card = kept_card(d, name);
@@ -10217,7 +10286,14 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Net, Secret, Clock, Fs(r
         let id = json_i64(rows, f"{i}.id", 0);
         lines = f"{lines}{with_links(d, id, doc_line(id, json_str(rows, f"{i}.kind", ""), json_str(rows, f"{i}.preview", ""), 120))}\n";
     }
-    return Done { line: f"found {json_len(rows, "")} for '{q}'", doc: lines.trim(), ok: true, full: "", };
+    // what kin knows of them is found by what it means: "who do I work with" is nowhere in "Ruth is their manager"
+    let facts = facts_now(d, 1000);
+    let near = nearest_facts(facts, meant(d, q), q, FACTS_FOUND);
+    for i in 0..json_len(facts, "") {
+        let id = json_i64(facts, f"{i}.id", 0);
+        if has_id(near, id) and not lines.contains(f"#{id} ") { lines = f"{lines}{fact_line(id, json_str(facts, f"{i}.body", "{}"))}\n"; }
+    }
+    return Done { line: f"found {json_len(rows, "")} for '{q}'{if near.len > 0 { f", and the {near.len} things you know about them that come nearest it" } else { "" }}", doc: lines.trim(), ok: true, full: "", };
 }
 
 // a document's line for the model, with what it is linked to in words
@@ -10284,25 +10360,92 @@ fn learn_about(d: i64, given: str, settling: i64, said: str, on: str) uses Db, M
         let goes = old > 0 and json_str(kept, "kind", "") == "about" and (from != "guessed" or json_str(json_str(kept, "body", "{}"), "from", "told") == "guessed");
         if old > 0 and not goes and from == "guessed" { continue; }
         if goes { drop_doc(d, old); unquote(d, json_str(json_str(kept, "body", "{}"), "source", "")); }
-        learn_fact(d, Fact { fact: fact, until: "", }, from, on, said, goes);
+        learn_fact(d, Fact { fact: fact, until: "", rule: is_rule(json_str(kept, "body", "{}")), }, from, on, said, goes);
     }
 }
 
 // keep one fact about them, unless kin knows it already; the same fact with another last day takes its place
 fn learn_fact(d: i64, told: Fact, from: str, on: str, said: str, corrects: bool) uses Db, Model {
-    let f = Fact { fact: year_meant(told.fact, said), until: last_day_ahead(told.until, on), };
+    let f = Fact { fact: year_meant(told.fact, said), until: last_day_ahead(told.until, on), rule: told.rule, };
     let known = facts_now(d, 1000);
     for i in 0..json_len(known, "") {
         let b = json_str(known, f"{i}.body", "{}");
         if json_str(b, "fact", "").trim().to_lower() != f.fact.trim().to_lower() { continue; }
-        if json_str(b, "until", "") == f.until { return; }
-        drop_doc(d, json_i64(known, f"{i}.id", 0));
+        let id = json_i64(known, f"{i}.id", 0);
+        if json_str(b, "until", "") == f.until { if f.rule { mark_rule(d, id); } return; }
+        drop_doc(d, id);
     }
     record(d, if corrects { f"Corrected what I know: {f.fact}" } else { f"Learned: {f.fact}" }, 0);
-    let plain = fact_body(f.fact, from, on, said);
-    let body = if f.until == "" { plain } else { set_field(plain, "until", json_quote(f.until)) };
+    let body = fact_kept(f, from, on, said);
     let v = meant(d, f.fact);
     put_doc(d, "about", if v.len > 0 { f"{body[0..body.len - 1]}, \"vec\": {vec_json(v)}}}" } else { body });
+}
+
+// a fact as it is kept, with its last day when it has one, and marked when it is a rule
+fn fact_kept(f: Fact, from: str, on: str, said: str) -> str uses Alloc
+  example is_rule(fact_kept(Fact { fact: "Prices in euros", until: "", rule: true, }, "told", "2026-12-21", ""))
+  example json_str(fact_kept(Fact { fact: "In Porto", until: "2027-01-08", rule: false, }, "told", "2026-12-21", ""), "until", "") == "2027-01-08"
+{
+    let plain = fact_body(f.fact, from, on, said);
+    let dated = if f.until == "" { plain } else { set_field(plain, "until", json_quote(f.until)) };
+    return if f.rule { set_field(dated, "rule", "true") } else { dated };
+}
+
+// a fact kin has is a rule from now on
+fn mark_rule(d: i64, id: i64) uses Db {
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.rule', json('true')) WHERE kind = 'about' AND id = CAST(? AS INTEGER)", list_of([f"{id}"]));
+}
+
+// their rules or the rest of what kin knows of them, of these facts, as facts_now gives them
+fn only_rules(facts: str, rules: bool) -> str uses Alloc {
+    var out = list(str);
+    for i in 0..json_len(facts, "") { if is_rule(json_str(facts, f"{i}.body", "{}")) == rules { out.push(json_raw(facts, f"{i}")); } }
+    return f"[{join(out, ", ")}]";
+}
+
+// every rule of theirs that holds today, a line each, newest first; when there are more than RULES_SHOWN, those nearest what
+// they say (q, its meaning). One let go in the last day is said to be, as the talk so far still has kin keeping to it
+fn rule_lines(d: i64, q: []f64, outcome: str) -> str uses Db(read), Alloc {
+    let rules = only_rules(facts_now(d, 1000), true);
+    let near = if json_len(rules, "") > RULES_SHOWN { nearest_facts(rules, q, outcome, RULES_SHOWN) } else { list(i64) };
+    var out = list(str);
+    for i in 0..json_len(rules, "") {
+        let id = json_i64(rules, f"{i}.id", 0);
+        if near.len == 0 or has_id(near, id) { out.push(f"#{id} {json_str(json_str(rules, f"{i}.body", "{}"), "fact", "")}"); }
+    }
+    let gone = db_query(d, "SELECT json_extract(v.body, '$.fact') AS fact FROM versions v WHERE v.kind = 'about' AND json_valid(v.body) AND json_extract(v.body, '$.rule') = 1 AND v.at > datetime('now', '-1 day') AND NOT EXISTS (SELECT 1 FROM docs d WHERE d.id = v.doc) GROUP BY v.doc ORDER BY v.id DESC LIMIT 3", list(str));
+    for i in 0..json_len(gone, "") { out.push(f"Let go, so no longer done unless they ask for it this time, whatever was said before: {json_str(gone, f"{i}.fact", "")}"); }
+    return join(out, "\n");
+}
+
+// whether a rule was kept on this day or since, so what kin did then without a model may not keep to it
+fn ruled_since(d: i64, day: str) -> bool uses Db(read) {
+    let rules = only_rules(facts_now(d, 1000), true);
+    for i in 0..json_len(rules, "") { if json_str(json_str(rules, f"{i}.body", "{}"), "on", "") >= day { return true; } }
+    return false;
+}
+
+example "a rule stands apart from the rest" {
+    let d = store_open(":memory:");
+    let bath = put_doc(d, "about", fact_kept(Fact { fact: "Lives in Bath", until: "", rule: false, }, "told", "2026-12-21", ""));
+    let rule = put_doc(d, "about", fact_kept(Fact { fact: "When they ask the time, give the day too", until: "", rule: true, }, "told", "2026-12-21", ""));
+    let q = json_vec("[]", "");
+    check rule_lines(d, q, "") == f"#{rule} When they ask the time, give the day too";
+    check json_len(only_rules(facts_now(d, 10), false), "") == 1;
+    check ruled_since(d, "2026-12-21") and not ruled_since(d, "2026-12-22");
+    // one kept before kin told rules apart is marked, and nothing but a fact ever is
+    mark_rule(d, bath);
+    check json_len(only_rules(facts_now(d, 10), true), "") == 2;
+    // one let go is said to be, since the talk so far has kin keeping to it
+    check drop_doc(d, rule) and rule_lines(d, q, "").contains("Let go") and not rule_lines(d, q, "").contains(f"#{rule}");
+    // more than are gone through well: those nearest what they say
+    for i in 0..RULES_SHOWN + 5 { put_doc(d, "about", fact_kept(Fact { fact: f"Rule {i} on stamps", until: "", rule: true, }, "told", "2026-12-21", "")); }
+    let oven = put_doc(d, "about", fact_kept(Fact { fact: "Oven in Celsius", until: "", rule: true, }, "told", "2026-12-01", ""));
+    check rule_lines(d, q, "how hot an oven for scones?").contains(f"#{oven} Oven") and not rule_lines(d, q, "how hot an oven for scones?").contains("Rule 0 ");
+    let note = put_doc(d, "note", "{\"title\": \"Packing\"}");
+    mark_rule(d, note);
+    check not json_str(get_doc(d, note), "body", "").contains("rule");
+    db_close(d);
 }
 
 // ---- settling (ADR 0044): what they say held against what kin knows ----
@@ -10330,7 +10473,7 @@ fn begin_settling(d: i64) uses Db, Model {
     let id = json_i64(doc, "id", 0);
     replace_doc(d, id, set_field(w, "begun", "true"));
     let said = json_str(w, "said", "");
-    start_settling(d, id, told_system(), told_prompt(json_str(w, "now", ""), known_about(d, said, SETTLE_FACTS, 0.001), json_str(w, "before", ""), said), list(i64), false);
+    start_settling(d, id, told_system(), told_prompt(json_str(w, "now", ""), known_about(d, facts_now(d, 1000), said, SETTLE_FACTS, 0.001), json_str(w, "before", ""), said), list(i64), false);
 }
 
 // one of settling's calls has come back. One that did not come whole is asked for once more
@@ -10364,8 +10507,13 @@ fn take_settling(d: i64, job: i64) uses Db, Model {
 // a time, those the model named and those nearest in meaning to what is new
 fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     let said = json_str(w, "said", "");
+    for r in told.rules { mark_rule(d, r); }
     var new = list(Fact);
-    for f in told.new { if told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE { new.push(f); } }
+    for f in told.new {
+        // a rule they did not ask for as one may still be something they told of themselves
+        let rule = f.rule and asked_so(said, f.fact) >= SURE;
+        if rule or told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE { new.push(Fact { fact: f.fact, until: f.until, rule: rule, }); }
+    }
     // asked to forget or change something and told nothing new, the answer does it, and asks first when it should
     if new.len == 0 and json_bool(w, "change", false) { end_settling(d, id); return; }
     var meant_by = list(str);
@@ -10439,7 +10587,7 @@ example "a visit's own note on someone is looked at when that changes" {
     let stay = put_doc(d, "event", "{\"title\": \"Molly comes to stay\", \"at\": \"2999-01-09T15:00\", \"about\": \"Your niece, 7\"}");
     let past = put_doc(d, "event", "{\"title\": \"Molly's party\", \"at\": \"2020-01-09T15:00\", \"about\": \"Your niece, 1\"}");
     let other = put_doc(d, "event", "{\"title\": \"Dentist\", \"at\": \"2999-01-10T15:00\", \"about\": \"Bring the form\"}");
-    check past > 0 and other > 0 and notes_named(d, "she is eight now", list_of([Fact { fact: "Molly is 8", until: "", }])) == list_of([stay]);
+    check past > 0 and other > 0 and notes_named(d, "she is eight now", list_of([Fact { fact: "Molly is 8", until: "", rule: false, }])) == list_of([stay]);
     check note_line(get_doc(d, stay)) == "Molly comes to stay: Your niece, 7";
     db_close(d);
 }
@@ -10472,7 +10620,7 @@ fn keep_what_holds(d: i64, lines: List[Still], stale: List[i64]) uses Db, Model 
         if l.still.len == 1 and l.still[0].to_lower() == fact.trim().to_lower() { continue; }
         drop_doc(d, l.id);
         record(d, f"No longer so: {fact}", l.id);
-        for s in l.still { learn_fact(d, Fact { fact: s, until: json_str(b, "until", ""), }, json_str(b, "from", "told"), json_str(b, "on", ""), json_str(b, "source", ""), true); }
+        for s in l.still { learn_fact(d, Fact { fact: s, until: json_str(b, "until", ""), rule: is_rule(b), }, json_str(b, "from", "told"), json_str(b, "on", ""), json_str(b, "source", ""), true); }
     }
 }
 
@@ -10508,6 +10656,25 @@ fn end_settling(d: i64, id: i64) uses Db, Model {
     let kept = json_bool(w, "kept", false);
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.state', ?) WHERE id = CAST(? AS INTEGER)", list_of([if kept { "settled" } else { "nothing" }, f"{id}"]));
     learn_about(d, if kept { set_field(w, "about", rights_left(d, w)) } else { w }, 0, json_str(w, "said", ""), json_str(w, "on", ""));
+    give_meaning(d);
+}
+
+// facts kept with no meaning (matching by meaning was off, or could not be asked), or with another model's, are given it a
+// few at a time once an answer is done: without it they are only found by their words
+const MEANT_AT_ONCE: i64 = 3;
+fn give_meaning(d: i64) uses Db, Model {
+    let long = json_len(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "vec");
+    if long == 0 { return; }
+    let facts = facts_now(d, 1000);
+    var given = 0;
+    for i in 0..json_len(facts, "") {
+        let b = json_str(facts, f"{i}.body", "{}");
+        if given == MEANT_AT_ONCE { return; }
+        if json_len(b, "vec") == long { continue; }
+        let v = meant(d, json_str(b, "fact", ""));
+        given += 1;
+        if v.len > 0 { db_exec(d, "UPDATE docs SET body = json_set(body, '$.vec', json(?)) WHERE id = CAST(? AS INTEGER)", list_of([vec_json(v), f"{json_i64(facts, f"{i}.id", 0)}"])); }
+    }
 }
 
 fn settling_state(d: i64, id: i64) -> SettlingState uses Db(read), Alloc {
@@ -10569,14 +10736,15 @@ fn lately_changed(d: i64) -> str uses Db(read), Alloc {
     return join(out, "\n");
 }
 
+const FACTS_FOUND: i64 = 10;      // facts one find brings
 const NAMED_SHOWN: i64 = 3;       // things of theirs named in what they say
 const NAMED_WORDS: i64 = 400;     // how much of each comes along
 const FILES_SAYING: i64 = 2;      // files of theirs that hold what they speak of
 const FILE_LOOKED: i64 = 60000;   // how far into each it is looked for
 
-// the facts, people and places that bear on this request (ADR 0020), from all that is kept
+// the facts, people and places that bear on this request (ADR 0020), from all that is kept; rules are told apart (rule_lines)
 fn about_for(d: i64, outcome: str) -> str uses Db, Model {
-    return known_about(d, outcome, FACTS_SHOWN, 0.001);
+    return known_about(d, only_rules(facts_now(d, 1000), false), outcome, FACTS_SHOWN, 0.001);
 }
 
 // their own notes, lists and saved things whose name is in what they say: "what's the wifi called" is about the note
@@ -10634,7 +10802,7 @@ fn seen_whole(kind: str, body: str) -> str uses Alloc
 }
 
 // the same with up to `n` facts, and, with a floor above 0, those that share nothing with the words too
-fn known_about(d: i64, outcome: str, n: i64, floor: f64) -> str uses Db, Model {
+fn known_about(d: i64, facts: str, outcome: str, n: i64, floor: f64) -> str uses Db, Model {
     var who = list(str);
     for kind in ["person", "place"] {
         let rows = bodies_of_kind(d, kind, 5000);
@@ -10642,7 +10810,7 @@ fn known_about(d: i64, outcome: str, n: i64, floor: f64) -> str uses Db, Model {
             who.push(f"{{\"id\": {json_i64(rows, f"{i}.id", 0)}, \"kind\": {json_quote(kind)}, \"body\": {json_quote(json_str(rows, f"{i}.body", "{}"))}}}");
         }
     }
-    return about_text(facts_now(d, 1000), f"[{join(who, ", ")}]", asked_vec(d, outcome), outcome, n, floor) + ended_lines(d);
+    return about_text(facts, f"[{join(who, ", ")}]", asked_vec(d, outcome), outcome, n, floor) + ended_lines(d);
 }
 
 // the apps kin has made, newest first, so one can be opened again without making it anew
@@ -11213,9 +11381,11 @@ fn with_formation(block: str, what: str, thing: str, held: bool, size: str) -> s
   example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "banana", true, ""), "thing", "") == "banana"
   example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "Nike logo", "", true, ""), "thing", "") == "Nike logo"
   example json_bool(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "", true, ""), "held", false)
+  example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "", "00:50", true, ""), "formation", "") == "\"00:50\""
   example json_str(with_formation("{\"type\": \"say\", \"text\": \"Hi\"}", "🍌", "banana", true, "large"), "size", "") == "large"
 {
-    let s = figure_ready(what);
+    // a time by itself ("00:50") has no name to look up: it is drawn as it reads
+    let s = if held and what.trim() == "" and figure_name(thing) == "" { figure_ready(thing) } else { figure_ready(what) };
     let name = if not held { "" } else if figure_name(thing) != "" { figure_name(thing) } else { figure_name(what) };
     if (s == "" and name == "") or json_str(block, "type", "") != "say" { return block; }
     return f"{block[0..block.len - 1]}, \"formation\": {json_quote(s)}, \"thing\": {json_quote(name)}, \"held\": {if held { "true" } else { "false" }}{if size == "" { "" } else { f", \"size\": {json_quote(size)}" }}}}";

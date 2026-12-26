@@ -712,12 +712,49 @@ def no_environment_keys():
     check("no key from the environment reaches kin", "PATH" in seen and not [n for n in seen if n.endswith("_API_KEY") or n == "VOW_DECIDE_KEY"], seen)
 
 
+def what_kin_knows():
+    """the settings list what they asked kin always to do and what it knows of them; one press forgets a line, and brings it back"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    kin.js("Settings.open('memory'); await new Promise((r) => setTimeout(r, 900)); return ''")
+    lists = lambda: json.loads(kin.js("""const at = (id) => [...document.querySelectorAll(`#${id} .row`)].map((r) => [r.querySelector('b').textContent, r.querySelector('.what span').textContent, r.querySelector('button').textContent]);
+        return JSON.stringify({ rules: at('s-rules'), facts: at('s-facts'), more: [...document.querySelectorAll('#s-facts > button')].map((b) => b.textContent), says: document.getElementById('s-rules').textContent })"""))
+    r = lists(); check("with nothing kept, it says how to give kin a rule", not r["rules"] and "from now on" in r["says"], r)
+    kin.shot("20-memory-empty")
+    db = lambda q, *a: (lambda c: (c.execute(q, a).fetchall(), c.commit(), c.close())[0])(sqlite3.connect(kin.doors.dir / "kin.db"))
+    put = lambda fact, **more: db("INSERT INTO docs(kind, body) VALUES ('about', ?)", json.dumps({"fact": fact, "from": "told", "on": "2026-12-14", "source": "", **more}))
+    for i in range(12): put(f"Has been to {['Oslo', 'Porto', 'Ghent', 'Turin', 'Bergen', 'Cork', 'Lyon', 'Malmo', 'Vigo', 'Basel', 'Split', 'Riga'][i]}")
+    put("Likes jazz", **{"from": "guessed"})
+    put("When asked for a recipe, give metric amounts and the oven in Celsius", rule=True)
+    put("Keep answers short", rule=True)
+    kin.js("Settings.load(); await new Promise((r) => setTimeout(r, 900)); return ''")
+    r = lists(); check("rules stand first, apart from the rest", [x[0] for x in r["rules"]] == ["Keep answers short", "When asked for a recipe, give metric amounts and the oven in Celsius"], r)
+    check("each says how kin knows it, and when", r["rules"][0][1].startswith("You told me, 14 December") and r["facts"][0][:2] == ["Likes jazz", "My guess, 14 December"] or r["facts"][0][1].startswith("My guess"), r)
+    check("a long list is short until it is asked for", len(r["facts"]) == 8 and r["more"] == ["Show all 13"], r)
+    kin.shot("20-memory")
+    kin.js("document.querySelector('#s-facts > button').click(); return ''"); check("and then whole", len(lists()["facts"]) == 13, lists())
+    now = kin.js("document.querySelector('#s-rules .row button').click(); return document.querySelector('#s-rules .row').className"); check("Forget shows in the same moment", "gone" in now, now)
+    left = lambda: db("SELECT count(*) FROM docs WHERE kind = 'about' AND body LIKE '%Keep answers short%'")[0][0]
+    kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
+    r = lists(); check("it is forgotten, and its line offers the way back", left() == 0 and r["rules"][0][1:] == ["Forgotten", "Undo"], [left(), r])
+    kin.shot("20-memory-forgotten")
+    kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
+    r = lists(); check("and it comes back", left() == 1 and r["rules"][0][2] == "Forget", [left(), r])
+    kin.instead["forget_fact"] = "false"
+    kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
+    r = lists(); check("one that could not be forgotten is put back, and said", "couldn" in r["rules"][0][1] and r["rules"][0][2] == "Forget", r)
+    kin.js("document.querySelector('[data-theme=light]').click(); await new Promise((r) => setTimeout(r, 900)); return ''"); kin.shot("20-memory-light")
+    kin.model.heard.clear(); kin.js("Settings.close && Settings.close(); return ''"); kin.ask("a recipe for flapjacks")
+    said = json.loads(kin.model.heard[0])["messages"][-1]["content"] if kin.model.heard else ""
+    check("every rule goes with what they say, right before it", "metric amounts" in said and "Keep answers short" in said and said.index("metric amounts") > said.index("About the person") and said.rstrip().endswith("They say: a recipe for flapjacks"), said[-900:])
+    check("only the nearest of what kin knows goes too, whole, with the way to the rest", said.count("Has been to") + said.count("Likes jazz") == 12 and "(1 more kept about them" in said, said[:1500])
+
+
 def played(scenario):
     try: scenario()
     except Exception as e: check(scenario.__name__.replace("_", " "), False, repr(e))
 
 
 built()     # once, before they start together
-with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
+with ThreadPoolExecutor(5) as all_: list(all_.map(played, [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]))
 for k in Kin.all: k.close()
 sys.exit(1 if failed else 0)

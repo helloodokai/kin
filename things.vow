@@ -449,6 +449,7 @@ pub fn fact_line(id: i64, body: str) -> str uses Alloc
   example fact_line(12, fact_body("Lives in Bath", "told", "2026-12-17", "")) == "#12 Lives in Bath (they told you, 2026-12-17)"
   example fact_line(13, fact_body("Likes jazz", "guessed", "2026-12-17", "")) == "#13 Likes jazz (your guess, 2026-12-17: say it as a guess)"
   example fact_line(15, "{\"fact\": \"In Lisbon for work\", \"from\": \"told\", \"on\": \"2026-12-23\", \"until\": \"2026-12-27\"}") == "#15 In Lisbon for work (they told you, 2026-12-23, so until 2026-12-27)"
+  example fact_line(16, "{\"fact\": \"Prices in euros\", \"from\": \"told\", \"on\": \"2026-12-23\", \"rule\": true}") == "#16 Prices in euros (a rule: they told you, 2026-12-23)"
   example fact_line(14, fact_body("Dentist on Friday", "seen", "2026-12-17", "")) == "#14 Dentist on Friday (seen in their things, 2026-12-17)"
 {
     let from = json_str(body, "from", "told");
@@ -457,7 +458,15 @@ pub fn fact_line(id: i64, body: str) -> str uses Alloc
     let tail = if from == "guessed" { ": say it as a guess" } else { "" };
     let until = json_str(body, "until", "");
     let when = f"{if on == "" { "" } else { f", {on}" }}{if until == "" { "" } else { f", so until {until}" }}";
-    return f"#{id} {json_str(body, "fact", "")} ({how}{when}{tail})";
+    return f"#{id} {json_str(body, "fact", "")} ({if is_rule(body) { "a rule: " } else { "" }}{how}{when}{tail})";
+}
+
+// whether a fact is a rule: how they want kin to do things from now on, gone through before every request (ADR 0090)
+pub fn is_rule(body: str) -> bool
+  example is_rule("{\"fact\": \"Prices in euros\", \"rule\": true}")
+  example not is_rule("{\"fact\": \"Lives in Bath\"}")
+{
+    return json_bool(body, "rule", false);
 }
 
 // whether a fact has run out: its last day is past (a trip that ended)

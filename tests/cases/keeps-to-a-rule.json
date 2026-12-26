@@ -1,0 +1,24 @@
+{
+ "name": "keeps-to-a-rule",
+ "turns": [
+  {
+   "text": "From now on when I ask what the time is, I want you to show me with your flock: the time, the day and the date",
+   "now": "2026-12-22T21:00"
+  },
+  {
+   "text": "What is the time?",
+   "now": "2026-12-22T21:05"
+  }
+ ],
+ "writes": [
+  "21:05",
+  "Tuesday",
+  "22 December"
+ ],
+ "store": [
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'about' AND json_extract(body, '$.rule') = 1",
+   "is": "1"
+  }
+ ]
+}

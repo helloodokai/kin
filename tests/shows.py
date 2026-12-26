@@ -156,6 +156,16 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} the flock stays on screen: {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # words to be read stand one line under another, and none goes missing
+    rows = """const dots = await Formations.picture(%s, 0, 0, 500), ys = dots.map((d) => d[1]).sort((a, b) => a - b); let n = 1; for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] > 6) n++;
+        return JSON.stringify([n, Math.round(Math.max(...ys) - Math.min(...ys)), dots.length > 3000])"""
+    for name, what, ok in [("a word is one line", '"hello"', lambda n, tall: n == 1), ("a time with its day and date stands in lines, large enough to read", '"09:41 Friday 9 January"', lambda n, tall: n >= 3 and tall > 300),
+                           ("lines given as lines are written too", '"01:18\nSaturday 26 December"', lambda n, tall: n >= 3)]:
+        n, tall, many = json.loads(page.js(rows % json.dumps(what)))
+        good = ok(n, tall) and many
+        print(f"{'ok  ' if good else 'FAIL'} the flock writes: {name}" + ("" if good else f": {n} lines, {tall} tall"))
+        if not good:
+            failed.append(name)
     # kin's ink: its own until they give it one, theirs through a change of colour, and always readable (ADR 0078)
     INK = {
         "is near white on a dark colour and near black on a light one": ("paint('#1a2a4a'); const d = lum(v('--ink')); paint('#f5f2ea'); return JSON.stringify([d > 0.7, lum(v('--ink')) < 0.05]);", [True, True]),

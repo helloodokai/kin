@@ -131,11 +131,12 @@ fn drawing_system() -> str uses Alloc {
 pub fn drawing_not() -> str { return "{\"action\": \"other\"}"; }
 
 fn drawing_shape() -> str {
-    return "{\"action\": \"draw\", \"thing\": \"its plain name in English, exact, as an encyclopedia has it (stegosaurus, Fender Stratocaster, Vincent van Gogh), and the whole of the name when a short one means other things too (European robin, not robin); with the word logo, sign or symbol after it when it is one (Nike logo, infinity symbol); \\\"\\\" for a word or letters\", \"scene\": \"only when they ask for something there is no true picture of (a fox reading a newspaper, a teapot with wings, two of them dancing): all of it in one plain line, who, doing what, with what; the thing is then who or what it is of; else empty\", \"formation\": \"the emoji of that very thing when there is one, never of one like it (a robin is not just a bird); for a word or letters, the word inside double quotes, as \\\"hello\\\"; else empty\", \"text\": \"a few plain words to stand under it, as a friend would say them: only what you are sure is true, no dashes, nothing about how it was made\"}";
+    return "{\"action\": \"draw\", \"thing\": \"its plain name in English, exact, as an encyclopedia has it (stegosaurus, Fender Stratocaster, Vincent van Gogh), and the whole of the name when a short one means other things too (European robin, not robin); with the word logo, sign or symbol after it when it is one (Nike logo, infinity symbol); \\\"\\\" for a word, a time, a date, a number or anything else to be read\", \"scene\": \"only when they ask for something there is no true picture of (a fox reading a newspaper, a teapot with wings, two of them dancing): all of it in one plain line, who, doing what, with what; the thing is then who or what it is of; else empty\", \"formation\": \"the emoji of that very thing when there is one, never of one like it (a robin is not just a bird); for a word, a time, a date, a number or anything else to be read, exactly what it should say inside double quotes, as \\\"hello\\\" or \\\"09:41 Friday 9 January\\\"; else empty\", \"text\": \"a few plain words to stand under it, as a friend would say them: only what you are sure is true, no dashes, nothing about how it was made\"}";
 }
 
-pub fn start_drawing(d: i64, asked: str, before: str) -> i64 uses Model, Db, Alloc {
-    let said = if before == "" { f"They say: {asked}" } else { f"Before this they said: {before}\nNow they say: {asked}" };
+pub fn start_drawing(d: i64, asked: str, before: str, now: str, rules: str) -> i64 uses Model, Db, Alloc {
+    let last = if before == "" { "" } else { f"Before this they said: {before}\n" };
+    let said = f"It is {now}.\n{last}{rules_told(rules)}They say: {asked}";
     return put_stream(d, light_stream(d, chat_add(chat_new(drawing_system()), "user", said)), "step", said);
 }
 

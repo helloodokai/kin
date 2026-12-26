@@ -1947,7 +1947,7 @@ function letters(text) {
 }
 async function keepGist() {
   let g = "";
-  try { g = sentence((await vow.gist()) || ""); } catch (_) { g = ""; }
+  try { g = sentence(((await vow.gist()) || "").trim()); } catch (_) { g = ""; }
   await showGist(g);
 }
 async function showGist(g) {
@@ -2168,16 +2168,18 @@ function aside(drift = false) {
   // is never nearer the edge than it is wide
   const [most, tallest] = kin.reach(), inside = (v, half, all) => all < 2 * half ? all / 2 : Math.min(Math.max(v, half), all - half);
   let best = null, bestScore = -1e9;
-  for (const small of [1, 0.75, 0.55]) {
+  // room to move in first: squeezed between the words and the edge, it swings over them
+  for (const [small, clear] of [[1, 28], [1, 6], [0.75, 6], [0.55, 6]]) {
     const wide = most * flockSize * small + 8, tall = tallest * flockSize * small + 8;
     for (let i = 0; i <= 14; i++) for (let j = 0; j <= 10; j++) {
       const x = inside(m + (innerWidth - 2 * m) * i / 14, wide, innerWidth), y = inside(m + (innerHeight - 2 * m) * j / 10, tall, innerHeight);
       const near = rects.length ? Math.min(...rects.map((r) => gap(x, y, r))) : 400;
-      if (rects.some((r) => clearOf(x, y, wide, tall, r) < 6)) continue;   // no part of it on words
+      if (rects.some((r) => clearOf(x, y, wide, tall, r) < clear)) continue;   // no part of it on words
       const travel = Math.hypot(x - nx, y - ny);
       // open space counts most; a drift wants somewhere new, a nudge somewhere close
-      // and one it can reach without flying over what they are reading comes first
-      const over = rects.some((r) => crosses(nx, ny, x, y, r)) ? 220 : 0;
+      // of two as open, the one it can reach without flying over what they are reading: a moment's crossing is better
+      // than resting where there is little room
+      const over = rects.some((r) => crosses(nx, ny, x, y, r)) ? 90 : 0;
       const score = Math.min(near, 260) - over + (drift ? 120 * Math.random() + 0.15 * Math.min(travel, 500) : -0.08 * travel);
       if (score > bestScore) { bestScore = score; best = [x, y]; }
     }
@@ -2669,7 +2671,7 @@ function offshootSays(label, about, doing) {
   }
 }
 async function awayAbout(id) {
-  try { return sentence((await vow.away_gist(id)) || ""); } catch (_) { return ""; }
+  try { return sentence(((await vow.away_gist(id)) || "").trim()); } catch (_) { return ""; }
 }
 // each thing there is to say has this long in an offshoot's line, one after another: what it is doing, the part it is at, how
 // much is done, how long that has taken

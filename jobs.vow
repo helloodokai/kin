@@ -795,6 +795,7 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("Event {\"title\": \"Mum's birthday\", \"at\": \"2027-01-02\"}\n\nsay: It's in.") == ""
   example json_str(plain_say("Here's Tom.\n(cue: [{what: \"#42\"}])"), "text", "") == "Here's Tom."
   example json_str(plain_say("Canberra. (feel calm)"), "text", "") == "Canberra."
+  example json_str(plain_say("hop\n\nWonderful news!"), "gesture", "") == "hop"
   example plain_say("I'll put it on {a list} for you") != ""
   example plain_say("kindfetch, urlhttps://feeds.bbci.co.uk/news/rss.xml") == ""
   example plain_say("actionsearch, queryUK supermarkets") == ""
@@ -867,7 +868,9 @@ pub fn plain_say(text: str) -> str uses Alloc
     }
     // fields of an action left inside the words: asked for again, never shown
     if t.contains("cue: [") or t.contains("gist: \"") or t.contains("feel: \"") or t.contains("formation: '") { return ""; }
-    return trailing_fields(t);
+    let gesture = gesture_first(text.trim());
+    let said = trailing_fields(t);
+    return if gesture == "" or json_str(said, "gesture", "") != "" { said } else { set_field(said, "gesture", json_quote(gesture)) };
 }
 
 // where the rest of the action begins, written as an object straight after the words, on a line of its own or not; -1 when

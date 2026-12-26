@@ -166,6 +166,14 @@ try:
         print(f"{'ok  ' if good else 'FAIL'} the flock writes: {name}" + ("" if good else f": {n} lines, {tall} tall"))
         if not good:
             failed.append(name)
+    # a view (fireworks, a city at night) is what stands out in it, never the square it was printed on; the sun keeps its rays
+    corners = """const dots = await Formations.picture(%s, 0, 0, 200), far = (d) => Math.abs(d[0]) > 85 && Math.abs(d[1]) > 85;
+        return JSON.stringify([dots.filter(far).length / dots.length, dots.filter((d) => Math.abs(d[0]) < 12 && Math.abs(d[1]) > 88).length])"""
+    for name, what, ok in [("fireworks without their night", "\U0001f386", lambda far, up: far < 0.012), ("the sun with all its rays", "\u2600\ufe0f", lambda far, up: up > 20)]:
+        far, up = json.loads(page.js(corners % json.dumps(what)))
+        print(f"{'ok  ' if ok(far, up) else 'FAIL'} the flock draws: {name}" + ("" if ok(far, up) else f": {far}, {up}"))
+        if not ok(far, up):
+            failed.append(name)
     # a busy moment costs the flock its fine motes only while it lasts: frames at so many ms each, and the share drawn after
     KEEPS = {
         "all of itself, drawing easily": ([(17, 600, False)], [1]),

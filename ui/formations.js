@@ -221,6 +221,16 @@ const Formations = (() => {
     let l = SIDE, r = 0, t = SIDE, b = 0;
     for (let i = 0; i < SIDE * SIDE; i++) if (all[i * 4 + 3] > 60) { const u = i % SIDE, v = (i / SIDE) | 0; if (u < l) l = u; if (u > r) r = u; if (v < t) t = v; if (v > b) b = v; }
     if (r <= l || b <= t) return [];
+    // a view in an even border, as a photo is printed (many emoji are), is what is inside it
+    const mu = (l + r) >> 1, mv = (t + b) >> 1, side = Math.max(r - l, b - t), hue = (u, v) => [0, 1, 2].map((c) => all[(v * SIDE + u) * 4 + c]), edge = hue(l + Math.round(side * 0.04), mv);
+    const border = [[l, mv, 1, 0], [r, mv, -1, 0], [mu, t, 0, 1], [mu, b, 0, -1]].map(([u, v, du, dv]) => {
+      let n = Math.round(side * 0.04);
+      while (n < side * 0.2 && Math.hypot(...hue(u + du * n, v + dv * n).map((c, k) => c - edge[k])) < 60) n++;
+      return n;
+    });
+    const like = (u, v) => all[(v * SIDE + u) * 4 + 3] > 200 && Math.hypot(...hue(u, v).map((c, k) => c - edge[k])) < 60, near = Math.round(side * 0.04);
+    const round = [0.15, 0.3, 0.5, 0.7, 0.85].every((f) => { const u = Math.round(l + (r - l) * f), v = Math.round(t + (b - t) * f); return like(u, t + near) && like(u, b - near) && like(l + near, v) && like(r - near, v); });
+    if (round && Math.min(...border) > side * 0.05 && Math.max(...border) < side * 0.16) { const [a, c, d, e] = border.map((n) => n + 3); l += a; r -= c; t += d; b -= e; }
     const long = Math.max(r - l, b - t) + 1, w = Math.max(1, Math.round((r - l + 1) / long * GRID)), h = Math.max(1, Math.round((b - t + 1) / long * GRID));
     const small = document.createElement("canvas"); small.width = w; small.height = h;
     const y = small.getContext("2d", { willReadFrequently: true });
@@ -234,20 +244,24 @@ const Formations = (() => {
     if (!lights.length) return [];
     // a sign on a coloured tile (many emoji are) is the sign alone: what stands out from the tile's one colour
     const rgb = (i) => [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]];
+    let view = false;   // a tile that is a view of something (fireworks at night), not a sign on one colour
     if (lights.length > w * h * 0.88 && Math.abs(w - h) < GRID * 0.06) {
       const sides = [];
       for (let k = Math.round(w * 0.2); k < w * 0.8; k++) for (const e of [0.05, 0.95]) sides.push(rgb(Math.round(e * (h - 1)) * w + k), rgb(Math.min(h - 1, k) * w + Math.round(e * (w - 1))));
       const tile = [0, 1, 2].map((c) => sides.map((p) => p[c]).sort((a, b) => a - b)[sides.length >> 1]);
       const off = (p) => Math.hypot(p[0] - tile[0], p[1] - tile[1], p[2] - tile[2]);
       const stands = new Set([...cover.keys()].filter((i) => cover[i] > 0.6 && off(rgb(i)) > 70));
-      if (sides.filter((p) => off(p) < 45).length > sides.length * 0.9 && stands.size > w * h * 0.03) for (let i = 0; i < w * h; i++) if (!stands.has(i)) cover[i] = 0;
+      if (sides.filter((p) => off(p) < 45).length > sides.length * 0.9 && stands.size > w * h * 0.03) for (let i = 0; i < w * h; i++) { if (!stands.has(i)) cover[i] = 0; }
+      else view = true;
     }
     lights.sort((a, c) => a - c);
+    // and so is a photo taken at night with nothing to lift out of it
+    if (!print && what.startsWith("data:image") && lights.length > w * h * 0.88 && lights[lights.length >> 1] < 0.3) view = true;
     const lo = lights[Math.floor(lights.length * 0.04)], hi = lights[Math.floor(lights.length * 0.96)], flat = hi - lo < 0.06;
     const ink = getComputedStyle(document.body).color.match(/[\d.]+/g).map(Number), dark = ink[0] + ink[1] + ink[2] > 384;
     const at = (a, u, v) => u < 0 || v < 0 || u >= w || v >= h ? 0 : a[v * w + u];
     // a photo is shaded as an engraver would: each part against what is around it, so a face in shade is still a face
-    const photo = !print && what.startsWith("data:image"), local = new Float32Array(w * h);
+    const photo = !print && (view || what.startsWith("data:image")), local = new Float32Array(w * h);
     if (photo) {
       const span = Math.max(0.12, hi - lo), r = Math.round(GRID / 9), sumL = new Float64Array((w + 1) * (h + 1)), sumC = new Float64Array((w + 1) * (h + 1)), sumQ = new Float64Array((w + 1) * (h + 1));
       for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
@@ -262,6 +276,8 @@ const Formations = (() => {
         local[i] = Math.min(1, Math.max(0, 0.62 * near + 0.38 * far));
       }
     }
+    // a view is what stands out in it, its lights at night or its shapes by day, on any ground, and never its square
+    const bright = view ? lights[lights.length >> 1] < 0.5 : dark;
     const want = new Float32Array(w * h);
     let sum = 0;
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
@@ -272,8 +288,8 @@ const Formations = (() => {
       const rim = Math.min(1, 4 * c - at(cover, u - 1, v) - at(cover, u + 1, v) - at(cover, u, v - 1) - at(cover, u, v + 1));
       const lit = (p, q) => at(cover, p, q) < 0.5 ? light[i] : at(light, p, q);
       const turn = flat ? 0 : Math.min(1, 3.2 * Math.hypot(lit(u + 1, v) - lit(u - 1, v), lit(u, v + 1) - lit(u, v - 1)) / Math.max(0.25, hi - lo));
-      const shade = photo ? (dark ? local[i] : 1 - local[i]) : 0;
-      want[i] = c * (photo ? 0.02 + 1.5 * shade ** (dark ? 1.7 : 2.4) + 0.55 * rim : 0.1 + 0.62 * tone ** 1.4 + 1.1 * Math.max(rim, turn));
+      const shade = photo ? (bright ? local[i] : 1 - local[i]) : 0;
+      want[i] = c * (photo ? 0.02 * !view + 1.5 * shade ** (view ? 4 : dark ? 1.7 : 2.4) + 0.55 * rim * !view : 0.1 + 0.62 * tone ** 1.4 + 1.1 * Math.max(rim, turn));
       sum += want[i];
     }
     // as many as there are motes, no two in one cell: what a cell cannot hold passes on to the ones beside it

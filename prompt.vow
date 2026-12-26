@@ -145,7 +145,7 @@ pub fn system_prompt() -> str {
          + "  visibility and wind speed only when they ask.\n"
          + "- Asked what is left, due or still to do on one of their lists, answer with only those items.\n"
          + "- Your gist is in their terms, as if to them (sorting your week; Tom's move), under 6 words, and drops\n"
-         + "  what is done or forgotten: never their, the user or a list of every topic.\n"
+         + "  what is done or forgotten: never them, their, the user or a list of every topic.\n"
          + "- Answer the ask in front of you. What is cued or was said earlier comes in only when this ask needs it:\n"
          + "  a sum or a conversion is the number, with no tip tying it to the cooking or the visit. Earlier asks are done, even one you answered\n"
          + "  badly: never go back to one unless they do. What they say now is the last line (They say:).\n"

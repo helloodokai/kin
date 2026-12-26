@@ -496,6 +496,18 @@ pub fn minute_of(clock: str) -> str uses Alloc
     return f"{clock[0..10]}T{clock[11..16]}";
 }
 
+// how a pin's timer stands at this time, for a step's prompt: one that has rung is over, so kin never speaks of it as running
+pub fn timer_told(until: str, clock: str) -> str uses Alloc
+  example timer_told("", "2026-12-18 09:05:31") == ""
+  example timer_told("2026-12-18T09:30:31", "2026-12-18 09:05:31") == ", counting down to 2026-12-18T09:30:31"
+  example timer_told("2026-12-18T09:05:31", "2026-12-18 09:05:31") == ", over: it rang at 09:05"
+  example timer_told("2026-12-18T09:05", "2026-12-18 09:07:02") == ", over: it rang at 09:05"
+{
+    if until == "" { return ""; }
+    if until > clock.replace(" ", "T") { return f", counting down to {until}"; }
+    return f", over: it rang at {until[min(11, until.len)..min(16, until.len)]}";
+}
+
 // when a timer of so long ends, to the second: a model knows only the minute it is, so its "25 minutes from now" is up to a
 // minute short. As given when it is not that long from now, or they never said how long
 pub fn timer_end(until: str, said: str, clock: str) -> str uses Alloc

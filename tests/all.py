@@ -25,6 +25,7 @@ PARTS = {
     "shows": (page("shows"), LOOKS),
     "store": (page("store"), ["*.vow"]),
     "easel": (page("easel"), LOOKS),
+    "space": (page("space"), LOOKS),
     "take": (page("take"), LOOKS),
     "voice": (page("voice"), LOOKS),
     "echo": (page("echo"), LOOKS),

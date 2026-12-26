@@ -105,7 +105,7 @@ async function go(input, pictures = [], before = []) {
   outOfTime();
   // kin hears when nothing is on screen (a fresh window, or the answer faded away), so it never assumes it is
   if (!stage.childElementCount) input = { ...input, blank: true };
-  const front = Made.front() || Easel.on();
+  const front = Made.front() || Easel.on() || Space.on();
   if (front) input = { ...input, front };
   input = { ...input, ...clock(input.text) };
   document.body.classList.add("busy");
@@ -308,12 +308,15 @@ async function present(blocks, pictures = []) {
     for (const p of pictures) { const img = document.createElement("img"); img.src = p; img.alt = ""; row.append(img); }
     nodes.unshift(row);
   }
-  if (blocks.some((b) => b.type === "close")) { Made.close(); Easel.close(); }
+  if (blocks.some((b) => b.type === "close")) { Made.close(); Easel.close(); Space.close(); }
   // what is worked on together stays up, and a line of kin's stands at its foot
   const up = blocks.filter((b) => b.type === "easel");
   if (up.length) { blocks = blocks.filter((b) => b.type !== "easel"); await Easel.show(up[up.length - 1]); }
   Easel.rest();
-  if (Easel.hears(blocks)) blocks = [];
+  // a space goes up at once and takes shape as it is written, with the composer theirs meanwhile
+  const about = blocks.filter((b) => b.type === "space");
+  if (about.length) { blocks = blocks.filter((b) => b.type !== "space"); Space.open(about[about.length - 1]).catch((e) => console.error("a space broke:", String(e && e.message || e))); }
+  if (Easel.hears(blocks) || Space.hears(blocks)) blocks = [];
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = b.type === "setup" && nodes.length ? setup(b, true) : await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation || b.thing);
@@ -1360,6 +1363,7 @@ vow.on((text) => {
   news.set(m.job, { ...news.get(m.job), ...m });
   for (const w of [...waiters]) w(m);
 });
+Space.begins((jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT));
 // wait until every job is done (true), or stop() says to stop waiting here (false); onPiece sees each piece of
 // news. A job that never ends (kin was closed meanwhile) is let go after a few minutes, and the step goes on.
 // the rounds one request may take here: the Vow program ends it long before (TASK_STEPS, each step up to three of these)
@@ -2161,7 +2165,7 @@ let opened = 0;     // when it looks again at whether its opening is over
 function aside(drift = false) {
   if (kin.leaning()) return;     // it is at the seam, beside the app kin is working with
   if (kin.attending() || kin.forming()) return;   // it is showing something; it goes back to resting when it lets go
-  if (Easel.works()) return;     // it is on what it is changing for them
+  if (Easel.works() || Space.gathers()) return;     // it is on what it is changing for them, or about to become something
   if (kin.sweeping()) return;    // it is carrying an answer away, and knows where it goes after
   if (kin.tending()) return;     // it is under a form's fields until the form goes
   sized();
@@ -2308,7 +2312,7 @@ async function clearAnswer() {
 }
 document.getElementById("clear").addEventListener("click", clearAnswer);
 document.getElementById("amiss").addEventListener("click", () => Made.mend());
-document.getElementById("shut").addEventListener("click", () => { if (!Easel.close()) Made.close(); });
+document.getElementById("shut").addEventListener("click", () => { if (!Easel.close() && !Space.close()) Made.close(); });
 // what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
 new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
 // a letter typed at an app that has no use for keys is the start of something said to kin
@@ -2350,7 +2354,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && document.getElementById("settings").hidden && !composing.value) {
     // what kin said goes first, then the app in front; an Esc pressed in the app itself may be the app's own, so it never
     // closes it
-    if (stage.childElementCount) clearAnswer(); else if (ev.isTrusted && !Easel.close()) Made.close();
+    if (stage.childElementCount) clearAnswer(); else if (ev.isTrusted && !Easel.close() && !Space.close()) Made.close();
   }
 });
 

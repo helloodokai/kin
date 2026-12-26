@@ -306,6 +306,8 @@ fn now_ms() -> str { return "CAST((julianday('now') - 2440587.5) * 86400000 AS I
 // is a lost one. A model that thinks at length before it writes, or one on this Mac, is given longer
 pub const PROMPT: i64 = 60000;
 pub const PATIENT: i64 = 240000;
+// a model that says it is thinking is there: on a whole page, thinking hard, they take up to five minutes
+pub const THINKING: i64 = 420000;
 
 // a model let go before its first word may only have been thinking: it is given longer from then on, until it is prompt
 pub fn slow_to_begin(d: i64, model: str) -> bool uses Db(read) { return json_str(latest_doc(d, "slow"), "body", "") == model; }

@@ -158,7 +158,7 @@ fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
             let p = chat_stream_poll(run);
             if p.text != "" { tell(job_piece(d, j, p.text)); continue; }
             if p.done { tell(job_end(d, j, p.error == "", 0, p.error)); continue; }
-            if p.thinking and age_of(d, j) < PATIENT { continue; }
+            if p.thinking and age_of(d, j) < THINKING { continue; }
             found_slow(d, model_setting("model"));
         }
         chat_stream_stop(run);

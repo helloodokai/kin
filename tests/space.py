@@ -69,6 +69,11 @@ def shot(k, licence): return {"title": f"File:Field {k}.jpg", "index": k, "image
 def kept_small(): return {"title": "File:Lane 1.jpg", "imageinfo": [{"mime": "image/jpeg", "width": 1280, "height": 960, "thumburl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Lane_1.jpg", "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}, "Artist": {"value": "Joan"}}}]}
 
 
+def slope():      # ground that climbs 255 m from one side of a tile to the other, as elevation is kept in pictures
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 256, 256, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + b"".join(bytes([128, x, 0]) for x in range(256))) * 256)) + chunk(b"IEND", b"")
+
+
 def spot_on(lat, importance): return {"lat": str(lat), "lon": "7.6", "importance": importance}
 
 
@@ -76,6 +81,7 @@ asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"]}
 WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
          ("https://cdn.humanatlas.io/", lambda u: HEART),
          ("https://nominatim.openstreetmap.org/", lambda u: json.dumps([spot_on(1, 0.1)] if "q=the" in u else [spot_on(2, 0.2), spot_on(46, 0.6)]).encode()),
+         ("https://s3.amazonaws.com/elevation-tiles-prod/", lambda u: slope()),
          ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
          ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
          ("https://huggingface.co/", lambda u: CLOCK),
@@ -103,7 +109,9 @@ def call(name, **a):
         says["titles"] = a["titles"]
         return "7002"
     if name == "space_answer": return json.dumps({"q": says["q"]} if int(first) == 7001 else {"n": says.get("n", 1), "on": says.get("on", [])})
-    if name == "space_tour": return "7003"
+    if name == "space_tour":
+        says["side"] = a["side"]
+        return "7003"
     if name == "space_point":
         says["pointed"] = [a["lines"], a["views"], bool(a["picture"])]
         return "7003"
@@ -172,6 +180,10 @@ try:
     before = len(asked)
     check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])
     check("nothing was asked of the libraries", lambda: [u for u in asked[before:] if "api" in u], [])
+
+    hill = keep("The Peak", {"place": "the Peak", "across": 12000})
+    check("ground is told by the side it is seen from", "window.pieces = []; " + up(hill, "The Peak", {"place": "the Peak", "across": 12000}) + HERE_IT_IS + " await after(2200); return JSON.stringify(is().parts.length);", 1)
+    check("which is the south-west, turned a little as it first stands", lambda: says["side"], "south-west")
 
     heart = keep("A heart", {"find": "human heart", "part": "heart"})
     page.js("window.pieces = []; return '1'")

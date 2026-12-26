@@ -721,12 +721,13 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     }
     if (b.tell && id === mine) await tour(mine, b.tell);
   }
+  const SIDES = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"];     // round the ground, as the camera goes
   // kin takes them round it: by what is named in it, or by a look at it when nothing is
   async function tour(mine, want) {
     const named = bodies.filter((b) => !b.way).length > 1; let seen = "", from = null;
     if (!named) { if (!stands) await new Promise((r) => setTimeout(r, 1900)); if (id !== mine) return; from = stands || high ? { ...cam, p: [...cam.p] } : all_(); seen = stands ? stands.jpeg : shot([from]); }
     turnNo++; answers = false;
-    const mark = turnNo, stop = () => id !== mine || turnNo !== mark, ask = () => vow.space_tour(mine, want, seen);
+    const mark = turnNo, stop = () => id !== mine || turnNo !== mark, ask = () => vow.space_tour(mine, want, seen, high ? SIDES[((Math.round((from || cam).yaw / (Math.PI / 4)) % 8) + 8) % 8] : "");
     let text = "";
     const heard = (end) => { const all = text.split(/\n|(?<=\})\s*(?=\{)/); text = end ? "" : all.pop(); for (const l of all) { const s = plain(l); if (s && s.step) { steps.push(s.from ? { step: s.step, from: s.from } : pointed(s, from)); if (step < 0) { step = 0; until = now() + 0.4; } wake(); } } };
     const job = await Seek.first(ask, (piece) => { if (!stop()) { text += piece; heard(false); } }, stop); if (!job || stop()) return;

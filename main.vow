@@ -3636,13 +3636,14 @@ pub fn space_painted(job: i64) -> i64 uses Db, Model {
     return id;
 }
 
-// it is up: the job that takes them round it, answering want, or what they first asked for. picture: what they stand in
-pub fn space_tour(id: i64, want: str, picture: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
+// it is up: the job that takes them round it, answering want, or what they first asked for. picture: what they stand in;
+// side: which side of a real place they see it from (south-east), "" for anything else
+pub fn space_tour(id: i64, want: str, picture: str, side: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
     let d = open();
     let space = space_body(d, id);
     let eyes = space_eyes(d, picture);
     // of a picture nobody can see there is nothing to say
-    let job = if space == "" or (picture != "" and eyes == "") { 0 } else { space_question(d, id, tour_system(space, picture != ""), picture, eyes, tour_asked(space, want)) };
+    let job = if space == "" or (picture != "" and eyes == "") { 0 } else { space_question(d, id, tour_system(space, picture != ""), picture, eyes, tour_asked(space, want, side)) };
     db_close(d);
     return job;
 }

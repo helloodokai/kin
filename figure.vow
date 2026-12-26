@@ -237,8 +237,12 @@ pub fn figure_for(name: str, emoji: str, agent: str) -> str uses Net, Alloc {
     }
     if lead != "" { photos.push(json_quote(lead)); }
     else {
-        let more = http_request("GET", f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=6&gsrsearch={words}%20filetype:bitmap&prop=imageinfo&iiprop=url&iiurlwidth=960", list_of([agent]), "");
-        for p in figure_commons(more.body) { photos.push(json_quote(p)); }
+        // its search is often too busy the first time, and answers a moment later
+        for again in 0..3 {
+            let more = http_request("GET", f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=6&gsrsearch={words}%20filetype:bitmap&prop=imageinfo&iiprop=url&iiurlwidth=960", list_of([agent]), "");
+            for p in figure_commons(more.body) { photos.push(json_quote(p)); }
+            if photos.len > 0 or not more.body.contains("too-busy") { break; }
+        }
     }
     return f"{{\"draw\": {json_quote(icon)}, \"photos\": [{join(photos, ", ")}]}}";
 }

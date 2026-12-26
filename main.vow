@@ -6893,11 +6893,13 @@ fn noted(mut t: Thread, line: str) uses Alloc {
     t.talk = said_by(t.talk, "user", line);
 }
 
+fn began_with(asked: str) -> str uses Alloc { return clip(asked, TURN_LINE * 3); }
+
 // a turn heard: what they said this time and what kin said back, kept in the conversation; a long conversation's
 // oldest turns are folded into its summary, in one model call, only then
 fn heard(mut t: Thread, said: str) uses Model {
     if t.outcome == "" or said.trim() == "" { return; }
-    if t.turns.len == 0 and t.summary == "" { t.began = clip(t.outcome, TURN_LINE * 3); }
+    if t.turns.len == 0 and t.summary == "" { t.began = began_with(t.outcome); }
     t.turns = turns_heard(t.turns, turn_entry(t.at, t.outcome, said));
     let n = turns_to_fold(t.turns);
     if n == 0 { return; }
@@ -7054,9 +7056,82 @@ pub fn send_away() -> i64 uses Db {
 // send_away, with the store already open
 fn send_away_in(d: i64) -> i64 uses Db {
     let id = put_doc(d, "away", lane(d));
+    let stays = talk_left(load_thread(json_str(latest_doc(d, "state"), "body", "{}")));
     clear_lane(d);
-    put_state(d, "{}");
+    put_state(d, thread_json(stays));
     return id;
+}
+
+// what stays with them as work goes off: the conversation so far, with none of the work. Words said while something is
+// made to go with them are an answer they have had, so they are part of it
+fn talk_left(t: Thread) -> Thread uses Alloc {
+    let words = if t.unasked or json_i64(t.held, "doc", 0) > 0 { "" } else { json_str(t.held, "text", "") };
+    var left = load_thread("{}");
+    left.turns = t.turns;
+    left.summary = t.summary;
+    left.began = t.began;
+    left.focus = t.focus;
+    left.now = t.now;
+    left.at = t.at;
+    if explains(words) {
+        if t.turns.len == 0 and t.summary == "" { left.began = began_with(t.outcome); }
+        left.outcome = t.outcome;
+        left.gist = t.gist;
+        left.turns = turns_heard(t.turns, turn_entry(t.at, t.outcome, words));
+        left.screen = f"said: {words.trim()}";
+    } else if t.turns.len > 0 {
+        left.outcome = json_str(t.turns[t.turns.len - 1], "asked", "");
+    }
+    return left;
+}
+
+// an offshoot's thread as it comes home to the conversation it left: what was said meanwhile stays, and its answer is the
+// last thing said
+fn home_to(own: Thread, away: Thread) -> Thread uses Alloc {
+    var t = away;
+    t.turns = own.turns;
+    t.summary = own.summary;
+    t.began = own.began;
+    if not away.active and away.turns.len > 0 {
+        let its = away.turns[away.turns.len - 1];
+        var had = false;
+        for o in own.turns { if json_str(o, "at", "") == json_str(its, "at", "") and json_str(o, "asked", "") == json_str(its, "asked", "") { had = true; } }
+        if not had { t.turns = turns_heard(own.turns, its); }
+    }
+    t.focus = own.focus;
+    for f in away.focus { if not in_focus(t.focus, json_str(f, "key", "")) { t.focus.push(f); } }
+    return t;
+}
+
+example "work sent off leaves the conversation with them, and the words said with it are part of it" {
+    let d = store_open(":memory:");
+    let words = "A tide is the sea following the moon. The moon pulls hardest on the side of the Earth that faces it, and the water there rises toward it. A second rise stands on the far side.";
+    put_state(d, f"{{\"outcome\": \"how do tides work?\", \"active\": true, \"at\": \"09:01\", \"began\": \"Hi\", \"turns\": [{turn_entry("09:00", "Hi", "Hello!")}], \"jobs\": [7], \"held\": {json_quote(f"{{\"action\": \"make\", \"text\": {json_quote(words)}}}")}}}");
+    let id = send_away_in(d);
+    let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    check not t.active and t.jobs.len == 0 and t.held == "";
+    check t.turns.len == 2 and t.began == "Hi" and t.outcome == "how do tides work?";
+    check json_str(t.turns[1], "said", "").starts_with("A tide is") and t.screen.starts_with("said: A tide is");
+    check away_thread(d, id).active;
+}
+
+example "work sent off with nothing said about it yet leaves only what was said before" {
+    let d = store_open(":memory:");
+    put_state(d, f"{{\"outcome\": \"find headphones\", \"active\": true, \"at\": \"09:01\", \"began\": \"Hi\", \"turns\": [{turn_entry("09:00", "Hi", "Hello!")}]}}");
+    let id = send_away_in(d);
+    let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    check t.turns.len == 1 and t.outcome == "Hi" and t.screen == "" and not t.active;
+}
+
+example "what they said while it was away is still there once it is home, with its answer last" {
+    let d = store_open(":memory:");
+    let hi = turn_entry("09:00", "Hi", "Hello!");
+    put_state(d, f"{{\"outcome\": \"and the time?\", \"began\": \"Hi\", \"turns\": [{hi}, {turn_entry("09:02", "and the time?", "Two minutes past nine.")}]}}");
+    let id = put_doc(d, "away", f"{{\"state\": {json_quote(f"{{\"outcome\": \"find headphones\", \"began\": \"Hi\", \"screen\": \"said: These.\", \"turns\": [{hi}, {turn_entry("09:01", "find headphones", "These.")}]}}")}, \"growing\": \"\"}}");
+    check come_home_in(d, id);
+    let t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    check turn_asks(t.turns) == list_of(["Hi", "and the time?", "find headphones"]);
+    check t.screen == "said: These." and latest_doc(d, "past") == "";
 }
 
 // what an offshoot was about, in a few of their words: its gist, else what they asked
@@ -7079,8 +7154,12 @@ pub fn come_home(id: i64) -> bool uses Db {
 fn come_home_in(d: i64, id: i64) -> bool uses Db {
     let away = get_doc(d, id);
     if json_str(away, "kind", "") != "away" { return false; }
-    put_away(d, load_thread(json_str(latest_doc(d, "state"), "body", "{}")));
+    let own = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    let its = away_thread(d, id);
+    let same = own.began != "" and own.began == (if its.began == "" { began_with(its.outcome) } else { its.began });
+    if not same { put_away(d, own); }
     set_lane(d, json_str(away, "body", "{}"));
+    if same { put_state(d, thread_json(home_to(own, its))); }
     drop_doc(d, id);
     return true;
 }

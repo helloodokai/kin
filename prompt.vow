@@ -190,7 +190,8 @@ pub fn system_prompt() -> str {
          + "  sound, diagram or visual is made here, at once, with no searching first.\n"
          + "- When a picture, motion or sound would explain better than words, make it, and give text, before the brief:\n"
          + "  the whole explanation, in one or two short paragraphs that stand alone: never a word about the picture or model, which is still to be made.\n"
-         + "  They read it as you write it, and the picture opens when it is ready. A change to an app you made has no text: nothing is changed until that work is done. The brief is then for the picture alone: the thing\n"
+         + "  They read it as you write it, and the picture opens when it is ready. Asked for those words another way\n"
+         + "  (shorter, simpler, in French), say them: the picture is still coming and is not made again. A change to an app you made has no text: nothing is changed until that work is done. The brief is then for the picture alone: the thing\n"
          + "  itself, its true parts and what happens in it, in order; never colours, sparkle or a style.\n"
          + "  Asked to be shown how or why something works, or for a picture or diagram of it, that make is the answer, never a\n"
          + "  say: a formation is a mark, not a picture that explains. Asked only to show, draw or be a thing\n"
@@ -319,6 +320,27 @@ fn least(a: i64, b: i64) -> i64
   example least(2, 3) == 2
 { return if a < b { a } else { b }; }
 
+// how many figures there are in some words
+fn figures_in(text: str) -> i64
+  example figures_in("Split 186.40 between 5 with 12.5% tip") == 3
+  example figures_in("no figures, only words") == 0
+{
+    var n = 0;
+    for w in text.split(" ") { for c in w { if c >= '0' and c <= '9' { n += 1; break; } } }
+    return n;
+}
+
+// said just before their words when there are figures to work with, so a sum is written as one the first time
+fn sums_told(said: str, screen: str) -> str
+  example sums_told("Split 186.40 between 5", "").contains("{=")
+  example sums_told("take 24 off her share", "said: 41.94 each, 209.70 in all").contains("{=")
+  example sums_told("Remind me at 9", "") == ""
+{
+    let n = figures_in(said);
+    if n == 0 or (n == 1 and figures_in(screen) < 2) { return ""; }
+    return "Any figure you work out for this is written as its whole sum, {= 2 * 3.5 : 2 =}, never as what it comes to.\n";
+}
+
 pub fn step_prompt(s: Step) -> str
   example step_prompt(Step { look: "", outcome: "what's the time?", screen: "", docs: "", keys: "", known: "", today: "", about: "", rules: "#7 When they ask the time, give the day too", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).ends_with("#7 When they ask the time, give the day too\nThey say: what's the time?")
   example step_prompt(Step { look: "", outcome: "weather in Lisbon", screen: "", docs: "", keys: "", known: "", today: "2026-12-16", about: "", rules: "", apps: "", abilities: "", before: "", cues: "", focus: "", diary: "", pins: "", watched: "", seen: "", named: "", changed: "", mind: "", profiles: "", front: "", away: "", paints: "", }).ends_with("They say: weather in Lisbon")
@@ -358,7 +380,7 @@ pub fn step_prompt(s: Step) -> str
     // what they say goes last and always whole: a full life never pushes their own words out. Then what they gave or asked
     // about; what is in focus and the cues have the room that is left
     let docs = if s.docs == "" { "" } else { f"Documents:\n{clip(s.docs, DOCS_MAX)}\n" };
-    let say = f"{rules_told(s.rules)}They say: {clip(s.outcome, SAID_MAX)}";
+    let say = f"{rules_told(s.rules)}{sums_told(s.outcome, s.screen)}They say: {clip(s.outcome, SAID_MAX)}";
     let taken = now.len + p.len + docs.len + say.len;
     let room = if taken + ROOM_LEAST > PROMPT_MAX { ROOM_LEAST } else { PROMPT_MAX - taken };
     var held = "";

@@ -292,6 +292,22 @@ body.easel #easel { opacity: 1; filter: none; transform: none; visibility: visib
 /* what this is stays at the top, and a longer answer of kin's stands over it */
 body.app.easel #gist { display: inline; }
 body.easel:has(#stage > *) #easel { opacity: .16; filter: blur(5px); }
+/* a space (space.js): the whole window is it, with one line at its foot and the name of what is under the pointer */
+#space { position: fixed; inset: 0; z-index: 1; opacity: 0; visibility: hidden; transition: opacity .8s ease, visibility 0s .8s; }
+body.space #space { opacity: 1; visibility: visible; transition-delay: 0s; }
+#space canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#space.held canvas { cursor: grabbing; }
+#space .says { position: absolute; left: 50%; bottom: calc(var(--foot, 84px) + 34px); width: min(640px, calc(100vw - 112px)); margin: 0; transform: translateX(-50%); text-align: center; text-wrap: balance; font-size: 19px; line-height: 1.45; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 14px var(--bg), 0 0 5px var(--bg); }
+#space .w { white-space: pre-wrap; opacity: 0; animation: easel-form .8s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 26ms); }
+#space .tip { position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 500; opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity .25s ease; text-shadow: 0 0 8px var(--bg), 0 0 8px var(--bg), 0 0 3px var(--bg); }
+#space .tip.on { opacity: 1; }
+#space .from { position: absolute; right: 22px; bottom: 18px; font-size: 11px; color: var(--soft); pointer-events: none; }
+#space i { transition: none; }
+body.app.space #gist { display: inline; }
+body.app.space:not(.busy) #kin { opacity: 1; }
+body.app.space.formed:not(.busy) #kin { opacity: 0 !important; }   /* over what the person set: it has all gone into the space */
+body.space:has(#stage > *) #space { opacity: .16; }
+@media (prefers-reduced-motion: reduce) { #space, #space * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
 @media (max-width: 760px) { #easel .foot { flex-wrap: wrap; gap: 10px; } #easel .says { flex-basis: 100%; } #easel .versions { max-width: 100%; } }
 @media (prefers-reduced-motion: reduce) { #easel, #easel * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } #easel .sheet img.come { mask-image: none; -webkit-mask-image: none; } }
 /* kin's question about a file worked on in its own app, beside it */
@@ -1134,7 +1150,7 @@ body.seeing #part { right: 352px; }
 body.app.with { --shut: 60px; }
 body.app.with.talking { --shut: 148px; }
 body.app.with.seeing { --shut: 388px; }
-body.app #shut, body.app:not(.easel, .coming) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
+body.app #shut, body.app:not(.easel, .space, .coming) #amiss { visibility: visible; opacity: .7; filter: none; transition: opacity .5s ease, filter .5s ease; }
 body:has(#settings.on) :is(#shut, #amiss) { opacity: 0; pointer-events: none; }
 body.with #part { visibility: visible; opacity: .7; filter: none;
   transition: opacity .5s ease, filter .5s ease, right .6s cubic-bezier(.4, 0, .2, 1); }

@@ -124,7 +124,7 @@ pub fn start_step(d: i64, messages: List[str], extra: str) -> i64 uses Model, Db
 // the one small question a drawing takes (ADR 0074): what the thing is, never how it looks, as kin finds its picture. With
 // so little to read, any model is quick and sure at it
 fn drawing_system() -> str uses Alloc {
-    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}\n\nWhen they ask for anything but to see a thing itself (an answer, a change to a plan or to something you told them, something explained or made to use), do not draw: reply only {drawing_not()}";
+    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}\n\nWhen they ask for anything but to see a thing itself (an answer, a change to a plan or to something you told them, something explained or made to use, or anything to turn, go round or go into, in three dimensions or as a scan, a model, an inside or a place's own ground), do not draw: reply only {drawing_not()}";
 }
 
 // what the small question answers when it was never a drawing they asked for: the whole of kin takes it up instead
@@ -156,8 +156,8 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
         if part.says == part_of_page(before).says { return more; }
         return set_field(set_field(if more == "" { f"{{\"job\": {id}}}" } else { more }, "part", json_quote(part.says)), "like", json_quote(part.like));
     }
-    // an app hears its answer as it is written
-    if kind == "chat" { return f"{{\"job\": {id}, \"piece\": {json_quote(piece)}}}"; }
+    // an app hears its answer, and a space its lines, as they are written
+    if kind == "chat" or kind == "space" { return f"{{\"job\": {id}, \"piece\": {json_quote(piece)}}}"; }
     if kind != "step" { return ""; }
     // words that come with a change to the app they have open are of work not done yet
     let change = json_str(begun(text), "action", "") == "make" and json_i64(json_str(latest_doc(d, "state"), "body", "{}"), "front", 0) > 0;
@@ -227,7 +227,7 @@ fn plain_by(k: str) -> str
     if k == "launch" or k == "fill" or k == "scroll" or k == "keys" { return "app"; }
     if k == "folder" { return "folder"; }
     if k == "use" { return "name"; }
-    if k == "make" { return "title"; }
+    if k == "make" or k == "space" { return "title"; }
     if k == "put" or k == "save" or k == "read" or k == "look" or k == "mac" { return ""; }
     return "-";
 }

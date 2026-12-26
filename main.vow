@@ -51,6 +51,7 @@ import "paint";
 import "up";
 import "figure";
 import "easel";
+import "space";
 
 const MAX_STEPS: i64 = 7;
 // a task that works their apps or hunts across sites (find it in stock under a price) runs through many steps
@@ -3441,6 +3442,151 @@ fn painted(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Clock
     t.screen = block_line(say_block(words));
     t.active = false;
     return f"[{say_block(words)}]";
+}
+
+// ---- a space (ADR 0092) ----
+
+fn space_body(d: i64, id: i64) -> str uses Db(read), Alloc {
+    let doc = get_doc(d, id);
+    return if id > 0 and json_str(doc, "kind", "") == "space" { json_str(doc, "body", "") } else { "" };
+}
+
+// the small question that writes its next lines, or takes them round what is real, on its way; kept, to be asked again
+fn space_question(d: i64, id: i64, space: str, asked: str, tour: bool) -> i64 uses Db, Model, Alloc {
+    replace_doc(d, id, set_field(set_field(space, "asked", json_quote(asked)), "tour", f"{tour}"));
+    return space_ask(d, asked, tour);
+}
+fn space_ask(d: i64, asked: str, tour: bool) -> i64 uses Db, Model, Alloc {
+    return put_stream(d, light_stream(d, chat_add(chat_new(if tour { tour_system() } else { space_system() }), "user", asked)), "space", "");
+}
+
+// the same question once more, while the one before is still thinking
+pub fn space_again(id: i64) -> i64 uses Db, Model {
+    let d = open();
+    let space = space_body(d, id);
+    let job = if space == "" { 0 } else { space_ask(d, json_str(space, "asked", ""), json_bool(space, "tour", false)) };
+    db_close(d);
+    return job;
+}
+
+// the one that was not needed
+pub fn space_drop(job: i64) uses Db, Model {
+    let d = open();
+    let gone = take_job(d, job);
+    db_close(d);
+}
+
+// one asked for, changed or brought back: it is up at once, and takes shape as its lines are written
+fn spaced(d: i64, mut t: Thread, a: str) -> str uses Db, Model, Clock {
+    let given = json_i64(a, "doc", 0);
+    let had = space_body(d, given);
+    let name = json_str(a, "title", "").trim();
+    let want = f"{t.outcome}\n{json_str(a, "brief", "")}".trim();
+    let real = if had == "" { space_real(json_str(a, "real", ""), json_i64(a, "across", 0)) } else { "" };
+    let body = if had == "" { set_field(space_with(space_new(if name == "" { first_words(t.outcome, 6) } else { name }), real), "want", json_quote(want)) } else { had };
+    let id = if had == "" { put_doc(d, "space", body) } else { given };
+    let job = if real != "" or (had != "" and json_str(a, "brief", "").trim() == "") { 0 } else { space_question(d, id, body, space_asked(body, want), false) };
+    let says = json_str(a, "text", "").trim();
+    let called = json_str(body, "name", "");
+    if had == "" { record(d, f"Made “{called}” to go round", id); }
+    t.did = true;
+    t.front = id;
+    t.active = false;
+    t.restyle = false;
+    noted(t, f"{if had == "" { "made a space" } else if job > 0 { "changed the space" } else { "brought back the space" }} #{id} {called}, in front of them now");
+    t.screen = f"a space: {called}";
+    answered(d, t, 0, if says == "" { called } else { says });
+    return f"[{space_block(id, body, job, says)}]";
+}
+
+// its lines are written: kept, or what went wrong in words for them
+pub fn space_written(id: i64, job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    let space = space_body(d, id);
+    let ok = json_bool(j, "ok", false);
+    if space != "" and ok { replace_doc(d, id, space_with(space, json_str(j, "text", ""))); }
+    db_close(d);
+    return if ok { "{}" } else { "{\"problem\": \"I lost my thread building that. Ask me again and I'll have another go.\"}" };
+}
+
+// a line of it that asked for something real, as what was found
+pub fn space_found(id: i64, was: str, now: str) uses Db {
+    let d = open();
+    let space = space_body(d, id);
+    if space != "" { replace_doc(d, id, space_became(space, was, now)); }
+    db_close(d);
+}
+
+// the part they pressed, "" for none: what they ask next is about it
+pub fn space_pressed(id: i64, part: str) uses Db {
+    let d = open();
+    let space = space_body(d, id);
+    if space != "" { replace_doc(d, id, set_field(space, "pressed", json_quote(clip(part, 80)))); }
+    db_close(d);
+}
+
+// what is named in a real place or model that is up, so that kin can take them to any of it
+pub fn space_holds(id: i64, names: List[str]) uses Db {
+    let d = open();
+    let space = space_body(d, id);
+    var all = list(str);
+    for n in names { all.push(json_quote(clip(n, 80))); }
+    if space != "" { replace_doc(d, id, set_field(space, "holds", f"[{join(all, ", ")}]")); }
+    db_close(d);
+}
+
+// something real for it on its way: the job it comes in, or 0 for anywhere a space brings nothing from
+pub fn space_fetch(url: str) -> i64 uses Db, Net {
+    if not space_source(url) { return 0; }
+    let d = open();
+    let job = put_request(d, http_start("GET", url, list_of([kin_agent()]), ""), "web", url_host(url));
+    db_close(d);
+    return job;
+}
+
+// what came, in base64; "" when it did not
+pub fn space_came(job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    return if json_bool(j, "ok", false) and json_i64(j, "code", 0) == 200 { json_str(j, "text", "") } else { "" };
+}
+
+// which of a museum's things is the one they want: the job the answer comes in
+pub fn space_pick(name: str, titles: str) -> i64 uses Db, Model {
+    let d = open();
+    let job = put_stream(d, light_stream(d, chat_add(chat_new("You match a thing someone names to the title it is kept under."), "user", pick_asked(name, titles))), "space", "");
+    db_close(d);
+    return job;
+}
+
+// its number, 0 when none of them is
+pub fn space_picked(job: i64) -> i64 uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    let text = json_str(j, "text", "");
+    let from = text.find("{");
+    return if from < 0 { 0 } else { json_i64(text[from..text.len], "n", 0) };
+}
+
+// the real thing is up: the job that takes them round it
+pub fn space_tour(id: i64) -> i64 uses Db, Model {
+    let d = open();
+    let space = space_body(d, id);
+    let job = if space == "" { 0 } else { space_question(d, id, space, tour_asked(space), true) };
+    db_close(d);
+    return job;
+}
+
+// there was nothing real of that name to bring: it is built instead
+pub fn space_instead(id: i64) -> i64 uses Db, Model {
+    let d = open();
+    let space = set_field(space_body(d, id), "lines", "\"\"");
+    let job = space_question(d, id, space, space_asked(space, json_str(space, "want", "")), false);
+    db_close(d);
+    return job;
 }
 
 // ---- the easel (ADR 0082) ----
@@ -8396,7 +8542,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let said = f"{t.outcome}\n{join(turn_asks(t.turns), "\n")}\n{t.recent}";
     // unasked, kin only looks and tells: it never changes anything, makes or asks
     let act = json_str(a, "action", "");
-    if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look" or act == "folder" or act == "mac" or act == "launch" or act == "with" or act == "save") { t.active = false; return "[]"; }
+    if t.unasked and (act == "put" or act == "make" or act == "ask" or act == "look" or act == "folder" or act == "mac" or act == "launch" or act == "with" or act == "save" or act == "space") { t.active = false; return "[]"; }
     // keeping a pin fresh, kin only looks: its answer is the pin, and a plain line without one is the pin's figure
     if t.pin != "" and act != "search" and act != "read" and act != "fetch" and act != "find" and act != "use" and not (act == "mac" and handles(a) == "") and not (act == "look" and json_str(a, "app", "").trim() != "") {
         if act == "say" and json_has(a, "pin") and json_len(a, "pin") == 0 { pins_from(d, f"{{\"pin\": [{{\"what\": {json_quote(t.pin)}, \"value\": {json_quote(clip(json_str(a, "text", ""), 60))}}}]}}", t.at); }
@@ -8555,6 +8701,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         return f"[{b}]";
     }
     // one of the person's things is shown as itself, drawn from its shape, under the show line
+    if k == "space" { return spaced(d, t, a); }
     if puts_up(a) { return easel_shown(d, t, a); }
     if easel_put(d, a) { return easel_edited(d, t, a); }
     if k == "show" and thing_kind(json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "")) {
@@ -8579,7 +8726,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(if part { part_drawn(a) } else { a }), json_str(a, "formation", ""), thing, json_bool(a, "held", false), json_str(a, "size", "")), if unmade { "" } else { scene }), a), a), a), a);
         t.screen = block_line(b);
         t.active = false;
-        return f"[{b}]";
+        return f"[{if space_body(d, t.front) == "" { b } else { with_part(b, json_str(a, "part", "")) }}]";
     }
     if k == "signin" {
         let begun = signin_begin(d, a);
@@ -9401,8 +9548,9 @@ fn made(d: i64, mut t: Thread, a: str, job: i64) -> str uses Db, Model, Alloc {
 fn front_line(d: i64, id: i64) -> str uses Db(read), Alloc {
     let doc = get_doc(d, id);
     if id > 0 and json_str(doc, "kind", "") == "easel" { return easel_told(id, json_str(doc, "body", "{}")); }
-    if id <= 0 { return easels_before(d); }
-    if id <= 0 or json_str(doc, "kind", "") != "app" { return ""; }
+    if id > 0 and json_str(doc, "kind", "") == "space" { return space_told(id, json_str(doc, "body", "{}")); }
+    if id <= 0 { return f"{easels_before(d)}\n{spaces_before(d)}".trim(); }
+    if json_str(doc, "kind", "") != "app" { return ""; }
     let kept = json_str(doc_of(d, "data", id), "body", "{}");
     return app_in_front(f"#{id} {json_str(json_str(doc, "body", "{}"), "title", "an app")}{if kept.len < 3 { "" } else { f". What they have put in it: {clip(kept, FRONT_KEPT)}" }}");
 }
@@ -11241,7 +11389,7 @@ fn seen_in(doc: str) -> str uses Alloc
 fn seen_of(d: i64, a: str) -> str uses Db(read) {
     let k = json_str(a, "action", "");
     if k == "show" { return seen_in(get_doc(d, json_i64(a, "doc", 0))); }
-    if k == "make" { return json_str(a, "title", ""); }
+    if k == "make" or k == "space" { return json_str(a, "title", ""); }
     return json_str(a, "text", "");
 }
 

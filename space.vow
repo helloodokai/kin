@@ -1,0 +1,176 @@
+// a space (ADR 0092): something in three dimensions that the flock becomes, for them to go round, into and ask about. It is
+// kept as lines, one JSON object to a line, that a small question of its own writes (never the whole of kin) and the page
+// builds as each comes (space.js). What is kept is one doc: {name, want: what they asked for, asked: the question last put to the model and tour: whether it was to take them round, lines, pressed: the part they pressed last, holds: what
+// is named in a real place or model}
+import "store";
+import "turn";
+
+pub fn space_new(name: str) -> str uses Alloc
+  example json_str(space_new("Our solar system"), "name", "") == "Our solar system"
+{
+    return f"{{\"name\": {json_quote(name)}, \"want\": \"\", \"asked\": \"\", \"tour\": false, \"lines\": \"\", \"pressed\": \"\", \"holds\": []}}";
+}
+
+// what was written this time, after what was there. A mark goes between, so that a part written again takes the place of
+// the one before, while two of the same name written together are both there
+pub fn space_with(space: str, lines: str) -> str uses Alloc
+  example json_str(space_with(space_new("a"), "{\"part\": \"x\"}\n"), "lines", "") == "{\"part\": \"x\"}"
+  example json_str(space_with(space_with(space_new("a"), "{}"), "{}"), "lines", "") == "{}\n{\"again\": true}\n{}"
+{
+    let was = json_str(space, "lines", "");
+    let next = lines.trim();
+    return if next == "" { space } else { set_field(space, "lines", json_quote(if was == "" { next } else { f"{was}\n{{\"again\": true}}\n{next}" })) };
+}
+
+// a line that asked for something real, as what it turned out to be, so it is never looked for twice
+pub fn space_became(space: str, was: str, now: str) -> str uses Alloc
+  example json_str(space_became(space_with(space_new("a"), "{\"find\": \"x\"}"), "{\"find\": \"x\"}", "{\"file\": \"y\"}"), "lines", "") == "{\"file\": \"y\"}"
+{
+    return if was == "" { space } else { set_field(space, "lines", json_quote(json_str(space, "lines", "").replace(was, now))) };
+}
+
+// for the page: the job its next lines are being written in, or 0
+pub fn space_block(id: i64, space: str, job: i64, says: str) -> str uses Alloc
+  example json_i64(space_block(4, space_new("a"), 9, ""), "job", 0) == 9
+  example json_str(space_block(4, space_new("The \"heart\""), 0, "Here."), "name", "") == "The \"heart\""
+{
+    return f"{{\"type\": \"space\", \"doc\": {id}, \"name\": {json_quote(json_str(space, "name", ""))}, \"lines\": {json_quote(json_str(space, "lines", ""))}, \"job\": {job}, \"text\": {json_quote(says)}}}";
+}
+
+// a say about the space in front of them, with the part of it to go to
+pub fn with_part(block: str, part: str) -> str uses Alloc
+  example json_str(with_part("{\"type\": \"say\", \"text\": \"There.\"}", "valve"), "go", "") == "valve"
+  example with_part("{\"type\": \"say\", \"text\": \"There.\"}", " ") == "{\"type\": \"say\", \"text\": \"There.\"}"
+{
+    return if part.trim() == "" { block } else { set_field(block, "go", json_quote(part.trim())) };
+}
+
+// the parts of it by name, each once, with what is said of it
+fn parts_told(space: str) -> str uses Alloc
+  example parts_told(space_with(space_new("a"), "{\"part\": \"mast\", \"says\": \"Holds the sail.\"}\n{\"part\": \"mast\"}\nnot a line\n{\"part\": \"hull\"}")) == "mast (Holds the sail.), hull"
+{
+    var out = list(str);
+    var seen = list(str);
+    for l in json_str(space, "lines", "").split("\n") {
+        let part = if json_valid(l) { json_str(l, "part", "") } else { "" };
+        if part == "" or seen.contains(part) { continue; }
+        seen.push(part);
+        let says = json_str(l, "says", "");
+        out.push(if says == "" { part } else { f"{part} ({says})" });
+    }
+    for i in 0..json_len(space, "holds") { let part = json_str(space, f"holds.{i}", ""); if part != "" and not seen.contains(part) { out.push(part); } }
+    return join(out, ", ");
+}
+
+const PARTS_TOLD: i64 = 4000;
+
+// what the model hears of it, with every ask while it is up
+pub fn space_told(id: i64, space: str) -> str uses Alloc
+  example space_told(3, set_field(space_new("A boat"), "pressed", "\"mast\"")).contains("pressed mast")
+  example not space_told(3, space_new("A boat")).contains("pressed")
+{
+    let pressed = json_str(space, "pressed", "");
+    let meant = if pressed == "" { "" } else { f" They last pressed {pressed}: this, that and it mean that part." };
+    return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To change it, add to it, take something out, show how it works or what happens next, or walk them through it: space, doc {id}, brief saying the change. For something else to look at in three dimensions: space with no doc. Done with it, close.";
+}
+
+// the few they had up lately, so one can be asked for again
+pub fn spaces_before(d: i64) -> str uses Db(read), Alloc {
+    let all = db_query(d, "SELECT id, json_extract(body, '$.name') AS name FROM docs WHERE kind = 'space' ORDER BY id DESC LIMIT 6", list(str));
+    var out = list(str);
+    for i in 0..json_len(all, "") { out.push(f"#{json_i64(all, f"{i}.id", 0)} {json_str(all, f"{i}.name", "")}"); }
+    return if out.len == 0 { "" } else { f"Spaces they had up before (when they ask for one back: space, its number in doc and no brief): {join(out, "; ")}" };
+}
+
+// how they are taken round what is up, built or real
+fn step_rules() -> str {
+    return "STEPS, last, only to explain or to show them round: {\"step\": \"one or two short sentences said to them\", \"go\": \"part\", \"light\": [\"part\", ...], \"pace\": 0.3} go takes them there, light brings parts out, pace slows or stops (0) the movement; 3 to 6 steps, in the order it happens. Say it as a friend beside them would: no headings, no capitals for weight, no dashes, each sentence begun with a capital. An environment just to be in has none, or one.\n";
+}
+
+// the question that writes one. It says how lines are written, never what of: every subject is the model's own to know
+pub fn space_system() -> str uses Alloc {
+    return "You build things in three dimensions for someone to look at from every side, go into, and learn from. You write lines; as each arrives its part takes shape in front of them as thousands of points of light.\n\n"
+         + "Reply with lines only, one JSON object to a line, no prose and no code fence. y is up, x right, z toward them. Any units, the same throughout; the view fits itself.\n\n"
+         + "FIRST, two lines:\n"
+         + "{\"plan\": \"how it lies: which way its main axis runs and where the middle is; then each main part with the exact numbers of where it starts and ends, so that they meet; then what drives what\"}\n"
+         + "{\"let\": {\"r\": 0.6, \"turn\": \"t*90\", \"lift\": \"r*cos(turn*pi/180)\"}} names for what several parts share: sizes, and how far along the movement is. Any sum after it may use them, so nothing drifts apart. A name may be a sum of the ones before it, or a list of numbers picked from as cut[i]. No other names, and nothing else, can be in a sum.\n\n"
+         + "A PART: {\"part\": \"its name in plain words\", \"shape\": ..., \"at\": [x,y,z], \"turn\": [x,y,z in degrees], \"size\": [x,y,z] or one number, \"says\": \"what it is or does, one short sentence\"}\n"
+         + "shapes, each centred on at:\n"
+         + "- box, ball, cylinder, cone: 1 across and 1 high before size; cylinder and cone stand upright\n"
+         + "- ring, thick: 1 across, lying flat\n"
+         + "- tube, along [[x,y,z], ...], r a number or a list of them along it: a smooth curve through the places (pipes, limbs, vessels, cables, branches); its places are where they are, so leave out at\n"
+         + "- lathe, profile [[out, up], ...]: a line turned round the upright (vases, domes, wheels, bells, rockets, chambers)\n"
+         + "- slab, outline [[x,z], ...], height: a flat outline raised up (floors, gears, plates, letters, map shapes)\n"
+         + "- sheet, x, y, z as sums of u and v, with \"u\": [from, to], \"v\": [from, to]: any other surface (ground, waves, sails, leaves, shells, graphs)\n"
+         + "- branch, 1 high from its foot, forks, levels (1 to 5), spread in degrees, r of its stem (0.03) and leaf (how big its leaves are, 0.04, or 0 for none) as shares of its height, trunk (0 it splits as an oak, 1 one stem runs up through it as a fir), droop in degrees: whatever branches (trees, bushes, coral, roots, vessels, nerves)\n"
+         + "- rock, rough 0 to 1, 1 across: stones, boulders, asteroids\n"
+         + "- flow, along, r, speed, share: motes running along a line, for what moves through it (blood, water, air, current, traffic); speed is lengths of the line a second, minus for the other way\n"
+         + "- dots, dots (how many), x, y, z as sums of i, u and v (u and v are random from 0 to 1 for each): stars, dust, a crowd, molecules\n"
+         + "- no shape: a joint to put others in\n"
+         + "more, only when needed: many: how many of it, each with i from 0 to n-1. in: the name of the part it is fixed to, so it moves and turns with it (at is then from that part's middle). clear: true for a wall or skin seen through to what is inside it. tone: warm, cool, accent or faint, only where a difference means something (hot and cold, in and out); most parts have none.\n\n"
+         + "Any number may be a sum in double quotes: t (seconds), i, n, pi, + - * / % ^, ?:, && ||, sin cos (radians) abs min max mod floor sqrt pow exp noise rand smooth(a,b,x) mix(a,b,x). So \"turn\": [0, \"t*40\", 0] spins, \"at\": [\"cos(i*2*pi/n)*3\", 0, \"sin(i*2*pi/n)*3\"] with many stands them in a circle. When a thing moves in life it moves here, in its true order and proportion, slowly enough to follow: a cycle takes 3 to 8 seconds, and everything in it goes by the same t so it stays in step.\n\n"
+         + step_rules()
+         + "{\"view\": {\"turn\": 30, \"up\": 15}} where they stand at first, in degrees; \"inside\": [x,y,z], in the same view, puts them in it: y is how high their eyes are over the ground there, and turn 0 looks to minus z, 90 to minus x.\n\n"
+         + "SOMEWHERE TO BE (a garden, a wood, a street, a room, another world): write the view first, always with inside, so they stand in it while it grows round them. The ground is one sheet with a rise and fall in it, reaching far past what is on it. \"on\": \"ground\" sets a part down on it wherever it is, so give at only its own height above that, 0 for a tree or a stone. What stands there is as big as it is beside someone 1.7 tall, and there is a lot of it, near, middling and far, over their head as well as at their feet: scatter with many and rand, as \"at\": [\"(rand(i)-0.5)*60\", 0, \"(rand(i+50)-0.5)*60\"], \"turn\": [0, \"i*77\", 0], \"size\": \"4+rand(i+9)*3\". Leave a clearing where they stand, and put what matters most a few steps in front of them. Then what moves: water, leaves, light, weather.\n\n"
+         + "Build it as an expert would model it: true shapes, true proportions, joined up, nothing floating, detail where it matters. 12 to 40 parts, biggest first so it is recognised at once, then what is inside it, then the small. Repeated things use many. A living or shaped thing is tubes with changing r, lathes and sheets, not boxes and balls. Never write a word in it that is not true.\n\n"
+         + "For example, a desk fan:\n"
+         + "{\"part\": \"base\", \"shape\": \"lathe\", \"profile\": [[0,0],[1.1,0],[1.1,0.12],[0.25,0.3],[0.14,0.5]], \"says\": \"Heavy, so it does not tip.\"}\n"
+         + "{\"part\": \"stem\", \"shape\": \"tube\", \"along\": [[0,0.4,0],[0,2.6,0]], \"r\": 0.1}\n"
+         + "{\"part\": \"head\", \"at\": [0,2.9,0], \"turn\": [0,\"sin(t*0.8)*35\",0]}\n"
+         + "{\"part\": \"motor\", \"shape\": \"cylinder\", \"in\": \"head\", \"at\": [0,0,-0.35], \"turn\": [90,0,0], \"size\": [0.7,0.8,0.7], \"says\": \"Turns the blades.\"}\n"
+         + "{\"part\": \"cage\", \"shape\": \"ring\", \"thick\": 0.03, \"in\": \"head\", \"at\": [0,0,\"0.1+i*0.2\"], \"turn\": [90,0,0], \"size\": 2.6, \"many\": 3, \"clear\": true}\n"
+         + "{\"part\": \"blade\", \"shape\": \"sheet\", \"x\": \"(0.2+u)*cos(v*1.1)\", \"y\": \"(0.2+u)*sin(v*1.1)\", \"z\": \"v*0.25\", \"in\": \"head\", \"at\": [0,0,0.2], \"turn\": [0,0,\"i*120+t*300\"], \"many\": 3, \"says\": \"Each is tilted, so it pushes air forward.\"}\n"
+         + "{\"part\": \"air\", \"shape\": \"flow\", \"in\": \"head\", \"along\": [[0,0,0.4],[0,0,4]], \"r\": 1, \"speed\": 0.5, \"tone\": \"cool\"}";
+}
+
+// the one real thing or place it is, for the page to bring: the line that asks for it, "" for one to build
+pub fn space_real(real: str, across: i64) -> str uses Alloc
+  example space_real(" human heart ", 0) == "{\"find\": \"human heart\", \"part\": \"human heart\"}"
+  example space_real("Mont Blanc, France", 12000) == "{\"place\": \"Mont Blanc, France\", \"across\": 12000}"
+  example space_real("", 500) == ""
+{
+    let of = json_quote(real.trim());
+    if real.trim() == "" { return ""; }
+    return if across > 0 { f"{{\"place\": {of}, \"across\": {across}}}" } else { f"{{\"find\": {of}, \"part\": {of}}}" };
+}
+
+// the question that takes them round something real once it is up
+pub fn tour_system() -> str uses Alloc {
+    return f"Something real is in front of someone in three dimensions, made of thousands of points of light. They can turn it, go into it and press what is named in it. You take them round it. Reply with lines only, one JSON object to a line, no prose and no code fence.\n\n{step_rules()}\nIt is true to life but it stands still: leave out pace, and never say it moves or beats; tell what each part does when it does. Names in go and light are exactly as listed. Say only what is true of this very thing, and answer what they asked with it.";
+}
+pub fn tour_asked(space: str) -> str uses Alloc
+  example tour_asked(set_field(space_new("The heart"), "want", "\"how do valves work\"")).contains("how do valves work")
+{
+    return f"In front of them: {json_str(space, "name", "")}\nNamed in it: {parts_told(space)}\n\nThey want: {json_str(space, "want", "")}\n\n{at_once()}";
+}
+
+// they watch it being made: a model that drafts every line in its head first leaves them half a minute with nothing
+fn at_once() -> str { return "They are waiting and watch it being made. Do not draft the lines beforehand: think in under 100 words, then write them once."; }
+
+// what it is asked: a new one, or a change to the one there is
+pub fn space_asked(space: str, want: str) -> str uses Alloc
+  example space_asked(space_new("A boat"), "a boat").starts_with("They want: a boat")
+  example space_asked(space_with(space_new("A boat"), "{\"part\": \"mast\"}"), "taller").contains("mast")
+{
+    let lines = json_str(space, "lines", "");
+    if lines == "" { return f"They want: {want}\n\n{at_once()}"; }
+    let holds = if json_len(space, "holds") > 0 { f"\n\nNamed in it: {join(lines_at(space, "holds"), ", ")}" } else { "" };
+    return f"This is up now, {json_str(space, "name", "")}:\n{lines}{holds}\n\nThey want: {want}\n\nWrite only the lines that are new or different; everything else stays as it is. A part of the same name takes the place of the old one: with no shape, it is the old one with only the fields you give changed. {{\"remove\": \"part\"}} takes one out. To explain what is there, write only steps.\n\n{at_once()}";
+}
+
+// which of these a museum has is the thing they want
+pub fn pick_asked(name: str, titles: str) -> str uses Alloc {
+    return f"Someone wants to see, in three dimensions: {name}\n\nThere are true models of these:\n{titles}\n\nReply only with {{\"n\": the number of the one that is that very thing, whole}}. A picture, mask, toy or vessel of it is not it, nor one piece of it, nor something near it. When none is, {{\"n\": 0}}.";
+}
+
+// where the page may bring something from for a space
+pub fn space_source(url: str) -> bool uses Alloc
+  example space_source("https://3d-api.si.edu/api/v1.0/content/file/search?q=bee")
+  example space_source("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/1/0/0.png")
+  example space_source("https://cdn.humanatlas.io/digital-objects/ref-organ/heart-female/v1.3/assets/3d-vh-f-heart.glb")
+  example not space_source("https://s3.amazonaws.com/other/x.png")
+  example not space_source("https://3d-api.si.edu.example.com/x")
+{
+    for from in ["https://3d-api.si.edu/", "https://s3.amazonaws.com/elevation-tiles-prod/", "https://nominatim.openstreetmap.org/search?", "https://overpass-api.de/api/interpreter?", "https://apps.humanatlas.io/api/v1/reference-organs", "https://cdn.humanatlas.io/digital-objects/ref-organ/"] { if url.starts_with(from) { return true; } }
+    return false;
+}

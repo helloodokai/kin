@@ -3933,6 +3933,7 @@ fn told(evidence: str, idle: bool) -> Told uses Model, Alloc
   example told(told_evidence("I want you to build something new, where we take the live camera picture and name the things in it.", "On the left edge (cues): the drum machine", "", "", "The drum machine is held on the left. The rain is on the right as a pin, so its figure stays up to date."), false) == Told.Elsewhere
   example told(told_evidence("Book lunch with Sam on Friday at 1", "On the left edge (cues): the drum machine", "", "", "Your drum machine's still on the left if you want it."), false) == Told.Elsewhere
   example told(told_evidence("Build me something that names what the camera sees", "", "", "", "Shall it speak each name aloud, or only write it on the picture?"), false) == Told.Fine
+  example told(told_evidence("Can you wink?", "", "", "its flock becomes a face and does this as the words come: wink", "Just did, then."), false) == Told.Fine
   example told(told_evidence("Thanks, that's lovely", "", "", "", "Any time. The rain should clear by four, by the way."), false) == Told.Fine
   example told(told_evidence("help me choose a book, ask me a few things first in a form", "", "", "", "Right, let's do this properly, a few quick things so I pick well rather than pluck a bestseller at you."), true) == Told.Promised
   example told(told_evidence("help me choose a film, ask me first", "", "", "", "Are you after something light or something to think about, and how long have you got?"), true) == Told.Fine
@@ -3953,17 +3954,24 @@ fn sure_told(t: Classified[Told], idle: bool) -> Told {
 // should be, and those words, true in themselves, would be all they got
 const ONLY_WORDS_BAR: f64 = 0.7;
 const BRIEF_LEAST: i64 = 160;     // shorter than this is no brief: it is kin talking
-fn only_words_question() -> str { return "Do kin's words only describe a thing they asked it to make, as it would be, in place of making it? Yes when they asked for something to use, play with or look at (an app, a game, a tool, a page, a scene) and the words are its description or plan. No when what they said is a question (how, what, which: they want an answer), when they asked for words (a story, a plan, a pitch, an explanation, ideas), or when kin asks them something or says it cannot."; }
-fn only_words_asked(asked: str, words: str) -> str uses Alloc { return f"They asked kin, a helper on their Mac: {clip(asked, 1000)}\n\nkin gave them these words and nothing else:\n{clip(words, 1500)}"; }
+fn only_words_question() -> str { return "Judge first what they said, by itself: do they tell kin to make something to use, play with or look at (an app, a game, a tool, a page, a scene), or say yes to its offer of one? A question about one (how, which, what would it look like) is not that: they want an answer. Nor is asking for words (a story, a plan, a pitch, a description, a message, ideas), or for words kin had just given them put another way. Then look at kin's words: do they only describe that thing, as it would be, in place of making it? Yes only when both hold. No when kin asks them something or says it cannot."; }
+// before: what kin had said to them last, without which "half that length" could be of anything
+fn only_words_asked(asked: str, before: str, words: str) -> str uses Alloc {
+    let had = if before.trim() == "" { "" } else { f"kin, a helper on their Mac, had just given them these words:\n{clip(before.trim(), 1000)}\n\n" };
+    return f"{had}They asked kin, a helper on their Mac: {clip(asked, 1000)}\n\nkin gave them these words and nothing else:\n{clip(words, 1500)}";
+}
 
-fn only_words(asked: str, words: str) -> f64 uses Model, Alloc
-  example only_words("Build me a town at night I can fly over, full screen", "Flying over a town at night.\n\nA full-screen night flight over an endless town. You glide above the rooftops, steering with the mouse, banking as you turn. Thousands of lit windows stretch to the horizon.") > 0.7
-  example only_words("I want a little game to learn the capitals", "A quiz of capitals. A country shows in the middle with four cities under it; press one and it says whether you were right, keeps your score and brings back the ones you missed.") > 0.7
-  example only_words("Write me a description of a town at night for my story", "The town lay under a haze of orange light, thousands of windows stretching to the horizon, and above the rooftops a few stars held on.") < 0.7
-  example only_words("What would a good app for learning capitals look like?", "One that shows a country with four cities under it, says whether you were right, and brings back the ones you missed a day later.") < 0.7
-  example only_words("Make me a page that reads my mind", "I can't make that one: nothing on this Mac can tell what you are thinking. I could make a guessing game that asks you questions and narrows it down, if you like.") < 0.7
+fn only_words(asked: str, before: str, words: str) -> f64 uses Model, Alloc
+  example only_words("Build me a town at night I can fly over, full screen", "", "Flying over a town at night.\n\nA full-screen night flight over an endless town. You glide above the rooftops, steering with the mouse, banking as you turn. Thousands of lit windows stretch to the horizon.") > 0.7
+  example only_words("I want a little game to learn the capitals", "", "A quiz of capitals. A country shows in the middle with four cities under it; press one and it says whether you were right, keeps your score and brings back the ones you missed.") > 0.7
+  example only_words("Write me a description of a town at night for my story", "", "The town lay under a haze of orange light, thousands of windows stretching to the horizon, and above the rooftops a few stars held on.") < 0.7
+  example only_words("What would a good app for learning capitals look like?", "", "One that shows a country with four cities under it, says whether you were right, and brings back the ones you missed a day later.") < 0.7
+  example only_words("Nearly, but swap the oak for ash and send it again.", "This desk lamp is cut from solid oak, its grain running unbroken from base to arm. A linen shade turns the bulb's output into something gentler. Its single brass switch sits flush on the base, so one touch wakes it.", "This desk lamp is cut from solid ash, its grain running unbroken from base to arm. A linen shade turns the bulb's output into something gentler. Its single brass switch sits flush on the base, so one touch wakes it.") < 0.7
+  example only_words("Half that length", "This desk lamp is cut from solid oak, its grain running unbroken from base to arm. A linen shade turns the bulb's output into something gentler.", "An oak lamp with a linen shade that turns the glow gentle, and one brass switch on its base to wake it for the evening. Made to be oiled and kept for good, not replaced.") < 0.7
+  example only_words("yes, build that", "Shall I make you a game for learning the capitals?", "A quiz of capitals. A country shows in the middle with four cities under it; press one and it says whether you were right, keeps your score and brings back the ones you missed.") > 0.7
+  example only_words("Make me a page that reads my mind", "", "I can't make that one: nothing on this Mac can tell what you are thinking. I could make a guessing game that asks you questions and narrows it down, if you like.") < 0.7
 {
-    return decide(only_words_question(), only_words_asked(asked, words));
+    return decide(only_words_question(), only_words_asked(asked, before, words));
 }
 
 // what a reply of words alone, with nothing done for it, may have passed over
@@ -4059,10 +4067,10 @@ fn slip_said(s: Slip, summed: bool) -> str {
 // likely they only describe what was to be made, what it may have passed over, and whether it is an old memory told as now
 struct Judged { left: f64, told: Told, only_words: f64, slip: Slip, from_memory: f64 }
 
-fn judged(asked: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool) -> Judged uses Model, Alloc {
+fn judged(asked: str, before: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool) -> Judged uses Model, Alloc {
     let left = if whole { decide_start(left_question(), left_asked(asked, done_short(did), words)) } else { 0 };
     let true_ = classify_start(Told, evidence);
-    let described = if idle and words.trim().len >= BRIEF_LEAST { decide_start(only_words_question(), only_words_asked(asked, words)) } else { 0 };
+    let described = if idle and words.trim().len >= BRIEF_LEAST { decide_start(only_words_question(), only_words_asked(asked, before, words)) } else { 0 };
     let slip = if checked { classify_start(Slip, slip_asked(asked, kept, did, words)) } else { 0 };
     let memory = if checked and did.trim() == "" { decide_start(from_memory_question(), from_memory_asked(asked, kept, words)) } else { 0 };
     let p = if left > 0 { decide_take(left) } else { 0.0 };
@@ -4091,6 +4099,7 @@ fn does_with(a: str) -> str uses Alloc
   example does_with("{\"action\": \"save\", \"name\": \"plan.md\", \"body\": \"# Plan\"}") == "saves a file: plan.md"
   example does_with("{\"action\": \"show\", \"doc\": 5, \"text\": \"Here.\"}") == "shows them: #5"
   example does_with("{\"action\": \"say\", \"text\": \"Livelier.\", \"flock\": {\"pace\": 1.6}}") == "flock: {\"pace\": 1.6}"
+  example does_with("{\"action\": \"say\", \"text\": \"Just did.\", \"gesture\": \"wink\"}") == "its flock becomes a face and does this as the words come: wink"
   example does_with("{\"action\": \"say\", \"text\": \"A kingfisher:\\n![a kingfisher](https://a.example/k.jpg)\"}") == "shows 1 picture with the words"
 {
     var out = list(str);
@@ -4109,6 +4118,8 @@ fn does_with(a: str) -> str uses Alloc
     }
     if flock_of(a, "flock") != "" { out.push(f"flock: {flock_of(a, "flock")}"); }
     if swatches_of(a, "swatches").len > 0 { out.push("offers colours to pick from"); }
+    let gesture = json_str(a, "gesture", "");
+    if is_gesture(gesture) { out.push(f"its flock becomes a face and does this as the words come: {gesture}"); }
     let pictures = pictures_in(json_str(a, "text", ""));
     if pictures > 0 { out.push(f"shows {pictures} picture{if pictures == 1 { "" } else { "s" }} with the words"); }
     if seeing_of(a) != "" { out.push(if seeing_of(a) == "off" { "stops seeing their camera and screen" } else { f"sees their {seeing_of(a)} from now on, in the voice call" }); }
@@ -8303,7 +8314,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let unjudged = wrong != "" or t.unasked or words == "" or a_drawing or (not t.did and only_drawn(a));
     let has = if unjudged { "" } else { kept_now(d, t) };
     let looked = if unjudged { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, slip: Slip.NoSlip, from_memory: 0.0, } }
-        else { judged(asked, did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did) };
+        else { judged(asked, said_last(t), did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did) };
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
         // the third time round only a promise is: one that says the rest is coming never ends a job half done
         else if looked.left >= LEFT_BAR and (only_promised(looked.told) or (t.misses < 2 and not told_last(t.talk, part_left()) and not going_round(t.talk, did))) { f"{part_left()}. What was done: {done_short(did)}. Do the rest now, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly" }
@@ -8807,7 +8818,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         let changed_list = if put_kind == "list" and changed > 0 { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
         let has = kept_now(d, t);
-        let looked = judged(asked, kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, "", words_with), false, true, false);
+        let looked = judged(asked, said_last(t), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, "", words_with), false, true, false);
         let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
         if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
             noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");

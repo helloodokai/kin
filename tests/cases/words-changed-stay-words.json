@@ -1,0 +1,6 @@
+{"name": "words-changed-stay-words",
+ "turns": [{"text": "Write a product description for a wooden desk lamp in exactly three sentences, and don't use the word light", "now": "2026-12-26T09:00"},
+           {"text": "Nearly, but make it ash instead of the wood you chose, and send it again.", "now": "2026-12-26T09:01"},
+           {"text": "Half that length", "now": "2026-12-26T09:02"}],
+ "not_screen": ["SHOWS", "said:"],
+ "store": [{"sql": "SELECT count(*) FROM docs WHERE kind = 'app'", "is": "0"}]}

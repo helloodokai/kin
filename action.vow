@@ -293,11 +293,13 @@ pub fn without_workings(text: str) -> str uses Alloc
   example without_workings("Here. (feel warm)(cue: id 44, why: his card)") == "Here."
   example without_workings("(asked them, with a form) Who is him?") == "Who is him?"
   example without_workings("(asking them, with a form) Which one?") == "Which one?"
+  example without_workings("said: Carved from ash.") == "Carved from ash."
   example without_workings("Tea's up (and it's hot).") == "Tea's up (and it's hot)."
   example without_workings("(Just a thought) the rain clears by noon.") == "(Just a thought) the rain clears by noon."
   example without_workings("Done.\n(cue: [])") == "Done."
 {
-    let whole = text.trim();
+    // "said: " is how kin is shown its own last words
+    let whole = if text.trim().starts_with("said: ") { text.trim()[6..text.trim().len].trim() } else { text.trim() };
     var t = if gesture_first(whole) == "" { whole } else { whole[whole.find("\n")..whole.len].trim() };
     var changed = true;
     while changed {

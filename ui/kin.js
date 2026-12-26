@@ -326,7 +326,7 @@ async function present(blocks, pictures = []) {
   // the answer arrives as a voice: the cloud streams toward a line, and the words are forming already as it does
   if (nodes.length && !live) { kin.set("speaking"); await wait(SPEAKS); }
   thinking.classList.remove("on");
-  kin.set("resting");
+  if (!Space.gathers()) kin.set("resting");     // it is out finding what they are to see
   feelNow();
   stage.classList.remove("out");
   if (!live) stage.classList.add("in");
@@ -1363,7 +1363,14 @@ vow.on((text) => {
   news.set(m.job, { ...news.get(m.job), ...m });
   for (const w of [...waiters]) w(m);
 });
-Space.begins((jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT));
+// with no true one of what they asked to see, or none to be had just now, kin says so and shows it flat
+Space.begins((jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), async (doc, later) => {
+  while (working()) await new Promise((r) => setTimeout(r, 150));     // it is still said, once kin has done what it is on
+  go({ nospace: doc, later });
+}, (stage) => { if (!stage) return finding.over(); if (stage === "looking") finding.begin(); finding.show(...FINDS[stage]); });
+// what they are to see in three dimensions is not here yet: the flock is plainly out getting it, a picture of each stage
+const FINDS = { looking: ["reaching", "search"], choosing: ["reading", "look"], bringing: ["making", "make"] };
+const finding = steadily((state, picture) => { kin.set(state); signals(picture); }, () => Space.gathers(), () => { if (!working()) { signals(""); kin.set("resting"); } });
 // wait until every job is done (true), or stop() says to stop waiting here (false); onPiece sees each piece of
 // news. A job that never ends (kin was closed meanwhile) is let go after a few minutes, and the step goes on.
 // the rounds one request may take here: the Vow program ends it long before (TASK_STEPS, each step up to three of these)
@@ -2328,8 +2335,9 @@ const LOOSEN = 8000;
 let loosen = 0;
 const wake = () => {
   clearTimeout(idle); idle = setTimeout(untouched, RECEDE);
-  if (!document.body.classList.contains("busy")) kin.set("resting");
-  clearTimeout(loosen); loosen = setTimeout(() => { if (!document.body.classList.contains("busy")) kin.set("idle"); }, LOOSEN);
+  const free = () => !document.body.classList.contains("busy") && !Space.gathers();
+  if (free()) kin.set("resting");
+  clearTimeout(loosen); loosen = setTimeout(() => { if (free()) kin.set("idle"); }, LOOSEN);
 };
 wake();
 for (const e of ["keydown", "pointerdown", "pointermove", "wheel"]) document.addEventListener(e, wake, { passive: true });

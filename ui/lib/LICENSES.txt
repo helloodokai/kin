@@ -62,3 +62,11 @@ Human Reference Atlas 3D reference organs, HuBMAP Consortium, CC BY 4.0, https:/
 Smithsonian 3D, each piece under the terms the Smithsonian gives it, https://3d.si.edu
 Map data (c) OpenStreetMap contributors, ODbL, https://www.openstreetmap.org/copyright
 Terrain Tiles, Mapzen and its sources, https://registry.opendata.aws/terrain-tiles
+3D models found by Sketchfab's search and brought from Objaverse 1.0 (ODC-By 1.0), each under the Creative Commons licence its
+  maker gave it and with them named beside it, https://objaverse.allenai.org
+Photographs from Wikimedia Commons and Openverse, each under its own licence and with its maker named beside it
+
+What the app is built with and does not keep in this repo (parts.sh)
+
+Depth Anything V2 Small, Lihe Yang and others, packed for Core ML by Apple, Apache License 2.0,
+  https://huggingface.co/apple/coreml-depth-anything-v2-small

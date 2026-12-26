@@ -161,7 +161,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **easel** | where a photo or text file of yours stays in view while you ask for changes to it |
 | **version** (of a photo or file) | one change on the easel, kept beside the others; press it to go back |
 | **offer to edit together** | kin asking, as you hand it a Word file, whether to work on it together in Word |
-| **space** | something in three dimensions kin becomes, to turn, go into and ask about: real, or imagined |
+| **space** | something real in three dimensions kin becomes, to turn, step into and ask about: a thing, a place from above, or somewhere to stand |
 | **part** (of a space) | one named thing in it; press it and kin says what it is |
 | **the way back** | kin flying up to ring the cross of whatever is open in front, a space, an app or the easel, and pressing it, until you have closed one or two yourself |
 | **the ways it moves** | arrows of motes that show how a space can be turned, tipped and come closer to, until you have done it |

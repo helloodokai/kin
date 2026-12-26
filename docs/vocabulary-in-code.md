@@ -90,17 +90,21 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **version** (of a photo or file) | one change on the easel: a photo's number or the whole text, what was asked and what kin said. The first is always kept, 20 in all | `versions` and `at` in the `easel` doc, `easel_with()`, `easel_picked()`, the door `easel_pick`; `.versions` in easel.js |
 | **offer to edit together** | the question beside a file that is worked on in its own app; a yes opens it there and works side by side (ADR 0054) | `Offer` in easel.js, `offered()`, `together()` in kin.js; `app_for()`, `open_together()`, `offered_line()` in main.vow; `whose()` in reader.m |
 | **space** | something in three dimensions that kin's flock becomes (ADR 0092), kept as lines in a doc of kind `space` | `space.vow`, `spaced()` and the doors `space_*` in main.vow, `Space` in space.js |
-| **line** (of a space) | one JSON object: a part, names shared by sums (`let`), a step, a view, something real to bring (`find`, `place`, `file`, `scan`) | `take()` in space.js, `space_system()` |
-| **solids** | the shapes, and the sums in them, read and never run | `Solids` in solids.js |
-| **real** | the one real thing or place a space is; it is brought first, then a model takes them round it | `space_real()`, `find3D()`, `place()`, `space_tour`; `space_instead` when there is none |
-| **standing in it** | their eyes at eye height over its ground; what is spoken of is turned to | `within`, `foot`, `stature` in space.js |
+| **line** (of a space) | one JSON object: what it is, first as it is asked for (`find`, `stand`, `place`), then as what was found (`file`, `scan`, `photo`, or a `place` with its `lat`), with whose it is (`by`) | `space_real()`, `bring()` in space.js |
+| **view** (of a space) | how they want to see it: `thing`, `workings`, `above`, `stand` | `view` in the action `space`, `space_real()` |
+| **finding** | looking for a true one in several libraries at once | `Seek` in seek.js, `seek_asked()`, `space_seek` |
+| **the sheet** | small pictures of what was found, each with its number, for a model that sees to choose from, or choose none | `sheet()` and `chosen()` in seek.js, `choose_asked()`, `space_choose` |
+| **standing in it** | in a photo opened up: the Mac judges how far off each place in it is, and they stand where it was taken | `Opened` in opened.js, `photo()`, `stands` in space.js, `deepen`, `kin-see --deep` |
+| **the end of a picture** | as far as they can lean or step before what stood behind things would show; slower and slower, then no more | `ROOM`, `eased()` in space.js |
+| **walking on** | past the end of one photo of a place into the next one along, or back; each is made ready while they are in the one before | `on` in a space's line, `walks`, `onward()` in space.js |
+| **out getting it** | the flock while a space is found: a picture of each stage, looking, choosing, bringing | `FINDS`, `finding` in kin.js, `stages` in space.js and seek.js |
+| **pointed at** | a place with no name that a line is about, brought out by what is round it | `pointed()`, `lights()`, `spot` in space.js |
+| **no true one** | nothing real was found, or (**later**) no library answered: the space closes and kin says which, and shows it flat | `nospace` in `turn_itself()`, `space_none()` |
+| **parts** (of kin) | what it is built with that is too large for the repository, fetched and checked | `parts.sh`, `deep.mlpackage`, `ui/lib/models.js` |
+| **solids** | what every surface is made of and found by, whatever it came from | `Solids` in solids.js |
 | **the ways it moves** | arrows of motes, each shown until they have moved it that way | `WAYS`, `point()`, `drift()`; `kin-ways` in localStorage |
-| **thing** (in a space) | one modelled apart by a question of its own, from the brief in its line; `made` holds its parts | `thing()`, `make()` in space.js, `thing_system()`, `space_make` |
-| **where** | a place said in words, worked out by kin | `Placing` in placing.js, `put()` in space.js |
-| **settled** | a piece that touched nothing, brought to what is nearest | `settled()` in space.js |
-| **look back** | one thing just built, shown to a model as it came out, and put right | `looksBack()` in space.js, `look_asked()`, `space_look` |
 | **the way back** | the flock ringing and pressing the cross, until they have left that way twice | `WayBack` in kin.js, `body.way-back`; `kin-way-back` in localStorage |
-| **asked again** | a second and third asking beside a model that is slow to begin; the first to speak is heard | `first()` in space.js, `space_again`, `space_drop` |
+| **asked again** | a second and third asking beside a model that is slow to begin; the first to speak is heard | `first()` in seek.js, `space_drop` |
 | **a model that sees** | the one a picture is shown to, for that step alone, when the model kin runs on cannot see | `seeing_model()` in main.vow, `sees()` in model.vow; doc kind `eyes` |
 | **drawing kit** | what the maker draws how a thing works with: flat tones of the page's ink, three weights of line, one accent, names set out in two columns, stages in a row beneath (ADR 0067) | `kin.drawing`, `ui/drawing.js` | illustration kit |
 | **paint** | kin having an image model make a picture, or work from up to six (theirs, its own, or a photo it found), when the person gave a key for Google's Nano Banana or OpenAI's GPT Image (ADR 0068, 0081) | the action `paint` (`picture`, `from`, `alone`, `sides`, `fine`, `names`), `painted_from`, `paint.vow`, `paint_start`, `painted`; kind `paint_choice`, door `set_paint` | generate, image generation |

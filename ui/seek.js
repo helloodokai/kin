@@ -74,12 +74,12 @@ const Seek = (() => {
     return p.width > WIDEST ? createImageBitmap(p, { resizeWidth: WIDEST, resizeQuality: "high" }) : p;
   }
   // a sheet at a time, until one is truly it: two at most
-  async function chosen(mine, list, w, h, stop) {
+  async function chosen(mine, list, w, h, stop, within = false) {
     for (let from = 0; from < list.length && from < 2 * SHEET; from += SHEET) {
       const { kept, picture } = await sheet(list.slice(from, from + SHEET), w, h); if (stop()) return null;
       if (!kept.length) continue;
       stages("choosing");
-      const said = await asked(() => vow.space_choose(mine, kept.map((it, k) => `${k + 1}. ${it.title}${it.photo ? ` (${it.by})` : ""}`).join("\n"), picture), stop), it = kept[Number(said.n) - 1];
+      const said = await asked(() => vow.space_choose(mine, kept.map((it, k) => `${k + 1}. ${it.title}${it.photo ? ` (${it.by})` : ""}`).join("\n"), picture, within), stop), it = kept[Number(said.n) - 1];
       if (it) return { ...it, inside: !!said.inside, on: [...new Set([said.on || []].flat().map((n) => kept[Number(n) - 1]))].filter((o) => o && o !== it) };
       if (stop()) return null;
     }
@@ -128,11 +128,11 @@ const Seek = (() => {
   }
   async function thing(g, mine, stop) {
     const known = await organ(g.find); if (known || stop()) return known && { part: g.part, ...known };
-    const { q = [] } = await asked(() => vow.space_seek(mine), stop); if (stop()) return null;
+    const { q = [], inside = false } = await asked(() => vow.space_seek(mine), stop), within = !!g.works || inside === true; if (stop()) return null;
     // a museum shows how a thing is, seldom how it works
-    const { lists, missed } = await all([...(g.works ? [] : [scans(g.find)]), ...[...new Set([...q.slice(0, 3).map(String), g.find])].map(models)]);
+    const { lists, missed } = await all([...(within ? [] : [scans(g.find)]), ...[...new Set([...q.slice(0, 3).map(String), g.find])].map(models)]);
     if (!lists.length && missed) throw new Error(BUSY);
-    const it = await chosen(mine, closest(dealt(lists, (m) => m.scan || m.file, 8 * SHEET), [g.find, ...q].join(" ")), 256, 192, stop);
+    const it = await chosen(mine, closest(dealt(lists, (m) => m.scan || m.file, 8 * SHEET), [g.find, ...q].join(" ")), 256, 192, stop, within);
     return it && { part: g.part, ...(it.scan ? { scan: it.scan } : { file: it.file, about: it.about }), by: it.by };
   }
 

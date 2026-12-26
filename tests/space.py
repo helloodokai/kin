@@ -77,7 +77,7 @@ def slope():      # ground that climbs 255 m from one side of a tile to the othe
 def spot_on(lat, importance): return {"lat": str(lat), "lon": "7.6", "importance": importance}
 
 
-asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"]}
+asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"], "within": True}
 WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
          ("https://cdn.humanatlas.io/", lambda u: HEART),
          ("https://nominatim.openstreetmap.org/", lambda u: json.dumps([spot_on(1, 0.1)] if "q=the" in u else [spot_on(2, 0.2), spot_on(46, 0.6)]).encode()),
@@ -106,9 +106,9 @@ def call(name, **a):
     if name == "space_came": return answers[first]
     if name == "space_seek": return "7001"
     if name == "space_choose":
-        says["titles"] = a["titles"]
+        says["titles"], says["opened"] = a["titles"], a["inside"]
         return "7002"
-    if name == "space_answer": return json.dumps({"q": says["q"]} if int(first) == 7001 else {"n": says.get("n", 1), "on": says.get("on", [])})
+    if name == "space_answer": return json.dumps({"q": says["q"], "inside": says["within"]} if int(first) == 7001 else {"n": says.get("n", 1), "on": says.get("on", [])})
     if name == "space_tour":
         says["side"] = a["side"]
         return "7003"
@@ -168,6 +168,7 @@ try:
     check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",
           [clock, True, ["clock"], "A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab"])
     check("only what is there is looked at", lambda: says["titles"], "1. A clock (CC Attribution-NonCommercial)")
+    check("asked what is inside it, one laid open is chosen", lambda: says["opened"], True)
     check("what was found is kept", lambda: json.loads(kept(clock)["lines"])["file"].endswith(f"000-117/{UID}.glb"))
     check("the ways it moves are shown", "await after(600); return JSON.stringify([...new Set(is().ways)]);", ["turn", "tip", "near"])
     check("turned by a drag, and not told again", POINT + "const was = window.came = is().yaw; await drag(160); return JSON.stringify([Math.abs(is().yaw - was) > 0.3, is().ways, JSON.parse(localStorage.getItem('kin-ways')).turn]);", [True, [], True])

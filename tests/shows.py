@@ -245,6 +245,21 @@ try:
     print(f"{'ok  ' if got == ['Ready at ten.', True] else 'FAIL'} an answer stays while a timer runs" + ("" if got == ["Ready at ten.", True] else f": {got}"))
     if got != ["Ready at ten.", True]:
         failed.append("timer")
+    # opened again it is in the colour they gave it from the first frame, never the theme's on its way there
+    page.js("Paint.to('#f8c8dc', '', 'default'); setTimeout(() => location.reload(), 50); return ''")
+    time.sleep(0.15)
+    got = []
+    for _ in range(40):
+        try:
+            got = json.loads(page.js("return JSON.stringify([performance.now() < 1200, getComputedStyle(document.documentElement).getPropertyValue('--bg')])", 2))
+            if got[0]:
+                break
+        except Exception:
+            pass
+        time.sleep(0.05)
+    print(f"{'ok  ' if got == [True, 'rgb(248, 200, 220)'] else 'FAIL'} kin opens in its own colour" + ("" if got == [True, "rgb(248, 200, 220)"] else f": {got}"))
+    if got != [True, "rgb(248, 200, 220)"]:
+        failed.append("opens in its colour")
 finally:
     page.close()
     kin.close()

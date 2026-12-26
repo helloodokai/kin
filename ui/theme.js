@@ -78,7 +78,11 @@ const Paint = (() => {
     if (!over) apply(p);
     return true;
   }
+  // colours glide as they change, but kin opens in its own from the first frame, never on the way there from the theme's
+  root.style.transition = "none";
   try { const kept = localStorage.getItem("kin-paint"); if (kept) apply(JSON.parse(kept)); } catch (_) { /* the theme's own */ }
+  getComputedStyle(root).getPropertyValue("--bg");
+  root.style.transition = "";
   // the theme changed under it: what leans on the theme's background is worked out again
   const again = () => { if (asked) to(...asked); };
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", again);

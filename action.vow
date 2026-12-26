@@ -251,6 +251,7 @@ pub fn puts_in(a: str) -> List[str] uses Alloc
 {
     // the things given under doc, the field beside it, or docs, are the body
     let b = if json_str(a, "body", "") != "" { json_str(a, "body", "") } else if json_len(a, "doc") > 0 { json_raw(a, "doc") } else { json_raw(a, "docs") };
+    if json_str(a, "action", "") == "put" and among(json_str(a, "kind", ""), "event,when") and json_valid(b) and json_len(b, "at") > 0 { return each_time(a, b); }
     let n = if json_str(a, "action", "") == "put" and b.trim().starts_with("[") and json_valid(b) { json_len(b, "") } else { 0 };
     let kind = json_str(a, "kind", "");
     var out = list(str);
@@ -262,6 +263,21 @@ pub fn puts_in(a: str) -> List[str] uses Alloc
         out.push(links_beside(times_plain(unwrapped(set_field(if doc > 0 { set_field(bare, "doc", f"{doc}") } else { bare }, "body", json_quote(one))))));
     }
     return if out.len == 0 { list_of([a]) } else { out };
+}
+
+// one thing at several times (a pill at 8, 2 and 10), as a put for each time
+fn each_time(a: str, body: str) -> List[str] uses Alloc
+  example each_time("{\"action\": \"put\", \"kind\": \"event\"}", "{\"title\": \"Pill\", \"at\": [\"2026-12-27T08:00\", \"2026-12-27 14:00\"]}").len == 2
+  example json_str(json_str(each_time("{\"action\": \"put\", \"kind\": \"event\"}", "{\"title\": \"Pill\", \"at\": [\"2026-12-27T08:00\", \"2026-12-27 14:00\"]}")[1], "body", ""), "at", "") == "2026-12-27T14:00"
+  example not json_has(each_time("{\"action\": \"put\", \"kind\": \"event\", \"text\": \"Both set.\"}", "{\"title\": \"Pill\", \"at\": [\"2026-12-27T08:00\", \"2026-12-27T14:00\"]}")[0], "text")
+{
+    let n = json_len(body, "at");
+    var out = list(str);
+    for i in 0..n {
+        let bare = if i == n - 1 { a } else { f"{{\"action\": \"put\", \"kind\": {json_quote(json_str(a, "kind", ""))}}}" };
+        out.push(times_plain(set_field(bare, "body", json_quote(set_field(body, "at", json_quote(json_str(body, f"at.{i}", "")))))));
+    }
+    return out;
 }
 
 // a thing with no kind of its own, in a put of several of one kind (three events for tomorrow), is of that kind

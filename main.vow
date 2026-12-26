@@ -6588,12 +6588,15 @@ example "a second timed ask in the same words is noticed" {
 }
 
 // the person they have by this name, or the event to come with this title, or 0: a model putting one right often keeps it anew
-fn has_one(d: i64, kind: str, body: str, today: str) -> i64 uses Db(read), Alloc {
+// The same thing at another time, one kept a moment ago for this same request (a pill at 9 and at 21), is another
+fn has_one(d: i64, kind: str, body: str, today: str, came: str) -> i64 uses Db(read), Alloc {
     let name = json_str(body, if kind == "person" { "name" } else { "title" }, "").trim();
     if name == "" { return 0; }
     if kind == "person" { return json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'person' AND json_valid(body) AND lower(json_extract(body, '$.name')) = lower(?) ORDER BY id DESC LIMIT 1", list_of([name])), "0.id", 0); }
     if kind != "event" { return 0; }
-    return json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'event' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) AND (json_extract(body, '$.at') >= ? OR coalesce(json_extract(body, '$.every'), '') != '') ORDER BY id DESC LIMIT 1", list_of([name, today])), "0.id", 0);
+    let twin = json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'event' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) AND (json_extract(body, '$.at') >= ? OR coalesce(json_extract(body, '$.every'), '') != '') ORDER BY id DESC LIMIT 1", list_of([name, today])), "0.id", 0);
+    if twin == 0 or not f"{came} ".contains(f"stored #{twin} ") { return twin; }
+    return if json_str(json_str(get_doc(d, twin), "body", "{}"), "at", "") == json_str(body, "at", "") { twin } else { 0 };
 }
 
 example "a person or an event to come that they have already is noticed" {
@@ -6602,11 +6605,15 @@ example "a person or an event to come that they have already is noticed" {
     let party = put_doc(d, "event", "{\"title\": \"Sam's party\", \"at\": \"2027-03-03\"}");
     let past = put_doc(d, "event", "{\"title\": \"Dentist\", \"at\": \"2026-01-05\"}");
     check past > 0;
-    check has_one(d, "person", "{\"name\": \"sam \"}", "2026-12-25") == sam;
-    check has_one(d, "person", "{\"name\": \"Ruth\"}", "2026-12-25") == 0;
-    check has_one(d, "event", "{\"title\": \"Sam's party\", \"at\": \"2027-03-04\"}", "2026-12-25") == party;
-    check has_one(d, "event", "{\"title\": \"Dentist\", \"at\": \"2027-01-05\"}", "2026-12-25") == 0;
-    check has_one(d, "list", "{\"title\": \"Sam's party\"}", "2026-12-25") == 0;
+    check has_one(d, "person", "{\"name\": \"sam \"}", "2026-12-25", "") == sam;
+    check has_one(d, "person", "{\"name\": \"Ruth\"}", "2026-12-25", "") == 0;
+    check has_one(d, "event", "{\"title\": \"Sam's party\", \"at\": \"2027-03-04\"}", "2026-12-25", "") == party;
+    check has_one(d, "event", "{\"title\": \"Dentist\", \"at\": \"2027-01-05\"}", "2026-12-25", "") == 0;
+    check has_one(d, "list", "{\"title\": \"Sam's party\"}", "2026-12-25", "") == 0;
+    let pill = put_doc(d, "event", "{\"title\": \"Pill\", \"at\": \"2026-12-26T09:00\", \"every\": \"day\"}");
+    check has_one(d, "event", "{\"title\": \"Pill\", \"at\": \"2026-12-26T21:00\", \"every\": \"day\"}", "2026-12-25", f"stored #{pill} event") == 0;
+    check has_one(d, "event", "{\"title\": \"Pill\", \"at\": \"2026-12-26T21:00\", \"every\": \"day\"}", "2026-12-25", "") == pill;
+    check has_one(d, "event", "{\"title\": \"Pill\", \"at\": \"2026-12-26T09:00\", \"every\": \"day\"}", "2026-12-25", f"stored #{pill} event") == pill;
     db_close(d);
 }
 
@@ -8224,7 +8231,11 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
         take_in_hand(d, t.outcome, app);
     }
     // several things put at once are kept one after another, in the one step
-    let all = puts_in(drawn_not_said(a));
+    var all = list(str);
+    for one in puts_in(drawn_not_said(a)) {
+        let timed = json_str(one, "action", "") == "put" and among(json_str(one, "kind", ""), "event,when") and json_valid(json_str(one, "body", ""));
+        all.push(if timed { set_field(one, "body", json_quote(from_today(json_str(one, "body", ""), day_of(t.now, now_local())))) } else { one });
+    }
     for i in 0..all.len - 1 { carry_out(d, t, of_kept(d, fact_not_put(all[i])), false); }
     let b = blank_is_forgotten(of_kept(d, fact_not_put(all[all.len - 1])));
     let shown = with_their_pictures(d, whole_say(if t.pin == "" and asks_what(t.outcome) { shown_not_put(b) } else { b }));
@@ -8443,7 +8454,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
         else { refusal(d, a, known, t.read, said, day_of(t.now, now_local())) };
-    let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 and not was_told(t.talk, have_one()) { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local())) } else { 0 };
+    let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 and not was_told(t.talk, have_one()) { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local()), came_of(t.talk)) } else { 0 };
     let doubled = if twin > 0 { f"{have_one()}, document #{twin}: {clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change or correct it, put it with doc {twin}, all of it as it should be; if this is truly another one, put it again as you did" } else { refused };
     let astray = if doubled == "" and act == "put" and not yes and put_kind(d, a) == "event" and not was_told(t.talk, other_day()) { off_their_day(json_str(a, "body", ""), t.outcome, day_of(t.now, now_local())) } else { "" };
     let undated = doubled == "" and astray == "" and act == "put" and not yes and not t.unasked and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and t.read == "" and t.docs == "" and t.image == 0
@@ -10447,7 +10458,7 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
         let kind = put_kind(d, a);
         let given = json_str(a, "body", "");
         // a repeat on a day of the month, or some days of the week, starts on one of them, and never on a day it is off, counted here, never by the model
-        let body = if among(kind, "event,when") and json_str(given, "every", "") != "" { set_field(given, "at", json_quote(first_held(given, minute_of(now_local())))) } else { given };
+        let body = if among(kind, "event,when") and json_str(given, "every", "") != "" { set_field(given, "at", json_quote(first_held(given, minute_of(now_local()), json_i64(a, "doc", 0) == 0))) } else { given };
         // with a doc, put replaces that document whole (refusal has checked it may)
         let target = json_i64(a, "doc", 0);
         let was = json_str(get_doc(d, target), "kind", "");

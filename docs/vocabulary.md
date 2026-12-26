@@ -89,7 +89,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **sketch** | the picture an image model makes for a draw nobody has a picture of: a fox reading a newspaper |
 | **flight** | how the flock goes anywhere: round in a curve, banking, strung out the way it is going |
 | **underline** | the flock lying under the few words an answer turns on |
-| **gesture** | a face of motes that nods, shakes, hops or tips its head at what you said |
+| **gesture** | a face of motes that nods, shakes, hops, tips its head or winks at what you said |
 | **hand** | your pointer near the flock, and how kin's mood answers it |
 | **catch** | the flock opening round something you drag in, and closing on it |
 | **count** | the flock counting a timer's last ten seconds |

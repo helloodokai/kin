@@ -174,6 +174,14 @@ try:
         print(f"{'ok  ' if ok(far, up) else 'FAIL'} the flock draws: {name}" + ("" if ok(far, up) else f": {far}, {up}"))
         if not ok(far, up):
             failed.append(name)
+    # hidden, it is out again once they set how visible or how big it is, and a change of its own never hides it
+    HIDES = {"hidden when they ask": ("flockTo({ hide: true })", True), "out again when they set how visible it is": ("flockTo({ hide: true }); flockTo({ opacity: 80 })", False),
+             "out again when they set its size": ("flockTo({ hide: true }); flockTo({ size: 'large' })", False), "still hidden when it only slows": ("flockTo({ hide: true }); flockTo({ pace: 0.5 })", True)}
+    for name, (js, want) in HIDES.items():
+        got = json.loads(page.js(f"{js}; const hid = flockNow.hide === true; flockTo({{ hide: false }}); return JSON.stringify(hid)"))
+        print(f"{'ok  ' if got == want else 'FAIL'} the flock is {name}")
+        if got != want:
+            failed.append(name)
     # a busy moment costs the flock its fine motes only while it lasts: frames at so many ms each, and the share drawn after
     KEEPS = {
         "all of itself, drawing easily": ([(17, 600, False)], [1]),

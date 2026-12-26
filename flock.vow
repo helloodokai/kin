@@ -46,6 +46,12 @@ pub fn flock_of(a: str, field: str) -> str uses Alloc
     return f"{{{join(out, ", ")}}}";
 }
 
+pub fn is_gesture(word: str) -> bool
+  example is_gesture("wink") and not is_gesture("bow")
+{
+    return word == "nod" or word == "shake" or word == "hop" or word == "tip" or word == "wink";
+}
+
 // a say block with the flock's change and where it points added, when the model gave them; as it was otherwise
 pub fn with_flock(block: str, a: str) -> str uses Alloc
   example with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{}") == "{\"type\": \"say\", \"text\": \"There\"}"
@@ -53,7 +59,7 @@ pub fn with_flock(block: str, a: str) -> str uses Alloc
   example json_bool(with_flock("{\"type\": \"say\", \"text\": \"There\"}", "{\"point\": \"weather\", \"open\": true}"), "open", false)
   example json_str(with_flock("{\"type\": \"say\", \"text\": \"Take the 9:40\"}", "{\"mark\": \"the 9:40\"}"), "mark", "") == "the 9:40"
   example json_str(with_flock("{\"type\": \"say\", \"text\": \"Yes\"}", "{\"gesture\": \"nod\"}"), "gesture", "") == "nod"
-  example json_str(with_flock("{\"type\": \"say\", \"text\": \"Yes\"}", "{\"gesture\": \"wink\"}"), "gesture", "") == ""
+  example json_str(with_flock("{\"type\": \"say\", \"text\": \"Yes\"}", "{\"gesture\": \"bow\"}"), "gesture", "") == ""
   example json_i64(with_flock("{\"type\": \"say\", \"text\": \"Fainter\"}", "{\"flock\": {\"opacity\": 40}}"), "flock.opacity", 0) == 40
 {
     if json_str(block, "type", "") != "say" { return block; }
@@ -63,7 +69,7 @@ pub fn with_flock(block: str, a: str) -> str uses Alloc
     let mark = json_str(a, "mark", "").trim();
     if mark != "" and mark.len <= 160 { more.push(f"\"mark\": {json_quote(mark)}"); }
     let gesture = json_str(a, "gesture", "");
-    if gesture == "nod" or gesture == "shake" or gesture == "hop" or gesture == "tip" { more.push(f"\"gesture\": \"{gesture}\""); }
+    if is_gesture(gesture) { more.push(f"\"gesture\": \"{gesture}\""); }
     let point = json_str(a, "point", "").trim();
     if point != "" and point.len <= 80 {
         more.push(f"\"point\": {json_quote(point)}");

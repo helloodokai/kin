@@ -152,7 +152,7 @@ fn on_day(every: str, day: str) -> bool {
 // it is already past (`now`), then the next month's, at the time given; on some days of the week, the first of them
 // from `at`; any other `at` as it is. The model counts
 // no days (SPEC 7): a first Monday it put on the Tuesday is the Monday
-pub fn on_its_day(at: str, every: str, now: str) -> str uses Alloc
+fn on_its_day(at: str, every: str, now: str) -> str uses Alloc
   example on_its_day("2027-01-05T09:00", "first monday", "2026-12-21T10:00") == "2027-01-04T09:00"
   example on_its_day("2027-01-04T09:00", "first monday", "2026-12-21T10:00") == "2027-01-04T09:00"
   example on_its_day("2026-12-21T09:00", "first monday", "2026-12-21T10:00") == "2027-01-04T09:00"
@@ -430,7 +430,7 @@ pub fn event_moved(body: str, now: str) -> str uses Alloc
   example not json_has(event_moved("{\"title\": \"Bins\", \"at\": \"2026-12-14T07:00\", \"every\": \"week\", \"done\": true, \"told\": \"x\"}", "2026-12-15T07:00"), "told")
   example not json_has(event_moved("{\"title\": \"Bins\", \"at\": \"2026-12-14T07:00\", \"every\": \"week\", \"done\": true}", "2026-12-15T07:00"), "done")
 {
-    let next = next_at(json_str(body, "at", ""), json_str(body, "every", ""), now);
+    let next = next_held(body, now);
     var out = "{";
     var first = true;
     for k in json_keys(body, "") {
@@ -440,6 +440,32 @@ pub fn event_moved(body: str, now: str) -> str uses Alloc
         first = false;
     }
     return f"{out}}}";
+}
+
+// when a repeating thing comes next after `after`, past the days it is off ("skip"); "" when it does not repeat
+pub fn next_held(body: str, after: str) -> str uses Alloc
+  example next_held("{\"at\": \"2026-12-29T18:30\", \"every\": \"tuesday, thursday\", \"skip\": [\"2026-12-31\"]}", "2026-12-29T18:30") == "2027-01-05T18:30"
+  example next_held("{\"at\": \"2026-12-29T18:30\", \"every\": \"tuesday, thursday\"}", "2026-12-29T18:30") == "2026-12-31T18:30"
+  example next_held("{\"at\": \"2026-12-29T18:30\"}", "2026-12-29T18:30") == ""
+{
+    var next = next_at(json_str(body, "at", ""), json_str(body, "every", ""), after);
+    for i in 0..60 {
+        if next == "" or not off_that_day(body, next) { return next; }
+        next = next_at(json_str(body, "at", ""), json_str(body, "every", ""), next);
+    }
+    return next;
+}
+
+// whether a repeating thing is off on the day of `at`
+fn off_that_day(body: str, at: str) -> bool uses Alloc { return at.len >= 10 and json_has(body, "skip") and json_raw(body, "skip").contains(at[0..10]); }
+
+// when a repeating thing first comes, as it is put: on one of its own days, and past the days it is off
+pub fn first_held(body: str, now: str) -> str uses Alloc
+  example first_held("{\"at\": \"2026-12-29T18:30\", \"every\": \"tuesday, thursday\", \"skip\": [\"2026-12-29\"]}", "2026-12-26T10:00") == "2026-12-31T18:30"
+  example first_held("{\"at\": \"2027-01-01T08:30\", \"every\": \"monday, thursday\"}", "2026-12-26T10:00") == "2027-01-04T08:30"
+{
+    let at = on_its_day(json_str(body, "at", ""), json_str(body, "every", ""), now);
+    return if off_that_day(body, at) and next_held(body, at) != "" { next_held(body, at) } else { at };
 }
 
 // a JSON object with one text field set

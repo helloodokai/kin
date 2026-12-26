@@ -43,7 +43,7 @@ void main() {
   float see = f > -.05 ? .13 + .6 * pow(1. - abs(f), 2.2) + .22 * lit * lit : .05 + .16 * rim;
   float al = faces > 0. ? mix(solid, see, uClear) : .85;
   bool named = uLitMany == 0; for (int k = 0; k < uLitMany; k++) if (abs(aOf.y - uLitNames[k]) < .5) named = true; float strong = max(uStrong > 0. && named ? 1. : 0., uSpotOn * spot);
-  al *= mix(uOthers > 0. ? .3 : mix(1., .7, uSpotOn), 1.35, strong) * mix(1., .28, smoothstep(uDist * 1.1, uDist * 1.1 + uR * 2.4, d)) * there;
+  al *= mix(uOthers > 0. ? .3 : mix(1., .4, uSpotOn), 1.35, strong) * mix(1., .28, smoothstep(uDist * 1.1, uDist * 1.1 + uR * 2.4, d)) * there;
   if (uRound.z > 0.) al *= smoothstep(uRound.z, uRound.z * .68, length(p.xz - uRound.xy) + (a - .5) * uRound.z * .16);   // ground has no edge
   float shown = uSpotOn * spot; al = max(al, .62 * shown * there);
   vC = vec4(mix(uInk, uLitInk, strong), clamp(al, 0., 1.));
@@ -522,16 +522,22 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const tries = off.flatMap((h) => off.map((v) => [h, v])).sort((a, c) => Math.hypot(...a) - Math.hypot(...c));
     let it = null; for (const [h, v] of tries) if ((it = under(px((l + r) / 2 + h * (r - l)), py((t + b) / 2 + v * (b - t))))) break;
     const far = it ? Math.hypot(...S.sub(it.at, eye(cam))) : 0; Object.assign(cam, mine);
-    return it ? { spot: it.at, r: S.clamp(Math.max(r - l, b - t) * 2 * side / (lens().y * innerHeight) * far * 0.8, goal.r * 0.07, goal.r * 0.5), from } : {};
+    return it ? { spot: it.at, r: S.clamp(Math.max(r - l, b - t) * 2 * side / (lens().y * innerHeight) * far * 0.8, goal.r * 0.1, goal.r * 0.5), from } : {};
   }
   // the square of the window it is drawn in for its own picture, about where it stands
   function framed() { const mid = (1 - lens().up) / 2 * innerHeight, half = Math.min(mid, innerHeight - mid, innerWidth / 2); return { x: innerWidth / 2 - half, y: mid - half, side: half * 2 }; }
+  // all of it from the side they see it from, so what is said of it is never said of the piece they were close to
+  function all_() { const [{ p, d }] = round_(); return { ...cam, p, d: Math.max(cam.d, d) }; }
   // it from each of its four sides, filling that square
   function round_() { const all = bounds(up_()), d = all.r * 1.12 * lens().y * innerHeight / framed().side; return [0, 1, 2, 3].map((k) => ({ ...cam, p: [...all.mid], d, yaw: rest.yaw + k * Math.PI / 2, pitch: rest.pitch })); }
 
   // ---- what it is, brought ----
   const surface = (part, mesh, more) => ({ part, mesh, ...more });
-  const plain = (text) => { const t = text.trim().replace(/^[`,[\s]+|[`,\]\s]+$/g, ""); try { return t.startsWith("{") ? JSON.parse(t) : null; } catch (_) { return null; } };
+  // a line of a model's as what it says, or null. A comma left before the end of it, as smaller models leave one, is no reason to lose it
+  const plain = (text) => {
+    const t = text.trim().replace(/^[`,[\s]+|[`,\]\s]+$/g, ""), read = (s) => { try { return JSON.parse(s); } catch (_) { return null; } };
+    return t.startsWith("{") ? read(t) || read(t.replace(/,\s*([}\]])/g, "$1")) : null;
+  };
   const sought = (g) => !g || !!(g.find || g.stand && !g.by || g.place && g.lat === undefined);     // still to be found, not brought back
   // the line that says what it is: something to find, or what was found. True once it stands there
   async function bring(g, line, mine) {
@@ -718,7 +724,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   // kin takes them round it: by what is named in it, or by a look at it when nothing is
   async function tour(mine, want) {
     const named = bodies.filter((b) => !b.way).length > 1; let seen = "", from = null;
-    if (!named) { if (!stands) await new Promise((r) => setTimeout(r, 1900)); if (id !== mine) return; from = { ...cam, p: [...cam.p] }; seen = stands ? stands.jpeg : shot([from]); }
+    if (!named) { if (!stands) await new Promise((r) => setTimeout(r, 1900)); if (id !== mine) return; from = stands || high ? { ...cam, p: [...cam.p] } : all_(); seen = stands ? stands.jpeg : shot([from]); }
     turnNo++; answers = false;
     const mark = turnNo, stop = () => id !== mine || turnNo !== mark, ask = () => vow.space_tour(mine, want, seen);
     let text = "";

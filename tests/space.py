@@ -69,9 +69,13 @@ def shot(k, licence): return {"title": f"File:Field {k}.jpg", "index": k, "image
 def kept_small(): return {"title": "File:Lane 1.jpg", "imageinfo": [{"mime": "image/jpeg", "width": 1280, "height": 960, "thumburl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Lane_1.jpg", "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}, "Artist": {"value": "Joan"}}}]}
 
 
+def spot_on(lat, importance): return {"lat": str(lat), "lon": "7.6", "importance": importance}
+
+
 asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"]}
 WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
          ("https://cdn.humanatlas.io/", lambda u: HEART),
+         ("https://nominatim.openstreetmap.org/", lambda u: json.dumps([spot_on(1, 0.1)] if "q=the" in u else [spot_on(2, 0.2), spot_on(46, 0.6)]).encode()),
          ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
          ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
          ("https://huggingface.co/", lambda u: CLOCK),
@@ -160,8 +164,10 @@ try:
     check("the ways it moves are shown", "await after(600); return JSON.stringify([...new Set(is().ways)]);", ["turn", "tip", "near"])
     check("turned by a drag, and not told again", POINT + "const was = window.came = is().yaw; await drag(160); return JSON.stringify([Math.abs(is().yaw - was) > 0.3, is().ways, JSON.parse(localStorage.getItem('kin-ways')).turn]);", [True, [], True])
     check("a line is said of the place it was pointed at", "for (let k = 0; k < 60 && !is().spot; k++) await after(50); const at = is().spot; return JSON.stringify([!!at && at[1] > 1.4, is().says]);", [True, "The bell on top."])
-    check("an answer goes round to what it is about, and close to it", "window.pieces = [JSON.stringify({ n: 1, box: [220, 550, 280, 630] })]; const was = window.came, far = is().d; present([{ type: 'say', text: 'That is the bell. ' + 'It rings on the hour, and again at the half, for as long as the spring in the case below is wound. '.repeat(3) }]); await after(2600); return JSON.stringify([Math.abs(Math.abs(is().yaw - was) - Math.PI) < 0.5, is().d < far, is().spot && is().spot[1] > 1.2, is().says.startsWith('That is the bell.'), stage.innerText.trim()]);", [True, True, True, True, ""])
+    check("an answer goes round to what it is about, and close to it", "window.pieces = [JSON.stringify({ n: 1, box: [220, 550, 280, 630] }).replace(']}', '], }')]; const was = window.came, far = is().d; present([{ type: 'say', text: 'That is the bell. ' + 'It rings on the hour, and again at the half, for as long as the spring in the case below is wound. '.repeat(3) }]); await after(2600); return JSON.stringify([Math.abs(Math.abs(is().yaw - was) - Math.PI) < 0.5, is().d < far, is().spot && is().spot[1] > 1.2, is().says.startsWith('That is the bell.'), stage.innerText.trim()]);", [True, True, True, True, ""])
     check("each line of it was asked after, from every side", lambda: [says["pointed"][0].startswith("1. That is the bell."), "2. " in says["pointed"][0], says["pointed"][1:]], [True, True, [4, True]])
+    check("asked of again from close by, all of it is looked at", "window.pieces = [JSON.stringify({ step: 'The bell, once more.', at: [500, 180] })]; const near = is().d; present([" + json.dumps({"type": "space", "doc": clock, "name": "A clock", "lines": kept(clock)["lines"], "tell": "what is on top?"}) + "]); for (let k = 0; k < 120 && is().says !== 'The bell, once more.'; k++) await after(50); const at = is().spot; return JSON.stringify([is().says, !!at && at[1] > 1.4]);", ["The bell, once more.", True])
+    check("a place is the best known of its name, with the or without", "return JSON.stringify((await Seek.what({ place: 'the Peak' }, 0, () => false)).lat);", 46)
     check("closed", "document.getElementById('shut').click(); await after(300); return JSON.stringify([Space.on(), body.contains('space'), body.contains('app')]);", [0, False, False])
     before = len(asked)
     check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])

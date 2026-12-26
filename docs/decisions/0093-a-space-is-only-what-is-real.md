@@ -41,6 +41,8 @@ out in words, modelling each thing apart and showing it a picture of its own wor
 - **The teller is told what the maker called it**: by its look alone, a hairspring was told as a mainspring.
 - **What is solid hides what is behind it.** Its motes lie where they can be seen from outside, worked out once when it comes;
   those inside are only drawn to someone who has gone in.
+- **A place is the best known of its name.** Models write "the Matterhorn", and a map has one called just that, a hill in
+  Connecticut. So the "the" is left off, and of all that share the name the one most written about is taken.
 - **Whoever made it is named** for as long as it is up, with the licence it came under, or the site a photo from the web stands
   on. It is only shown to them, on their own Mac, as a search would, so it may be any that can be had. What may be done with
   it anywhere else is for them to find out first.

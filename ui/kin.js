@@ -1451,6 +1451,7 @@ function handOver(text, said = text) {
   clearTimeout(musing);
   Corrected.clear();
   const from = composing.getBoundingClientRect();
+  Caret.sent();
   composing.value = "";
   centre();
   echo(said, from);
@@ -1811,7 +1812,7 @@ async function unasked(event) {
 // What they might say next forms in the composer, faint and soft: their habits for this hour when the screen is
 // empty, guesses at a follow-up after an answer. One at a time, slowly, above the line, so none ever reads as something
 // they typed; Tab takes it. Nothing is asked until they ask.
-const guessesEl = document.getElementById("guesses"), guessEl = document.getElementById("guess"), caretEl = document.getElementById("caret");
+const guessesEl = document.getElementById("guesses"), guessEl = document.getElementById("guess");
 let guesses = [], which = 0, guessing = "", musing = 0, leaving = 0;
 let suggesting = 0;
 async function suggest(after = 0) {
@@ -1827,18 +1828,18 @@ async function suggest(after = 0) {
   if (!composing.value) { clearTimeout(musing); musing = setTimeout(muse, after); }
 }
 function forget() { suggesting++; guesses = []; clearTimeout(musing); leave(); centre(); }
-function width(text, size) {
-  if (!lineFont) { const cs = getComputedStyle(composing); lineFont = `${cs.fontWeight} SIZE ${cs.fontFamily}`; }
-  measure.font = lineFont.replace("SIZE", size || getComputedStyle(composing).fontSize);
+// how wide words are in the line, at the one size it has
+function fits(text) {
+  if (!lineFont) { const cs = getComputedStyle(composing); lineFont = `${cs.fontWeight} ${LINE_SIZE}px ${cs.fontFamily}`; }
+  measure.font = lineFont;
   return measure.measureText(text).width;
 }
 // what is typed starts at the left edge, like kin's answer above it, with the person's caret under the next letter.
 // Words that outgrow one line become a page of their own: wider, left-aligned, wrapping.
 const composerEl = document.getElementById("composer");
-function fits(text) { return width(text, "22px"); }
 // what is said back in the composer (a guess) stays on one line: cut at a word to fit, ending in an ellipsis
-function oneLine(text, used = 0) {
-  const room = Math.max(120, (composing.clientWidth || innerWidth * 0.6) - used - 8);
+function oneLine(text) {
+  const room = Math.max(120, (composing.clientWidth || innerWidth * 0.6) - 8);
   if (fits(text) <= room) return text;
   const words = text.split(" ");
   while (words.length > 1 && fits(`${words.join(" ")}…`) > room) words.pop();
@@ -1856,10 +1857,7 @@ function place() {
   // staying where the one-line message was
   if (wide) { composing.style.height = "auto"; composing.style.height = `${composing.scrollHeight}px`; }
   else if (composing.style.height) composing.style.height = "";
-  if (wide) return;
-  const typed = composing.value;
-  const font = getComputedStyle(composing).fontSize;
-  caretEl.style.translate = `${width(typed.slice(0, composing.selectionStart ?? typed.length), font) + 4}px`;
+  composerEl.classList.toggle("sends", !!composing.value.trim() && !composing.disabled);
 }
 // the echo: what they just asked, small in the corner under the gist for as long as its answer is there, so an answer never
 // stands without its question (ADR 0088). Sent from the line, the words themselves go there; asked any other way, they
@@ -1886,7 +1884,11 @@ function echo(text, from = null) {
   if (!from) { echoEl.animate([{ opacity: 0, filter: "blur(7px)", transform: "translateY(-5px)" }, {}], { duration: 800, easing: "cubic-bezier(.2, .7, .2, 1)" }); return; }
   const to = echoEl.getBoundingClientRect(), x = from.left - to.left, y = from.top + 8 - to.top, by = LINE_SIZE / ECHO_SIZE;
   echoEl.animate([{ transform: `translate(${x}px, ${y}px) scale(${by})`, color: "var(--ink)" },
-    { transform: `translate(${x * 0.22}px, ${y * 0.5}px) scale(${1 + (by - 1) * 0.4})`, offset: 0.45 }, { transform: "none" }], { duration: ECHO_GOES, easing: "cubic-bezier(.5, 0, .1, 1)" });
+    { transform: `translate(${x * 0.05}px, ${y * 0.72}px) scale(1.12)`, offset: 0.45 }, { transform: "none" }], { duration: ECHO_GOES, easing: "cubic-bezier(.5, 0, .1, 1)" });
+  // they go under the answer that was there and up its side; it dims as they pass
+  centreEl.animate([{}, { opacity: 0.16, offset: 0.2 }, { opacity: 0.16, offset: 0.7 }, {}], { duration: ECHO_GOES * 1.25, easing: "ease-in-out" });
+  // and set off with the caret's knock
+  echoEl.animate([{ translate: "0 0", rotate: "0deg", offset: 0.16 }, { translate: "-9px -5px", rotate: "-.7deg", offset: 0.38, easing: "ease-out" }, { translate: "0 0", rotate: "0deg" }], { duration: 480 });
 }
 // long: more than the one line it has while kin works, whose note is under it; over: more than the two it has after
 function echoFits() {
@@ -1954,9 +1956,8 @@ async function showGist(g) {
   threadMoves(() => gistEl.replaceChildren(...letters(g)));
   gistEl.classList.remove("go");
 }
-// a guess is kin's suggestion, not their words: after its last letter the Tab key's own mark forms, thin as kin's
-// other icons, to say that key takes it; it goes with the words
-const TAKE_ROOM = 30;
+// a guess is kin's suggestion, not their words: beside it in the margin stands the Tab key's own mark, thin as kin's other
+// icons, to say that key takes it; it goes with the words
 function takeKey(i) {
   const s = document.createElement("span");
   s.className = "take";
@@ -1969,36 +1970,16 @@ function spell(text, quick = !!composing.value) {
   // one that finishes what they are typing, or that they asked for with an arrow, is there at once; one kin offers by
   // itself takes its time
   guessEl.className = quick ? "quick" : "";
-  const words = letters(oneLine(text, TAKE_ROOM));
+  const words = letters(oneLine(text));
   guessEl.replaceChildren(...words, takeKey(words.length));
   guessing = text;
-  if (guessesEl.classList.contains("on")) return;
-  gather();
   guessesEl.classList.add("on");
 }
-// a guess is brought by a few motes of the flock, which stay beside it: each has a place of its own there, and comes from
-// where kin is and goes back there
-const BRINGS = 13;
-const motesEl = guessesEl.querySelector(".motes");
-motesEl.append(...Array.from({ length: BRINGS }, (_, i) => {
-  const m = document.createElement("i"), a = i * 2.4, r = 1.5 + 7 * Math.sqrt(i / BRINGS);
-  const set = { x: `${Math.cos(a) * r}px`, y: `${Math.sin(a) * r}px`, d: `${1.6 + Math.random() * 1.8}px`, l: 0.6 + Math.random() * 0.4, i, s: `${3 + Math.random() * 3}s` };
-  for (const [name, v] of Object.entries(set)) m.style.setProperty(`--${name}`, v);
-  m.append(document.createElement("b"));
-  return m;
-}));
-function gather() {
-  const at = motesEl.getBoundingClientRect(), [x, y] = kin.at();
-  guessesEl.style.setProperty("--fx", `${Math.round(x - at.left)}px`);
-  guessesEl.style.setProperty("--fy", `${Math.round(y - at.top)}px`);
-  motesEl.getBoundingClientRect();      // they are where kin is before they set off
-}
-// the guess goes the moment they type: its words draw back into the motes and the motes dart home
+// the guess goes the moment they type
 const LEAVES = 150;
 function leave() {
   guessing = "";
   if (!guessesEl.classList.contains("on")) return;
-  gather();
   guessesEl.classList.remove("on");
   guessEl.className = "flee";
   leaving = setTimeout(() => guessEl.replaceChildren(), LEAVES);
@@ -2009,14 +1990,15 @@ async function muse() {
   clearTimeout(musing);
   if (!canGuess()) return;
   const turn = turns;
-  // each guess dissolves before the next, its motes staying
+  // each guess dissolves before the next
   if (guessEl.childElementCount) { guessEl.classList.add("go"); await wait(700); }
   if (composing.value || !guesses.length || turn !== turns) return;
   spell(guesses[which++ % guesses.length]);
+  Caret.tell(["tab", ...(guesses.length > 1 ? ["ideas"] : []), ...(spoken.length ? ["said"] : [])]);
   if (guesses.length > 1) musing = setTimeout(muse, 5200);
 }
 // Up and Down in an empty line go round the guesses, each there at once. The one they stop at stays: kin turns them no
-// further by itself. With no other guess to go to, the arrows are left to say again
+// further by itself
 let turns = 0;
 function turnGuess(step) {
   if (!canGuess() || inFront() || settingsOpen()) return false;
@@ -2026,6 +2008,7 @@ function turnGuess(step) {
   turns++;
   which = at < 0 ? (step > 0 ? 0 : n - 1) : (at + step + n) % n;
   spell(guesses[which++], true);
+  Caret.ideas(n, guesses.indexOf(guessing));
   beat();
   return true;
 }
@@ -2035,7 +2018,8 @@ addEventListener("pointerdown", (e) => { if (!inFront()) kin.stir(e.clientX, e.c
 composing.addEventListener("input", () => {
   if (composing.value.length === 1) stir();   // a model on this Mac gets ready as they begin
   clearTimeout(musing);
-  if (!Corrected.own()) beat();
+  going = false;
+  if (!Corrected.own()) ripple();
   const typed = composing.value;
   centre();
   // the app they were just in is offered as they begin to ask to work with one
@@ -2045,36 +2029,62 @@ composing.addEventListener("input", () => {
   if (!typed) musing = setTimeout(muse, 900);
 });
 composing.addEventListener("keydown", (ev) => {
+  if (ev.key === "ArrowLeft" && ev.repeat && held) { ev.preventDefault(); return; }   // not held long enough yet to go in
+  letGo();
   // Return sends; Shift-Return starts a new line
   if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); composerEl.requestSubmit(); return; }
   if (ev.key === "Tab" && guessing && guessing.length > composing.value.length) {
     ev.preventDefault();
+    Caret.used("tab");
     composing.value = guessing;
     composing.dispatchEvent(new Event("input"));
   }
-  const step = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
-  if (step && ((!ev.shiftKey && turnGuess(step)) || sayAgain(step))) ev.preventDefault();
+  if (ev.shiftKey || ev.altKey || ev.metaKey || ev.ctrlKey) return;
+  const idea = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (idea && turnGuess(idea)) ev.preventDefault();
+  if (ev.key === "ArrowRight" && saying()) { ev.preventDefault(); if (!ev.repeat) sayAgain(1); }
+  // a tap of Left is the one before, so it waits to see it is let go; held, it goes into the words to change them
+  if (ev.key === "ArrowLeft" && saying()) { ev.preventDefault(); Caret.felt(); holds(true); }
+  else if (ev.key === "ArrowLeft" && !composing.value && sayAgain(-1)) { ev.preventDefault(); holds(false); }
 });
-// what they said since kin opened, brought back into an empty line to say again or put right (with Shift while there are
-// guesses to go round): Up goes further back, Down comes forward and ends at an empty line. The arrows are the caret's
-// own the moment the words are changed
-const spoken = [];
-let brought = 0;
+composing.addEventListener("keyup", (ev) => { if (ev.key === "ArrowLeft" && letGo()) sayAgain(-1); });
+composing.addEventListener("blur", () => letGo());
+// what they said since kin opened, brought back to say again or put right: from an empty line Left goes further back, and
+// Right comes forward and ends at an empty line. It goes on while one of those stands as it was with the caret at its end;
+// anywhere else in the words, or once they are changed, the arrows are the caret's own
+const spoken = [], GOES_IN = 300;
+let brought = 0, going = false, held = 0, taps = false;
+const saying = () => going && composing.selectionStart === composing.value.length;
+function holds(tap) {
+  taps = tap;
+  held = setTimeout(() => {
+    held = 0;
+    const before = composing.value.length - [...composing.value].pop().length;
+    composing.setSelectionRange(before, before);
+  }, GOES_IN);
+}
+// whether what was let go was a tap still to be answered
+function letGo() { const tap = held && taps; clearTimeout(held); held = 0; return tap; }
 function sayAgain(step) {
   if (!composing.value) brought = spoken.length;
-  else if (composing.value !== spoken[brought]) return false;
   const next = brought + step;
-  if (next < 0 || next > spoken.length) return brought < spoken.length;
+  if (next < 0 || next > spoken.length) return false;
   brought = next;
   composing.value = spoken[brought] || "";
   composing.dispatchEvent(new Event("input"));
+  composing.setSelectionRange(composing.value.length, composing.value.length);
+  going = !!composing.value;
+  Caret.used("said");
   return true;
 }
 // a held arrow moves the caret as it goes, not when the key is let go
 for (const e of ["keydown", "keyup", "click", "focus", "blur"]) composing.addEventListener(e, centre);
 document.addEventListener("selectionchange", centre);
-// each key is felt: the caret swells a little and settles, and a ripple goes from it through the flock
-function beat() { const r = caretEl.getBoundingClientRect(); kin.stir(r.left, r.top, 0.35); caretEl.animate([{ scale: 1.7, opacity: 1 }, { scale: 1, opacity: .85 }], { duration: 240, easing: "cubic-bezier(.2, .7, .2, 1)" }); }
+Caret.start({ form: composerEl, box: composing, busy: working, said: () => (saying() ? { further: brought > 0 } : null) });
+// each key is felt: a ripple goes from the caret through the flock. What kin does, and an arrow that turns something, is
+// felt by the caret too
+function ripple() { const [x, y] = Caret.at(); kin.stir(x, y, 0.35); }
+function beat() { ripple(); Caret.felt(); }
 addEventListener("resize", () => { centre(); aside(); if (settingsOpen()) overTabs(); alongTop(); if (micPart) micPart.p.to(...micAt()); });
 // while the settings are open kin dashes into a small turning cog above their tabs, out of their way, and back out to
 // open space when they close

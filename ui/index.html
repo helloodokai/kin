@@ -38,9 +38,12 @@
 <section id="observations" aria-label="What I've noticed"><div></div></section>
 <form id="composer" autocomplete="off">
   <span id="held" hidden></span>
-  <span id="guesses" aria-hidden="true"><span class="motes"></span><span id="guess"></span></span>
+  <span id="guesses" aria-hidden="true"><span id="guess"></span></span>
+  <span id="does" aria-hidden="true"></span>
   <textarea id="compose" name="compose" rows="1" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" writingsuggestions="false" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" aria-label="Say anything, or drop a photo or file" autofocus></textarea>
-  <i id="caret" aria-hidden="true"></i>
+  <span id="laid" aria-hidden="true"></span>
+  <canvas id="caret" aria-hidden="true"></canvas>
+  <svg id="sends" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5a3 3 0 0 1-3 3H4"/><path d="m9 9-5 5 5 5"/></svg>
 </form>
 <button id="sight" type="button" aria-label="Stop kin looking" disabled><img alt="What kin sees"><span></span></button>
 <button id="voice" type="button" aria-pressed="false" aria-label="Talk with kin" title="Talk with kin (Esc ends)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.36" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12.25" rx="3.5"/><path d="M4.75 11a7.25 7.25 0 0 0 14.5 0M12 18.25V22"/></svg></button>
@@ -116,6 +119,7 @@
 <script src="presence.js"></script>
 <script src="formations.js"></script>
 <script src="fidgets.js"></script>
+<script src="caret.js"></script>
 <script src="icons.js"></script>
 <script src="voice.js"></script>
 <script src="observations.js"></script>

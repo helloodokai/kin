@@ -307,37 +307,33 @@ a { color: var(--accent); }
   border: 0; padding: .4em 0; outline: none; text-align: left; caret-color: transparent;
   display: block; resize: none; overflow: hidden; line-height: 1.45;
 }
-/* a long message: same size, same column, wrapping left-aligned with the ordinary caret, growing downward as they
+/* a long message: same size, same column, wrapping left-aligned, growing downward as they
    write. Nothing about the line changes size or place as it becomes long, so the words never jump */
-#composer.long #compose { caret-color: var(--ink); transition: none; max-height: 45vh; overflow-y: auto; }
-#composer.long #caret, #composer.long #guesses { display: none; }
-/* what kin guesses stands above the line, smaller, brought by a few motes that stay beside it: never in the line, so it
-   never reads as something they typed */
-#guesses { position: absolute; bottom: calc(100% - 2px); left: 0; pointer-events: none; white-space: pre; font-size: 18px; font-weight: 400; line-height: 1.45; color: var(--ink); }
+#composer.long #compose { transition: none; max-height: 45vh; overflow-y: auto; }
+#composer.long #guesses { display: none; }
+/* what kin guesses stands above the line at its own size and edge, only fainter: never in the line, so it never reads as
+   something they typed */
+#guesses { position: absolute; bottom: 100%; left: 0; pointer-events: none; white-space: pre; font-size: 22px; font-weight: 400; line-height: 1.45; color: var(--ink); }
 #guess span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -5px));
   animation: form 900ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(350ms + var(--i) * 22ms); }
 /* one they asked for with an arrow, or that finishes what they are typing, keeps up with them */
 #guess.quick span { animation-duration: 220ms; animation-delay: calc(var(--i) * 5ms); }
 #guess.go span { animation: dissolve 700ms ease-in forwards; animation-delay: calc(var(--i) * 12ms); }
-/* they have begun to type: the words draw back into the motes, all at once */
+/* they have begun to type: the words draw back to the edge, all at once */
 #guess.flee span { animation: flee 140ms ease-in forwards; animation-delay: 0s; }
 @keyframes flee { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(5px); transform: translateX(calc(-14px - var(--i, 0) * 3px)); } }
-/* the key's mark goes first, so it is never left there with no words before it */
+/* the Tab key's mark, thin, hangs in the margin beside a guess, so the guess and the line start at one edge; it goes first,
+   so it is never left there with no words beside it */
 #guess.go .take { animation-delay: 0s; }
-/* the Tab key's mark after a guess: thin, level with the middle of the words, forming last */
-#guess .take { margin-left: 12px; --dx: -8px; --dy: 0px; }
-#guess .take svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; position: relative; top: 2px; }
-/* the motes: at rest they are where kin is, unseen. Across and up are eased apart, so they come round in a curve, and
-   each then turns slowly about its own place; going home they dart */
-.motes { position: absolute; left: -28px; top: 50%; width: 0; height: 0; }
-.motes i { position: absolute; opacity: 0; transform: translateX(var(--fx, 0)); translate: 0 var(--fy, 0);
-  transition: transform 150ms ease-in, translate 150ms ease-in, opacity 150ms ease-in; }
-#guesses.on .motes i { opacity: var(--l); transform: translateX(var(--x)); translate: 0 var(--y);
-  transition: transform 900ms cubic-bezier(.3, 0, .1, 1), translate 900ms cubic-bezier(.1, .7, .2, 1), opacity 300ms ease; transition-delay: calc(var(--i) * 22ms); }
-.motes b { display: block; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); border-radius: 50%; background: currentColor; transform-origin: 3px 2px; }
-#guesses.on .motes b { animation: turning var(--s) linear infinite; }
-@keyframes turning { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { #guesses.on .motes b { animation: none; } .motes i, #guesses.on .motes i { transition: opacity .3s ease; } }
+#guess .take { position: absolute; right: calc(100% + 12px); top: 0; height: 1.45em; display: grid; place-items: center; --dx: -8px; --dy: 0px; }
+.tells-tab #guess .take { visibility: hidden; }
+#guess svg, #sends { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+/* the return key's own mark, past the other edge while there is something to send */
+#sends { position: absolute; left: calc(100% + 12px); bottom: 16px; opacity: 0; transform: translateX(-8px); pointer-events: none; transition: opacity .25s ease, transform .25s cubic-bezier(.2, .7, .2, 1); }
+.sends #sends { opacity: .4; transform: none; }
+/* what a key does, a few words in the empty line while its mark stands in the margin */
+#does { position: absolute; left: 0; bottom: 0; padding: .4em 0; font-size: 22px; font-weight: 400; line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; filter: blur(6px); transition: opacity .45s ease, filter .45s ease; }
+#does.on { opacity: .4; filter: none; }
 /* a slip put right (ADR 0049): their line again, unseen and laid exactly over it, so the old word dissolves off the new
    one where it stands, and the undo forms after the last letter, wherever the line ends */
 #corrected { position: absolute; top: 0; left: 0; width: 100%; padding: .4em 0; font: inherit; font-size: 22px; font-weight: 400; line-height: 1.45;
@@ -356,18 +352,18 @@ a { color: var(--accent); }
 #corrected button.forming { animation: undo-forms 420ms cubic-bezier(.2, .7, .2, 1); }
 #corrected svg { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes undo-forms { from { opacity: 0; filter: blur(7px); transform: translateX(-8px); } }
-@media (prefers-reduced-motion: reduce) { #corrected *, #caret { animation: none !important; transition: none !important; } #corrected i { display: none; } }
+@media (prefers-reduced-motion: reduce) { #corrected * { animation: none !important; transition: none !important; } #corrected i { display: none; } }
 @keyframes form { to { opacity: .4; filter: none; transform: none; } }
 @keyframes dissolve { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), var(--dy)); } }
-#caret { position: absolute; left: 0; top: calc(50% + 17px); transition: translate 70ms cubic-bezier(.2, .7, .2, 1), opacity .3s ease; width: 4.4px; height: 4.4px; border-radius: 50%; background: var(--ink);
-  transform: translate(-50%, -50%); opacity: 0; pointer-events: none; }
-#compose:focus ~ #caret { opacity: .85; animation: weigh 3.2s ease-in-out infinite; }
-@keyframes weigh { 50% { opacity: .65; } }
-body.asking #caret { top: calc(50% + 13px); }
+/* the caret is drawn in motes (caret.js), on a canvas a little wider than the line; laid is their words again, unseen, to
+   find where it goes */
+#caret { position: absolute; left: -48px; top: -24px; color: var(--ink); pointer-events: none; transition: opacity .3s ease; }
+body.asking #compose:not(:focus) ~ #caret, body:has(#settings.on) #caret, body:has(#settings.on) #sends { opacity: 0; }
+#laid { position: absolute; top: 0; left: 0; width: 100%; padding: .4em 0; font-size: 22px; font-weight: 400; line-height: 1.45; white-space: pre-wrap; overflow-wrap: break-word; visibility: hidden; pointer-events: none; }
 #compose::placeholder { color: var(--soft); }
 #composer { transition: opacity var(--fade) ease; }
 #compose:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; }
-body.asking #compose, body.asking #corrected { font-size: 16px; }
+body.asking #compose, body.asking #corrected, body.asking #laid { font-size: 16px; }
 body.asking #composer { opacity: .5; }
 body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 

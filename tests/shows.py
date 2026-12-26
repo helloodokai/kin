@@ -109,11 +109,11 @@ try:
         if got != want:
             failed.append(name)
     page.js("""for (const e of [cuesEl, pinsEl]) e.replaceChildren(); return ''""")
-    # Up and Down go round the guesses in an empty line, and with Shift, or none to go round, bring back what they said
+    # Up and Down go round the guesses in an empty line
     page.js("""kin.tend(null); stage.replaceChildren(); suggesting++; clearTimeout(musing);
         window.press = (key, shiftKey = false) => { composing.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })); return composing.value || guessing; };
         window.fresh = (...all) => { clearTimeout(musing); composing.value = ""; guessEl.replaceChildren(); guessEl.className = ""; guessing = ""; guesses = all; which = 0; };
-        spoken.splice(0, 9, "what's on today", "add tea to the list"); return ''""")
+        return ''""")
     ARROWS = {
         "Down goes round the guesses": ("""fresh("one", "two", "three"); return JSON.stringify([1, 2, 3, 4].map(() => press("ArrowDown")));""", ["one", "two", "three", "one"]),
         "Up goes round the other way": ("""fresh("one", "two", "three"); return JSON.stringify([1, 2, 3, 4].map(() => press("ArrowUp")));""", ["three", "two", "one", "three"]),
@@ -121,9 +121,6 @@ try:
         "it is there at once, and stays": ("""fresh("one", "two", "three"); await muse(); muse(); await after(200); press("ArrowDown"); const now = guessEl.textContent; await after(5800);
             return JSON.stringify([now, guessEl.textContent, guessEl.classList.contains("go")]);""", ["two", "two", False]),
         "Tab takes the one they stopped at": ("""fresh("one", "two", "three"); press("ArrowDown"); press("ArrowDown"); press("Tab"); return JSON.stringify([composing.value, guessing]);""", ["two", ""]),
-        "Shift and Up is what they said": ("""fresh("one", "two", "three"); return JSON.stringify([press("ArrowUp", true), press("ArrowUp"), press("ArrowDown")]);""", ["add tea to the list", "what's on today", "add tea to the list"]),
-        "with no guesses Up is what they said": ("""fresh(); return JSON.stringify([press("ArrowUp"), press("ArrowUp")]);""", ["add tea to the list", "what's on today"]),
-        "nor with only the one showing": ("""fresh("one"); await muse(); return JSON.stringify([press("ArrowUp")]);""", ["add tea to the list"]),
         "a guess stands above the line, never in it": ("""fresh("one"); press("ArrowDown"); const g = guessEl.getBoundingClientRect(), c = composing.getBoundingClientRect();
             return JSON.stringify([g.height > 0 && g.bottom <= c.top + 4, guessesEl.classList.contains("on"), echoEl.textContent]);""", [True, True, ""]),
         "a letter typed sends it off at once": ("""fresh("one"); press("ArrowDown"); composing.value = "o"; composing.dispatchEvent(new Event("input")); const now = [guessing, guessesEl.classList.contains("on")];

@@ -508,15 +508,28 @@ pub fn timer_end(until: str, said: str, clock: str) -> str uses Alloc
   example timer_end("2026-12-18T09:35:00", "tell me in half an hour", "2026-12-18 09:05:31") == "2026-12-18T09:35:31"
   example timer_end("2026-12-18T10:05:00", "an hour, for the bread", "2026-12-18 09:05:31") == "2026-12-18T10:05:31"
   example timer_end("2026-12-18T11:05:00", "2 hrs on the slow cooker", "2026-12-18 09:05:31") == "2026-12-18T11:05:31"
+  example timer_end("2026-12-18T09:06:00", "Time my tea, 20 seconds", "2026-12-18 09:05:31") == "2026-12-18T09:05:51"
+  example timer_end("2026-12-18T09:06", "30s timer", "2026-12-18 09:05:48") == "2026-12-18T09:06:18"
+  example timer_end("2026-12-18T09:07", "a minute and 30 seconds for the eggs", "2026-12-18 09:05:31") == "2026-12-18T09:07:01"
+  example timer_end("2026-12-18T17:00", "count me down to 5, in 20 seconds flat", "2026-12-18 09:05:31") == "2026-12-18T17:00"
   example timer_end("2027-01-01T00:00:00", "count down to New Year", "2026-12-18 09:05:31") == "2027-01-01T00:00:00"
   example timer_end("2026-12-18T17:00", "tell me when it is 5, I have 30 minutes of work", "2026-12-18 09:05:31") == "2026-12-18T17:00"
 {
     if until.len < 16 or clock.len < 19 { return until; }
     let w = plain_words(said);
+    let now = minute_of(clock);
+    // so many seconds: the model's end is a guess at the nearest minute, so any within one of it is that
+    let quick = seconds_said(w);
+    if quick > 0 {
+        let whole = parse_i64(clock[17..19], 0) + quick;
+        let past = whole % 60;
+        let ends = f"{minus_minutes(now, 0 - whole / 60)}:{if past < 10 { "0" } else { "" }}{past}";
+        let off = minutes_between(ends[0..16], until[0..16]);
+        if off >= 0 - 2 and off <= 2 { return ends; }
+    }
     for i in 0..w.len {
         let long = span_at(w, i);
         if long == 0 { continue; }
-        let now = minute_of(clock);
         // the minute may have turned while it was thinking
         for turned in 0..2 {
             if until[0..16] == minus_minutes(now, turned - long) { return f"{minus_minutes(now, 0 - long)}:{clock[17..19]}"; }
@@ -846,6 +859,32 @@ fn span_at(w: List[str], from: i64) -> i64 uses Alloc
     while digits < word.len and word[digits] >= 48u8 and word[digits] <= 57u8 { digits += 1; }
     if digits > 0 and digits < word.len { return parse_i64(word[0..digits], 0) * unit_minutes(word[digits..word.len]); }
     return span_after(w, from).minutes;
+}
+
+// how long some words say when they say it in seconds, with any minutes just before: 0 when they do not
+fn seconds_said(w: List[str]) -> i64 uses Alloc
+  example seconds_said(list_of(["20", "seconds"])) == 20
+  example seconds_said(list_of(["45s", "please"])) == 45
+  example seconds_said(list_of(["a", "minute", "and", "30", "seconds"])) == 90
+  example seconds_said(list_of(["ten", "seconds"])) == 10
+  example seconds_said(list_of(["six", "minutes"])) == 0
+{
+    for i in 0..w.len {
+        let word = w[i];
+        var digits = 0;
+        while digits < word.len and word[digits] >= 48u8 and word[digits] <= 57u8 { digits += 1; }
+        let n = if digits > 0 and digits <= 4 { parse_i64(word[0..digits], 0) } else { count_of(word) };
+        if n == 0 { continue; }
+        let unit = if digits > 0 and digits < word.len { word[digits..word.len] } else if i + 1 < w.len { w[i + 1] } else { "" };
+        if unit != "s" and unit != "sec" and unit != "secs" and unit != "second" and unit != "seconds" { continue; }
+        var before = 0;
+        for back in 0..i {
+            let long = if w[back] == "a" { unit_minutes(w[back + 1]) } else { span_at(w, back) };
+            if i - back <= 4 and long > 0 { before = long; break; }
+        }
+        return before * 60 + n;
+    }
+    return 0;
 }
 
 fn span_said(minutes: i64) -> str uses Alloc

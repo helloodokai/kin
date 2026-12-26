@@ -6867,7 +6867,7 @@ fn marks_in(d: i64, now: str) -> str uses Db {
 }
 
 fn next_system() -> str {
-    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. Short, plain, specific to what is on screen, in British spelling. Never repeat what they just asked, and never a goodbye or a thanks. Reply with only one JSON object: {\"next\": [two or three things they might say next, each under 8 words, in their own voice]}";    // what the person last saw for a habit, kept to tell what is ne;
+    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. Short, plain, specific to what is on screen, in British spelling. Each asks kin for something, so taking it gets them something they do not have yet: never a reply to kin, an agreement or a remark (okay, good, doing that now), never what they just asked, a goodbye or a thanks. One is enough, or none, when little is likely. Reply with only one JSON object: {\"next\": [things they might say next, at most three, each under 8 words, in their own voice]}";    // what the person last saw for a habit, kept to tell what is ne;
 }
 
 // what the person might say next, as a JSON list of short lines in their own words, formed faintly in the composer
@@ -6956,10 +6956,15 @@ fn guess_ok(line: str) -> bool uses Alloc
   example not guess_ok("put")
   example not guess_ok("say")
   example not guess_ok("will do, talk later")
+  example not guess_ok("Okay, doing that now")
+  example not guess_ok("Good, that's the way")
+  example guess_ok("Good places to eat near it?")
   example not guess_ok("")
 {
     let w = plain_words(line);
     if w.len < 2 { return false; }
+    // one that opens as a reply to kin asks it for nothing
+    if w[0] == "okay" or w[0] == "ok" or re_test(line.trim().to_lower(), "^(good|great|nice|lovely|perfect|right|sure|yes|yeah)[,.!]") { return false; }
     let l = f" {line.to_lower()} ";
     return not has_any(l, "talk later, bye, thanks, thank you, cheers, see you");
 }

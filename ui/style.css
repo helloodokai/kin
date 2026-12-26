@@ -301,7 +301,7 @@ body.space #space { opacity: 1; visibility: visible; transition-delay: 0s; }
 #space .w { white-space: pre-wrap; opacity: 0; animation: easel-form .8s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 26ms); }
 #space .tip { position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 500; opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity .25s ease; text-shadow: 0 0 8px var(--bg), 0 0 8px var(--bg), 0 0 3px var(--bg); }
 #space .tip.on { opacity: 1; }
-#space .from { position: absolute; right: 22px; bottom: 18px; font-size: 11px; color: var(--soft); pointer-events: none; }
+#space .from { position: absolute; right: 22px; bottom: 18px; font-size: 11px; color: var(--soft); pointer-events: none; text-shadow: 0 0 8px var(--bg), 0 0 8px var(--bg), 0 0 3px var(--bg); }
 #space i { transition: none; }
 body.app.space #gist { display: inline; }
 body.app.space:not(.busy) #kin { opacity: 1; }

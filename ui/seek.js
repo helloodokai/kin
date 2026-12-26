@@ -97,12 +97,15 @@ const Seek = (() => {
     while (lo < hi) { const m = (lo + hi) >> 1; if (at(m) < want) lo = m + 1; else hi = m; }
     return lo < rows.length / 5 && at(lo) === want ? `${MODELS_AT}000-${String(rows[lo * 5 + 4]).padStart(3, "0")}/${uid}.glb` : "";
   }
+  const bare = (html, most = 60) => { const d = new DOMParser().parseFromString(String(html || ""), "text/html"); return d.body.textContent.replace(/\s+/g, " ").trim().slice(0, most); };
+  // a maker's notes without their marks and addresses: they name the parts of the thing better than its look does
+  const plainer = (s) => String(s || "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/[*_#`>|]+/g, "");
   async function models(q) {
     const { results = [] } = await json(`https://api.sketchfab.com/v3/search?type=models&downloadable=true&count=24&q=${encodeURIComponent(q)}`), out = [];
     for (const r of results) {
       const small = [...((r.thumbnails || {}).images || [])].sort((a, b) => Math.abs(a.width - 256) - Math.abs(b.width - 256))[0], licence = String((r.license || {}).label || ""), size = (((r.archives || {}).glb) || {}).size || 0;
       if (!small || r.isAgeRestricted || size > LARGEST || !(r.faceCount > 2000 && r.faceCount < 600000)) continue;
-      const at = await file(r.uid); if (at) out.push({ title: r.name, small: small.url, file: at, by: `${r.name} by ${(r.user || {}).displayName || "its maker"}, ${licence.replace("CC Attribution", "CC BY")}, Sketchfab` });
+      const at = await file(r.uid); if (at) out.push({ title: r.name, small: small.url, file: at, by: `${r.name} by ${(r.user || {}).displayName || "its maker"}, ${licence.replace("CC Attribution", "CC BY")}, Sketchfab`, about: bare(plainer(r.description), 500) });
     }
     return out;
   }
@@ -130,13 +133,12 @@ const Seek = (() => {
     const { lists, missed } = await all([...(g.works ? [] : [scans(g.find)]), ...[...new Set([...q.slice(0, 3).map(String), g.find])].map(models)]);
     if (!lists.length && missed) throw new Error(BUSY);
     const it = await chosen(mine, closest(dealt(lists, (m) => m.scan || m.file, 8 * SHEET), [g.find, ...q].join(" ")), 256, 192, stop);
-    return it && { part: g.part, ...(it.scan ? { scan: it.scan } : { file: it.file }), by: it.by };
+    return it && { part: g.part, ...(it.scan ? { scan: it.scan } : { file: it.file, about: it.about }), by: it.by };
   }
 
   // ---- somewhere to stand: photographs, from anywhere on the web when they gave kin a key to look there. Without one, Wikimedia Commons and Openverse at once. Neither answers someone without an
   // account very often, so what Wikipedia shows of it, and then the shelves of Commons, are only gone to when those had few ----
   const COMMONS = "https://commons.wikimedia.org/w/api.php?format=json&action=", WIKI = "https://en.wikipedia.org/w/api.php?format=json&action=", OF_IT = "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiextmetadatafilter=LicenseShortName|Artist&iiurlwidth=1280";
-  const bare = (html) => { const d = new DOMParser().parseFromString(String(html || ""), "text/html"); return d.body.textContent.replace(/\s+/g, " ").trim().slice(0, 60); };
   const ENOUGH = 8;
   function told(answer) {
     if (answer.error) throw new Error(BUSY);

@@ -479,6 +479,8 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
       if (!stands && all) { goal.p = [...all.mid]; goal.d = low ? whole * 0.5 : whole; faces(goal.yaw, s.from === "above" ? 1.35 : low ? 0.03 : -1.1); }
       return void wake();
     }
+    // said of all of it: all of it is what they see, and no one place in it is lit
+    if (s.all) { spot.to = 0; if (!theirs) { goal.p = [...bounds(up_()).mid]; goal.d = whole; } }
     if (s.spot) lights(s.spot, s.r, s.from);
     if (s.go) { if (go && answers && !theirs && !stands) bestSide(where(go)); show(s.go, !theirs, s.inside); }
     if (on.length) { lit = on; if (!theirs && on.length > 1) around(go && !holds(go.name) && !on.some((x) => x.name === go.name) ? [...on, go] : on); }
@@ -512,10 +514,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     Object.assign(s, { go: at.go || s.go, inside: at.inside === true, from: at.from }, at.box ? boxed(at, views) : {});
     if (k === (step < 0 ? steps.length : step) - 1) aim(s);
   }
+  const MOST = 0.35;      // a box round more of one side's picture than this is round the thing, not a part of it
   // a place seen in the picture of it, as a place in the thing itself: what is nearest the middle of where it was seen
   function boxed({ box }, views) {
     const [l, t, r, b] = (Array.isArray(box) ? box : []).map((v) => S.clamp(Number(v) / 1000)); if (!(r > l) || !(b > t)) return {};
     if (stands) { const at = Opened.spot(stands.mesh, (l + r) / 2, (t + b) / 2); return { spot: at, r: Math.abs(at[2]) * 0.3 }; }
+    if ((r - l) * (b - t) * views.length > MOST) return { all: true };
     // which side's picture it is in, and where in that
     const across = Math.floor(l + r), down = Math.floor(t + b), from = views[S.clamp(down) * 2 + S.clamp(across)], { x, y, side } = framed(), px = (v) => x + (v * 2 - across) * side, py = (v) => y + (v * 2 - down) * side;
     const off = [0, 0.25, -0.25, 0.45, -0.45], mine = { ...cam, p: [...cam.p] }; Object.assign(cam, from);

@@ -93,7 +93,12 @@ try:
     page.js("Take.close(); Blocks.unlook(); await new Promise((r) => setTimeout(r, 800))")
 
     check("on nothing, no menu", page.other(1000, 60) == "" and page.js(WAYS) == "[]")
-    check("where they type, the window's menu", page.other(*middle("document.querySelector('#line textarea, #line [contenteditable], textarea, [contenteditable]')")) == "menu")
+    line = "document.querySelector('#line textarea, #line [contenteditable], textarea, [contenteditable]')"
+    at = middle(line)
+    for _ in range(40):     # what was looked at closer may still be fading over it, on a busy Mac
+        if page.js(f"return String({line}.contains(document.elementFromPoint({at[0]}, {at[1]})))") == "true": break
+        time.sleep(.25)
+    check("where they type, the window's menu", page.other(*at) == "menu", page.js(f"const e = document.elementFromPoint({at[0]}, {at[1]}); return e ? e.tagName + '#' + e.id + '.' + e.className : 'nothing'"))
     page.js("const p = document.querySelector('.say p'); getSelection().selectAllChildren(p)")
     spot = json.loads(page.js("const r = getSelection().getRangeAt(0).getClientRects()[0]; return JSON.stringify([r.left + 30, r.top + r.height / 2])"))
     check("on words they chose, the window's menu", page.other(*spot) == "menu")

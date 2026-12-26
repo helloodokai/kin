@@ -478,12 +478,15 @@ fn key_refused(status: i64, body: str) -> bool
 // the web search choices the settings offer
 // how kin matches things by meaning (the trail, what it knows about them): auto picks by the model (this Mac's for
 // Ollama and an address of their own, else the provider's), mac is Ollama's nomic-embed-text here, openai is
-// OpenAI's, off matches by shared words alone
+// OpenAI's, google is Google's, up is the one up runs while up is the main model (else as auto), off matches by shared
+// words alone
 pub fn embed_ok(choice: str) -> bool
   example embed_ok("mac")
+  example embed_ok("google")
+  example embed_ok("up")
   example not embed_ok("cohere")
 {
-    return choice == "auto" or choice == "mac" or choice == "openai" or choice == "off";
+    return choice == "auto" or choice == "mac" or choice == "openai" or choice == "google" or choice == "up" or choice == "off";
 }
 
 // the embedding model for a choice; auto is what the model settings picked
@@ -491,10 +494,13 @@ pub fn embed_model_for(choice: str, auto: str) -> str
   example embed_model_for("mac", "") == "ollama:nomic-embed-text"
   example embed_model_for("auto", "ollama:nomic-embed-text") == "ollama:nomic-embed-text"
   example embed_model_for("openai", "") == "openai:text-embedding-3-small"
+  example embed_model_for("google", "") == "google:gemini-embedding-2"
+  example embed_model_for("up", "up/embeddings@http://127.0.0.1:82/v1") == "up/embeddings@http://127.0.0.1:82/v1"
   example embed_model_for("off", "x") == ""
 {
     if choice == "mac" { return "ollama:nomic-embed-text"; }
     if choice == "openai" { return "openai:text-embedding-3-small"; }
+    if choice == "google" { return "google:gemini-embedding-2"; }
     if choice == "off" { return ""; }
     return auto;
 }

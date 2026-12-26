@@ -17,7 +17,7 @@ const Settings = (() => {
   const PROVIDERS = [
     { id: "openai", name: "OpenAI", gives: "Main model, images, live, matching by meaning", key: "openai", at: true, from: "https://platform.openai.com/api-keys" },
     { id: "anthropic", name: "Anthropic", gives: "Main model", key: "anthropic", at: true, from: "https://platform.claude.com/settings/keys" },
-    { id: "google", name: "Google", gives: "Main model, images", key: "google", at: true, from: "https://aistudio.google.com/apikey" },
+    { id: "google", name: "Google", gives: "Main model, images, matching by meaning", key: "google", at: true, from: "https://aistudio.google.com/apikey" },
     { id: "ollama-cloud", mark: "ollama", name: "Ollama Cloud", gives: "Main model, classification, web search", key: "ollama", at: true, from: "https://ollama.com/settings/keys" },
     { id: "subq", name: "SubQuadratic", gives: "Main model, classification", key: "subq", at: true },
     { id: "typesafe", name: "TypeSafe", gives: "Classification", key: "typesafe" },
@@ -292,7 +292,8 @@ const Settings = (() => {
 
     set("s-search-label", needs.assistant.text ? "How I look things up." : `Now: ${now.search_label}.`);
     menu($("s-search"), [option("auto", "Automatic"), ...(k.firecrawl ? [option("firecrawl", "Firecrawl")] : []), ...(k.ollama ? [option("ollama", "Ollama")] : []), ...(["openai", "anthropic"].includes(by) ? [option("model", "The main model's own")] : []), option("off", "Off")], now.search, "");
-    menu($("s-embed"), [option("auto", "Automatic"), ...(k.openai ? [option("openai", "OpenAI")] : []), option("mac", "Ollama on this Mac"), option("off", "Off")], now.embed, "");
+    menu($("s-embed"), [option("auto", "Automatic"), ...(k.openai ? [option("openai", "OpenAI")] : []), ...(k.google ? [option("google", "Google")] : []), ...(by === "up" ? [option("up", "Up")] : []), option("mac", "Ollama on this Mac"), option("off", "Off")],
+      now.embed === "up" && by !== "up" ? "auto" : now.embed, "");   // up matches only while it is the main model
   }
   // the voices kin speaks in, by kin's names for them, those with an accent under where it is from
   function voices(all, chosen) {

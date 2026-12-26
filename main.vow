@@ -3488,11 +3488,11 @@ pub fn space_seek(id: i64) -> i64 uses Db, Model, Fs(read, "making"), Fs(write, 
 }
 
 // which of those found is it: titles, a line each, and a sheet of their pictures
-pub fn space_choose(id: i64, titles: str, sheet: str) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
+pub fn space_choose(id: i64, titles: str, sheet: str, inside: bool) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
     let d = open();
     let space = space_body(d, id);
     let eyes = space_eyes(d, sheet);
-    let job = if space == "" { 0 } else { space_question(d, id, "You choose the right one, by looking.", sheet, eyes, choose_asked(space, titles, eyes != "")) };
+    let job = if space == "" { 0 } else { space_question(d, id, "You choose the right one, by looking.", sheet, eyes, choose_asked(space, titles, eyes != "", inside)) };
     db_close(d);
     return job;
 }

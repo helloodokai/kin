@@ -26,3 +26,9 @@ prescribed. It repeated, felt nothing, and every mote cost the page time, so the
 - It needs WebGL2 with float textures, which every Mac kin runs on has. Without it there is no flock, and kin works.
 - On the Mac it was made on, a frame costs the page 0.3 ms, where it was 0.6 to 1.5 (3 at rest).
 - How it looks is judged by watching it in kin's window; a still says little.
+
+## Since
+
+A flock whose frames came late drew fewer, larger motes, and went on so until kin was opened again: one busy moment on the
+Mac and its detail was gone. Now it has them back a step at a time once it has drawn easily, or rested, for ten seconds, and
+waits twice as long each time that was too soon (`Presence.keeping()`).

@@ -278,19 +278,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   }
 
   // ---- as much as this Mac draws easily ----
-  // it starts with all its motes; frames that come late cost it some, fewer and a little larger, so it is always smooth. If
-  // fewer motes make no difference it was not the flock (a Mac saving power draws less often), and it has them back
-  const SHARES = [1, 0.7, 0.45, 0.28];
-  let share = 0, shareWas = 0, sure = false, frames = 0, spent = 0;
-  function keepUp(ms) {
-    if (sure || ms > 250) return;
-    spent += ms;
-    if (++frames < 90) return;
-    const each = spent / frames; frames = 0; spent = 0;
-    if (shareWas && each > shareWas * 0.88) { share = 0; sure = true; return; }
-    shareWas = 0;
-    if (each > 21 && share < SHARES.length - 1) { share++; shareWas = each; }
-  }
+  const keepUp = Presence.keeping();
 
   const start = [homeX, homeY];
   if (flock) flock.begin((i) => mark ? (([x, y]) => [start[0] + x * 0.35, start[1] + y * 0.35, gauss() * 4])(bank(i)) : [start[0] + gauss() * 34 * scale, start[1] + gauss() * 22 * scale, gauss() * 22 * scale]);
@@ -305,7 +293,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     const spare = now - busyAt > 12000;
     if (spare) setTimeout(() => requestAnimationFrame(draw), 22); else requestAnimationFrame(draw);
     const ms = then === null ? 16.7 : now - then; then = now;
-    if (!spare) keepUp(ms);
+    const share = keepUp(ms, spare);
     const dt = clamp(ms / 1000, 0.004, 1 / 30);
     if (tick % 60 === 0) inked();
 
@@ -350,7 +338,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     while (waves.length && now - waves[0].t > 2600) waves.shift();
     const wave = Array.from({ length: 6 }, (_, i) => { const w = waves[i]; return w ? [w.x, w.y, (now - w.t) / 1000, w.by] : [0, 0, 0, 0]; }).flat();
 
-    const n = Math.min(MOST, Math.round(count_ * SHARES[share]));
+    const n = Math.min(MOST, Math.round(count_ * glide("share", share, 1.2, dt)));
     const space = 8 * half[0] * half[1] * half[2], body = R ** 3 * now_.long * now_.broad * 1.1 * Math.max(0.3, now_.thin);
     const roundBox = ring ? [ring.x, ring.y, ring.w / 2, ring.h / 2] : [here[0], here[1], 0, 0], open = ring && !ring.open ? 0 : 1;
     const round = glide("round", (ring || want.round) && landed(now) > LANDS ? 1 : 0, flight ? 0.4 : 0.8, dt), openBy = V * 20 * sizeNow * (1 + 0.14 * Math.sin(t * 1.1));
@@ -607,5 +595,35 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     // a share of the flock (0 to 1) is away in parts that split off, so that much of it fades here; 0 when all are home
     lend(part) { lent = part; },
     stop() { alive = false; removeEventListener("resize", refit); dark.removeEventListener("change", inked); themed.disconnect(); probe.remove(); if (flock) flock.end(); },
+  };
+};
+
+// how much of itself a flock draws, from how long its frames take: all of it, to begin with. Frames that come late cost it
+// some, fewer and larger, so it is always smooth; when fewer make no difference it was not the flock (a Mac saving power
+// draws less often), and it has them back. What made it late is mostly over in a while (another app, busy), so after a time of
+// drawing easily it has a step back; late again, it waits twice as long before it tries. Its fine motes are its detail:
+// it never goes on without them for want of asking
+Presence.keeping = () => {
+  const SHARES = [1, 0.7, 0.45, 0.28], LATE = 21, FRAMES = 90;
+  let at = 0, was = 0, sure = false, frames = 0, spent = 0, easy = 0, patience = 10000, tried = false;
+  return (ms, resting) => {
+    if (sure || ms > 250) return SHARES[at];
+    // at rest it draws every other frame, which says nothing of what it could do
+    if (resting) { easy += ms; frames = spent = was = 0; }
+    else {
+      spent += ms;
+      if (++frames < FRAMES) return SHARES[at];
+      const each = spent / frames; easy += spent; frames = spent = 0;
+      if (was && each > was * 0.88) { at = 0; sure = true; return SHARES[at]; }
+      was = 0;
+      if (each > LATE) {
+        easy = 0;
+        if (tried) patience = Math.min(patience * 2, 160000);
+        if (at < SHARES.length - 1) { at++; if (!tried) was = each; }
+      }
+      tried = false;
+    }
+    if (at && easy > patience) { at--; easy = 0; tried = true; }
+    return SHARES[at];
   };
 };

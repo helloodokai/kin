@@ -1100,7 +1100,7 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 #stage.caption .say { text-align: center; }
 body.large #composer { opacity: 0; }
 body.large main { -webkit-mask-image: none; mask-image: none; }
-#stage.behind { opacity: .08; filter: blur(2px); }
+#stage.behind { opacity: 0; filter: blur(2px); }
 /* a key being pasted: the field takes the room, Save stays on one line beside it */
 
 /* watching (ADR 0032): while they work elsewhere the room is a little quieter, the thread saying what kin sees them

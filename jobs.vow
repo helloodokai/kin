@@ -135,7 +135,7 @@ fn drawing_shape() -> str {
 }
 
 pub fn start_drawing(d: i64, asked: str, before: str, now: str, rules: str) -> i64 uses Model, Db, Alloc {
-    let last = if before == "" { "" } else { f"Before this they said: {before}\n" };
+    let last = if before == "" { "" } else { f"Before this they said, and it is dealt with, so say nothing of it: {before}\n" };
     let said = f"It is {now}.\n{last}{rules_told(rules)}They say: {asked}";
     return put_stream(d, light_stream(d, chat_add(chat_new(drawing_system()), "user", said)), "step", said);
 }

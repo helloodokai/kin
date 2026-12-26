@@ -233,6 +233,10 @@ def levels():
     kin.model.heard.clear(); kin.ask("What is the capital of Peru?"); time.sleep(2)
     sent = {("answer" if "You have no tools to call" in q["messages"][0]["content"] else "own"): q["reasoning_effort"] for q in map(json.loads, kin.model.heard)}
     check("an answer is thought about as much as was chosen, and kin's own work only a little", sent == {"answer": "high", "own": "low"}, sent)
+    # a place they name comes with its own time, by the clock: a model is an hour or more out one time in ten
+    at = kin.js("return timesIn('what about New York, or TOKYO?', new Date('2026-12-26T09:10:00Z'))")
+    check("a place they name comes with the time there", at == "; it is 04:10 on Saturday in New York; it is 18:10 on Saturday in Tokyo", at)
+    check("and words that name none come with nothing", kin.js("return timesIn('what time is it?', new Date())") == "", "")
     kin.js("Settings.open('models'); await new Promise((r) => setTimeout(r, 1500)); return ''")
     shown = lambda: kin.js("await Settings.load(); await new Promise((r) => setTimeout(r, 300)); return document.getElementById('r-thinking').hidden ? 'none' : [...document.querySelectorAll('#s-thinking button')].filter((b) => !b.hidden).map((b) => b.textContent + (b.ariaPressed === 'true' ? '*' : '')).join()")
     for name, ask, want in [("three", "high", "Low,High*,Max"), ("three", "", "Low*,High,Max"), ("either", "", "Off*,On"), ("either", "low", "Off,On*"), ("five", "xhigh", "Low,Medium,High,Extra high*,Max"), ("never", "low", "none"), ("silent", "low", "none")]:

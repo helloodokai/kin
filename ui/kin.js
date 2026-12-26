@@ -107,7 +107,7 @@ async function go(input, pictures = [], before = []) {
   if (!stage.childElementCount) input = { ...input, blank: true };
   const front = Made.front() || Easel.on();
   if (front) input = { ...input, front };
-  input = { ...input, ...clock() };
+  input = { ...input, ...clock(input.text) };
   document.body.classList.add("busy");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
   // the offshoots that are out go with it: what they say may change what one is doing, and then it joins them
@@ -1774,12 +1774,21 @@ async function submit(title, values, secrets, photo) {
 }
 
 // the person's own time and part of the world, which kin plans by: {now: "2026-12-16T14:05", day: "Wednesday",
-// where: "Europe/London, en-GB"}, so what it says and makes has their money, units and dates
-function clock() {
+// where: "Europe/London, en-GB"}, so what it says and makes has their money, units and dates; and the time now in each
+// place they name, by the clock and never in a model's head
+function clock(said = "") {
   const d = new Date(), two = (n) => String(n).padStart(2, "0");
   return { now: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`,
            day: d.toLocaleDateString("en-GB", { weekday: "long" }),
-           where: `${Intl.DateTimeFormat().resolvedOptions().timeZone}, ${navigator.language}` };
+           where: `${Intl.DateTimeFormat().resolvedOptions().timeZone}, ${navigator.language}${timesIn(said, d)}` };
+}
+
+// "; it is 04:10 on Saturday in New York" for each place in the words that has a clock of its own, four at most
+function timesIn(said, now) {
+  const words = ` ${said.toLowerCase().replace(/[^\p{L}]+/gu, " ")} `;
+  return Intl.supportedValuesOf("timeZone").map((zone) => ({ zone, place: zone.split("/").pop().replaceAll("_", " ") }))
+    .filter((z) => z.zone.includes("/") && words.includes(` ${z.place.toLowerCase()} `)).slice(0, 4)
+    .map((z) => `; it is ${now.toLocaleTimeString("en-GB", { timeZone: z.zone, hour: "2-digit", minute: "2-digit" })} on ${now.toLocaleDateString("en-GB", { timeZone: z.zone, weekday: "long" })} in ${z.place}`).join("");
 }
 
 // kin speaks unasked on two events: the page opening (one thing worth saying, or nothing) and the time coming

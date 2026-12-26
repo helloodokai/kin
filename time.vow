@@ -43,11 +43,11 @@ fn days_meant(every: str) -> str uses Alloc
     var range = false;
     var want = true;
     for w in plain_words(every.replace("-", " to ").replace("–", " to ")) {
-        if among(w, "and,on,every,but") { continue; }
-        if among(w, "except,not") { want = false; continue; }
-        if among(w, "to,through") and last >= 0 { range = true; continue; }
-        if among(w, "weekday,weekdays") { for k in 1..6 { on[k] = want; } continue; }
-        if among(w, "weekend,weekends") { on[0] = want; on[6] = want; continue; }
+        if " and on every but ".contains(f" {w} ") { continue; }
+        if " except not ".contains(f" {w} ") { want = false; continue; }
+        if " to through ".contains(f" {w} ") and last >= 0 { range = true; continue; }
+        if " weekday weekdays ".contains(f" {w} ") { for k in 1..6 { on[k] = want; } continue; }
+        if " weekend weekends ".contains(f" {w} ") { on[0] = want; on[6] = want; continue; }
         var day = -1;
         for k in 0..7 { if w == names[k] or w == f"{names[k]}s" or w == names[k][0..3] or (w.len > 3 and names[k].starts_with(w)) { day = k; } }
         if day < 0 { return ""; }

@@ -19,3 +19,11 @@ A film opens over the page and only then is YouTube asked for anything. Copy fol
 `docs/brand-voice.md`; `bun run voice FILE`).
 
 To look at it: `python3 -m http.server -d web/public`.
+
+It is served from the S3 bucket `kin-odok-ai` (eu-west-2, private) through CloudFront `E1LHDPJ8J2HE6N`. To publish, with
+Odokai's AWS sign-in:
+
+    aws s3 sync web/public s3://kin-odok-ai --delete --cache-control "public, max-age=0, must-revalidate"
+    aws cloudfront create-invalidation --distribution-id E1LHDPJ8J2HE6N --paths "/*"
+
+Then publish the original too, as site/README.md says.

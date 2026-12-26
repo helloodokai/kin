@@ -178,7 +178,12 @@ final class Host: NSObject, WKScriptMessageHandlerWithReply, WKScriptMessageHand
                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
                 if kind == .rightMouseDown { view.rightMouseDown(with: e) } else { view.rightMouseUp(with: e) }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { say(["done": n, "ok": true, "value": menus > before ? "menu" : ""]) }
+            // where they type WebKit asks after the spelling first, which can take a second or more on a busy Mac
+            let until = Date() + (o["sure"] as? Bool ?? false ? 8 : 0.6)
+            Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { t in
+                guard menus > before || Date() > until else { return }
+                t.invalidate(); say(["done": n, "ok": true, "value": menus > before ? "menu" : ""])
+            }
         } else if let n = o["press"] as? Int, let x = o["x"] as? Double, let y = o["y"] as? Double {
             let event = { [self] (kind: NSEvent.EventType) in
                 NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: view.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

@@ -26,9 +26,9 @@ def until(ready, seconds=5):
 
 
 def group(pid):
-    """every process the loop started and has still going, by its group"""
-    out = subprocess.run(["ps", "-A", "-o", "pid=,pgid="], capture_output=True, text=True).stdout
-    return [int(p) for p, g in (line.split() for line in out.splitlines()) if int(g) == pid]
+    """every process the loop started and has still going, by its group: what each is"""
+    out = subprocess.run(["ps", "-A", "-o", "pgid=,command="], capture_output=True, text=True).stdout
+    return [what for g, what in (line.split(None, 1) for line in out.splitlines()) if int(g) == pid]
 
 
 def begun(reader):
@@ -38,7 +38,8 @@ def begun(reader):
     env = dict(os.environ, KIN_READ=str(reader), KIN_SEE="/usr/bin/true", KIN_SPELL="/bin/cat", KIN_UP="", HOME=str(at))
     parent = subprocess.Popen(["/bin/sh", "-c", "./grow.sh & wait"], cwd=at, env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     until(lambda: (at / "folders/changes").exists())
-    time.sleep(1.5)
+    time.sleep(1)
+    until(lambda: not any("--ready" in p for p in group(parent.pid)), 40)     # what it warms up as it opens ends by itself
     return at, parent
 
 

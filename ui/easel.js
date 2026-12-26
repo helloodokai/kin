@@ -225,7 +225,7 @@ const Easel = (() => {
   // the window's own menu offers to download a picture and cannot: Save is brought to them instead
   sheet.addEventListener("contextmenu", (ev) => { if (!isPhoto()) return; ev.preventDefault(); if (!save.hidden) save.focus({ focusVisible: true }); });
 
-  return { show, working, rest, hears, close, on: () => id };
+  return { show, working, works: () => !!it && room.classList.contains("busy"), rest, hears, close, on: () => id };
 })();
 
 // A file that is worked on in its own app (Word, Pages, a spreadsheet): as they hand it over kin asks, beside it, whether to

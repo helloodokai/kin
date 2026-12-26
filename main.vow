@@ -7270,8 +7270,11 @@ fn changes_work(said: str, working_on: str, on_screen: str) -> f64 uses Model, A
   example changes_work("what's the weather tomorrow?", "find me noise cancelling headphones in stock near Reigate", "") < 0.5
   example changes_work("play some Chilly Gonzales", "I watched the Elon Musk documentary on BBC iPlayer and loved it. I want something similar to watch.", "") < 0.5
   example changes_work("make it shorter", "find me noise cancelling headphones in stock near Reigate", "said: Dear Ruth, thank you so much for having us on Saturday") < 0.5
+  example changes_work("Why are there two a day?", "Show me how tides work", "said: The Moon pulls the sea into two bulges, one facing it and one opposite. As Earth turns beneath them, each coast passes two highs and two lows a day.") < 0.5
+  example changes_work("Is it the same everywhere?", "Show me how tides work", "said: Because there are two bulges, not one, so every coast meets a high tide as each one passes.") < 0.5
+  example changes_work("show the Sun in it too", "Show me how tides work", "said: The Moon pulls the sea into two bulges, one facing it and one opposite.") > 0.7
 {
-    return decide("kin is still working on something this person asked for. Does what they say now change that same work: add to it, correct it, narrow it, or ask again for the same thing? No when it is a new request, or is about what is on their screen instead.", f"Still working on: {working_on}\nOn their screen: {if on_screen == "" { "nothing" } else { clip(on_screen, 600) }}\nThey say now: {said}");
+    return decide("kin is still working on something this person asked for. Does what they say now change that same work: add to it, correct it, narrow it, or ask again for the same thing? No when it is a new request, is about what is on their screen instead, or is a question they want answered (why, is it, how come) about the same subject: the work goes on as it was.", f"Still working on: {working_on}\nOn their screen: {if on_screen == "" { "nothing" } else { clip(on_screen, 600) }}\nThey say now: {said}");
 }
 
 // the offshoots still working, of those the page says are out (one left behind by a kin that was closed is not)

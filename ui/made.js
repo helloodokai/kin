@@ -179,12 +179,35 @@ const Made = (() => {
   // (ADR 0087): out of sight, a few tries at most, and what comes of it is kept as looked over, so opening it again never
   // begins this again. `one` is the page and what is wrong with it; or `asked` writes the first cure, from what they said
   const repairs = new Set(), unseen = new Set();     // apps being put right, and those put right that nobody has looked over yet
+  const outOfSight = (html) => {
+    const host = document.createElement("div");
+    host.className = isScene(html) ? "off" : "sheet off";
+    layer.append(host);
+    return host;
+  };
+  // an app an offshoot has just made is tried, and put right if it needs it, before the offshoot says it is ready: it opens
+  // the moment they want it. One that reaches a site, or needs a library, is tried as it opens, when they can be asked
+  async function proves({ id, data, build, on, step, heard }) {
+    const html = String(data.html);
+    if (data.looked !== false || repairs.has(id) || /\bfetch\s*\(|XMLHttpRequest/.test(html)) return;
+    for (const n of Page.named(html)) if (!(await vow.library(n))) return;
+    repairs.add(id);
+    const host = outOfSight(html);
+    try {
+      const shop = workshop({ here: on, host, id, build, words: step, heard, asking: false });
+      step("Trying it out");
+      const one = await shop.start(html, FIRST);
+      one.wrong.unshift(...faults(html, data).filter(Boolean));
+      const now = await shop.cured(one);
+      if (!on() || now.blank) return;
+      await vow.keep_better(id, now.html, true);
+      unseen.add(id);
+    } finally { host.remove(); repairs.delete(id); }
+  }
   async function repair({ id, title, build, one, asked, after }) {
     if (repairs.has(id)) return brief(`I'm still putting ${title} right`);
     repairs.add(id);
-    const off = sends(id, title, after), host = document.createElement("div");
-    host.className = isScene(one.html) ? "off" : "sheet off";
-    layer.append(host);
+    const off = sends(id, title, after), host = outOfSight(one.html);
     try {
       const shop = workshop({ here: off.on, host, id, build, words: off.step, heard: off.heard, asking: false });
       let now = one;
@@ -393,5 +416,5 @@ const Made = (() => {
     shape();
     return true;
   }
-  return { open, close, next, allow, mend: () => { if (seen() && front.mend) front.mend(); }, front: () => seen() ? front.id : 0, isScene, coming: () => !!seen() && !!front.goes, busy: () => making > 0, on: (words, jobs, up, told, going, off, shakes) => { say = words; hear = jobs; formed = up; tell = told; goes = going; sends = off; shudder = shakes; } };
+  return { open, close, next, proves, allow, mend: () => { if (seen() && front.mend) front.mend(); }, front: () => seen() ? front.id : 0, isScene, coming: () => !!seen() && !!front.goes, busy: () => making > 0, on: (words, jobs, up, told, going, off, shakes) => { say = words; hear = jobs; formed = up; tell = told; goes = going; sends = off; shudder = shakes; } };
 })();

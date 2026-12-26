@@ -178,22 +178,24 @@ pub fn tour_system(space: str, shown: bool) -> str uses Alloc
 }
 // what the maker of a model called it: it tells one part of a thing from another like it better than its look does
 fn called(space: str) -> str uses Alloc
-  example called(space_with(space_new("a"), "{\"file\": \"x\", \"by\": \"A lever escapement by Ada, CC BY, Sketchfab\"}")) == "Whoever made the model of it called it: A lever escapement by Ada, CC BY, Sketchfab. It is that, and may be only that much of what was asked for.\n"
+  example called(space_with(space_new("a"), "{\"file\": \"x\", \"by\": \"A lever escapement by Ada, CC BY, Sketchfab\"}")) == "Whoever made the model of it called it: A lever escapement by Ada, CC BY, Sketchfab. It is that, and may be only that much of what was asked for: a part they ask about is one that belongs to it, not one from the rest.\n"
   example called(space_with(space_new("a"), "{\"photo\": \"x\", \"by\": \"Ada\"}")) == ""
 {
     let line = json_str(space, "lines", "").split("\n")[0];
     let by = if json_valid(line) and json_has(line, "file") { json_str(line, "by", "") } else { "" };
-    return if by == "" { "" } else { f"Whoever made the model of it called it: {clip(by, 160)}. It is that, and may be only that much of what was asked for.\n" };
+    return if by == "" { "" } else { f"Whoever made the model of it called it: {clip(by, 160)}. It is that, and may be only that much of what was asked for: a part they ask about is one that belongs to it, not one from the rest.\n" };
 }
-pub fn tour_asked(space: str, want: str) -> str uses Alloc
-  example tour_asked(space_new("The heart"), "how do valves work").contains("asked: how do valves work")
-  example tour_asked(set_field(space_new("The heart"), "want", "\"show me a heart\""), "").contains("They want: show me a heart")
-  example tour_asked(space_with(space_new("The heart"), "{\"part\": \"the left atrium\"}"), "").contains("left atrium")
+pub fn tour_asked(space: str, want: str, side: str) -> str uses Alloc
+  example tour_asked(space_new("The heart"), "how do valves work", "").contains("asked: how do valves work")
+  example tour_asked(set_field(space_new("The heart"), "want", "\"show me a heart\""), "", "").contains("They want: show me a heart")
+  example tour_asked(space_with(space_new("The heart"), "{\"part\": \"the left atrium\"}"), "", "").contains("left atrium")
+  example tour_asked(space_new("Ben Nevis"), "", "south-east").contains("from the south-east")
 {
     let parts = parts_told(space);
     let named = if parts == "" { "" } else { f"Named in it: {clip(parts, PARTS_TOLD)}\n" };
+    let seen = if side == "" { "" } else { f"They see it from the {side}: what rises there shows them its {side} side, and the top of the picture is the side away from that. Name no side, face or ridge of it that this does not bear out.\n" };
     let wish = if want == "" { f"They want: {json_str(space, "want", "")}" } else { f"They have seen the whole of it, and now asked: {want}\nThe first line answers that at once, of the very place in it that it is about; never open with the whole of it again, or with what it is." };
-    return f"In front of them: {json_str(space, "name", "")}\n{called(space)}{named}\n{wish}\n\nThey are waiting: think in under 60 words, then write the lines once.";
+    return f"In front of them: {json_str(space, "name", "")}\n{called(space)}{named}{seen}\n{wish}\n\nThey are waiting: think in under 60 words, then write the lines once.";
 }
 
 // where in it each line of an answer is, so they are shown it as it is said: by its name, or by where it is seen in

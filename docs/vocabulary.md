@@ -45,7 +45,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **note** | what kin is doing now, after the gist, only while it works; never blank, and it says how long once a wait grows |
 | **answer** | the one thing in the middle: words, a table, a form, a page |
 | **composer** | where you type, at the bottom |
-| **caret** | the point under the next letter, made of motes: at rest while the line is yours, small while kin works |
+| **caret** | the point under the next letter, made of motes: at rest while the line is yours, small while kin works, a faint line while you look elsewhere |
 | **corrected** | a slip kin put right as you paused; **undo** after the last letter puts your word back |
 | **echo** | what you just asked, small in the corner under the gist for as long as its answer is there; a press brings it back to change |
 | **say again** | the Left arrow, from an empty composer, bringing back what you said before; Right comes forward; held, Left goes into the words |

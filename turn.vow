@@ -80,7 +80,7 @@ pub fn when_line(body: str) -> str uses Alloc
     let last = if full_date(until) { f", until {names[day_of_week(until)]} {short_time(until)}" } else { "" };
     let ask = json_str(body, "ask", "").trim();
     if every == "" { return f"Set: {ask}, on {day} at {at[11..16]}."; }
-    return f"Set: {ask}, every {every} at {at[11..16]}, first on {day}{last}.";
+    return f"Set: {ask}, {every_said(every)} at {at[11..16]}, first on {day}{last}.";
 }
 
 // whether a "when" body is one kin can keep: {"at": "YYYY-MM-DDTHH:MM", "every": "" | "day" | "week", "ask": "..."}
@@ -100,7 +100,7 @@ pub fn when_problem(body: str) -> str
     if not json_valid(body) or at.len != 16 or at[10] != 84u8 or not full_date(at[0..10]) {
         return "a when needs at as YYYY-MM-DDTHH:MM in their time";
     }
-    if every != "" and not repeat_ok(every) { return "every is day, weekday, week, 2 weeks, month, year, a day like first monday, or left out"; }
+    if every != "" and not repeat_ok(every) { return "every is day, weekday, week, 2 weeks, month, year, days like tuesday, thursday, a day like first monday, or left out"; }
     let until = json_str(body, "until", "");
     if until != "" and (not full_date(until) or until < at[0..10]) { return "until is the last day it may come, as YYYY-MM-DD, not before at, or left out"; }
     if until != "" and every == "" { return "a when with until needs every too: how often it comes before then (day, weekday, week...)"; }

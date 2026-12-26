@@ -189,15 +189,21 @@ fn figure_lead(body: str) -> str uses Alloc
     return if src.starts_with("https://") and not src.to_lower().contains(".svg") { src } else { "" };
 }
 
-// photographs of it at Wikimedia Commons, for when the first will not do
+const COMMONS_ASKED: i64 = 6;
+// photographs of it at Wikimedia Commons, for when the first will not do, the best match first (they come in no order)
 fn figure_commons(body: str) -> List[str] uses Alloc
-  example figure_commons("{\"query\": {\"pages\": {\"9\": {\"imageinfo\": [{\"thumburl\": \"https://a.example/1.jpg\"}]}, \"4\": {\"imageinfo\": [{\"thumburl\": \"https://a.example/2.pdf\"}]}}}}").len == 1
+  example figure_commons("{\"query\": {\"pages\": {\"9\": {\"index\": 1, \"imageinfo\": [{\"thumburl\": \"https://a.example/1.jpg\"}]}, \"4\": {\"index\": 2, \"imageinfo\": [{\"thumburl\": \"https://a.example/2.pdf\"}]}}}}").len == 1
+  example join(figure_commons("{\"query\": {\"pages\": {\"4\": {\"index\": 6, \"imageinfo\": [{\"thumburl\": \"https://a.example/6.jpg\"}]}, \"9\": {\"index\": 1, \"imageinfo\": [{\"thumburl\": \"https://a.example/1.jpg\"}]}}}}"), " ") == "https://a.example/1.jpg https://a.example/6.jpg"
 {
+    let pages = json_keys(body, "query.pages");
     var out = list(str);
-    for k in json_keys(body, "query.pages") {
-        let src = json_str(body, f"query.pages.{k}.imageinfo.0.thumburl", "");
-        let end = src.split("?")[0].to_lower();
-        if out.len < 3 and src.starts_with("https://") and (end.ends_with(".jpg") or end.ends_with(".jpeg") or end.ends_with(".png")) { out.push(src); }
+    for place in 1..COMMONS_ASKED + 1 {
+        for k in pages {
+            if json_i64(body, f"query.pages.{k}.index", 0) != place { continue; }
+            let src = json_str(body, f"query.pages.{k}.imageinfo.0.thumburl", "");
+            let end = src.split("?")[0].to_lower();
+            if out.len < 3 and src.starts_with("https://") and (end.ends_with(".jpg") or end.ends_with(".jpeg") or end.ends_with(".png")) { out.push(src); }
+        }
     }
     return out;
 }
@@ -239,7 +245,7 @@ pub fn figure_for(name: str, emoji: str, agent: str) -> str uses Net, Alloc {
     else {
         // its search is often too busy the first time, and answers a moment later
         for again in 0..3 {
-            let more = http_request("GET", f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=6&gsrsearch={words}%20filetype:bitmap&prop=imageinfo&iiprop=url&iiurlwidth=960", list_of([agent]), "");
+            let more = http_request("GET", f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit={COMMONS_ASKED}&gsrsearch={words}%20filetype:bitmap&prop=imageinfo&iiprop=url&iiurlwidth=960", list_of([agent]), "");
             for p in figure_commons(more.body) { photos.push(json_quote(p)); }
             if photos.len > 0 or not more.body.contains("too-busy") { break; }
         }

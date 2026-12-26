@@ -715,7 +715,7 @@ def no_environment_keys():
 def what_kin_knows():
     """the settings list what they asked kin always to do and what it knows of them; one press forgets a line, and brings it back"""
     kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
-    kin.js("Settings.open('memory'); await new Promise((r) => setTimeout(r, 900)); return ''")
+    kin.js("Settings.open('memory'); return ''"); kin.wait("return String(!!document.getElementById('s-rules').textContent.trim())", "true")
     lists = lambda: json.loads(kin.js("""const at = (id) => [...document.querySelectorAll(`#${id} .row`)].map((r) => [r.querySelector('b').textContent, r.querySelector('.what span').textContent, r.querySelector('button').textContent]);
         return JSON.stringify({ rules: at('s-rules'), facts: at('s-facts'), more: [...document.querySelectorAll('#s-facts > button')].map((b) => b.textContent), says: document.getElementById('s-rules').textContent })"""))
     r = lists(); check("with nothing kept, it says how to give kin a rule", not r["rules"] and "from now on" in r["says"], r)
@@ -726,7 +726,7 @@ def what_kin_knows():
     put("Likes jazz", **{"from": "guessed"})
     put("When asked for a recipe, give metric amounts and the oven in Celsius", rule=True)
     put("Keep answers short", rule=True)
-    kin.js("Settings.load(); await new Promise((r) => setTimeout(r, 900)); return ''")
+    kin.js("Settings.load(); return ''"); kin.wait("return String(document.querySelectorAll('#s-rules .row').length)", "2")
     r = lists(); check("rules stand first, apart from the rest", [x[0] for x in r["rules"]] == ["Keep answers short", "When asked for a recipe, give metric amounts and the oven in Celsius"], r)
     check("each says how kin knows it, and when", r["rules"][0][1].startswith("You told me, 14 December") and r["facts"][0][:2] == ["Likes jazz", "My guess, 14 December"] or r["facts"][0][1].startswith("My guess"), r)
     check("a long list is short until it is asked for", len(r["facts"]) == 8 and r["more"] == ["Show all 13"], r)

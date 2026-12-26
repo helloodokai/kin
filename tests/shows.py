@@ -166,6 +166,19 @@ try:
         print(f"{'ok  ' if good else 'FAIL'} the flock writes: {name}" + ("" if good else f": {n} lines, {tall} tall"))
         if not good:
             failed.append(name)
+    # a busy moment costs the flock its fine motes only while it lasts: frames at so many ms each, and the share drawn after
+    KEEPS = {
+        "all of itself, drawing easily": ([(17, 600, False)], [1]),
+        "fewer when it comes late, and all of itself again once that is over": ([(40, 90, False), (17, 3000, False)], [0.7, 1]),
+        "all of itself again though it only rests": ([(40, 90, False), (30, 90, False), (38, 1000, True)], [0.7, 0.45, 1]),
+        "all of itself when fewer would make no difference": ([(33, 180, False)], [1]),
+        "fewer for longer each time it was too soon": ([(40, 90, False), (17, 630, False), (30, 90, False), (17, 630, False)], [0.7, 1, 0.7, 0.7]),
+    }
+    for name, (runs, want) in KEEPS.items():
+        got = json.loads(page.js(f"const keep = Presence.keeping(); return JSON.stringify({json.dumps(runs)}.map(([ms, n, rests]) => {{ let s; for (let i = 0; i < n; i++) s = keep(ms, rests); return s; }}))"))
+        print(f"{'ok  ' if got == want else 'FAIL'} the flock keeps {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            failed.append(name)
     # kin's ink: its own until they give it one, theirs through a change of colour, and always readable (ADR 0078)
     INK = {
         "is near white on a dark colour and near black on a light one": ("paint('#1a2a4a'); const d = lum(v('--ink')); paint('#f5f2ea'); return JSON.stringify([d > 0.7, lum(v('--ink')) < 0.05]);", [True, True]),

@@ -36,7 +36,7 @@ pub fn action_fit(given: str) -> str uses Alloc
   example json_str(action_fit("{\"action\": \"say\", \"text\": \"hop\\n\\nWonderful news!\"}"), "text", "") == "Wonderful news!"
   example json_str(json_str(action_fit("{\"action\": \"put\", \"kind\": \"event\", \"event\": {\"title\": \"Bank\", \"at\": \"2026-12-20T15:00\"}}"), "body", ""), "title", "") == "Bank"
 {
-    let o = put_or_said(under_its_name(given));
+    let o = put_or_said(under_its_name(fields_apart(given)));
     // the thing itself written where its number goes ("doc": {...}), or under its kind's name ("event": {...}), is its body
     let thing = json_raw(o, "doc").trim();
     let kind = json_str(o, "kind", "");
@@ -57,6 +57,38 @@ pub fn action_fit(given: str) -> str uses Alloc
     let gesture = gesture_first(text.trim());
     let moved = if gesture != "" and json_str(a, "gesture", "") == "" { set_field(a, "gesture", json_quote(gesture)) } else { a };
     return if clean == text { moved } else { set_field(moved, "text", json_quote(clean)) };
+}
+
+// an action written with its fields run on inside its name ("say, forget: [5], text: Gone."), each put where it goes. As it
+// was when one of them cannot be read
+fn fields_apart(o: str) -> str uses Alloc
+  example fields_apart("{\"action\": \"say, forget: [5, 6], gist: lunch, text: Gone, both of them.\"}") == "{\"action\": \"say\", \"forget\": [5, 6], \"gist\": \"lunch\", \"text\": \"Gone, both of them.\"}"
+  example fields_apart("{\"action\": \"say, text: Meet her at the usual place, note: it shuts at 5\"}") == "{\"action\": \"say\", \"text\": \"Meet her at the usual place, note: it shuts at 5\"}"
+  example json_str(fields_apart("{\"action\": \"say, gist: tea\", \"text\": \"Hi\"}"), "text", "") == "Hi"
+  example fields_apart("{\"action\": \"say, rhythm: [{word: On}], text: Go\"}") == "{\"action\": \"say, rhythm: [{word: On}], text: Go\"}"
+  example fields_apart("{\"action\": \"say\", \"text\": \"Hi, text: me\"}") == "{\"action\": \"say\", \"text\": \"Hi, text: me\"}"
+{
+    let run = json_str(o, "action", "");
+    if not run.contains(",") or not run.contains(":") { return o; }
+    let known = join(json_keys(json_schema(action_shape()), "properties"), ",");
+    let parts = run.split(",");
+    var keys = list(str);
+    var values = list(str);
+    for i in 1..parts.len {
+        let colon = parts[i].find(":");
+        let key = if colon < 0 { "" } else { parts[i][0..colon].trim() };
+        if key != "" and among(key, known) { keys.push(key); values.push(parts[i][colon + 1..parts[i].len]); continue; }
+        if values.len == 0 { return o; }
+        values[values.len - 1] = f"{values[values.len - 1]},{parts[i]}";
+    }
+    var out = set_field(o, "action", json_quote(parts[0].trim()));
+    for i in 0..keys.len {
+        let v = values[i].trim();
+        let whole = v.starts_with("[") or v.starts_with("{");
+        if whole and not json_valid(v) { return o; }
+        out = set_field(out, keys[i], if whole or re_test(v, "^(-?[0-9]+|true|false|null)$") { v } else { json_quote(v) });
+    }
+    return out;
 }
 
 // words without the emoji some models sign off with: kin smiles with its flock. One that is the answer itself, alone or
@@ -118,11 +150,12 @@ fn pins_named(a: str) -> str uses Alloc
 fn put_or_said(o: str) -> str uses Alloc
   example json_str(put_or_said("{\"action\": \"put\", \"forget\": [43], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"pin\", \"pin\": [{\"what\": \"time\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
+  example json_str(put_or_said("{\"action\": \"put\", \"forget\": [43]}"), "action", "") == "say"
   example json_str(put_or_said("{\"action\": \"put\", \"text\": \"Kept.\"}"), "action", "") == "put"
   example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"list\", \"text\": \"Kept.\", \"cue\": [{\"what\": \"books\"}]}"), "action", "") == "put"
   example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}, \"text\": \"Kept.\", \"forget\": [4]}"), "action", "") == "put"
 {
-    if json_str(o, "action", "") != "put" or json_str(o, "text", "").trim() == "" or not among(json_str(o, "kind", ""), ",pin,cue,about") { return o; }
+    if json_str(o, "action", "") != "put" or (json_str(o, "text", "").trim() == "" and json_len(o, "forget") == 0) or not among(json_str(o, "kind", ""), ",pin,cue,about") { return o; }
     for f in "body,doc,docs,edits,items,event,note,list,person".split(",") { if json_raw(o, f) != "" and json_raw(o, f) != "null" { return o; } }
     for f in "forget,undo,pin,unpin,cue,uncue,about".split(",") { if json_len(o, f) > 0 { return set_field(o, "action", "\"say\""); } }
     return o;

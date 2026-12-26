@@ -6171,6 +6171,35 @@ fn thing_label(doc: str) -> str uses Alloc
     return clip(if name == "" { f"a {k}" } else { f"the {k} {name}" }, 80);
 }
 
+// something let go of without a word about it is said plainly: asked for the words, a model lets it go again, or brings it back
+fn said_gone(d: i64, a: str) -> str uses Db(read), Alloc {
+    if json_str(a, "action", "") != "say" or json_str(a, "text", "").trim() != "" { return a; }
+    var gone = list(str);
+    for i in 0..json_len(a, "forget") {
+        let doc = get_doc(d, json_i64(a, f"forget.{i}", 0));
+        if doc != "" { gone.push(gone_said(json_str(doc, "kind", ""), json_str(json_str(doc, "body", "{}"), "title", ""))); }
+    }
+    if gone.len == 0 { return a; }
+    return set_field(a, "text", json_quote(if gone.len == 1 { gone[0] } else { f"All {gone.len} are gone." }));
+}
+fn gone_said(kind: str, title: str) -> str uses Alloc
+  example gone_said("event", "Lunch with Ana") == "Lunch with Ana is out of your diary."
+  example gone_said("list", "Shopping") == "Shopping is gone."
+  example gone_said("about", "") == "Forgotten."
+{
+    if title == "" { return "Forgotten."; }
+    return if kind == "event" { f"{title} is out of your diary." } else { f"{title} is gone." };
+}
+
+example "an event let go of with no words has them" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "event", "{\"title\": \"Lunch with Ana\", \"at\": \"2026-12-29T13:00\"}");
+    check json_str(said_gone(d, f"{{\"action\": \"say\", \"forget\": [{id}]}}"), "text", "") == "Lunch with Ana is out of your diary.";
+    check json_str(said_gone(d, f"{{\"action\": \"say\", \"text\": \"Off it goes.\", \"forget\": [{id}]}}"), "text", "") == "Off it goes.";
+    check json_str(said_gone(d, "{\"action\": \"say\", \"forget\": [999]}"), "text", "") == "";
+    db_close(d);
+}
+
 // their words a forgotten or corrected fact came from go with it: other facts told in the same breath no longer quote them
 fn unquote(d: i64, source: str) uses Db {
     if source != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.source', '') WHERE kind = 'about' AND json_extract(body, '$.source') = ?", list_of([source])); }
@@ -8287,7 +8316,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     let named = if json_str(given, "text", "").contains("#") { set_field(given, "text", json_quote(with_names(d, json_str(given, "text", ""), shown_ids(t, known)))) } else { given };
-    let a = as_app_says(show_whole(d, if yes { named } else { flock_asked(t, pins_asked(d, t, named)) }, t.talk), t.recent);
+    let a = said_gone(d, as_app_says(show_whole(d, if yes { named } else { flock_asked(t, pins_asked(d, t, named)) }, t.talk), t.recent));
     if a == "" {
         // up let its model go, or moved it, since this ask began: the step waits for it and is taken again
         if up_on(d) {

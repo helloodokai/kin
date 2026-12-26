@@ -66,6 +66,8 @@ def made(uid, licence): return {"uid": uid, "name": f"A clock ({licence})", "fac
 
 def shot(k, licence): return {"title": f"File:Field {k}.jpg", "index": k, "imageinfo": [{"mime": "image/jpeg", "width": 4000, "height": 2500, "thumburl": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/1280px-{k}.jpg", "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a href='#'>Grace</a>"}}}]}
 
+def kept_small(): return {"title": "File:Lane 1.jpg", "imageinfo": [{"mime": "image/jpeg", "width": 1280, "height": 960, "thumburl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Lane_1.jpg", "extmetadata": {"LicenseShortName": {"value": "CC BY 2.0"}, "Artist": {"value": "Joan"}}}]}
+
 
 asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"]}
 WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
@@ -73,6 +75,7 @@ WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart"
          ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
          ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
          ("https://huggingface.co/", lambda u: CLOCK),
+         ("https://commons.wikimedia.org/w/api.php?format=json&action=query&titles=", lambda u: json.dumps({"query": {"pages": {"1": kept_small()}}}).encode()),
          ("https://commons.wikimedia.org/", lambda u: json.dumps({"query": {"pages": {str(k): shot(k, "CC BY-SA 4.0") for k in range(1, 11)}}}).encode()),
          ("https://media.sketchfab.com/", lambda u: FIELD), ("https://thumb.wikimedia.org/", lambda u: FIELD)]
 real = kin.call
@@ -87,6 +90,9 @@ def call(name, **a):
         answers[job] = "" if says.get("down") or first.endswith(says.get("gone", "nothing")) else "!" if first.split("?")[0] in busy else base64.b64encode(found).decode()
         busy.discard(first.split("?")[0])
         return str(job)
+    if name == "space_photos" and says.get("web"):
+        answers[8000] = base64.b64encode(json.dumps({"data": {"images": [{"title": "Lane", "url": "https://commons.wikimedia.org/wiki/File:Lane_1.jpg", "imageUrl": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lane_1.jpg/{w}px-Lane_1.jpg", "imageWidth": 1280, "imageHeight": 960} for w in range(1280, 1292)]}}).encode()).decode()
+        return "8000"
     if name == "space_came": return answers[first]
     if name == "space_seek": return "7001"
     if name == "space_choose":
@@ -190,6 +196,9 @@ try:
     check("and back again", """const key = (type, key) => document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true })); key('keydown', 'ArrowDown'); for (let k = 0; k < 120 && is().walked; k++) await after(50); key('keyup', 'ArrowDown'); await after(900); return JSON.stringify(is().walked);""", 0)
     says.update(n=4, on=[5], gone="1280px-4.jpg")
     check("a photo that will not open makes way for the next", up(keep("A hedge", {"stand": "a hedge"}), "A hedge", {"stand": "a hedge"}) + HERE_IT_IS + " return JSON.stringify([is().stands, is().walked, window.flat || 0]);", [True, 0, 0])
+    says.update(n=1, on=[], gone="nothing", web=True)
+    check("a photo the web found has its photographer's name, however large it is kept", up(keep("A lane", {"stand": "a lane"}), "A lane", {"stand": "a lane"}) + HERE_IT_IS + " return JSON.stringify(is().from);", "Joan, CC BY 2.0, Wikimedia Commons")
+    says.update(web=False)
     says.update(n=1, on=[3])
     check("the room goes light, and the photo is drawn anew", """const r = document.documentElement.style, ink = (v) => r.setProperty('--ink', v), dark = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(); ink(S.lightness(...[1, 3, 5].map((k) => parseInt(dark.slice(k, k + 2), 16) / 255)) > 0.5 ? '#1d1d1b' : '#ecebe6'); await after(700); const both = is().parts.length; await after(1500); r.removeProperty('--ink'); await after(2500); return JSON.stringify([both >= 1, is().parts.length]);""", [True, 1])
     check("the way back is shown", "localStorage.removeItem('kin-way-back'); dispatchEvent(new Event('front')); await after(9500); return JSON.stringify([body.contains('way-back'), kin.forming()]);", [True, True])

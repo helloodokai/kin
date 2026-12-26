@@ -138,14 +138,15 @@ const Seek = (() => {
   const COMMONS = "https://commons.wikimedia.org/w/api.php?format=json&action=", WIKI = "https://en.wikipedia.org/w/api.php?format=json&action=", OF_IT = "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiextmetadatafilter=LicenseShortName|Artist&iiurlwidth=1280";
   const bare = (html) => { const d = new DOMParser().parseFromString(String(html || ""), "text/html"); return d.body.textContent.replace(/\s+/g, " ").trim().slice(0, 60); };
   const ENOUGH = 8;
-  function photos(answer) {
+  function told(answer) {
     if (answer.error) throw new Error(BUSY);
     return Object.values((answer.query || {}).pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).flatMap((p) => {
-      const i = (p.imageinfo || [])[0], meta = i && i.extmetadata || {}, licence = bare((meta.LicenseShortName || {}).value);
-      if (!i || i.mime !== "image/jpeg" || i.width < 1280 || i.width < i.height * 1.2 || i.width > i.height * 2.6 || !from(i.thumburl)) return [];
-      return [{ title: p.title.replace(/^File:|\.\w+$/g, "").slice(0, 90), small: i.thumburl.replace("/1280px-", "/330px-"), photo: i.thumburl, by: `${bare((meta.Artist || {}).value) || "its photographer"}, ${licence}, Wikimedia Commons` }];
+      const i = (p.imageinfo || [])[0], meta = i && i.extmetadata || {}; if (!i) return [];
+      return [{ title: p.title.replace(/^File:|\.\w+$/g, "").slice(0, 90), i, by: `${bare((meta.Artist || {}).value) || "its photographer"}, ${bare((meta.LicenseShortName || {}).value)}, Wikimedia Commons` }];
     });
   }
+  const photos = (answer) => told(answer).filter(({ i }) => i.mime === "image/jpeg" && i.width >= 1280 && i.width >= i.height * 1.2 && i.width <= i.height * 2.6 && from(i.thumburl))
+    .map(({ title, i, by }) => ({ title, small: i.thumburl.replace("/1280px-", "/330px-"), photo: i.thumburl, by }));
   const searched = async (q) => photos(await json(`${COMMONS}query&generator=search&gsrnamespace=6&gsrlimit=20&gsrsearch=${encodeURIComponent(`${q} filetype:bitmap`)}${OF_IT}`));
   async function shelved(q) {
     const [, [shelf] = []] = await json(`${COMMONS}opensearch&namespace=14&limit=1&search=${encodeURIComponent(q)}`);
@@ -167,7 +168,7 @@ const Seek = (() => {
   async function named(all) {
     const file = (p) => { const [, name] = /^https:\/\/\w+\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?\w\/\w\w\/([^/?#]+)/.exec(p.photo) || []; return name ? decodeURIComponent(name).replace(/_/g, " ") : ""; }, files = [...new Set(all.map(file).filter(Boolean))];
     if (!files.length) return all;
-    const known = photos(await json(`${COMMONS}query&titles=${encodeURIComponent(files.map((f) => `File:${f}`).join("|"))}${OF_IT}`).catch(() => ({})));
+    const known = told(await json(`${COMMONS}query&titles=${encodeURIComponent(files.map((f) => `File:${f}`).join("|"))}${OF_IT}`).catch(() => ({})));
     return all.map((p) => { const it = known.find((k) => file(p) && file(p).replace(/\.\w+$/, "").slice(0, 90) === k.title); return it ? { ...p, by: it.by } : p; });
   }
   async function photo(g, mine, stop) {

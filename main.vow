@@ -4250,11 +4250,15 @@ fn misdated(text: str, day: str) -> str uses Model, Alloc
   example misdated("Same slot, a Wednesday now: 21 January, 3:30am your time.", "2026-12-25") == "21 January 2027 is a Thursday, not a Wednesday"
   example misdated("The last Friday of January is the 30th of January, at 12:30.", "2026-12-25") == "30 January 2027 is a Saturday, not a Friday"
   example misdated("On Monday I'll remind you about 4 March.", "2026-12-23") == ""
+  example misdated("Saturday, 2 January: this Saturday, tomorrow.", "2026-12-26") != ""
+  example misdated("Tomorrow I'll look up trains for 2 January.", "2026-12-26") == ""
   example misdated("The gym is on Saturday. Your dentist is on 5 January.", "2026-12-25") == ""
 {
     for s in text.replace("\n", ". ").split(". ") {
         let off = day_apart(s, day);
         if off != "" and decide("Are the weekday and the date in this sentence given as the same day? No when each is the day of a different thing.", s) >= 0.7 { return off; }
+        let far = not_tomorrow(s, day);
+        if far != "" and decide("Does this sentence call the date in it tomorrow? No when tomorrow is the day of something else.", s) >= 0.7 { return far; }
     }
     return "";
 }
@@ -10576,7 +10580,7 @@ fn learn_about(d: i64, given: str, settling: i64, said: str, on: str) uses Db, M
 
 // keep one fact about them, unless kin knows it already; the same fact with another last day takes its place
 fn learn_fact(d: i64, told: Fact, from: str, on: str, said: str, corrects: bool) uses Db, Model {
-    let f = Fact { fact: year_meant(told.fact, said), until: last_day_ahead(told.until, on), rule: told.rule, };
+    let f = Fact { fact: month_meant(year_meant(told.fact, said), said, on), until: last_day_ahead(told.until, on), rule: told.rule, };
     let known = facts_now(d, 1000);
     for i in 0..json_len(known, "") {
         let b = json_str(known, f"{i}.body", "{}");

@@ -1033,6 +1033,43 @@ pub fn day_apart(sentence: str, day: str) -> str uses Alloc
     return f"{named}, not a {said}";
 }
 
+// the date in a sentence that also says tomorrow, when it is another day; "" when nothing is wrong. Whether it is that date
+// it calls tomorrow is for a model to say
+pub fn not_tomorrow(sentence: str, day: str) -> str uses Alloc
+  example not_tomorrow("Saturday, 2 January: this Saturday, tomorrow", "2026-12-26") == "2 January 2027 is a Saturday, and tomorrow is 2026-12-27"
+  example not_tomorrow("Tomorrow, 27 December", "2026-12-26") == ""
+  example not_tomorrow("Mum comes on 2 January", "2026-12-26") == ""
+  example not_tomorrow("Tomorrow at 9", "2026-12-26") == ""
+{
+    if not f" {join(plain_words(sentence), " ")} ".contains(" tomorrow ") { return ""; }
+    let named = dates_named(sentence, day);
+    if named == "" or named.contains(", ") { return ""; }
+    let next = date_add_days(day, 1);
+    let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let name = f"{parse_i64(next[8..10], 0)} {months[parse_i64(next[5..7], 1) - 1]} {next[0..4]} ";
+    return if named.starts_with(name) { "" } else { f"{named}, and tomorrow is {next}" };
+}
+
+// the year a month meant when they said by or until it, and a model wrote one already gone: "by March", said in December
+pub fn month_meant(text: str, said: str, day: str) -> str uses Alloc
+  example month_meant("Aims for 78 kg by March 2026", "I want to be 78 by March", "2026-12-26") == "Aims for 78 kg by March 2027"
+  example month_meant("Was in Rome in March 2026", "I was in Rome in March", "2026-12-26") == "Was in Rome in March 2026"
+  example month_meant("Aims for 78 kg by March 2027", "I want to be 78 by March", "2026-12-26") == "Aims for 78 kg by March 2027"
+  example month_meant("On leave until June 2026", "I'm on leave until June", "2026-12-26") == "On leave until June 2027"
+{
+    if day.len < 10 { return text; }
+    let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let year = parse_i64(day[0..4], 0);
+    let words = f" {join(plain_words(said), " ")} ";
+    var out = text;
+    for m in 0..12 {
+        let name = months[m].to_lower();
+        if m + 1 >= parse_i64(day[5..7], 0) or not (words.contains(f" by {name} ") or words.contains(f" until {name} ") or words.contains(f" till {name} ")) { continue; }
+        if not said.contains(f"{year}") { out = out.replace(f"{months[m]} {year}", f"{months[m]} {year + 1}"); }
+    }
+    return out;
+}
+
 // whether a day gone by comes round again sooner than it went ("2026-01-12" on Christmas Day 2026)
 fn nearer_ahead(gone: str, day: str) -> bool uses Alloc
   example nearer_ahead("2026-01-12", "2026-12-25")

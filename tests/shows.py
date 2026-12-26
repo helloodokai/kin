@@ -198,6 +198,14 @@ try:
         print(f"{'ok  ' if got == want else 'FAIL'} kin's ink {name}" + ("" if got == want else f": {got}"))
         if got != want:
             failed.append(name)
+    # keeping time with them ends with the next answer, however that was asked for, and lets the flock go to it
+    got = json.loads(page.js("""const beat = () => { const w = document.querySelector(".beat-word.on"); return w ? w.textContent : ""; }, after = (ms) => new Promise((r) => setTimeout(r, ms));
+        await present([{ type: "say", text: "With me, then.", rhythm: [{ word: "Breathe in", seconds: 4, flock: "opens" }, { word: "Out", seconds: 6, flock: "closes" }], rounds: 4 }]);
+        await after(4500); const keeps = beat(); await present([{ type: "say", text: "Noon." }]); await after(900);
+        return JSON.stringify([keeps, document.querySelectorAll(".beat-word").length, kin.forming(), stage.classList.contains("behind")]);"""))
+    print(f"{'ok  ' if got == ['Breathe in', 0, False, False] else 'FAIL'} a rhythm ends with the next answer" + ("" if got == ["Breathe in", 0, False, False] else f": {got}"))
+    if got != ["Breathe in", 0, False, False]:
+        failed.append("rhythm")
     # a timer runs down on the edge, and what kin said stays while it does
     db = sqlite3.connect(kin.dir / "kin.db")
     db.execute("INSERT INTO docs(kind, body) VALUES ('pin', ?)", (json.dumps({"what": "tea", "value": "", "until": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() + 1500))}),))

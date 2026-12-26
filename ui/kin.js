@@ -102,6 +102,7 @@ async function go(input, pictures = [], before = []) {
   Blocks.stopEyes();
   pin();
   forget();
+  outOfTime();
   // kin hears when nothing is on screen (a fresh window, or the answer faded away), so it never assumes it is
   if (!stage.childElementCount) input = { ...input, blank: true };
   const front = Made.front() || Easel.on();
@@ -2899,13 +2900,16 @@ async function showAlone(drawn) {
 // the picture there now lets go, and whatever was still being found for it is no longer wanted
 function letDrawingGo() {
   drawing++;
+  outOfTime();
   if (!stage.classList.contains("caption")) return;
   stage.classList.remove("caption");
   document.body.classList.remove("large");
   kin.form(null);
 }
 // a rhythm (ADR 0070): the flock is a ring that opens, holds and closes in time with them, the word for each beat standing
-// inside it. The answer steps back to a line above; a key, a click or its last round ends it, and the answer is there again
+// inside it. The answer steps back to a line above; a key, a click, asking anything else (aloud, say) or its last round ends
+// it, and the answer is there again
+let outOfTime = () => {};
 const RING_ACROSS = 380, SHUT = 0.5, GATHER = 1600;
 const eased = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
 async function keepTime({ rhythm, rounds }) {
@@ -2920,9 +2924,17 @@ async function keepTime({ rhythm, rounds }) {
   // how open it is at the start of each beat: opening ends open, closing ends shut, a hold stays as it was left
   const ends = { opens: 1, closes: SHUT };
   let from = rhythm.some((b) => b.flock === "opens") ? SHUT : 1, to = from, at = performance.now(), ms = 1;
+  outOfTime();
   kin.form(Formations.ring(x, y, across), (now) => from + (to - from) * eased((now - at) / ms));
-  const over = new AbortController(), end = () => over.abort();
+  const over = new AbortController(), end = outOfTime = () => over.abort();
   for (const e of ["keydown", "pointerdown"]) addEventListener(e, end, { capture: true, signal: over.signal });
+  // it lets go of the flock as it ends, not after: what comes next may be forming already
+  over.signal.addEventListener("abort", () => {
+    word.classList.remove("on"); setTimeout(() => word.remove(), 700);
+    kin.form(null);
+    stage.classList.remove("behind");
+    aside();
+  }, { once: true });
   const until = (ms) => new Promise((go) => { const t = setTimeout(go, ms); over.signal.addEventListener("abort", () => { clearTimeout(t); go(); }, { once: true }); });
   await until(GATHER);
   for (let round = 0; round < rounds && !over.signal.aborted; round++) for (const beat of rhythm) {
@@ -2933,10 +2945,6 @@ async function keepTime({ rhythm, rounds }) {
     await until(ms);
   }
   end();
-  word.classList.remove("on"); setTimeout(() => word.remove(), 700);
-  kin.form(null);
-  stage.classList.remove("behind");
-  aside();
 }
 // the words come to rest, or have had long enough to: a place beside them is only known then
 async function stillWords() {

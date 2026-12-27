@@ -8792,7 +8792,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
 fn read_before_this(d: i64, id: i64) -> str uses Db(read), Alloc {
     let doc = if id > 0 { get_doc(d, id) } else { "" };
     if doc == "" { return ""; }
-    return f"Read for an earlier answer here, as it was then (only if what they ask is about it; read it again when it may have changed since):\n{doc_line(id, json_str(doc, "kind", ""), content_of(json_str(doc, "body", "")), FETCHED_MAX)}";
+    return f"Read for an earlier answer here, as it was then (for a question about it; otherwise leave it):\n{doc_line(id, json_str(doc, "kind", ""), content_of(json_str(doc, "body", "")), FETCHED_MAX)}";
 }
 
 example "what was read for the last answer is there for a question about it, and nothing is when it has gone" {
@@ -9703,7 +9703,7 @@ fn look(d: i64) -> Done uses Screen, Db {
     let app = json_str(ws, f"{i}.app", "");
     let shot = screen_shot(app, 1280);
     if shot == "" {
-        return Done { line: f"look at {app}: could not see it; kin needs Screen Recording allowed for it in System Settings, Privacy & Security", doc: "", ok: false, full: "", };
+        return Done { line: f"look at {app}: could not see it; kin needs Screen Recording allowed for it in System Settings, Privacy & Security. Unless seeing their screen is itself what they asked for, do not stop for that: go on with what you have, asking them in one form for what you hoped to see there", doc: "", ok: false, full: "", };
     }
     let seen = put_seen(d, base64_encode(shot));
     let title = clip(json_str(ws, f"{i}.title", ""), 80);

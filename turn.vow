@@ -1177,6 +1177,9 @@ pub fn sends(method: str, body: str) -> bool
   example sends("delete", "")
   example not sends("POST", "{\"using\": [], \"methodCalls\": [[\"Email/query\", {}, \"a\"], [\"Email/get\", {}, \"b\"]]}")
   example sends("POST", "{\"using\": [], \"methodCalls\": [[\"Email/set\", {}, \"a\"], [\"EmailSubmission/set\", {}, \"b\"]]}")
+  example not sends("POST", "[[\"Email/query\", {}, \"a\"], [\"Email/get\", {}, \"b\"]]")
+  example sends("POST", "[[\"Email/get\", {}, \"a\"], [\"Email/set\", {}, \"b\"]]")
+  example sends("POST", "[{\"to\": \"anna@example.org\"}]")
   example not sends("POST", "{\"query\": \"{ viewer { login } }\"}")
   example not sends("POST", "{\"query\": \"query Q { issues { title } }\"}")
   example sends("POST", "{\"query\": \"mutation { addStar(id: 1) { ok } }\"}")
@@ -1184,11 +1187,14 @@ pub fn sends(method: str, body: str) -> bool
     let m = method.trim().to_upper();
     if m == "" or m == "GET" or m == "HEAD" { return false; }
     if m != "POST" or not json_valid(body) { return true; }
-    if json_has(body, "methodCalls") {
-        let n = json_len(body, "methodCalls");
+    // the calls on their own, without what they go in, still only ask: the server says what is missing
+    let bare = body.trim().starts_with("[");
+    if bare or json_has(body, "methodCalls") {
+        let calls = if bare { body } else { json_raw(body, "methodCalls") };
+        let n = json_len(calls, "");
         if n == 0 { return true; }
         for i in 0..n {
-            let call = json_str(body, f"methodCalls.{i}.0", "");
+            let call = json_str(calls, f"{i}.0", "");
             if not (call.ends_with("/get") or call.ends_with("/query") or call.ends_with("/changes") or call.ends_with("/queryChanges")) { return true; }
         }
         return false;

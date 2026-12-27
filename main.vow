@@ -12034,7 +12034,9 @@ fn nearest_said(d: i64, q: []f64, said: str, when: str, n: i64) -> List[str] use
     let w = when.words();
     let from = if w.len == 2 { w[0] } else { "" };
     let to = if w.len == 2 { w[1] } else { "9999" };
-    let rows = db_query(d, "SELECT id FROM docs WHERE kind = 'trail' AND substr(json_extract(body, '$.at'), 1, 16) BETWEEN ? AND ? ORDER BY id DESC LIMIT ?", list_of([from, to, f"{TRAIL_LOOK}"]));
+    // with no time asked about, no line is opened to read its own
+    let rows = if w.len == 2 { db_query(d, "SELECT id FROM docs WHERE kind = 'trail' AND substr(json_extract(body, '$.at'), 1, 16) BETWEEN ? AND ? ORDER BY id DESC LIMIT ?", list_of([from, to, f"{TRAIL_LOOK}"])) }
+        else { db_query(d, "SELECT id FROM docs WHERE kind = 'trail' ORDER BY id DESC LIMIT ?", list_of([f"{TRAIL_LOOK}"])) };
     var ids = list(i64);
     for i in 0..json_len(rows, "") { ids.push(json_i64(rows, f"{i}.id", 0)); }
     if ids.len == TRAIL_LOOK {

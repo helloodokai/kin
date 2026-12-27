@@ -710,10 +710,41 @@ pub fn first_words(s: str, n: i64) -> str
     return join(out, " ");
 }
 
+// what is looked up, as much as reads in one line: cut after a whole word, and never left hanging on a small one
+const LINE_OF_SEARCH: i64 = 46;
+fn in_a_line(q: str) -> str uses Alloc
+  example in_a_line("Bath weather") == "Bath weather"
+  example in_a_line("how much does it cost to install an air source heat pump in the UK 2026") == "how much does it cost to install an air source…"
+  example in_a_line("London museums for kids open bank holiday on a Monday 28 December") == "London museums for kids open bank holiday…"
+{
+    if q.trim().len <= LINE_OF_SEARCH { return q.trim(); }
+    var kept = list(str);
+    var long = 0;
+    for w in q.words() {
+        long += w.len + 1;
+        if long > LINE_OF_SEARCH + 1 { break; }
+        kept.push(w);
+    }
+    while kept.len > 1 and kept[kept.len - 1].len <= 3 { kept.pop(); }
+    return if kept.len == 0 { clip(q, LINE_OF_SEARCH) } else { f"{join(kept, " ")}…" };
+}
+
+// the site a page is read from, by its own address so they can see whose word it is; a service's own door by its name
+fn site_read(host: str) -> str uses Alloc
+  example site_read("www.bbc.co.uk") == "bbc.co.uk"
+  example site_read("theparentedit.co.uk") == "theparentedit.co.uk"
+  example site_read("api.open-meteo.com") == "Open-meteo"
+  example site_read("localhost") == "a server on this Mac"
+{
+    let named = service_name(host);
+    if host.starts_with("api.") or named.contains(" ") or named == "" { return named; }
+    return if host.starts_with("www.") { host[4..host.len] } else { host };
+}
+
 pub fn doing(a: str) -> str
   example doing("{\"action\": \"search\", \"query\": \"Bath weather\"}") == "Looking up Bath weather"
-  example doing("{\"action\": \"search\", \"query\": \"Lisbon Portugal weather forecast December 19\"}") == "Looking up Lisbon Portugal weather forecast"
-  example doing("{\"action\": \"fetch\", \"url\": \"https://www.bbc.co.uk/weather\"}") == "Reading BBC"
+  example doing("{\"action\": \"search\", \"query\": \"Lisbon Portugal weather forecast December 19\"}") == "Looking up Lisbon Portugal weather forecast December 19"
+  example doing("{\"action\": \"fetch\", \"url\": \"https://www.bbc.co.uk/weather\"}") == "Reading bbc.co.uk"
   example doing("{\"action\": \"put\", \"kind\": \"table\"}") == "Writing it down"
   example doing("{\"action\": \"use\", \"name\": \"day_events\"}") == "Using day events"
   example doing("{\"action\": \"save\", \"name\": \"plan.md\"}") == "Saving it"
@@ -727,12 +758,10 @@ pub fn doing(a: str) -> str
 {
     let k = json_str(a, "action", "");
     if k == "search" {
-        let more = json_len(a, "also");
-        let q = first_words(json_str(a, "query", ""), 4);
-        return if more > 0 { f"Looking up {q} and {more} more" } else { f"Looking up {q}" };
+        return f"Looking up {in_a_line(json_str(a, "query", ""))}";
     }
     if k == "fetch" {
-        return f"Reading {service_name(url_host(json_str(a, "url", "")))}";
+        return f"Reading {site_read(url_host(json_str(a, "url", "")))}";
     }
     if k == "read" { return "Reading closely"; }
     if k == "look" { return "Looking at your screen"; }

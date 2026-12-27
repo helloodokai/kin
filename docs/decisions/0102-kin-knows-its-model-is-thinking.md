@@ -19,6 +19,7 @@ line was waited on for minutes.
   much it thinks is theirs to choose (ADR 0084).
 - **One that is not there is let go after 25 seconds and asked afresh**, whether it can stop thinking or not.
 - **A model on this Mac is the exception**: it reads the whole ask before it does anything, and says nothing meanwhile.
+- **Asked how hard it is thinking, kin says what it is set to**, which it is told with the services it has (ADR 0081).
 - **What an earlier kin was waiting for is over when a new one opens.** Its lines went with it, and asking after one of them
   ended the new kin a minute in.
 

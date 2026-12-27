@@ -2320,7 +2320,8 @@ fn services_of(d: i64) -> str uses Model, Secret, Db(read), Alloc {
     let m = model_now();
     let label = search_label(search_choice(d), m.provider, holds(d, "OLLAMA_API_KEY"), holds(d, "FIRECRAWL_API_KEY"));
     let quick = decide_choice(d);
-    return services_told(m.model, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), holds(d, "FIRECRAWL_API_KEY"));
+    let hard = thinking_level(model_setting("extra"), levels_of(d, model_setting("model")).has);
+    return services_told(m.model, hard, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), holds(d, "FIRECRAWL_API_KEY"));
 }
 
 fn thinks_json(some: List[str]) -> str uses Alloc {

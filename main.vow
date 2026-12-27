@@ -9965,7 +9965,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
 // a kept thing linked as its put says: only the person's own things have links, and links that all go nowhere leave the
 // ones it had
 fn link_up(d: i64, id: i64, a: str) uses Db {
-    if not json_has(a, "links") or not thing_kind(json_str(get_doc(d, id), "kind", "")) { return; }
+    if json_raw(a, "links") == "" or json_raw(a, "links") == "null" or not thing_kind(json_str(get_doc(d, id), "kind", "")) { return; }
     let links = kept_links(d, json_raw(a, "links"));
     if json_len(links, "") > 0 or json_len(a, "links") == 0 { set_links(d, id, links); }
 }
@@ -9978,6 +9978,10 @@ example "a link to nothing never holds up what is kept" {
     check links_words(d, lunch) == "with Ruth";
     link_up(d, lunch, "{\"links\": [{\"to\": 0, \"how\": \"at\"}]}");
     check links_words(d, lunch) == "with Ruth";
+    link_up(d, lunch, "{\"links\": null}");
+    check links_words(d, lunch) == "with Ruth";
+    link_up(d, lunch, "{\"links\": []}");
+    check links_words(d, lunch) == "";
     db_close(d);
 }
 

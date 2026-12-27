@@ -17,6 +17,7 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"text\": \"{= 2 * 6 =} and {= 3 * 4 =}\"}") == "{\"text\": \"12 and 12\"}"
   example worked_out("{\"text\": \"Hotel: 480 €{= 160 * 3 =} in all\"}") == "{\"text\": \"Hotel: €480 in all\"}"
   example worked_out("{\"text\": \"Hotel: {= 160 * 3 =} €{= 160 * 3 =} in all\"}") == "{\"text\": \"Hotel: €480 in all\"}"
+  example worked_out("{\"text\": \"about {= 2 * 230 =} 460 hours\"}") == "{\"text\": \"about 460 hours\"}"
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
   example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
 {
@@ -53,11 +54,24 @@ fn with_figures(reply: str, in_text: bool) -> str uses Alloc {
             if quoted and figure != "" { let so_far = join(out, ""); if said_already(so_far, figure) != so_far { out = list_of([said_already(so_far, figure)]); } }
             out.push(if figure == "" { f"{{={sum}=}}" } else { figure });
         }
-        let rest = if upto >= 0 { part[upto + 1 + late..part.len] } else { part };
+        let left = if upto >= 0 { part[upto + 1 + late..part.len] } else { part };
+        let rest = if upto >= 0 and quoted and before != "" { said_again(left, before) } else { left };
         out.push(rest);
         if not in_text { quoted = in_words(rest, quoted); }
     }
     return join(out, "");
+}
+
+// words that begin with the figure the sum before them just gave, without it: "460" before " 460 hours" is " hours"
+fn said_again(words: str, figure: str) -> str uses Alloc
+  example said_again(" 460 hours", "460") == " hours"
+  example said_again(" 1500 in all", "1,500") == " in all"
+  example said_again(" 460,000 of them", "460") == " 460,000 of them"
+  example said_again(" 460.5", "460") == " 460.5"
+  example said_again(" and 460 more", "460") == " and 460 more"
+{
+    for same in [f" {figure} ", f" {figure.replace(",", "")} "] { if words.starts_with(same) { return words[same.len - 1..words.len]; } }
+    return words;
 }
 
 // words that end on a figure the sum after them gives again, without it: "Hotel: 480 €" before 480 is "Hotel: €"

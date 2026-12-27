@@ -330,7 +330,7 @@ try:
     got = json.loads(page.js("""const root = document.documentElement, seen = []; root.style.transition = "none";
         const lum = (c) => { const l = c.match(/[\\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
         const on = (v) => { const css = getComputedStyle(root), [x, y] = [v, "--bg"].map((n) => lum(css.getPropertyValue(n))).sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-        for (const c of ["#ffffff", "#000000", "#e8f9c3", "#c9a7e8", "#0b2a4a", "#7a1f3d"]) { Paint.to(c, "", "default"); if (on("--soft") < 4.4 || on("--soft") > on("--ink") * 0.7) seen.push([c, on("--soft"), on("--ink")]); }
+        for (const c of ["#ffffff", "#000000", "#e8f9c3", "#c9a7e8", "#0b2a4a", "#7a1f3d"]) { Paint.to(c, "", "default"); if (on("--soft") < 4.4 || on("--soft") > on("--ink") * 0.62) seen.push([c, on("--soft"), on("--ink")]); }
         root.style.transition = ""; return JSON.stringify(seen);"""))
     print(f"{'ok  ' if not got else 'FAIL'} its small grey words can be read on any background" + ("" if not got else f": {got}"))
     if got:

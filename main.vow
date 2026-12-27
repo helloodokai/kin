@@ -7504,12 +7504,9 @@ fn marks_in(d: i64, now: str) -> str uses Db {
 }
 
 fn next_system() -> str {
-    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. Short, plain, specific to what is on screen, in British spelling. Each asks kin for something, so taking it gets them something they do not have yet: never a reply to kin, an agreement or a remark (okay, good, doing that now), never what they just asked, a goodbye or a thanks. One is enough, or none, when little is likely. Reply with only one JSON object: {\"next\": [things they might say next, at most three, each under 8 words, in their own voice]}";    // what the person last saw for a habit, kept to tell what is ne;
+    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. See from all they have asked what they are really up to, and offer what comes after this in it, not more of the same: never the last change made again or taken further (firmer, then firmer still), nor something the answer already has or already is (a veggie dish for a week that is all veggie). Never a name, a day or a fact of theirs that you were not given: a guess at it is not theirs. Short, plain, specific to what is on screen, in British spelling. Each asks kin for something, so taking it gets them something they do not have yet: never a reply to kin, an agreement or a remark (okay, good, doing that now), never what they just asked, a goodbye or a thanks. One is enough, or none, when little is likely. Reply with only one JSON object: {\"next\": [things they might say next, at most three, each under 8 words, in their own voice]}";
 }
 
-// what the person might say next, as a JSON list of short lines in their own words, formed faintly in the composer
-// for them to take. With nothing on screen: their habits for this hour, with no model. With an answer on
-// screen: a quick guess at the follow-ups, from what they asked, what they see and what kin knows of them.
 // usage: model calls and tokens this run of kin has used, {"calls": n, "in": n, "out": n}
 pub fn usage() -> str uses Model {
     let u = model_usage();
@@ -7615,7 +7612,12 @@ fn guess_ok(line: str) -> bool uses Alloc
     return not has_any(l, "talk later, bye, thanks, thank you, cheers, see you");
 }
 
-// next, with the store already open
+// how many of the asks before this one a guess at the next sees
+const ASKS_BEFORE: i64 = 4;
+
+// what the person might say next, as a JSON list of short lines in their own words, formed faintly in the composer
+// for them to take. With nothing on screen: their habits for this hour, with no model. With an answer on
+// screen: a quick guess at the follow-ups, from what they asked, what they see and what kin knows of them.
 fn next_in(d: i64, now: str, clear: bool) -> str uses Db, Model {
     let st = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     var habit = list(str);
@@ -7635,7 +7637,10 @@ fn next_in(d: i64, now: str, clear: bool) -> str uses Db, Model {
     }
     let on = shown_doc(st.screen);
     let seen = if on > 0 { clip(json_str(get_doc(d, on), "body", ""), NEXT_SEEN) } else { st.screen };
-    let p = f"They asked: {st.outcome}\nOn their screen now: {seen}\nWhat kin knows about them:\n{about_lines(d)}\nThings they often ask: {join(habit, ", ")}";
+    let asks = turn_asks(st.turns);
+    var before = "";
+    for i in 0..asks.len { if i + ASKS_BEFORE >= asks.len and asks[i] != st.outcome { before = f"{before}- {clip(asks[i], 160)}\n"; } }
+    let p = f"{if before == "" { "" } else { f"They had asked, oldest first:\n{before}" }}Now they asked: {st.outcome}\nOn their screen now: {seen}\nWhat kin knows about them:\n{about_lines(d)}\nThings they often ask: {join(habit, ", ")}";
     // the same screen, the same person: the same guesses, kept rather than asked for again
     let key = sha256(p);
     var a = "";
@@ -10063,7 +10068,7 @@ fn words_alone(text: str) -> str uses Alloc
 }
 
 fn out_of_steps() -> str {
-    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as what you found allows, in at most 120 words: the plan, the pick, the figure. Never fill a gap with figures from memory for anything that changes (a forecast, a price, a score, the news): those come only from what you found. Write to them in plain sentences, with no headings or labels such as Plan:. A picture you found is written ![what it shows](its address) on its own line, never its address in a sentence. Never describe your own steps or quote your own refusals. Only if what you found holds nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
+    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as what you found allows, in at most 120 words: the plan, the pick, the figure. Never fill a gap with figures from memory for anything that changes (a forecast, a price, a score, the news): those come only from what you found. Write to them in plain sentences, with no headings or labels such as Plan:. But several things with the same few facts of each (a price for every size, the times of trains) are a markdown table under one sentence, its cells short, never read out one after another. A picture you found is written ![what it shows](its address) on its own line, never its address in a sentence. Never describe your own steps or quote your own refusals. Only if what you found holds nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
 }
 
 // ---- making (ADR 0056): the maker writes a page from kin's brief; it is run, seen, and made better ----

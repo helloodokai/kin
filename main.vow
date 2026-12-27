@@ -7399,17 +7399,55 @@ example "forgetting the dog is forgetting it wherever it is kept" {
 
 fn not_yet_right() -> str { return "not all of it is put right"; }
 
-// what a model about to say it corrected a name is told, once, while things of theirs still hold the wrong one; "" when
-// none does, or it has been told
+// what a model about to say it is done is told, once, while a thing it was stopped at stands as it was, or things of
+// theirs still hold a name they corrected; "" when none does, or it has been told
 fn not_put_right(d: i64, t: Thread) -> str uses Db(read), Alloc {
+    let standing = if was_told(t.talk, still_as_was()) { list(str) } else { left_standing(t.talk) };
+    if standing.len > 0 { return f"{still_as_was()}: {join(standing, ", ")}. If they want it changed or moved, put it now by its doc, whole; a second one is only for something they have twice. Say it is done once it is"; }
     if t.unasked or t.pin != "" or was_told(t.talk, not_yet_right()) { return ""; }
     let still = still_named(d, t.outcome);
     if still == "" { return ""; }
     return f"{not_yet_right()}: {still}. Where that is what they corrected, put each one right, all of them in the one answer: a thing by its doc, a fact with about's replaces, then say so; leave any that is about someone else";
 }
 
-// what asks a model putting a second one whether it is another, said once: put again, it is
+// what asks a model putting a second one whether it is another, said once of each: put again, it is
 fn have_one() -> str { return "they have one by that name already"; }
+fn have_this(id: i64) -> str uses Alloc { return f"{have_one()}, document #{id}: "; }
+
+// the things a model was asked that about and then left as they were: neither changed by their doc, nor put as another.
+// Asked to move a whole day, it says all of it is moved when the one it was stopped at still stands where it was
+fn left_standing(talk: List[str]) -> List[str] uses Alloc
+  example join(left_standing(moving("")), " ") == "Dentist"
+  example left_standing(moving("changed #8: at 2026-12-30T10:00")).len == 0
+  example left_standing(moving("stored #31 event / #31 event: {\"title\":\"Dentist\"}")).len == 0
+  example join(left_standing(moving("stored #31 event / #31 event: {\"title\":\"Yoga\"}")), " ") == "Dentist"
+{
+    var out = list(str);
+    for i in 1..talk.len {
+        let told = json_str(talk[i], "text", "");
+        let from = told.find(f"{have_one()}, document #");
+        if from < 0 or not told.starts_with("refused") { continue; }
+        let id = plain_words(told[from + f"{have_one()}, document #".len..told.len])[0];
+        let body = json_str(json_str(talk[i - 1], "text", ""), "body", "");
+        let name = json_str(body, "title", json_str(body, "name", "")).trim();
+        var settled = false;
+        for j in i + 1..talk.len {
+            let after = f"{json_str(talk[j], "text", "")} ";
+            if json_str(talk[j], "role", "") != "user" { continue; }
+            if after.contains(f"changed #{id}:") or after.contains(f"changed #{id} ") or after.contains(f"removed #{id} ") or (after.starts_with("stored #") and after.contains(json_quote(name))) { settled = true; }
+        }
+        if name != "" and not settled { out.push(name); }
+    }
+    return out;
+}
+
+// a talk in which the dentist was put a second time, and what came after
+fn moving(after: str) -> List[str] uses Alloc {
+    let put = "{\"action\": \"put\", \"kind\": \"event\", \"body\": \"{\\\"title\\\":\\\"Dentist\\\",\\\"at\\\":\\\"2026-12-30T10:00\\\"}\"}";
+    let then = if after == "" { "stored #30 event" } else { after };
+    return list_of([f"{{\"role\": \"assistant\", \"text\": {json_quote(put)}}}", f"{{\"role\": \"user\", \"text\": {json_quote(f"refused ({have_this(8)}{{}})")}}}", f"{{\"role\": \"user\", \"text\": {json_quote(then)}}}"]);
+}
+fn still_as_was() -> str { return "left as it was, though you were stopped at it"; }
 fn no_day() -> str { return "they gave no day for it"; }
 // how sure it is that they said when something is, or that what they are talking about does
 fn day_given(before: str, said: str, what: str) -> f64 uses Model, Alloc
@@ -9206,8 +9244,8 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
         else { refusal(d, a, known, t.read, said, day_of(t.now, now_local())) };
-    let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 and not was_told(t.talk, have_one()) { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local()), came_of(t.talk)) } else { 0 };
-    let doubled = if twin > 0 { f"{have_one()}, document #{twin}: {clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change or correct it, put it with doc {twin}, all of it as it should be; if this is truly another one, put it again as you did" } else { refused };
+    let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local()), came_of(t.talk)) } else { 0 };
+    let doubled = if twin > 0 and not was_told(t.talk, have_this(twin)) { f"{have_this(twin)}{clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change, move or correct it, put it with doc {twin}, all of it as it should be, and so with any other of theirs you change now, each by its doc; if this is truly another one, put it again as you did" } else { refused };
     let astray = if doubled == "" and act == "put" and not yes and put_kind(d, a) == "event" and not was_told(t.talk, other_day()) { off_their_day(json_str(a, "body", ""), t.outcome, day_of(t.now, now_local())) } else { "" };
     let undated = doubled == "" and astray == "" and act == "put" and not yes and not t.unasked and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and t.read == "" and t.docs == "" and t.image == 0
         and not says_when(t.outcome) and not was_told(t.talk, no_day()) and day_given(said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;

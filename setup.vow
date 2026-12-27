@@ -72,13 +72,14 @@ pub fn lack_block(l: Lack) -> str uses Alloc
 }
 
 // what kin is told it has, each service by the name they may use for it, and the way to use it: asked for one by name, it
-// uses that and never makes its own way to it. thinks is the model it runs on, quick its quick choices', searches the web
+// uses that and never makes its own way to it. thinks is the model it runs on, hard how much that is set to think ("" when it can't be told), quick its quick choices', searches the web
 // search it uses, by who paints; "" for one it has not
-pub fn services_told(thinks: str, quick: str, searches: str, by: str, live: bool, firecrawl: bool) -> str uses Alloc
-  example services_told("glm-5.3", "", "", "", false, false) == ""
-  example services_told("glm-5.3", "", "", "google", false, false).contains("Nano Banana 3: paint")
-  example services_told("glm-5.3", "jev-latest", "Firecrawl", "", true, true).contains("fetch with pull")
-  example not services_told("glm-5.3", "", "Ollama's search API", "", false, false).contains("fetch with pull")
+pub fn services_told(thinks: str, hard: str, quick: str, searches: str, by: str, live: bool, firecrawl: bool) -> str uses Alloc
+  example services_told("glm-5.3", "low", "", "", "", false, false) == ""
+  example services_told("glm-5.3", "low", "", "", "google", false, false).contains("Nano Banana 3: paint")
+  example services_told("glm-5.3", "low", "jev-latest", "Firecrawl", "", true, true).contains("fetch with pull")
+  example not services_told("glm-5.3", "low", "", "Ollama's search API", "", false, false).contains("fetch with pull")
+  example services_told("glm-5.3", "low", "", "Firecrawl", "", false, false).contains("glm-5.3: your own thinking, set to low")
 {
     var lines = list(str);
     if by != "" { lines.push(f"- {painter_name(by)}: paint, for any picture made or changed, from words, one of their photos or one you found."); }
@@ -89,7 +90,8 @@ pub fn services_told(thinks: str, quick: str, searches: str, by: str, live: bool
     if live { lines.push("- OpenAI's GPT-Live: talking out loud, and seeing their camera or screen, in a call they begin with the mic."); }
     if lines.len == 0 { return ""; }
     if quick != "" { lines.push(f"- {quick}: your quick choices, by itself."); }
-    lines.push(f"- {thinks}: your own thinking.");
+    let set = if hard == "" { "" } else { f", set to {hard}: the same for all they ask, until they change it in Settings, under Models" };
+    lines.push(f"- {thinks}: your own thinking{set}.");
     return f"What you have, set up and ready, by the names they may use. Asked for one by name, or for what it does, use it as said here, at once: never say you lack it, never ask for its key, never write a program or page to reach it. Asked what you can do, tell it from here.\n{join(lines, "\n")}";
 }
 

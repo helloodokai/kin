@@ -384,8 +384,12 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     sp.mid = [0, 1].map((k) => (sp.mid?.[k] || 0) * 0.5 + clamp((mid[k] - was[k]) / Math.max(dt * 3, 0.03), -2000, 2000) * 0.5 * 0);
     const wide = (q(0, 0.97) - q(0, 0.03)) / 2, high = (q(1, 0.97) - q(1, 0.03)) / 2;
     box = { low: q(1, 0.97), x: (q(0, 0.97) + q(0, 0.03)) / 2, y: (q(1, 0.97) + q(1, 0.03)) / 2, wide: box.wide + (wide - box.wide) * 0.15, tall: box.tall + (high - box.tall) * 0.15 };
-    // the most it has stretched to lately, at its whole size, as it rests: a place has to hold all of that
-    if (hurry < 0.1 && !shape_() && !ring && !seam) { const fades = 0.5 ** (dt * 3 / 20); widest = Math.max(box.wide / sizeNow, widest * fades); tallest = Math.max(box.tall / sizeNow, tallest * fades); }
+    // the most it has stretched to lately, at its whole size, as it rests: a place has to hold all of that, and all its body
+    // swings through from there, or the window's edge would press it out of its place and onto what is beside it
+    if (hurry < 0.1 && !flight && !shape_() && !ring && !seam) {
+      const fades = 0.5 ** (dt * 3 / 20), swings = (k, is) => Math.max(is, ...span(k).map(Math.abs)) / sizeNow;
+      widest = Math.max(swings(0, Math.abs(box.x - inset[0] - homeX) + box.wide), widest * fades); tallest = Math.max(swings(1, Math.abs(box.y - inset[1] - homeY) + box.tall), tallest * fades);
+    }
   }
   const shape_ = () => (gl.hold || 0) > 0.05;
   // a stretch of the flock, across the way it lies, that drifts from end to end: always that much of it, whatever shape it is in

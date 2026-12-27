@@ -2295,10 +2295,10 @@ function aside(drift = false) {
   const [nx, ny] = kin.at(), m = 60;
   // the largest it can be and still have a place, all of it off the words; as the window's edge holds it in, its middle
   // is never nearer the edge than it is wide
-  const [most, tallest] = kin.reach(), inside = (v, half, all) => all < 2 * half ? all / 2 : Math.min(Math.max(v, half), all - half);
+  const [most, tallest] = kin.reach(), inside = (v, half, all) => all < 2 * (half + 12) ? all / 2 : Math.min(Math.max(v, half + 12), all - half - 12);
   let best = null, bestScore = -1e9;
   // room to move in first: squeezed between the words and the edge, it swings over them
-  for (const [small, clear] of [[1, 28], [1, 6], [0.75, 6], [0.55, 6]]) {
+  for (const [small, clear] of [[1, 28], [1, 6], [0.75, 6], [0.55, 6], [0.4, 6]]) {
     const wide = most * flockSize * small + 8, tall = tallest * flockSize * small + 8;
     for (let i = 0; i <= 14; i++) for (let j = 0; j <= 10; j++) {
       const x = inside(m + (innerWidth - 2 * m) * i / 14, wide, innerWidth), y = inside(m + (innerHeight - 2 * m) * j / 10, tall, innerHeight);

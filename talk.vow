@@ -191,10 +191,12 @@ pub fn subject_of(said: str) -> str uses Alloc
   example subject_of("What did we decide about the Porto trip last night?") == "porto trip"
   example subject_of("back to what we were saying at lunchtime") == ""
   example subject_of("what did you say about Ruth on Monday") == "ruth"
+  example subject_of("what did I ask you first?") == ""
+  example subject_of("what was the last question I asked") == ""
 {
     var out = list(str);
     for w in plain_words(said) {
-        if w.len < 2 or among(w, "remember,recall,remind,recollect,conversation,conversations,chat,chats,chatting,talk,talks,talked,talking,discuss,discussed,discussing,discussion,say,says,said,saying,tell,told,mention,mentioned,decide,decided,agree,agreed,go,going,back,return,pick,up,list,show,all,everything,anything,something,thing,things,other,what,when,where,which,who,how,why,did,do,does,was,were,is,are,be,been,had,have,has,can,could,would,please,we,you,me,my,our,us,your,it,its,that,this,those,these,the,an,and,or,of,on,in,at,to,for,from,with,about,again,just,ever,before,earlier,ago,last,lately,recently,yesterday,today,tonight,morning,afternoon,evening,night,lunch,lunchtime,week,weekend,month,day,days,other,moment,minute,time,monday,tuesday,wednesday,thursday,friday,saturday,sunday,kin,let,lets,ll,ve,re,hey") { continue; }
+        if w.len < 2 or among(w, "remember,recall,remind,recollect,ask,asked,asking,question,questions,first,latest,conversation,conversations,chat,chats,chatting,talk,talks,talked,talking,discuss,discussed,discussing,discussion,say,says,said,saying,tell,told,mention,mentioned,decide,decided,agree,agreed,go,going,back,return,pick,up,list,show,all,everything,anything,something,thing,things,other,what,when,where,which,who,how,why,did,do,does,was,were,is,are,be,been,had,have,has,can,could,would,please,we,you,me,my,our,us,your,it,its,that,this,those,these,the,an,and,or,of,on,in,at,to,for,from,with,about,again,just,ever,before,earlier,ago,last,lately,recently,yesterday,today,tonight,morning,afternoon,evening,night,lunch,lunchtime,week,weekend,month,day,days,other,moment,minute,time,monday,tuesday,wednesday,thursday,friday,saturday,sunday,kin,let,lets,ll,ve,re,hey") { continue; }
         out.push(w);
     }
     return join(out, " ");

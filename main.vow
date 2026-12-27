@@ -12412,7 +12412,7 @@ fn looked_back_docs(d: i64, typed: str, when: str, now: str) -> str uses Db, Mod
     if when == "just" { return f"What you talked about lately, newest first:\n{talks_told(d, "", now)}"; }
     let subject = subject_of(typed);
     var parts = list(str);
-    if subject == "" { parts.push(f"What you talked about then, newest first:\n{talks_told(d, when, now)}"); }
+    if subject == "" { parts.push(f"What you talked about then, newest first:\n{talks_told(d, when, now)}\n\n{first_asked(d, when, now)}".trim()); }
     else {
         let past = past_thread(d, typed, when);
         if past != "" {
@@ -12501,6 +12501,26 @@ fn talks_told(d: i64, when: str, now: str) -> str uses Db(read), Alloc {
         out.push(f"{if gist == "" { "" } else { f"{gist}. " }}{said_line(b, now, TRAIL_SAID)}");
     }
     return if out.len == 0 { "(nothing)" } else { join(out, "\n") };
+}
+
+// the first thing they asked in a time, or today when none is named: a day told by its subjects leaves out how it began
+fn first_asked(d: i64, when: str, now: str) -> str uses Db(read), Alloc {
+    let w = if when == "" and now.len >= 10 { list_of([f"{now[0..10]}T00:00", f"{now[0..10]}T23:59"]) } else { when.words() };
+    if w.len != 2 { return ""; }
+    let rows = db_query(d, "SELECT id FROM docs WHERE kind = 'trail' AND substr(json_extract(body, '$.at'), 1, 16) BETWEEN ? AND ? ORDER BY id LIMIT 1", list_of([w[0], w[1]]));
+    let id = json_i64(rows, "0.id", 0);
+    return if id == 0 { "" } else { f"The first of it:\n{said_line(json_str(get_doc(d, id), "body", "{}"), now, TRAIL_SAID)}" };
+}
+
+example "how a day began is told with it, today's when they name no time" {
+    let d = store_open(":memory:");
+    put_doc(d, "trail", "{\"at\": \"2026-12-16T10:00\", \"talk\": \"plan Porto\", \"asked\": \"plan Porto\", \"said\": \"In March.\"}");
+    put_doc(d, "trail", "{\"at\": \"2026-12-17T10:00\", \"talk\": \"eggs\", \"asked\": \"what goes with eggs\", \"said\": \"Shakshuka.\"}");
+    put_doc(d, "trail", "{\"at\": \"2026-12-17T10:05\", \"talk\": \"tea\", \"asked\": \"and tea\", \"said\": \"Milk last.\"}");
+    check first_asked(d, "", "2026-12-17T12:00").contains("eggs");
+    check first_asked(d, "2026-12-16T00:00 2026-12-16T23:59", "2026-12-17T12:00").contains("Porto");
+    check first_asked(d, "", "2026-12-18T12:00") == "";
+    db_close(d);
 }
 
 example "a day is remembered by its subjects, one line each" {

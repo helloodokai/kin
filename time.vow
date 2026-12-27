@@ -777,7 +777,7 @@ pub fn plain_words(s: str) -> List[str] uses Alloc
 // "Monday 28 Dec 09:30 Call the bank"; "" for anything before today or further off
 pub fn diary_line(at: str, title: str, today: str) -> str uses Alloc
   example diary_line("2026-12-26T13:00", "Lunch with Ruth", "2026-12-26") == "today 13:00 Lunch with Ruth"
-  example diary_line("2026-12-27", "Bins", "2026-12-26") == "tomorrow Bins"
+  example diary_line("2026-12-27", "Bins", "2026-12-26") == "tomorrow (Sunday 27 Dec) Bins"
   example diary_line("2026-12-28T09:30", "Call the bank", "2026-12-26") == "Monday 28 Dec 09:30 Call the bank"
   example diary_line("2027-01-02", "Party", "2026-12-26") == "Saturday 2 Jan Party"
   example diary_line("2027-01-03", "Trip", "2026-12-26") == ""
@@ -789,11 +789,11 @@ pub fn diary_line(at: str, title: str, today: str) -> str uses Alloc
     if day < today[0..10] or day > days_after(today[0..10], 7) { return ""; }
     let time = if at.len >= 16 { f" {at[11..16]}" } else { "" };
     if day == today[0..10] { return f"today{time} {title}"; }
-    if day == days_after(today[0..10], 1) { return f"tomorrow{time} {title}"; }
     let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let n = parse_i64(day[8..10], 0);
-    return f"{days[day_of_week(day)]} {n} {months[parse_i64(day[5..7], 1) - 1]}{time} {title}";
+    let named = f"{days[day_of_week(day)]} {parse_i64(day[8..10], 0)} {months[parse_i64(day[5..7], 1) - 1]}";
+    // tomorrow has its date too: in the small hours it is easily taken for the morning about to come
+    return f"{if day == days_after(today[0..10], 1) { f"tomorrow ({named})" } else { named }}{time} {title}";
 }
 
 // when something was, as someone who was there would say it: "earlier today", "yesterday", "on Friday", "on 3 December"

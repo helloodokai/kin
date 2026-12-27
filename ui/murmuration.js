@@ -155,9 +155,10 @@ void main() {
   // a few of them are seen as birds, with air between them; the rest are so fine they are the mist that gives it depth
   float bird = smoothstep(uBirds, uBirds + .02, fract(aSeed.y * 913.7 + s * 17.3));
   a *= mix(mix(.46, .66, uClear) * (1. - .78 * uFew), 1., bird) * (1. - .38 * uMist) * (1. + .7 * aVel.w + .8 * light) * aPos.w * uHush;
-  // kin's own colour is on one stretch of it, its edges scattered; the rest is ink
+  // kin's own colour is on one stretch of it, its edges scattered; the rest is ink. Most of that stretch is only part way to
+  // it, close to the ink beside it, and a few in it wear it whole
   float wide = uStretch.w * uOwn, off = abs(dot(p.xy - uMid.xy, uStretch.xy) - uStretch.z) + (fract(sin(s * 417.3) * 43758.5) - .5) * wide * 2.3;
-  vOwn = max(aSeed.w * uLeads, wide > .5 ? 1. - smoothstep(wide * .9, wide * 1.1, off) : 0.); vA = min(1., a);
+  vOwn = max(aSeed.w * uLeads, wide > .5 ? (1. - smoothstep(wide * .9, wide * 1.1, off)) * mix(.45, 1., step(.86, fract(sin(s * 91.7) * 24634.6))) : 0.); vA = min(1., a);
   vPx = uSize * uDpr * mix(mix(.72, 1.5 + .5 * fract(aSeed.y * 57.), bird), mix(.85, 1.15, bird), uClear) * mix(near, 1., uClear) * (1. + .25 * aVel.w + .3 * light);
   gl_Position = vec4(at / uWindow * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
 `;

@@ -259,7 +259,7 @@ body.app #thinking { display: none; }
 /* the app has its own name; kin's words up there are only what it is doing */
 body.app #gist { display: none; }
 body.app:not(.busy, .easel) .echo { opacity: 0; pointer-events: none; }
-body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: calc(var(--foot) + 54px); --soften: 90px; }
+body.app:has(#stage > :not(.under)) #scene > div:not(.sheet) { --clear: var(--foot); --soften: 90px; }
 body.app #guesses, body:has(#settings.on) #guesses { display: none; }
 body.app #cues, body.app #pins, body.app #footprints { opacity: 0; filter: blur(6px); pointer-events: none; }
 body.app:not(.busy, .coming) #kin { opacity: .45; }

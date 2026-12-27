@@ -8649,7 +8649,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
     // the person's own time, from the page; without it, the date in UTC
     if json_str(input, "now", "") != "" {
         let place = json_str(input, "where", "");
-        t.now = f"{json_str(input, "day", "")} {json_str(input, "now", "")} (their time){if place == "" { "" } else { f", in {place}" }}".trim();
+        t.now = f"{json_str(input, "day", "")} {json_str(input, "now", "")} (their time){if place == "" { "" } else { f", their clock on {place} (a time zone, never the town they are in)" }}".trim();
         t.at = json_str(input, "now", "");
         if json_str(input, "now", "").len >= 16 { set_clock(d, json_str(input, "now", "")); }
     }

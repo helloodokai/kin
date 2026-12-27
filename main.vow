@@ -3002,7 +3002,7 @@ fn mac_sync_in(d: i64) -> str uses Db, Clock, Calendar(read), Contacts(read), Re
             for i in 0..json_len(evs, "") {
                 bodies.push(calendar_thing(json_raw(evs, f"{i}"), as_local(json_str(evs, f"{i}.start", "")), as_local(json_str(evs, f"{i}.end", ""))));
             }
-            changed += mirror(d, "event", bodies, "cal:", from, to);
+            changed += mirror_read(d, "event", bodies, "cal:", from, to);
         }
     }
     if parts[1] {
@@ -3011,7 +3011,7 @@ fn mac_sync_in(d: i64) -> str uses Db, Clock, Calendar(read), Contacts(read), Re
         else {
             var bodies = list(str);
             for i in 0..json_len(people, "") { bodies.push(contact_thing(json_raw(people, f"{i}"))); }
-            changed += mirror(d, "person", bodies, "con:", "", "");
+            changed += mirror_read(d, "person", bodies, "con:", "", "");
         }
     }
     if parts[2] {

@@ -143,6 +143,30 @@ pub fn mirror(d: i64, kind: str, bodies: List[str], from_store: str, from: str, 
     return changed;
 }
 
+// the same for a whole address book or calendar just read. The Mac can open one and give nothing, while a permission is
+// settling or for a copy of kin it does not know: with many kept, an empty one is taken as not read, and nothing is let go
+const MANY_KEPT: i64 = 5;
+pub fn mirror_read(d: i64, kind: str, bodies: List[str], from_store: str, from: str, to: str) -> i64 uses Db(read), Db(write) {
+    if bodies.len == 0 {
+        var kept = 0;
+        for mac in json_keys(things_from(d, kind), "") { if mac.starts_with(from_store) { kept += 1; } }
+        if kept >= MANY_KEPT { return 0; }
+    }
+    return mirror(d, kind, bodies, from_store, from, to);
+}
+
+example "an address book that comes back empty is not believed when many were kept" {
+    let d = store_open(":memory:");
+    var people = list(str);
+    for i in 0..MANY_KEPT { people.push(f"{{\"name\": \"Person {i}\", \"origin\": \"con:{i}\"}}"); }
+    check mirror_read(d, "person", people, "con:", "", "") == MANY_KEPT;
+    check mirror_read(d, "person", list(str), "con:", "", "") == 0;
+    check json_len(docs_of_kind(d, "person", 20), "") == MANY_KEPT;
+    check mirror_read(d, "person", list_of([people[0]]), "con:", "", "") == MANY_KEPT - 1;    // but one who has gone is let go
+    check mirror_read(d, "person", list(str), "con:", "", "") == 1;                          // and the last few can go
+    check mirror(d, "person", people, "con:", "", "") == MANY_KEPT and mirror(d, "person", list(str), "con:", "", "") == MANY_KEPT;   // turned off, all go
+}
+
 example "mirroring what the Mac has" {
     let d = store_open(":memory:");
     let a = "{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"origin\": \"cal:E1\"}";

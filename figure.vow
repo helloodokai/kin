@@ -76,10 +76,11 @@ pub fn figure_slug(name: str) -> str uses Alloc
   example figure_slug("the Eiffel Tower") == "eiffel-tower"
   example figure_slug("Spotify's logo") == "spotify"
   example figure_slug("logo") == "logo"
+  example figure_slug("Acme Motorcycles badge") == "acme-motorcycles"
 {
     var out = list(str);
     for w in name.to_lower().replace("'s", "").replace("-", " ").split(" ") {
-        if w != "" and not (" the a an logo symbol icon sign ".contains(f" {w} ")) { out.push(w); }
+        if w != "" and not (" the a an of logo symbol icon sign badge crest emblem ".contains(f" {w} ")) { out.push(w); }
     }
     return address_part(if out.len == 0 { name.trim().to_lower() } else { join(out, "-") });
 }
@@ -101,10 +102,37 @@ fn address_part(s: str) -> str uses Alloc
 pub fn figure_mark(name: str) -> bool uses Alloc
   example figure_mark("Nike logo")
   example figure_mark("peace symbol")
+  example figure_mark("Acme Motorcycles badge")
   example not figure_mark("lighthouse")
 {
     let n = f" {name.trim().to_lower()} ";
-    return n.contains(" logo ") or n.contains(" sign ") or n.contains(" symbol ") or n.contains(" icon ");
+    for w in ["logo", "sign", "symbol", "icon", "badge", "crest", "emblem"] { if n.contains(f" {w} ") { return true; } }
+    return false;
+}
+
+// the mark a maker, a club or a body goes by, as its own article wears it, best first in the order the article has them: a
+// picture filed as a mark, with the name in it. A drawn one is had large, as it can be had at any size
+pub fn figure_worn(media: str, slug: str) -> str uses Alloc
+  example figure_worn("{\"items\": [{\"title\": \"File:Works_1910.jpg\", \"srcset\": [{\"src\": \"//a.example/1.jpg\"}]}, {\"title\": \"File:Logo_Acme.svg\", \"srcset\": [{\"src\": \"//a.example/330px-Logo_Acme.svg.png?x=1\"}]}]}", "acme-motorcycles") == "https://a.example/960px-Logo_Acme.svg.png"
+  example figure_worn("{\"items\": [{\"title\": \"File:Acme_A7_Badge.jpg\", \"srcset\": [{\"src\": \"//a.example/330px-Acme_A7_Badge.jpg\"}]}]}", "acme") == "https://a.example/330px-Acme_A7_Badge.jpg"
+  example figure_worn("{\"items\": [{\"title\": \"File:Rival_logo.svg\", \"srcset\": [{\"src\": \"//a.example/1.png\"}]}]}", "acme") == ""
+  example figure_worn("", "acme") == ""
+{
+    for i in 0..json_len(media, "items") {
+        let words = json_str(media, f"items.{i}.title", "").to_lower().replace("file:", "").replace(".", "_").replace("-", "_").split("_");
+        if not any_of(words, "logo logotype wordmark badge crest emblem arms seal".split(" ")) or not any_of(words, slug.split("-")) { continue; }
+        let src = json_str(media, f"items.{i}.srcset.0.src", "").split("?")[0];
+        let at = src.split("/");
+        // a drawing's picture is named by how wide it is ("330px-Logo.svg.png")
+        let wide = at[at.len - 1].find("px-");
+        if src.starts_with("//") { return f"https:{if src.contains(".svg") and wide > 0 { f"{src[0..src.len - at[at.len - 1].len]}960{at[at.len - 1][wide..at[at.len - 1].len]}" } else { src }}"; }
+    }
+    return "";
+}
+
+fn any_of(words: List[str], wanted: List[str]) -> bool uses Alloc {
+    for w in wanted { if words.contains(w) { return true; } }
+    return false;
 }
 
 // whether a name is one particular thing (a person, a building, a make): its photo is truer than any emoji of its kind
@@ -209,7 +237,7 @@ fn figure_commons(body: str) -> List[str] uses Alloc
 }
 
 // what there is to draw a named thing from: {draw: ready at once, photos: addresses to lift it out of, draw being what is
-// left when none will do}. emoji: the one the model gave, once it is known to be the very thing, or ""
+// left when none will do, whole: true when the first of them is the thing already, with nothing behind it}. emoji: the one the model gave, once it is known to be the very thing, or ""
 pub fn figure_for(name: str, emoji: str, agent: str) -> str uses Net, Alloc {
     let slug = figure_slug(name);
     if slug == "" { return f"{{\"draw\": {json_quote(emoji)}, \"photos\": []}}"; }
@@ -232,6 +260,14 @@ pub fn figure_for(name: str, emoji: str, agent: str) -> str uses Net, Alloc {
         if not ready.contains("stroke=") { break; }
     }
     if mark and icon != "" { return f"{{\"draw\": {json_quote(icon)}, \"photos\": []}}"; }
+    if mark {
+        let pages = http_request("GET", f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srlimit=1&srsearch={words}", list_of([agent]), "");
+        let title = json_str(pages.body, "query.search.0.title", "").replace(" ", "_");
+        let media = if title == "" { "" } else { http_request("GET", f"https://en.wikipedia.org/api/rest_v1/page/media-list/{url_encode(title)}", list_of([agent]), "").body };
+        let worn = figure_worn(media, slug);
+        // no photo stands in for a mark nobody has filed: whatever comes nearest is someone else's
+        return f"{{\"draw\": \"\", \"photos\": [{if worn == "" { "" } else { json_quote(worn) }}], \"whole\": {if worn.ends_with(".png") { "true" } else { "false" }}}}";
+    }
     // Wikipedia's page of that name, the lightest thing to ask it for; a search only when there is none, and Commons last
     let page = http_request("GET", f"https://en.wikipedia.org/api/rest_v1/page/summary/{words}?redirect=true", list_of([agent]), "");
     var photos = list(str);

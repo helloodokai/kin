@@ -38,6 +38,6 @@ pub fn came_again(seen: str, wrong: str, last: bool) -> str uses Alloc
   example came_again("a map of Reading", "not all of the region", true).contains("bring nothing more")
 {
     let next = if last { "You have tried again already, so bring nothing more: say in one or two short lines what they do have in front of them, what you could not show, and what they could ask for instead" }
-        else { "Put it right now: do what they asked another way that will truly show it. For a place that is not on the map in front of them, or a map of too little, bring another space with the right place, and across wide enough or left out; never the same one again by its doc. With it say, in a few plain words, what was off and what they have now, and no more than that" };
+        else { "Put it right now: do what they asked another way that will truly show it. The same step comes to the same: what the flock could not become is never drawn again, but searched for, and its true picture shown with your words. For a place that is not on the map in front of them, or a map of too little, bring another space with the right place, and across wide enough or left out; never the same one again by its doc. With it say, in a few plain words, what was off and what they have now, and no more than that" };
     return f"You looked at what came of your answer, and it is not what they asked for: {clip(wrong, 300)}. {seen_told(seen)}. Your last words are taken back. {next}";
 }

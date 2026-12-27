@@ -99,6 +99,8 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     // watching (ADR 0032): a look round every few seconds. Never under test (KIN_WATCH=off, or replaying or recording
     // a cassette): a look sees this Mac's real screen, which a test must never send, keep or depend on
     var watching = false;
+    // their plans are thought over with no look at the screen, so a trial may have that alone (KIN_WATCH=plans)
+    let plans = env("KIN_WATCH", "") == "plans" or watch_on(env("KIN_WATCH", ""), env("VOW_MODEL_CASSETTE", ""));
     if watch_on(env("KIN_WATCH", ""), env("VOW_MODEL_CASSETTE", "")) {
         watch_begin(d);
         watching = true;
@@ -125,7 +127,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 let_go_of_lost(d);
                 if not minded { minded = has_mind(d); }
                 let due = if minded and watching { watch_due(d, try_read_file("folders/here.json", "")) } else { "" };
-                let mull = minded and watching and may_think(d);
+                let mull = minded and ((watching and may_think(d)) or (plans and ticks % 60 == 0 and may_think_over(d)));
                 // a model on this Mac that has given its memory back is never woken only to look round, or to think
                 let asleep = (due != "" or mull) and up_on(d) and json_bool(up_look(d), "asleep", false);
                 if due != "" and not asleep { begin_glance(d, due, watch_known(d)); }
@@ -1530,15 +1532,49 @@ fn may_think(d: i64) -> bool uses Db(read), Clock, Alloc {
     return not paused(st, now) and json_i64(st, "away_since", 0) == 0 and think_due(st, clock_secs(now));
 }
 
-// kin begins to put together what it noticed, in the background
+// whether their plans, or what kin keeps for them, are worth thinking over now. Asked each minute; while they are still
+// changing (one thing put in, then the next) it waits for them to be left as they are
+fn may_think_over(d: i64) -> bool uses Db, Clock, Alloc {
+    let mark = life_mark(d);
+    if json_str(watch_state(d), "life_seen", "") != mark { save_watch(d, set_field(watch_state(d), "life_seen", json_quote(mark))); return false; }
+    let st = watch_state(d);
+    let now = now_local();
+    let rested = not json_has(st, "thought_at") or clock_secs(now) - json_i64(st, "thought_at", 0) >= THINK_GAP_S;
+    return rested and not paused(st, now) and json_i64(st, "away_since", 0) == 0 and life_due(st, mark, now, quiet_now(d));
+}
+
+// the people in their life of whom kin knows more than a name, one to a line
+const PEOPLE_THOUGHT: i64 = 60;
+fn people_lines(d: i64) -> str uses Db(read), Alloc {
+    let rows = docs_of_kind(d, "person", PEOPLE_THOUGHT);
+    var out = list(str);
+    for i in 0..json_len(rows, "") {
+        let words = thing_text("person", json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}"), "").split("\n\n");
+        if words.len > 1 { out.push(f"{words[0].replace("# ", "")}: {words[1].replace("\n", " ")}"); }
+    }
+    return join(out, "\n");
+}
+example "what kin thinks with has the people it knows something of" {
+    let d = store_open(":memory:");
+    put_doc(d, "person", "{\"name\": \"Anna\", \"relation\": \"sister\", \"birthday\": \"--05-03\"}");
+    put_doc(d, "person", "{\"name\": \"Bob\"}");
+    check people_lines(d) == "Anna: sister · birthday --05-03";
+}
+
+// kin begins to put together what it noticed, and what they have planned, in the background
 fn begin_thought(d: i64) uses Db, Clock, Model, Alloc {
     let now = now_local();
     let st = watch_state(d);
     let lines = noticed_lines(d);
-    save_watch(d, set_field(set_field(set_field(st, "thought_at", f"{clock_secs(now)}"), "unthought", "0"), "back", "0"));
-    if lines == "" { return; }
-    let p = think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", json_i64(st, "back", 0), about_lines(d), lines, diary_lines(d, now[0..10]), cue_lines(d), thought_lines(d, 8));
-    let job = put_stream(d, light_stream(d, chat_add(chat_new(think_system()), "user", p)), "thought", noticed_ids(d));
+    // that a thing has no reminder is not one to think about: they know what they asked for
+    let diary = diary_lines(d, now[0..10]).replace(f" ({reminded("{}")})", "");
+    let holding = cue_lines(d);
+    save_watch(d, set_field(set_field(set_field(set_field(set_field(st, "thought_at", f"{clock_secs(now)}"), "unthought", "0"), "back", "0"), "life", json_quote(life_mark(d))), "life_day", json_quote(now[0..10])));
+    if lines == "" and diary == "" and holding == "" { return; }
+    let known = f"{about_lines(d)}\n{people_lines(d)}";
+    let p = think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", json_i64(st, "back", 0), known, lines, diary, holding, thought_lines(d, 8));
+    // nobody is waiting for it, so it is thought through as the person has their model think, never lightly
+    let job = put_stream(d, chat_stream(chat_add(chat_new(think_system()), "user", p)), "thought", noticed_ids(d));
 }
 
 // what came of it: thoughts that no longer hold are let go, and one worth telling is kept. One that cannot wait is told
@@ -1549,6 +1585,7 @@ fn end_thought(d: i64, came: str) uses Db, Clock, Notify, Ui, Alloc {
     let now = now_local();
     let thought = thought_of(o, now[0..16]);
     let id = keep_thought(d, if thought == "" { "" } else { set_field(thought, "from", json_str(came, "about", "[]")) }, now);
+    thoughts_hold(d, json_str(watch_state(d), "life", ""));
     if id == 0 { return; }
     if json_str(thought, "when", "") == "now" and not quiet_now(d) { notify("kin", json_str(thought, "say", "")); }
     page_send("{\"thought\": true}");
@@ -9405,6 +9442,25 @@ fn list_read_off(d: i64, said: str) -> i64 uses Db(read), Alloc {
         if read_off(json_str(get_doc(d, id), "body", "{}"), said) { return id; }
     }
     return 0;
+}
+
+// a list with one of its things ticked, or unticked; "" when it has no such thing left to change
+fn list_ticked(body: str, item: str, done: bool) -> str uses Alloc
+  example list_ticked("{\"title\": \"Shop\", \"items\": [\"eggs\", {\"text\": \"milk\", \"group\": \"Food\"}]}", "milk", true) == "{\"title\": \"Shop\", \"items\": [\"eggs\", {\"text\": \"milk\", \"group\": \"Food\", \"done\": true}]}"
+  example json_bool(list_ticked("{\"items\": [\"eggs\"]}", "eggs", true), "items.0.done", false)
+  example not json_bool(list_ticked("{\"items\": [{\"text\": \"eggs\", \"done\": true}]}", "eggs", false), "items.0.done", true)
+  example list_ticked("{\"items\": [\"eggs\"]}", "tea", true) == ""
+  example list_ticked("{\"items\": [{\"text\": \"eggs\", \"done\": true}, \"eggs\"]}", "eggs", true).ends_with("{\"text\": \"eggs\", \"done\": true}]}")
+{
+    var items = list(str);
+    var turned = false;
+    for i in 0..json_len(body, "items") {
+        if turned or item_words(body, i) != item.trim() or json_bool(body, f"items.{i}.done", false) == done { items.push(json_raw(body, f"items.{i}")); continue; }
+        let whole = if json_has(body, f"items.{i}.text") { json_raw(body, f"items.{i}") } else { f"{{\"text\": {json_quote(item_words(body, i))}}}" };
+        items.push(set_field(whole, "done", if done { "true" } else { "false" }));
+        turned = true;
+    }
+    return if turned { set_field(body, "items", f"[{join(items, ", ")}]") } else { "" };
 }
 
 // they ticked something on a list in front of them, or took the tick off: kept as any change to it is. False when the

@@ -586,25 +586,6 @@ pub fn read_off(list: str, said: str) -> bool uses Alloc
     return n > 1;
 }
 
-// a list with one of its things ticked, or unticked; "" when it has no such thing left to change
-pub fn list_ticked(body: str, item: str, done: bool) -> str uses Alloc
-  example list_ticked("{\"title\": \"Shop\", \"items\": [\"eggs\", {\"text\": \"milk\", \"group\": \"Food\"}]}", "milk", true) == "{\"title\": \"Shop\", \"items\": [\"eggs\", {\"text\": \"milk\", \"group\": \"Food\", \"done\": true}]}"
-  example json_bool(list_ticked("{\"items\": [\"eggs\"]}", "eggs", true), "items.0.done", false)
-  example not json_bool(list_ticked("{\"items\": [{\"text\": \"eggs\", \"done\": true}]}", "eggs", false), "items.0.done", true)
-  example list_ticked("{\"items\": [\"eggs\"]}", "tea", true) == ""
-  example list_ticked("{\"items\": [{\"text\": \"eggs\", \"done\": true}, \"eggs\"]}", "eggs", true).ends_with("{\"text\": \"eggs\", \"done\": true}]}")
-{
-    var items = list(str);
-    var turned = false;
-    for i in 0..json_len(body, "items") {
-        if turned or item_words(body, i) != item.trim() or json_bool(body, f"items.{i}.done", false) == done { items.push(json_raw(body, f"items.{i}")); continue; }
-        let whole = if json_has(body, f"items.{i}.text") { json_raw(body, f"items.{i}") } else { f"{{\"text\": {json_quote(item_words(body, i))}}}" };
-        items.push(set_field(whole, "done", if done { "true" } else { "false" }));
-        turned = true;
-    }
-    return if turned { set_field(body, "items", f"[{join(items, ", ")}]") } else { "" };
-}
-
 // what a change to a thing did: to what is on a list, or to when an event is
 pub fn thing_change(kind: str, was: str, now: str) -> str uses Alloc
   example thing_change("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30T15:00\"}", "{\"title\": \"Dentist\", \"at\": \"2026-12-31T15:00\"}") == "from Wednesday 30 December at 3pm to Thursday 31 December at 3pm"
@@ -630,7 +611,7 @@ pub fn how_many(body: str) -> str uses Alloc
     return if done == 0 { f" ({n} on it now)" } else { f" ({n} on it now, {done} of them ticked)" };
 }
 
-fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }
+pub fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }
 
 fn item_at(items: str, word: str) -> i64 uses Alloc {
     for i in 0..json_len(items, "items") { if item_words(items, i) == word { return i; } }

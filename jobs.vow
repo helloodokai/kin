@@ -20,11 +20,12 @@ pub fn put_stream(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc
 // a web request begun, the same
 pub fn put_request(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc { return put_job(d, "request", run, kind, about); }
 
-// a quick question asked beside everything else, for what it settles (settled_by in main.vow). There may be a dozen at once,
-// so they are kept under numbers of their own (minus the job's), and use up none of those kin gives things
-pub fn put_question(d: i64, run: i64, about: str) -> i64 uses Db, Alloc {
+// what is asked beside everything else: a quick question, for what it settles (settled_by in main.vow), or a step asked
+// again whole. There may be a dozen at once, so they are kept under numbers of their own (minus the job's), and use up none
+// of those kin gives things
+pub fn put_question(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc {
     let id = next_job(d, "request", run);
-    db_exec(d, "INSERT INTO docs(id, kind, body) VALUES (-CAST(? AS INTEGER), 'job', ?)", list_of([f"{id}", new_job(id, "request", run, "settled", about)]));
+    db_exec(d, "INSERT INTO docs(id, kind, body) VALUES (-CAST(? AS INTEGER), 'job', ?)", list_of([f"{id}", new_job(id, "request", run, kind, about)]));
     return id;
 }
 
@@ -436,7 +437,7 @@ example "what a step is doing is told once, as soon as it is plain, and then how
 
 // whether a step's reply is on its way, begun or not
 pub fn answering(d: i64) -> bool uses Db(read) {
-    return db_query(d, "SELECT 1 AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' LIMIT 1", list(str)).contains("n");
+    return db_query(d, "SELECT 1 AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') IN ('step', 'whole') LIMIT 1", list(str)).contains("n");
 }
 
 // the settlings that came while an answer was on its way, to be taken now it is over; or after half a minute whatever is
@@ -688,13 +689,35 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     return j;
 }
 
+// what a step came to: the action, "" when none came; or the job of the same step asked again whole
+pub struct CameTo { action: str, again: i64 }
+fn came_to(action: str) -> CameTo { return CameTo { action: action, again: 0, }; }
+
 // the step's reply, as one action. Plain words are a say, as the model meant (asking again whole cost seconds and
-// said the same); a reply that is broken JSON is asked for again whole, in the shape. One that never came is ""
-pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
+// said the same); a reply that is broken JSON is asked for again whole, in the shape, in the background as the step was.
+// One that never came is ""
+pub fn step_action(d: i64, id: i64) -> CameTo uses Model, Db, Alloc {
     let was = chat_kept(d, id);
     let j = take_job(d, id);
+    if json_str(j, "for", "") == "whole" { return came_to(if json_bool(j, "ok", false) { fitted_action(worked_out(json_str(j, "text", ""))) } else { "" }); }
+    let a = written_action(plain_marks(json_str(j, "text", "")));
+    if a != "" { return came_to(a); }
+    let p = json_str(was, "told", json_str(j, "about", ""));
+    if p == "" or not json_bool(j, "ok", true) { return came_to(""); }
+    // what was asked with a picture is asked again with it
+    let whole = json_str(was, "chat", "");
+    if json_str(j, "text", "").trim() == "" or whole.contains("\"image") { return came_to(called_whole(if whole != "" { whole } else { chat_add(chat_new(step_system()), "user", p) })); }
+    return CameTo { action: "", again: put_question(d, ask_json_start(system_prompt(), p, action_shape()), "whole", ""), };
+}
+
+// the action a reply is, in any of the ways models write one; "" when it is none
+fn written_action(raw: str) -> str uses Alloc
+  example json_str(written_action("{\"action\": \"say\", \"text\": \"Quito.\"}"), "text", "") == "Quito."
+  example json_str(written_action("Quito."), "action", "") == "say"
+  example written_action("{\"action\": \"say\", \"text\": \"Qui") == ""
+  example written_action("") == ""
+{
     // its sums are worked out before anything else reads it (ADR 0065)
-    let raw = plain_marks(json_str(j, "text", ""));
     let text = worked_out(raw);
     let a = action_of(text);
     if a != "" { return if raw == text { a } else { set_field(a, "summed", "true") }; }
@@ -710,14 +733,7 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     // a sentence on what it is about to do, then the action written under it: the action is what it meant
     let led = action_of(action_after_words(text));
     if led != "" { return led; }
-    let said = plain_say(text);
-    if said != "" { return said; }
-    let p = json_str(was, "told", json_str(j, "about", ""));
-    if p == "" or not json_bool(j, "ok", true) { return ""; }
-    // what was asked with a picture is asked again with it
-    let whole = json_str(was, "chat", "");
-    if text.trim() == "" or whole.contains("\"image") { return called_whole(if whole != "" { whole } else { chat_add(chat_new(step_system()), "user", p) }); }
-    return fitted_action(worked_out(try_ask_json(system_prompt(), p, action_shape(), "")));
+    return plain_say(text);
 }
 
 // a step whose reply came with nothing in it, asked again whole: some models call an action as a tool though they are

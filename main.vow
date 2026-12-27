@@ -2444,8 +2444,12 @@ fn embed_choice(d: i64) -> str uses Db(read), Alloc {
     return if embed_ok(c) { c } else { "auto" };
 }
 
-// a text's meaning as numbers, or none when matching by meaning is off (then shared words do)
-fn meant(d: i64, text: str) -> []f64 uses Db(read), Model, Alloc {
+// a text's meaning as numbers, begun now and taken later. Its limit is its own, not a quick question's: the model for it may
+// be on this Mac, and load first
+fn meaning_begun(text: str) -> i64 uses Model, Alloc timeout 10 { return embed_start(text); }
+
+// the same there and then, or none when matching by meaning is off (then shared words do)
+fn meant(d: i64, text: str) -> []f64 uses Db(read), Model, Alloc timeout 10 {
     if embed_choice(d) == "off" { return make(f64, 0); }
     return try_embed(text);
 }
@@ -2504,6 +2508,8 @@ fn use_settings(d: i64) uses Db(read), Env, Model, Secret, Alloc {
     // the key kept for Ollama's cloud is never sent to an Ollama on another machine
     let gone = if by == "ollama" and host_label(address_at(d, by)) != "this Mac" { keychain_delete("VOW_DECIDE_KEY") } else { false };
     give("decide_model", "VOW_DECIDE_MODEL", if decide_ready(d, by) { decide_setting(decide, address_at(d, by)) } else { "" });
+    let quick = quick_seconds(if decide_ready(d, by) { by } else { "" }, name, s.url);
+    give("decide_timeout", "VOW_DECIDE_TIMEOUT", if quick > 0 { f"{quick}" } else { "" });
     let embed = embed_choice(d);
     give("embed_model", "VOW_EMBED_MODEL", embed_model_for(embed, if up_on(d) { up_embed(up) } else { meaning_auto(d, model_provider(name), if s.embed == "" and not openai_own(d) { embed_model_for("mac", "") } else { s.embed }) }));
     give("ollama_host", "OLLAMA_HOST", s.ollama_host);
@@ -7018,9 +7024,9 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
     return Ahead {
         moved: if keeps and may_move(t, typed) { decide_start(subject_question(), subject_asked(typed, t.gist, f"{last_said(t)}{given_said(d, t.focus)}")) } else { 0 },
         follow: if may_follow(t, typed) { classify_start(Follow, follow_asked(typed, t.outcome)) } else { 0 },
-        meant: if known or embed_choice(d) == "off" { 0 } else { embed_start(typed) },
+        meant: if known or embed_choice(d) == "off" { 0 } else { meaning_begun(typed) },
         drawing: if not clear or plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, left_asking(t), pins_up(d))) },
-        trail: if embed_choice(d) == "off" or last == "{}" or json_has(last, "vec") { 0 } else { embed_start(trail_words(last)) },
+        trail: if embed_choice(d) == "off" or last == "{}" or json_has(last, "vec") { 0 } else { meaning_begun(trail_words(last)) },
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
         place: place,
         there: if place == "" { 0 } else { decide_start(there_question(), there_asked(typed, place)) },
@@ -8898,7 +8904,12 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
         var held = f"{t.held}";   // a copy: t is passed on mut
         t.jobs = list(i64);
         t.held = "";
-        if held == "" { return act(d, t, gist_apart(step_action(d, jobs[0]))); }
+        if held == "" {
+            let came = step_action(d, jobs[0]);
+            if came.again == 0 { return act(d, t, gist_apart(came.action)); }
+            t.jobs = list_of([came.again]);
+            return waiting_on("", "think", t.jobs);
+        }
         if json_str(held, "action", "") == "make" { return made(d, t, held, jobs[0]); }
         if json_str(held, "action", "") == "paint" { return painted(d, t, held, jobs[0]); }
         if json_str(held, "action", "") != "fetch" { return worked(d, t, held, finish_search(d, held, jobs)); }
@@ -12071,7 +12082,7 @@ fn settled_by(d: i64, settling: i64, questions: List[Quick]) -> List[f64] uses D
     for q in questions {
         let about = f"{settling}\n{q.ask}\n{q.of}";
         let j = json_str(db_query(d, "SELECT body FROM docs WHERE kind = 'job' AND json_extract(body, '$.for') = 'settled' AND json_extract(body, '$.about') = ? LIMIT 1", list_of([about])), "0.body", "");
-        if j == "" { put_question(d, decide_start(q.ask, q.of), about); out = true; }
+        if j == "" { put_question(d, decide_start(q.ask, q.of), "settled", about); out = true; }
         else if json_bool(j, "done", false) { answers.push(parse_f64(json_str(j, "text", ""), -1.0)); }
         // one asked before kin was closed is no longer coming
         else if age_of(d, json_i64(j, "job", 0)) > PROMPT { answers.push(-1.0); }

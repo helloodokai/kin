@@ -41,7 +41,11 @@ class StandIn:
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
                 asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
-                if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
+                if self.path.endswith("/systemone"):
+                    time.sleep(it.decides_after); asks = q["questions"]["q"]
+                    if it.restyles and "pick the Follow" in asks["instructions"]:
+                        return self.send({"answers": {"q": {"type": "choice", "choice": "o0", "confidence": 0.9, "probabilities": {o: 0.9 if o == "o0" else 0.05 for o in asks["criteria"]}}}})
+                    self.send_response(503); self.end_headers(); return
                 # a step asked for again whole, in the shape of an action
                 if it.whole and "'action'" in str(q.get("response_format")):
                     it.whole_at = time.time(); time.sleep(it.whole_after)
@@ -61,6 +65,7 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
+        self.restyles = False                                    # whether its decision model says they want the last answer another way
         self.decides_after = 0                                   # how long its decision model says nothing, before it fails
         self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
@@ -376,6 +381,24 @@ def a_silent_decision_model():
     kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
     began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
+
+
+def another_way():
+    """what is in front of them, shown again just as it was, is no answer to wanting it another way"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    kin.model.restyles = True
+    tall = {"labels": ["Everest", "K2", "Makalu"], "series": [{"name": "Metres", "values": [8849, 8611, 8485]}]}
+    kin.open(); kin.says[:] = [json.dumps({"action": "put", "kind": "chart", "body": tall})]
+    kin.ask("chart the three tallest mountains")
+    doc = sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT id FROM docs WHERE kind = 'chart'").fetchone()[0]
+    kin.says[:] = [json.dumps({"action": "show", "show_kind": "chart", "doc": doc})]; kin.model.heard.clear()
+    kin.ask("just the top two")
+    check("the model hears that it is there like that already", any("in front of them just like that already" in h for h in kin.model.heard), len(kin.model.heard))
+    kin.model.restyles = False; kin.model.heard.clear()
+    kin.ask("show me the chart")
+    check("asked to see it, it is simply shown", not any("in front of them just like that already" in h.split("show me the chart")[-1] for h in kin.model.heard), len(kin.model.heard))
 
 
 def a_pin_looks():
@@ -883,7 +906,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, another_way, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

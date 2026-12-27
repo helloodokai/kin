@@ -4666,8 +4666,30 @@ fn does_with(a: str) -> str uses Alloc
 // what a thing shown again holds, when nothing was done to it for this ask
 fn as_it_stands(d: i64, a: str, did: str) -> str uses Db(read), Alloc {
     let id = json_i64(a, "doc", 0);
-    if json_str(a, "action", "") != "show" or id <= 0 or f"{did} ".contains(f"#{id} ") { return ""; }
+    if json_str(a, "action", "") != "show" or id <= 0 or done_to(did, id) { return ""; }
     return clip(json_str(get_doc(d, id), "body", ""), 500);
+}
+
+// whether a step shows them the very thing that is in front of them, the same way
+fn just_as_it_was(a: str, screen: str) -> bool uses Alloc
+  example just_as_it_was("{\"action\": \"show\", \"show_kind\": \"chart\", \"doc\": 7}", "showing #7 as a chart")
+  example not just_as_it_was("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": 7}", "showing #7 as a chart")
+  example not just_as_it_was("{\"action\": \"show\", \"show_kind\": \"chart\", \"doc\": 8}", "showing #7 as a chart")
+  example not just_as_it_was("{\"action\": \"say\", \"text\": \"Hi\"}", "said: hi")
+{
+    let id = json_i64(a, "doc", 0);
+    return json_str(a, "action", "") == "show" and id > 0 and id == shown_doc(screen) and json_str(a, "show_kind", "") == shown_kind(screen);
+}
+
+// whether something was done to a thing for this ask: showing it is not that
+fn done_to(did: str, id: i64) -> bool uses Alloc
+  example done_to("changed #12: took off Makalu", 12)
+  example done_to("stored #12 chart\nshows them: #12", 12)
+  example not done_to("shows them: #12", 12)
+  example not done_to("", 12)
+{
+    let done = f"{did.replace("shows them: #", "")} ";
+    return done.contains(f"#{id} ") or done.contains(f"#{id}:");
 }
 
 // how sure it is that kin's words tell of another thing than the one it is about to show: one cut down, sorted or changed
@@ -9435,6 +9457,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else if missing != "" { missing }
         else if act == "show" and t.misses < 2 and as_it_stands(d, a, came_of(t.talk)) != "" and belies_shown(json_str(a, "text", ""), as_it_stands(d, a, came_of(t.talk))) >= 0.7 { f"#{json_i64(a, "doc", 0)} would be shown just as it was, and your words say otherwise: put it as they asked for it now (its kind, and only what they want in body), then it is shown" }
+        else if t.misses < 1 and t.restyle and just_as_it_was(a, t.screen) and as_it_stands(d, a, came_of(t.talk)) != "" { f"#{json_i64(a, "doc", 0)} is in front of them just like that already, and they want it another way: put it as they asked for it now (its doc and kind, and in body only what they want, in the order they want), then it is shown" }
         else if act == "say" and t.misses < 2 and holds_table(json_str(a, "text", "")) and wants_chart(t.outcome) >= 0.6 { "they asked for a chart, and a table is not one: put it (kind chart, its labels and series in body), with a line on it in text" }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and json_str(a, "text", "").trim() == "" and wants_it_explained(t.outcome) { "they asked to understand something, and a page takes a while to make: give the same make again with text, before the brief: the whole explanation in one or two short paragraphs, which they read meanwhile" }

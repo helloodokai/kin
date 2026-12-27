@@ -42,10 +42,9 @@ class StandIn:
                 asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 if self.path.endswith("/systemone"):
-                    time.sleep(it.decides_after); asks = q["questions"]["q"]
-                    if it.restyles and "pick the Follow" in asks["instructions"]:
-                        return self.send({"answers": {"q": {"type": "choice", "choice": "o0", "confidence": 0.9, "probabilities": {o: 0.9 if o == "o0" else 0.05 for o in asks["criteria"]}}}})
-                    self.send_response(503); self.end_headers(); return
+                    time.sleep(it.decides_after)
+                    if it.decides is None: self.send_response(503); self.end_headers(); return
+                    return self.send({"answers": {"q": it.decides(q["questions"]["q"])}})
                 # a step asked for again whole, in the shape of an action
                 if it.whole and "'action'" in str(q.get("response_format")):
                     it.whole_at = time.time(); time.sleep(it.whole_after)
@@ -65,8 +64,8 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
-        self.restyles = False                                    # whether its decision model says they want the last answer another way
-        self.decides_after = 0                                   # how long its decision model says nothing, before it fails
+        self.decides_after = 0                                   # how long its decision model says nothing, before it answers
+        self.decides = None                                      # what it decides of a question; None when it fails
         self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -388,7 +387,12 @@ def another_way():
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
     kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
     kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
-    kin.model.restyles = True
+    follow = ["Restyle"]
+    def decides(q):
+        if q["type"] == "noul": return {"type": "noul", "noul": 0.02}
+        picked = next((k for k, v in q["criteria"].items() if v.startswith(follow[0])), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": picked, "confidence": 0.95, "probabilities": {k: 0.95 if k == picked else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides
     tall = {"labels": ["Everest", "K2", "Makalu"], "series": [{"name": "Metres", "values": [8849, 8611, 8485]}]}
     kin.open(); kin.says[:] = [json.dumps({"action": "put", "kind": "chart", "body": tall})]
     kin.ask("chart the three tallest mountains")
@@ -396,7 +400,7 @@ def another_way():
     kin.says[:] = [json.dumps({"action": "show", "show_kind": "chart", "doc": doc})]; kin.model.heard.clear()
     kin.ask("just the top two")
     check("the model hears that it is there like that already", any("in front of them just like that already" in h for h in kin.model.heard), len(kin.model.heard))
-    kin.model.restyles = False; kin.model.heard.clear()
+    follow[0] = "NewAsk"; kin.model.heard.clear()
     kin.ask("show me the chart")
     check("asked to see it, it is simply shown", not any("in front of them just like that already" in h.split("show me the chart")[-1] for h in kin.model.heard), len(kin.model.heard))
 

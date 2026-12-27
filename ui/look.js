@@ -99,7 +99,7 @@ const Look = (() => {
   const typing = () => { const c = document.activeElement; return !!c && !!("value" in c ? c.value : c.isContentEditable ? c.textContent : "").trim(); };
   addEventListener("keydown", (ev) => {
     if (!fig || typing()) return;
-    const by = { ArrowRight: 1, ArrowLeft: -1 }[ev.key], all = by && fig.parentElement ? [...fig.parentElement.querySelectorAll("figure.in:not(.film)")] : [], beside = all[all.indexOf(fig) + by];
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[ev.key], row = fig.closest(".wall") || fig.parentElement, all = by && row ? [...row.querySelectorAll("figure.in:not(.film)")] : [], beside = all[all.indexOf(fig) + by];
     if (ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); close(); }
     else if (beside) { ev.preventDefault(); open(beside, passing); }
   }, true);

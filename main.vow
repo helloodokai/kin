@@ -7444,17 +7444,34 @@ fn times_told(talk: List[str], words: str) -> i64 uses Alloc
 }
 
 // what was done, short: each thing kept, changed or taken away, without the whole of it read back or what was refused on
-// the way. Cut from its start, the last things done went missing, and were asked for again
+// the way. Cut from its start, the last things done went missing, and were asked for again. A thing kept is told by its
+// change alone where kin has worked that out: beside a long list, "ticked passport" was taken for not done (ADR 0105)
 fn done_short(did: str) -> str uses Alloc
-  example done_short("keeps: event {}\nstored #9 event\n#9 event: {\"title\": \"Bank\"}\nrefused (they have a list called Shop already)\nkeeps: list {}\nchanged #4: put on milk") == "keeps: event {}\nstored #9 event\nkeeps: list {}\nchanged #4: put on milk"
+  example done_short("keeps: event {}\nstored #9 event\n#9 event: {\"title\": \"Bank\"}\nrefused (they have a list called Shop already)\nkeeps: list {}\nchanged #4: put on milk") == "keeps: event {}\nstored #9 event\nchanged #4: put on milk"
+  example done_short("keeps: list {}\nchanged #4: it was just so already") == "keeps: list {}\nchanged #4: it was just so already"
+  example done_short("keeps: note {}\nchanged #4") == "keeps: note {}\nchanged #4"
   example done_short("") == ""
 {
-    var out = list(str);
+    var done = list(str);
     for line in did.split("\n") {
         if line.trim() == "" or line.starts_with("#") or line.starts_with("refused (") or line.starts_with("that is done, but") { continue; }
-        out.push(clip(line, 220));
+        done.push(clip(line, 220));
+    }
+    var out = list(str);
+    for i in 0..done.len {
+        if not (done[i].starts_with("keeps: ") and i + 1 < done.len and tells_change(done[i + 1])) { out.push(done[i]); }
     }
     return tail_of(join(out, "\n"), 1500);
+}
+
+// whether a line of what was done says what is different now, not only that something is
+fn tells_change(line: str) -> bool uses Alloc
+  example tells_change("changed #4: put on milk (3 on it now)")
+  example not tells_change("changed #4")
+  example not tells_change("changed #4: it was just so already")
+  example not tells_change("stored #4 list")
+{
+    return line.starts_with("changed #") and line.contains(": ") and not line.contains(already_so());
 }
 
 fn already_so() -> str { return "it was just so already"; }

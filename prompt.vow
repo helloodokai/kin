@@ -405,6 +405,7 @@ pub fn step_prompt(s: Step) -> str
     // the weekday of each date they name, so it is never worked out in the model's head
     let named = if s.today == "" { "" } else { dates_named(s.outcome, day_of(s.today, s.today)) };
     if named != "" { now += f"By the calendar: {named}.\n"; }
+    if says_when(s.outcome) { now += "When they tell you, even in passing, of something they will be at or have to do on a day, and it is not in their diary below, keep it there first (put, an event), then see to the rest of what they said. Asking about a day tells you nothing.\n"; }
     if days_ahead(s.today) != "" { now += f"A calendar to work dates out from, never in your head (the 3rd is the 1st + 2): {days_ahead(s.today)}\n"; }
     // what kin has in mind beside it, each part short of its own accord
     var p = "";

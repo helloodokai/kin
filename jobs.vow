@@ -1046,6 +1046,7 @@ pub fn plain_say(text: str) -> str uses Alloc
   example plain_say("(Just a thought) the rain clears by noon.") != ""
   example json_str(plain_say("£9.72, a tenth plus half of that."), "text", "") == "£9.72, a tenth plus half of that."
   example json_str(plain_say("£9.72"), "action", "") == "say"
+  example json_str(plain_say("77 days — the wedding's on Sunday 14 March."), "text", "") == "77 days, the wedding's on Sunday 14 March."
   example plain_say("{\"action\": \"say\"") == ""
   example plain_say("```json\n{}") == ""
   example plain_say("  ") == ""
@@ -1116,7 +1117,7 @@ pub fn plain_say(text: str) -> str uses Alloc
         if json_valid(o) and words != "" and not words.contains("\"action\"") {
             let k = json_str(o, "action", "say");
             if k != "say" { return ""; }
-            return set_field(set_field(o, "action", "\"say\""), "text", json_quote(words));
+            return action_fit(set_field(set_field(o, "action", "\"say\""), "text", json_quote(words)));
         }
     }
     if t.contains("\"action\"") or t.contains("action:") { return ""; }
@@ -1131,7 +1132,7 @@ pub fn plain_say(text: str) -> str uses Alloc
     // fields of an action left inside the words: asked for again, never shown
     if t.contains("cue: [") or t.contains("gist: \"") or t.contains("feel: \"") or t.contains("formation: '") { return ""; }
     let gesture = gesture_first(text.trim());
-    let said = trailing_fields(t);
+    let said = action_fit(trailing_fields(t));
     return if gesture == "" or json_str(said, "gesture", "") != "" { said } else { set_field(said, "gesture", json_quote(gesture)) };
 }
 
@@ -1395,6 +1396,7 @@ pub fn saying(reply: str) -> str uses Alloc
   example saying("{\"action\": \"say\", \"text\": \"say**gist**: a let") == ""
   example saying("{\"action\": \"say\", \"text\": \"say**gist**: a letter\\n\\nDear Sam") == "Dear Sam"
   example saying("{\"action\": \"say\", \"text\": \"end\\") == "end"
+  example saying("{\"action\": \"say\", \"text\": \"\\\"You'll be fine") == "You'll be fine"
   example saying("{\"action\": \"say\", \"text\": \"Ruth — I") == "Ruth"
   example saying("{\"action\": \"say\", \"text\": \"Ruth — I've kept") == "Ruth. I've kept"
   example saying("{\"action\": \"say\", \"text\": \"{\\\"action\\\": \\\"pin\\\"") == ""
@@ -1428,5 +1430,5 @@ pub fn saying(reply: str) -> str uses Alloc
     let lead = words.trim().to_lower();
     if lead.starts_with("{") or "action:".starts_with(lead) or says_action(words) { return ""; }
     // what a dash becomes is known once the word after it is
-    return undashed(re_replace(words, " ?(—|–) ?[^ ]*$", ""));
+    return undashed(unquoted(re_replace(words, " ?(—|–) ?[^ ]*$", "")));
 }

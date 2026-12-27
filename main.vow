@@ -6682,7 +6682,8 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 }
 
 // what is asked about their words, all of it at once, so nothing waits its turn: whether they have moved on, how they
-// follow what is on screen, what they mean as numbers, whether they only want a thing drawn;
+// follow what is on screen, what they mean as numbers, whether they only want a thing drawn (never while something is
+// open: "show me the left side" is then of what is in front of them);
 // what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
 struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64 }
 
@@ -6695,7 +6696,7 @@ fn let_ahead_go(d: i64, typed: str, a: Ahead) uses Db, Model, Alloc {
     if a.way > 0 { let _w = classify_take(Way, a.way, Way.Another); }
 }
 
-fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
+fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
     if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, }; }
     // told to go on, it is what they asked before that is gone on with, and its meaning is still kept
     let known = carry_on(typed) or json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
@@ -6704,7 +6705,7 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, opened: str, solid: b
         moved: if keeps and may_move(t, typed) { decide_start(subject_question(), subject_asked(typed, t.gist, f"{last_said(t)}{given_said(d, t.focus)}")) } else { 0 },
         follow: if may_follow(t, typed) { classify_start(Follow, follow_asked(typed, t.outcome)) } else { 0 },
         meant: if known or embed_choice(d) == "off" { 0 } else { embed_start(typed) },
-        drawing: if plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, pins_up(d))) },
+        drawing: if not clear or plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, pins_up(d))) },
         trail: if embed_choice(d) == "off" or last == "{}" or json_has(last, "vec") { 0 } else { embed_start(trail_words(last)) },
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
     };
@@ -8070,6 +8071,8 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // what came was not what they asked for: it is work again, and what kin said of it is taken back
         if t.outcome == "" or t.again >= AGAIN_MOST { return "[]"; }
         t.again += 1;
+        // the small prompt for a drawing had its go: all of kin takes it up, which can look for it
+        t.drawing = false;
         t.active = true;
         t.did = false;
         t.count = 0;
@@ -8143,11 +8146,12 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         let picture = json_str(input, "looking.name", "");
         let looking = json_has(input, "looking");
         let opened = if looking { f"a picture{if picture == "" { "" } else { f": {picture}" }}" } else { json_str(space_body(d, json_i64(input, "front", 0)), "name", "") };
-        let moves = json_i64(input, "front", 0) == 0 and not looking and not json_has(input, "form") and json_len(input, "given") == 0;
+        let clear = json_i64(input, "front", 0) == 0 and not looking;
+        let moves = clear and not json_has(input, "form") and json_len(input, "given") == 0;
         // words that may be about kin itself mostly are not: the rest is asked beside that, as for something to do, and asked
         // again only when they are
         let doubt = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
-        var ahead = asked_ahead(d, t, typed, moves, opened, not looking);
+        var ahead = asked_ahead(d, t, typed, moves, clear, opened, not looking);
         let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
         let about_it = not keeps_up(heard_as);
         if about_it { let_ahead_go(d, typed, ahead); }
@@ -8178,7 +8182,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         }
         // they never say they are starting or ending anything: kin hears that they have moved on, and moves with them
         let before = t;
-        if about_it { ahead = asked_ahead(d, t, typed, keeps_up(ask) and moves, opened, not looking); }
+        if about_it { ahead = asked_ahead(d, t, typed, keeps_up(ask) and moves, clear, opened, not looking); }
         if ahead.meant > 0 { keep_asked_vec(d, typed, embed_take(ahead.meant)); }
         if ahead.trail > 0 { trail_means(d, embed_take(ahead.trail)); }
         // what was said before that bears on this is looked for while the quick questions are out: moved on, it is looked for again
@@ -8920,6 +8924,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if json_str(a, "action", "") == "close" and t.front == 0 { "nothing is open in front of them, so there is nothing to close" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
+        else if t.pin == "" and act == "fetch" and json_str(a, "method", "GET").to_upper() == "GET" and just_read(d, t.recent, json_str(a, "url", "")) > 0 { f"you read that page a moment ago and it has not changed: it is #{just_read(d, t.recent, json_str(a, "url", ""))}. Answer from it, read more of it by that id, or take a page you have not read" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not recoloured(a) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour (its words, icons and flock: ink), or offer swatches to pick from; then say so" }
         else if recoloured(a) and t.misses == 0 and not_its_look(t.outcome, said_last(t)) >= NOT_LOOK_BAR { "they seem to mean something else, not how you look: do that, and leave colour and ink out, unless you are sure it is your own look they want changed" }
@@ -9307,6 +9312,23 @@ fn look(d: i64) -> Done uses Screen, Db {
     let seen = put_seen(d, base64_encode(shot));
     let title = clip(json_str(ws, f"{i}.title", ""), 80);
     return Done { line: f"looked at their screen: {app}, {title}. You can see it now; say what matters, the picture is gone after this turn", doc: "", ok: true, full: "", };
+}
+
+// the page at an address as it was kept when it was read in the last few minutes, or 0: going for it again only makes them wait
+fn just_read(d: i64, recent: str, url: str) -> i64 uses Db(read), Alloc {
+    var id = 0;
+    for l in recent.split("\n") { if url != "" and l.starts_with(f"fetched {url}: status 2") { id = stored_id(l); } }
+    return if id > 0 and json_len(db_query(d, "SELECT id FROM docs WHERE id = ? AND at > datetime('now', '-5 minutes')", list_of([f"{id}"])), "") > 0 { id } else { 0 };
+}
+example "a page just read is not gone for again; one read a while ago, or that failed, is" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "fetch", "the page");
+    let line = f"fetched https://a.example/x: status 200, stored as #{id}";
+    check just_read(d, line, "https://a.example/x") == id;
+    check just_read(d, line, "https://a.example/y") == 0;
+    check just_read(d, "fetched https://a.example/x: status 503, stored as #1", "https://a.example/x") == 0;
+    check db_exec(d, "UPDATE docs SET at = datetime('now', '-1 hour')", list(str));
+    check just_read(d, line, "https://a.example/x") == 0;
 }
 
 // the document a step's work stored, from its line ("..., stored as #12"), or 0

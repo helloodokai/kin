@@ -185,6 +185,21 @@ const Formations = (() => {
     }
     return best.lines;
   }
+  // the colour there is most of in a picture of flat colours, where most of it is just what is beside it; null when it is
+  // shaded, as a photo is: [r, g, b, a] a pixel, side across
+  const MOSTLY = 0.7;
+  function ground(all, side) {
+    const kinds = new Map(); let same = 0, many = 0;
+    for (let i = 0; i < side * side - 1; i++) {
+      const p = i * 4;
+      if (all[p + 3] < 200) continue;
+      many++; if (all[p + 7] >= 200 && Math.max(Math.abs(all[p] - all[p + 4]), Math.abs(all[p + 1] - all[p + 5]), Math.abs(all[p + 2] - all[p + 6])) < 2) same++;
+      const key = (all[p] >> 4) * 256 + (all[p + 1] >> 4) * 16 + (all[p + 2] >> 4), k = kinds.get(key) || kinds.set(key, { n: 0, at: p }).get(key); k.n++;
+    }
+    if (same < many * MOSTLY) return null;
+    const { at } = [...kinds.values()].sort((a, b) => b.n - a.n)[0];
+    return [all[at], all[at + 1], all[at + 2]];
+  }
   async function picture(what, cx, cy, across, print = false) {
     const from = document.createElement("canvas"); from.width = from.height = SIDE;
     const x = from.getContext("2d", { willReadFrequently: true });
@@ -255,14 +270,22 @@ const Formations = (() => {
       if (sides.filter((p) => off(p) < 45).length > sides.length * 0.9 && stands.size > w * h * 0.03) for (let i = 0; i < w * h; i++) { if (!stands.has(i)) cover[i] = 0; }
       else view = true;
     }
+    const inked = getComputedStyle(document.body).color.match(/[\d.]+/g).map(Number), dark = inked[0] + inked[1] + inked[2] > 384;
+    // a mark is a few flat colours, often as dark as each other (claret and blue): what shows in it is what stands out from
+    // the one there is most of, so that is its light and dark
+    const main = !print && !view && what.startsWith("data:image") ? ground(all, SIDE) : null;
+    if (main) {
+      const off = (i) => Math.hypot(...rgb(i).map((c, k) => c - main[k])) / 442;
+      lights.length = 0;
+      for (let i = 0; i < w * h; i++) { light[i] = dark ? off(i) : 1 - off(i); if (cover[i] > 0.6) lights.push(light[i]); }
+    }
     lights.sort((a, c) => a - c);
     // and so is a photo taken at night with nothing to lift out of it
     if (!print && what.startsWith("data:image") && lights.length > w * h * 0.88 && lights[lights.length >> 1] < 0.3) view = true;
     const lo = lights[Math.floor(lights.length * 0.04)], hi = lights[Math.floor(lights.length * 0.96)], flat = hi - lo < 0.06;
-    const ink = getComputedStyle(document.body).color.match(/[\d.]+/g).map(Number), dark = ink[0] + ink[1] + ink[2] > 384;
     const at = (a, u, v) => u < 0 || v < 0 || u >= w || v >= h ? 0 : a[v * w + u];
     // a photo is shaded as an engraver would: each part against what is around it, so a face in shade is still a face
-    const photo = !print && (view || what.startsWith("data:image")), local = new Float32Array(w * h);
+    const photo = !print && !main && (view || what.startsWith("data:image")), local = new Float32Array(w * h);
     if (photo) {
       const span = Math.max(0.12, hi - lo), r = Math.round(GRID / 9), sumL = new Float64Array((w + 1) * (h + 1)), sumC = new Float64Array((w + 1) * (h + 1)), sumQ = new Float64Array((w + 1) * (h + 1));
       for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {

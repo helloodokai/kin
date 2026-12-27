@@ -58,9 +58,10 @@ try:
         "a scene that is all there in the thing": ("""note(""); await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle in flight" }); await wait(900); return JSON.stringify(newest);""", ""),
         "a scene with more in it than the thing": ("""await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle reading" }); await wait(900); return JSON.stringify(newest);""",
             "Only the eagle: the rest could not be drawn just now"),
+        "a thing nobody has a picture of": ("""const d = await drawnFrom({ formation: "", thing: "Acme Brewery logo" }); return JSON.stringify([d.what, d.missing]);""", ["", "Acme Brewery logo"]),
     }
     page.js("window.laid = []; window.lines = []; const tend = kin.tend; kin.tend = (b, f = -1) => { if (b) { laid.push([b.length, f]); lines.push(b); } tend(b, f); }; return ''")
-    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": lambda a: '{"draw": "🦅"}', "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
+    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": lambda a: '{"draw": "", "photos": []}' if "Acme" in a["thing"] else '{"draw": "🦅"}', "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
     kin.call = lambda door, **a: told[door](a) if door in told else real(door, **a)
     for name, (js, want) in FLOCK.items():
         got = json.loads(page.js(js))

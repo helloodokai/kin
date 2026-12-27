@@ -2900,7 +2900,8 @@ async function home(id) {
 // meanwhile, so nothing waits on it
 const OFFERED = 7000, ITS_WORDS = 140;
 async function showHeld(drawn, place = null) {
-  const { held: asked } = drawn, { what, print } = await drawnFrom(drawn);
+  const { held: asked } = drawn, from = asks, { what, print, missing } = await drawnFrom(drawn);
+  if (missing && asked) nothingOf(missing, () => asks === from);
   if (!what || (!place && !asked)) return aside();
   const across = place ? Math.min(place.room, asked ? 520 : 320) : Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.6, 520));
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
@@ -2913,8 +2914,8 @@ async function showHeld(drawn, place = null) {
 }
 // what a formation is drawn from (ADR 0074), as {what, print}: as it was given, or, for a thing given by name, what kin
 // finds of it: ready at once (its emoji, its mark), else its photo with the thing itself lifted off its background; a
-// scene no photo shows is made as a print (ADR 0075). When nothing can be had it is the name, in letters, so there is
-// always something there
+// scene no photo shows is made as a print (ADR 0075). When nothing can be had there is nothing to form: its name in
+// letters is not it, and kin hears so, to find it another way
 let drawing = 0;
 async function drawnFrom({ formation: given, thing, scene }) {
   if (scene) {
@@ -2926,11 +2927,12 @@ async function drawnFrom({ formation: given, thing, scene }) {
   }
   const own = /^photo:/.test(given || "");
   if (!own && (!thing || !/^\p{Extended_Pictographic}|^$/u.test(given || ""))) return { what: given };
-  const { draw, photos } = own ? { draw: "", photos: [given] } : JSON.parse(await vow.picture_of(thing, given || "").catch(() => "") || "{}");
+  const { draw, photos, whole: ready } = own ? { draw: "", photos: [given] } : JSON.parse(await vow.picture_of(thing, given || "").catch(() => "") || "{}");
   if (draw && !(photos || []).length) return { what: draw };
   let whole = "";
   for (const at of photos || []) {
     const src = await Blocks.source(at).catch(() => "");
+    if (src && ready) return { what: src };
     whole = whole || src;
     const it = src && await vow.lift(src.slice(src.indexOf(",") + 1)).then(came).catch(() => null);
     if (it && it.picture) return { what: it.picture };
@@ -2938,8 +2940,9 @@ async function drawnFrom({ formation: given, thing, scene }) {
   // nothing stands out from it (a canyon, a view): its simple picture, else the whole of the photo
   if (draw || whole || !thing) return { what: draw || whole };
   const made = await sketched(thing);
-  return made ? { what: made, print: true } : { what: `"${thing}"` };
+  return made ? { what: made, print: true } : { what: "", missing: thing };
 }
+const nothingOf = (thing, stands) => seeCame(`kin's words alone. The flock was to become ${thing}, and no true picture of it could be had there: the flock is only itself, and nothing of ${thing} is on the screen`, "", stands);
 // a print made for the flock by an image model, "" when none can be. It takes a few seconds, so the flock is seen drawing
 async function sketched(scene) {
   const turn = drawing, job = await vow.sketch(scene).catch(() => 0);
@@ -2955,8 +2958,9 @@ const SKETCH_LIMIT = 40000;
 const CEILING = 64, UNDER = 34;
 async function showAlone(drawn) {
   letDrawingGo();
-  const turn = drawing, { what, print } = await drawnFrom(drawn);
+  const turn = drawing, { what, print, missing } = await drawnFrom(drawn);
   if (turn !== drawing || document.body.classList.contains("busy")) return;   // they asked something else while it was found
+  if (missing) { aside(); return void nothingOf(missing, () => turn === drawing); }
   if (flockNow.hide) flockTo({ hide: false });   // asked to be something, it comes out to be seen
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
   // asked for large, it has the window: the composer steps back until a key, as the caption stands where it was

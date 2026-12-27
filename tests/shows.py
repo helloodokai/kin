@@ -268,10 +268,11 @@ try:
     print(f"{'ok  ' if got == [True, True, True, 1] else 'FAIL'} what is said before a rhythm can be read, and nothing is suggested until it is over" + ("" if got == [True, True, True, 1] else f": {got}"))
     if got != [True, True, True, 1]:
         failed.append("read")
-    # what kin said stays while something is still being made to go with it, and recedes once that waits or is stopped
+    # what kin said stays while something is still being made to go with it, and recedes once that waits or is stopped. By then
+    # what was made may have come home by itself, into the empty screen
     got = json.loads(page.js("""const after = (ms) => new Promise((r) => setTimeout(r, ms)), left = async () => { untouched(); clearTimeout(idle); await after(900); return stage.textContent; };
         await present([{ type: "say", text: "It grows on itself." }]); const s = sprout(-77, "Thinking it through", "composing");
-        const during = await left(); s.blocks = []; const waits = await left(); leaves(-77);
+        const during = await left(); s.blocks = []; const waits = await left(); if (offshoots.has(-77)) leaves(-77);
         return JSON.stringify([during, waits]);"""))
     want = ["It grows on itself.", ""]
     print(f"{'ok  ' if got == want else 'FAIL'} an answer stays while what goes with it is made" + ("" if got == want else f": {got}"))

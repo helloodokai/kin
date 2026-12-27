@@ -70,7 +70,10 @@ try:
         "a thing nobody has a picture of": ("""const d = await drawnFrom({ formation: "", thing: "Acme Brewery logo" }); return JSON.stringify([d.what, d.missing]);""", ["", "Acme Brewery logo"]),
     }
     page.js("window.laid = []; window.lines = []; const tend = kin.tend; kin.tend = (b, f = -1) => { if (b) { laid.push([b.length, f]); lines.push(b); } tend(b, f); }; return ''")
-    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": lambda a: '{"draw": "", "photos": []}' if "Acme" in a["thing"] else '{"draw": "🦅"}', "list_tick": lambda a: "false" if a["item"] == "gone" else "true", "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
+    def looks(a):
+        kin.on_news(json.dumps({"job": 8001, "done": True, "ok": True}))    # what it looked for is there at once
+        return '{"came": [], "jobs": [8001], "emoji": ""}'
+    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": looks, "picture_came": lambda a: '{"draw": "", "photos": []}' if "Acme" in a["thing"] else '{"draw": "🦅"}' if a["jobs"] == [8001] else "{}", "list_tick": lambda a: "false" if a["item"] == "gone" else "true", "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
     kin.call = lambda door, **a: told[door](a) if door in told else real(door, **a)
     for name, (js, want) in FLOCK.items():
         got = json.loads(page.js(js))

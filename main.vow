@@ -138,10 +138,10 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 pace = pace_after(pace, speaks_first(d, j, e.id));
                 tell(job_piece(d, j, e.text));
             }
-            else if e.kind == "model_end" or e.kind == "http" {
-                let j = if e.kind == "http" { request_job(d, e.id) } else { stream_job(d, e.id) };
+            else if e.kind == "model_end" or e.kind == "http" or e.kind == "answer" {
+                let j = if e.kind == "model_end" { stream_job(d, e.id) } else { request_job(d, e.id) };
                 // a stream's end says why when it failed, and nothing else tells it from one that came with no words
-                let came = e.ok and (e.kind == "http" or e.text == "");
+                let came = e.ok and (e.kind != "model_end" or e.text == "");
                 if e.kind == "model_end" and goes_on(d, j, e.id) { continue; }
                 tell(job_end(d, j, came, e.code, e.text));
                 let what = json_str(job_body(d, j), "for", "");
@@ -10441,13 +10441,75 @@ pub fn see(picture: str) -> str uses Rand, Fs(read, "seeing"), Fs(write, "seeing
 }
 
 // what there is to draw a thing from, for the flock: {draw, photos} (figure_for)
-pub fn picture_of(thing: str, emoji: str) -> str uses Net, Model {
+pub fn picture_of(thing: str, emoji: str) -> str uses Net, Db, Model {
     let name = clip(thing, 60);
+    let d = open();
     // words, a date or a number are written: looked up, they are a photo of whatever comes nearest, or painted as a scene
-    if emoji == "" and is_to_read(name) >= READ_BAR { return f"{{\"draw\": {json_quote(f"\"{name}\"")}, \"photos\": []}}"; }
-    let same = emoji != "" and not figure_particular(name) and is_the_thing(name, emoji) >= EMOJI_BAR;
-    return figure_for(name, if same { emoji } else { "" }, kin_agent());
+    let asked = if emoji == "" { put_request(d, decide_start(to_read_question(), name), "figure", to_read_job()) }
+        else if not figure_particular(name) { put_request(d, decide_start(the_thing_question(), the_thing_asked(name, emoji)), "figure", the_thing_job()) } else { 0 };
+    let r = if asked > 0 { still_looking(list(i64), list_of([asked]), emoji) } else { looked_for(d, name, emoji, list(i64)) };
+    db_close(d);
+    return r;
 }
+
+fn to_read_job() -> str { return "whether it is to be read"; }
+fn the_thing_job() -> str { return "whether the emoji is the thing"; }
+
+// the same, once what it waited for has come (jobs, every one so far): kin does other things while it does
+pub fn picture_came(thing: str, emoji: str, jobs: List[i64]) -> str uses Net, Db, Model {
+    let d = open();
+    let r = looked_for(d, clip(thing, 60), emoji, jobs);
+    db_close(d);
+    return r;
+}
+
+// what is known of a thing from what has come (figure_for)
+fn known_of(d: i64, name: str, emoji: str, jobs: List[i64]) -> str uses Db(read), Alloc {
+    var had = list(Page);
+    var kept = "";
+    var to_read = false;
+    for id in jobs {
+        let j = job_body(d, id);
+        let of = json_str(j, "about", "");
+        let text = json_str(j, "text", "");
+        if of == to_read_job() { to_read = parse_f64(text, -1.0) >= READ_BAR; }
+        else if of == the_thing_job() { if parse_f64(text, -1.0) >= EMOJI_BAR { kept = emoji; } }
+        else { had.push(Page { url: of, status: json_i64(j, "code", 0), body: text }); }
+    }
+    return if to_read { f"{{\"draw\": {json_quote(f"\"{name}\"")}, \"photos\": []}}" } else { figure_for(name, kept, had) };
+}
+
+example "what they asked to see is looked for only once it is known not to be words" {
+    let d = store_open(":memory:");
+    let words = put_request(d, 1, "figure", to_read_job());
+    job_end(d, words, true, 0, "0.9000");
+    check known_of(d, "Happy birthday Rosa", "", list_of([words])) == "{\"draw\": \"\\\"Happy birthday Rosa\\\"\", \"photos\": []}";
+    let same = put_request(d, 2, "figure", the_thing_job());
+    job_end(d, same, true, 0, "0.9000");
+    check json_str(known_of(d, "hedgehog", "🦔", list_of([same])), "draw", "") == "🦔";
+    db_close(d);
+}
+
+// what a thing is drawn from, or, until that is known, {came, jobs, emoji}: what has come and what it waits for now, to
+// be asked again with all of them when they are there
+fn looked_for(d: i64, name: str, emoji: str, jobs: List[i64]) -> str uses Net, Db, Model {
+    let known = known_of(d, name, emoji, jobs);
+    if not json_has(known, "look") {
+        for id in jobs { let _j = take_job(d, id); }
+        return known;
+    }
+    var asked = list(i64);
+    for i in 0..json_len(known, "look") {
+        let at = json_str(known, f"look.{i}", "");
+        asked.push(put_request(d, http_start("GET", at, list_of([kin_agent()]), ""), "figure", at));
+    }
+    return still_looking(jobs, asked, emoji);
+}
+
+fn still_looking(came: List[i64], jobs: List[i64], emoji: str) -> str uses Alloc {
+    return f"{{\"came\": [{ids_json(came)}], \"jobs\": [{ids_json(jobs)}], \"emoji\": {json_quote(emoji)}}}";
+}
+
 // something no photo shows, made for the flock by the quickest image model they gave a key for (ADR 0075): its job, or 0
 // when they gave none, or turned pictures off
 pub fn sketch(scene: str) -> i64 uses Net, Secret, Db, Alloc {
@@ -10484,7 +10546,7 @@ fn is_to_read(name: str) -> f64 uses Model, Alloc
   example is_to_read("Eiffel Tower") < 0.6
   example is_to_read("grandfather clock") < 0.6
 {
-    return decide("Someone wants to be shown this. Is it words, a time, a date, a number or a message to be read as written? No when it is the name of a thing, a person, a place, a logo or a symbol that has a look of its own.", name);
+    return decide(to_read_question(), name);
 }
 
 // whether an emoji is a picture of the very thing: models give one that is only near it (a torch for a lighthouse)
@@ -10495,8 +10557,12 @@ fn is_the_thing(name: str, emoji: str) -> f64 uses Model, Alloc
   example is_the_thing("lighthouse", "🔦") < 0.2
   example is_the_thing("European robin", "🐦") < 0.2
 {
-    return decide("Is this emoji a picture of that very thing, so anyone shown it would name that thing? No when it is only something like it, or a wider or another kind of thing.", f"The thing: {name}\nThe emoji: {emoji}");
+    return decide(the_thing_question(), the_thing_asked(name, emoji));
 }
+
+fn to_read_question() -> str { return "Someone wants to be shown this. Is it words, a time, a date, a number or a message to be read as written? No when it is the name of a thing, a person, a place, a logo or a symbol that has a look of its own."; }
+fn the_thing_question() -> str { return "Is this emoji a picture of that very thing, so anyone shown it would name that thing? No when it is only something like it, or a wider or another kind of thing."; }
+fn the_thing_asked(name: str, emoji: str) -> str uses Alloc { return f"The thing: {name}\nThe emoji: {emoji}"; }
 
 // a picture (base64) for the seer to lift the thing in it off its background: which it is, for see_came, which has
 // {picture} as a data: address, or {problem} when nothing in it stands out

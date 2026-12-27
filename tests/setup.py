@@ -624,7 +624,7 @@ def an_offshoot_tells():
     news(part="Laying it out", like="put"); time.sleep(1); [(news(so_far=f"about {n} lines"), time.sleep(.5)) for n in range(40, 340, 20)]; time.sleep(8)
     kin.shot("12-offshoot-tells")
     lines = json.loads(kin.js("return JSON.stringify(lines)"))
-    check("an offshoot says its step, not its name again, then the part it is at, how much, and how long in all", [l for l in ["Making it", "Laying it out"] if l in lines] == ["Making it", "Laying it out"] and any(l.startswith("About ") for l in lines) and any(l.startswith("1 min") and l.endswith("so far") for l in lines) and not any("ettle" in l for l in lines), lines)
+    check("an offshoot says its step, not its name again, then the part it is at, how much, and how long in all", [l for l in ["Thinking it through", "Laying it out"] if l in lines] == ["Thinking it through", "Laying it out"] and any(l.startswith("About ") for l in lines) and any(l.startswith("1 min") and l.endswith("so far") for l in lines) and not any("ettle" in l for l in lines), lines)
     check("and keeps each long enough to be read, however fast the work goes", len(lines) <= 8 and not any(a.startswith("About ") and b.startswith("About ") for a, b in zip(lines, lines[1:])), lines)
     kin.js(f"stopAway({out}); await new Promise((r) => setTimeout(r, 2500)); return ''")
     after = json.loads(kin.js("const n = lines.length; await new Promise((r) => setTimeout(r, 6000)); return JSON.stringify([n, lines.length, document.querySelectorAll('.offshoot-word, .offshoot').length])"))

@@ -286,7 +286,9 @@ def all_there():
     check("a key a provider won't take never says Connected", all(stands[p] in ("Key refused", "Not answering") for p in ("openai", "anthropic", "google", "subq")) and stands["typesafe"] == "Add a key", stands)
     kin.shot("7-refused")
     check("which kin this is stands above every tab, and who built it at the foot", kin.js("return document.getElementById('s-version').textContent.startsWith('kin ') + document.querySelector('#settings > .made').textContent") == "trueBuilt by Odokai")
-    kin.js("""document.getElementById("cog").click(); await new Promise((r) => setTimeout(r, 600)); stage.replaceChildren(); localStorage.removeItem("kin-told"); document.hasFocus = () => true; window.up = Space.on; Space.on = () => 7;
+    kin.js("document.getElementById('cog').click(); return ''")
+    kin.wait("return String(!settingsOpen() && free())", "true")     # settings takes as long to go as the Mac is busy
+    kin.js("""stage.replaceChildren(); localStorage.removeItem("kin-told"); document.hasFocus = () => true; window.up = Space.on; Space.on = () => 7;
         dispatchEvent(new CustomEvent("kin:newer", { detail: "99.0.0" })); await new Promise((r) => setTimeout(r, 600)); return ''""")
     check("a newer kin is not told over something they have open", kin.stage()["text"] == "", kin.stage())
     kin.js("""Space.on = window.up; dispatchEvent(new CustomEvent("kin:newer", { detail: "99.0.0" })); await new Promise((r) => setTimeout(r, 1200)); return ''""")

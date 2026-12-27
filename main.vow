@@ -6802,7 +6802,11 @@ fn forget_ids(d: i64, mut t: Thread, a: str) uses Db, Model {
     }
     for i in 0..json_len(a, "undo") {
         let id = json_i64(a, f"undo.{i}", 0);
-        if undo_in(d, id) { noted(t, f"put #{id} back{how_many(json_str(get_doc(d, id), "body", ""))}"); t.did = true; }
+        if undo_in(d, id) {
+            let doc = get_doc(d, id);
+            noted(t, f"put #{id} back{how_many(json_str(doc, "body", ""))}, and so it is now: {with_links(d, id, doc_line(id, json_str(doc, "kind", ""), json_str(doc, "body", ""), 300))}");
+            t.did = true;
+        }
     }
 }
 
@@ -11404,13 +11408,14 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
             // edits to a thing's text (a note's) change that text and keep the rest of it
             let body = if body == "" and json_len(a, "edits") > 0 { edited_text(json_str(get_doc(d, target), "body", ""), json_raw(a, "edits")) } else { body };
             let change = thing_change(was, json_str(get_doc(d, target), "body", ""), body);
-            // put again just as it is, nothing changed, and a model told so stops
-            let same = body == json_str(get_doc(d, target), "body", "") and not json_has(a, "links");
-            if same { return Done { line: f"changed #{target}: {already_so()}", doc: "", ok: true, full: "", }; }
             replace_doc(d, target, body);
-            record(d, f"{record_words("Changed", was, body)}{if change == "" { "" } else { f": {clip(change, 160)}" }}", target);
             link_up(d, target, a);
-            return Done { line: if change == "" { f"changed #{target}" } else { f"changed #{target}: {change}{how_many(json_str(get_doc(d, target), "body", ""))}" }, doc: with_links(d, target, doc_line(target, json_str(get_doc(d, target), "kind", ""), body, 300)), ok: true, full: "", };
+            // put again just as it is, nothing changed, and a model told so stops
+            if nothing_changed(d, target) { return Done { line: f"changed #{target}: {already_so()}", doc: "", ok: true, full: "", }; }
+            record(d, f"{record_words("Changed", was, body)}{if change == "" { "" } else { f": {clip(change, 160)}" }}", target);
+            // who and where are said in the line itself, or what checks it takes "at Lorenzo's" for left undone
+            let line = if change == "" { f"changed #{target}" } else { f"changed #{target}: {change}{how_many(json_str(get_doc(d, target), "body", ""))}" };
+            return Done { line: if json_has(a, "links") { with_links(d, target, line) } else { line }, doc: with_links(d, target, doc_line(target, json_str(get_doc(d, target), "kind", ""), body, 300)), ok: true, full: "", };
         }
         // an ability set to run on its own: it starts at once, then every so often, kin open or closed
         if kind == "run" {
@@ -11427,7 +11432,7 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
         let id = put_doc(d, kind, body);
         if not internal_kind(kind) { record(d, record_words("Kept", kind, body), id); }
         link_up(d, id, a);
-        return Done { line: f"stored #{id} {kind}", doc: with_links(d, id, doc_line(id, kind, body, 300)), ok: true, full: "", };
+        return Done { line: with_links(d, id, f"stored #{id} {kind}"), doc: with_links(d, id, doc_line(id, kind, body, 300)), ok: true, full: "", };
     }
     let q = json_str(a, "query", "");
     let rows = find_content(d, words_of(q), 10);

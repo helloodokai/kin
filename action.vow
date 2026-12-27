@@ -295,11 +295,31 @@ pub fn puts_in(a: str) -> List[str] uses Alloc
     for i in 0..n {
         let one = of_kind(json_raw(b, f"{i}"), kind);
         if not wrapped(one) { return list_of([a]); }
-        let bare = if i == n - 1 { set_field(a, "doc", "null") } else { "{\"action\": \"put\"}" };
+        let base = if i == n - 1 { set_field(a, "doc", "null") } else { "{\"action\": \"put\"}" };
+        let mine = links_of(a, b, i);
+        let bare = if json_len(a, "links") > 0 { set_field(base, "links", if mine == "" { "null" } else { mine }) } else { base };
         let doc = json_i64(one, "doc", 0);
         out.push(links_beside(times_plain(unwrapped(set_field(if doc > 0 { set_field(bare, "doc", f"{doc}") } else { bare }, "body", json_quote(one))))));
     }
     return if out.len == 0 { list_of([a]) } else { out };
+}
+
+// of the links given beside several things, those of the one at i: one to somebody (or somewhere) by name goes with the things
+// that name them ("Lunch with Sam", of a dentist, a lunch and yoga), and with the last when none does. "" when it has none
+fn links_of(a: str, things: str, i: i64) -> str uses Alloc
+  example links_of("{\"links\": [{\"to\": {\"kind\": \"person\", \"body\": {\"name\": \"Sam\"}}, \"how\": \"with\"}]}", "[{\"title\": \"Lunch with Sam\"}, {\"title\": \"Yoga\"}]", 0).contains("Sam")
+  example links_of("{\"links\": [{\"to\": {\"kind\": \"person\", \"body\": {\"name\": \"Sam\"}}, \"how\": \"with\"}]}", "[{\"title\": \"Lunch with Sam\"}, {\"title\": \"Yoga\"}]", 1) == ""
+  example links_of("{\"links\": [{\"to\": 4, \"how\": \"with\"}]}", "[{\"title\": \"Lunch\"}, {\"title\": \"Yoga\"}]", 0) == ""
+  example links_of("{\"links\": [{\"to\": 4, \"how\": \"with\"}]}", "[{\"title\": \"Lunch\"}, {\"title\": \"Yoga\"}]", 1) == "[{\"to\": 4, \"how\": \"with\"}]"
+{
+    let n = json_len(things, "");
+    var mine = list(str);
+    for k in 0..json_len(a, "links") {
+        let name = json_str(a, f"links.{k}.to.body.name", "").trim();
+        let named = if name == "" { false } else { things.contains(name) };
+        if (named and json_raw(things, f"{i}").contains(name)) or (not named and i == n - 1) { mine.push(json_raw(a, f"links.{k}")); }
+    }
+    return if mine.len == 0 { "" } else { f"[{join(mine, ", ")}]" };
 }
 
 // one thing at several times (a pill at 8, 2 and 10), as a put for each time

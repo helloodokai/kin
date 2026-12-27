@@ -793,8 +793,13 @@ fn wants_it_there(outcome: str, place: str) -> bool uses Model, Alloc
   example not wants_it_there("Make a page that shows my calendar for the next seven days as a gentle timeline", "calendar")
   example wants_it_there("Put lunch with Sam in Google Calendar for Friday at 1", "google calendar")
 {
-    return place != "" and decide("Does this person ask for it to be done in, or found on, the app or site named? No when they only mention it, such as where they saw or did something before, or when the word only says which thing of theirs in kin they mean (my photos cue, the mail pin). No too when they ask about my calendar, my diary, my notes or my reminders (to put something in it, or what is on it) with no app of that name given: the assistant keeps those itself. Nor when they ask the assistant to make or build something of its own.", f"They asked: {outcome}\nThe app or site: {place}") >= 0.5;
+    return place != "" and decide(there_question(), there_asked(outcome, place)) >= THERE_BAR;
 }
+const THERE_BAR: f64 = 0.5;
+fn there_question() -> str {
+    return "Does this person ask for it to be done in, or found on, the app or site named? No when they only mention it, such as where they saw or did something before, or when the word only says which thing of theirs in kin they mean (my photos cue, the mail pin). No too when they ask about my calendar, my diary, my notes or my reminders (to put something in it, or what is on it) with no app of that name given: the assistant keeps those itself. Nor when they ask the assistant to make or build something of its own.";
+}
+fn there_asked(outcome: str, place: str) -> str uses Alloc { return f"They asked: {outcome}\nThe app or site: {place}"; }
 
 // side by side with an app (ADR 0054), whether what they ask is for something to be done in it, not only said about it
 fn wants_it_beside(outcome: str, app: str) -> bool uses Model, Alloc
@@ -6882,17 +6887,17 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 // follow what is on screen, what they mean as numbers, whether they only want a thing drawn (never while something is
 // open: "show me the left side" is then of what is in front of them);
 // what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
-struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64 }
+struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64, place: str, there: i64 }
 
 // answers no longer wanted, taken so none is left waiting
 fn let_ahead_go(a: Ahead) uses Model {
-    for q in [a.moved, a.drawing] { if q > 0 { let _p = decide_take(q); } }
+    for q in [a.moved, a.drawing, a.there] { if q > 0 { let _p = decide_take(q); } }
     if a.follow > 0 { let _f = classify_take(Follow, a.follow, Follow.NewAsk); }
     if a.way > 0 { let _w = classify_take(Way, a.way, Way.Another); }
 }
 
 // whether a quick question is out that the answer waits for
-fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way > 0; }
+fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way + a.there > 0; }
 
 // what their words mean, and while a quick question is out (waits), what was said before that bears on them: moved on, it is
 // looked for again
@@ -6902,11 +6907,13 @@ fn look_ahead(d: i64, t: Thread, typed: str, now: str, a: Ahead, waits: bool) us
     if waits and not carry_on(typed) { trail_ahead(d, t, typed, now); }
 }
 
-fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
-    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, }; }
+fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Screen, Alloc {
+    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, place: "", there: 0, }; }
     // told to go on, it is what they asked before that is gone on with, and its meaning is still kept
     let known = carry_on(typed) or json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
     let last = json_str(latest_doc(d, "trail"), "body", "{}");
+    // the app they name, when they name one: whether it is to be done there
+    let place = if carry_on(typed) { "" } else { in_app(typed, apps_on_screen()) };
     return Ahead {
         moved: if keeps and may_move(t, typed) { decide_start(subject_question(), subject_asked(typed, t.gist, f"{last_said(t)}{given_said(d, t.focus)}")) } else { 0 },
         follow: if may_follow(t, typed) { classify_start(Follow, follow_asked(typed, t.outcome)) } else { 0 },
@@ -6914,6 +6921,8 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
         drawing: if not clear or plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, pins_up(d))) },
         trail: if embed_choice(d) == "off" or last == "{}" or json_has(last, "vec") { 0 } else { embed_start(trail_words(last)) },
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
+        place: place,
+        there: if place == "" { 0 } else { decide_start(there_question(), there_asked(typed, place)) },
     };
 }
 
@@ -8361,9 +8370,11 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         look_ahead(d, t, typed, json_str(input, "now", ""), ahead, doubt > 0 or waits_on(ahead));
         // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
         // let go when one of them says it was something else (ADR 0099)
-        let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input) } else { Early { t: t, out: "", } };
+        let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input, ahead) } else { Early { t: t, out: "", asked: false, } };
         let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
         let about_it = not keeps_up(heard_as);
+        // what the early beginning took is not there to take again
+        if early.asked { ahead.there = 0; }
         if about_it { let_ahead_go(ahead); }
         // "update that: it has to be spicy" changes the answer they are looking at, not something kin keeps
         let ask = if changes(heard_as) and t.outcome != "" and t.screen != "" and not has_any(typed.to_lower(), "forget,stop,drop,remove,delete,no longer") and changes_work(typed, t.outcome, "") >= JOIN_BAR { Ask.Task } else { heard_as };
@@ -8402,7 +8413,9 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // a picture has no other side to go round to: asked for one, kin says so
         let way = if looking and (meant == "around" or meant == "above" or meant == "below") { "here" } else { meant };
         var following = unheard(if t.began == before.began { ahead.follow } else { 0 });
-        if early.out != "" and following.asked > 0 { following = Following { asked: 0, heard: true, how: classify_take(Follow, following.asked, Follow.NewAsk), }; }
+        if early.out != "" and following.asked > 0 { following = Following { asked: 0, heard: true, how: classify_take(Follow, following.asked, Follow.NewAsk), place: "", there: 0, }; }
+        following.place = ahead.place;
+        following.there = ahead.there;
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
@@ -8458,13 +8471,14 @@ fn needed(mut t: Thread, need: str) uses Alloc {
 }
 
 // a new message or form starts work: the conversation and the screen carry over
-// how what they say follows on, when it was asked about: heard already, or still to be taken
-struct Following { asked: i64, heard: bool, how: Follow }
-fn unheard(asked: i64) -> Following { return Following { asked: asked, heard: false, how: Follow.NewAsk, }; }
+// how what they say follows on, when it was asked about: heard already, or still to be taken; and the app they name, with
+// whether it is to be done there on its way (there, 0 when it was not asked)
+struct Following { asked: i64, heard: bool, how: Follow, place: str, there: i64 }
+fn unheard(asked: i64) -> Following { return Following { asked: asked, heard: false, how: Follow.NewAsk, place: "", there: 0, }; }
 
 // a step begun before kin knows they want only what it takes them to want: the thread as it then is, and what the step
 // said; "" when none was
-struct Early { t: Thread, out: str }
+struct Early { t: Thread, out: str, asked: bool }
 
 // whether all they gave is words that ask something of their own
 fn just_asks(typed: str, input: str) -> bool uses Alloc
@@ -8491,12 +8505,12 @@ fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(re
 
 fn let_early_go(d: i64, early: Early) uses Db, Model { if early.out != "" { for j in early.t.jobs { let _gone = take_job(d, j); } } }
 
-fn begun_early(d: i64, t: Thread, input: str) -> Early uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn begun_early(d: i64, t: Thread, input: str, a: Ahead) -> Early uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var then = load_thread(thread_json(t));
-    begin(d, then, input, Following { asked: 0, heard: true, how: Follow.NewAsk, });
+    begin(d, then, input, Following { asked: 0, heard: true, how: Follow.NewAsk, place: a.place, there: a.there, });
     then.drawing = false;
     let out = step(d, then);
-    return Early { t: then, out: if then.jobs.len > 0 { out } else { "" }, };
+    return Early { t: then, out: if then.jobs.len > 0 { out } else { "" }, asked: true, };
 }
 
 fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
@@ -8595,8 +8609,9 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
     if t.front > 0 and t.image == 0 { t.image = json_i64(easel_now(easel_body(d, t.front)), "photo", 0); }
     // asked to do something in an app (ADR 0037): kin hears which apps are open, so it works the Mac app when it is
     // there and its website only when it is not
-    let named = in_app(t.outcome, apps_on_screen());
-    t.place = if wants_it_there(t.outcome, named) { named } else { "" };
+    let named = if following.there > 0 { following.place } else { in_app(t.outcome, apps_on_screen()) };
+    let wanted = if following.there > 0 { decide_take(following.there) >= THERE_BAR } else { wants_it_there(t.outcome, named) };
+    t.place = if wanted { named } else { "" };
     let place = f"{t.place}";
     if place != "" { noted(t, f"they want this done in {place}. The apps on their screen now: {apps_named(windows())}. If {place} is one of them, work that app itself (look with app, then fill, keys, press); only if it is not, go to its website in their browser"); }
     // its window is read there and then when it is open, so the first step is the work, not a look

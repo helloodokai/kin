@@ -18,6 +18,8 @@ answer waited for all of them, every time, though nearly always each says the sa
   open in front of them, that no recipe has steps for (most only say it was asked before), and that are not likely to be about what kin itself keeps. A photo or a
   file handed over goes with them: it is kept already, and is what the ask is about however it is meant. Words
   that could be but seldom are ("who won last night") are begun early too, and let go when they were.
+- **The first thing they say is begun early, and what they say to a cleared screen is not.** With nothing said yet there is nothing
+  to have moved on from. Once the last answer has gone, what comes next may well be something else, and would be paid for twice.
 - **The one question the beginning itself waits for goes out with the rest**: whether what they ask is to be done in the app they
   name, which was asked by itself after the others.
 - **Never with a model on this Mac**, which would answer the quick questions only after.

@@ -346,6 +346,15 @@ try:
     print(f"{'ok  ' if all(got) else 'FAIL'} a long answer opens to its end" + ("" if all(got) else f": {got}"))
     if not all(got):
         failed.append("long answer opens")
+    # a message for them to send stands apart, without its marks, and is copied as it reads; a line of someone's words is not
+    got = json.loads(page.js("""await present([{ type: "say", text: "Here it is:\\n\\n> Hi Sam,\\n>\\n> The boiler has been **out for a week**, so could you send someone round this week please? Mornings are best.\\n>\\n> Thanks\\n\\nWant it firmer?\\n\\n> Short words." }]);
+        const quotes = [...stage.querySelectorAll("blockquote")]; let copied = "";
+        addEventListener("copy", (ev) => { copied = ev.clipboardData.getData("text/plain"); ev.stopImmediatePropagation(); }, { once: true });
+        quotes[0].querySelector(".way").click();
+        return JSON.stringify([quotes.length === 2, quotes[0].querySelectorAll("p").length === 3, !stage.innerText.includes(">"), !quotes[1].querySelector(".way"), quotes[0].getBoundingClientRect().left === stage.querySelector("p").getBoundingClientRect().left, quotes[0].querySelector("p").getBoundingClientRect().left > stage.querySelector("p").getBoundingClientRect().left]);"""))
+    print(f"{'ok  ' if all(got) else 'FAIL'} a message to send stands apart" + ("" if all(got) else f": {got}"))
+    if not all(got):
+        failed.append("a message to send stands apart")
     # money lines up on the right as any number does, and the words after a number stand clear of it
     got = json.loads(page.js("""const t = Blocks.table({ columns: ["Train", "Changes", "Price", "From"], rows: [["GWR", "0", "£34.50", "Bath"], ["Avanti", "2", "£119.90", "Bristol"], ["Lumo", "—", "", "York"]] });
         document.body.append(t); const at = (n) => { const r = document.createRange(); r.selectNodeContents(t.rows[1].cells[n]); return r.getBoundingClientRect(); };

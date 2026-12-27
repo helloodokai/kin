@@ -15,6 +15,8 @@ button on the screen.
   the …. The one pressed says when the file is saved and when it could not be, and the flock tells it too.
 - **… opens the rest** (0.49.0). Someone who asked to understand a thing properly had to save it to read how it ended. A press on
   the … and the rest comes in where it stops.
+- **A message is copied** (0.49.0). Words that are theirs to send elsewhere are written at once, with gaps for what only they
+  know, set apart from kin's own by their place alone. Under them is Copy, which takes them as they read, without marks.
 - **save is an action.** Asked for a file, kin writes it itself: something new, the answer on their screen, or one of
   their things. The model chooses the name, and .md, .txt or .pdf from what they asked. The answer on the screen is saved as
   it stands, never written out again by the model.

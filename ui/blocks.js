@@ -16,7 +16,7 @@ const Blocks = (() => {
   }
 
   // model text, with the little markdown models write anyway: paragraphs, "- " lists, "#" headings (drawn as a
-  // quiet bold line), [text](url), bare addresses, **bold** (which may hold a link), *a title*, `code` and ``` blocks
+  // quiet bold line), "> " writing set apart (a message for them to send, someone's words), [text](url), bare addresses, **bold** (which may hold a link), *a title*, `code` and ``` blocks
   // (set quietly in a monospace, never with their fences). Everything still goes in
   // as text nodes; links show their words (or just the site) and open outside.
   // with a layout (ADR 0053) its parts, each under its own heading, are laid out side by side, their pictures in them
@@ -37,8 +37,12 @@ const Blocks = (() => {
       } else para.push(...rows);
       rows = [];
     };
-    let code = null;
+    let code = null, quoted = null;
+    const endQuote = () => { if (quoted) { const q = el("blockquote"); q.append(...rich("", quoted.join("\n")).children); box.append(q); quoted = null; } };
     for (const line of s.split("\n")) {
+      const apart = !code && line.match(/^\s*>\s?(.*)$/);
+      if (apart) { endPara(); if (rows.length) endTable(); list = null; gallery = null; (quoted ||= []).push(apart[1]); continue; }
+      endQuote();
       if (/^\s*```/.test(line)) {
         if (code) { code = null; continue; }
         endPara(); if (rows.length) endTable(); list = null;
@@ -82,6 +86,7 @@ const Blocks = (() => {
     }
     if (rows.length) endTable();
     endPara();
+    endQuote();
     if (s.replace(PIC, "").trim().length > 160 || s.replace(PIC, "").trim().includes("\n")) box.classList.add("long");
     if (layout) lay(box, layout); else if (askedToSee(box)) wall(box.querySelector(".media"));
     return box;
@@ -156,7 +161,7 @@ const Blocks = (() => {
     return done.join("\n") + tail(s.slice(nl + 1));
   }
   function tail(line) {
-    if (/^\s*\|/.test(line) || /^\s*(#+|[-*•]|\d+[.)])?\s*$/.test(line)) return "";
+    if (/^\s*\|/.test(line) || /^\s*(#+|[-*•>]|\d+[.)])?\s*$/.test(line)) return "";
     let t = line;
     // a * at the very end may be the first half of a ** still coming
     if (/\*$/.test(t) && !/(^|[^*])\*\*$/.test(t)) t = t.replace(/\*+$/, "");
@@ -526,10 +531,11 @@ const Blocks = (() => {
     const text = String(b.text || "").trim();
     const title = (text.match(/^#\s+(.+)$/m) || [])[1];
     const short = shortened(text, b.layout ? LAID : LONG);
-    if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return rich("say", text, b.layout);
-    const box = rich("say", short || text, b.layout);
+    const whole = () => toCopy(rich("say", text, b.layout));
+    if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return whole();
+    const box = short ? rich("say", short, b.layout) : whole();
     box.classList.add("long");
-    if (short) box.append(theRest(box, () => rich("say", text, b.layout)));
+    if (short) box.append(theRest(box, whole));
     box.append(ways(title || "kin", text, b));
     return box;
   }
@@ -540,11 +546,37 @@ const Blocks = (() => {
     more.title = "Read the rest";
     more.ariaLabel = "Read the rest";
     more.addEventListener("click", () => {
-      const read = [...box.children].indexOf(more), rest = [...whole().children].slice(read);
+      const read = [...box.children].indexOf(more), all = [...whole().children], rest = all.slice(read), last = more.previousElementSibling;
+      // one it stopped in the middle of (a list, a message) is whole again
+      if (last && last.textContent !== all[read - 1].textContent) last.replaceWith(all[read - 1]);
       for (const part of rest) part.classList.add("after");
       more.replaceWith(...rest);
     });
     return more;
+  }
+  // writing set apart is mostly theirs to use elsewhere, a message to send: under it is a way to copy it as it reads, without
+  // its marks. A line or two of someone's words is only to read
+  const TO_USE = 100;
+  function toCopy(box) {
+    for (const quote of box.querySelectorAll("blockquote")) {
+      if (quote.textContent.length < TO_USE) continue;
+      const b = el("button", "way"), mark = el("i"), word = el("span", null, "Copy");
+      const now = (state) => { b.dataset.state = state; word.textContent = state ? "Copied" : "Copy"; mark.innerHTML = Icons.svg(state ? "check" : "copy"); };   // a fixed icon
+      b.type = "button";
+      b.append(mark, word);
+      now("");
+      b.addEventListener("click", () => {
+        const words = [...quote.children].filter((c) => c !== b).map((c) => c.innerText.trim()).join("\n\n"), put = (ev) => { ev.preventDefault(); ev.clipboardData.setData("text/plain", words); };
+        document.addEventListener("copy", put, { once: true });
+        const done = document.execCommand("copy");
+        document.removeEventListener("copy", put);
+        if (!done) return;
+        now("saved");
+        setTimeout(() => now(""), 4000);
+      });
+      quote.append(b);
+    }
+    return box;
   }
   // the ways to keep an answer, each a picture and a word: a click saves the whole of it in their Downloads and opens
   // it. The one saved says so where it is. The page hears each (kin:ways), so the flock can tell it too
@@ -611,7 +643,7 @@ const Blocks = (() => {
     + "p,ul,ol,table{margin:0 0 .8em}.head{font-weight:600;font-size:12.5pt;margin:1.2em 0 .3em}.head[data-level='1']{font-size:22pt;line-height:1.2;margin:0 0 .6em}.head[data-level='2']{font-size:15pt;margin:1.4em 0 .4em}img{max-width:100%;height:auto}img.pic{display:block;margin:.6em 0}"
     + ".media{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 1em}figure{margin:0;flex:1 1 200px}figure img{width:100%;display:block;border-radius:4px}"
     + "figcaption{font-size:9pt;color:#6e6e73;margin-top:.3em}table{border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:.3em .6em;text-align:left}"
-    + "a{color:inherit}.head,figure,img,tr{break-inside:avoid}.head{break-after:avoid}button{display:none}";
+    + "blockquote{margin:0 0 .8em;padding-left:1.4em}a{color:inherit}.head,figure,img,tr{break-inside:avoid}.head{break-after:avoid}button{display:none}";
 
   // the text up to the last paragraph break before limit (a line break, then a sentence end, if none), or null
   // when it all fits

@@ -72,7 +72,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **ripple** | what goes through it when you type or press |
 | **rhythm** | the flock keeping time with you: opening, holding and closing, beat by beat |
 | **the bank** | kin's mark, the curve of a flock banking: the icon, and how kin opens |
-| **the hint** | the lime at the front of kin's mark, and in the flock as kin opens |
+| **the hint** | kin's own colour at the front of its mark, lime in its icon, and in the flock as kin opens |
 | **the cog** | the flock while settings are open |
 | **the mic** | the part of the flock that listens; it **dozes** when nobody has spoken for a while |
 | **split** | part of the flock going off on its own |
@@ -176,7 +176,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **3D object** | a 3D file, softly lit |
 | **strip** | the small pictures standing just above the composer |
 | **look closer** | clicking one to see it alone |
-| **placement** | how pictures sit: strip, moment, margin, lead, whole |
+| **placement** | how pictures sit: strip, moment, margin, lead, whole; several that are the whole answer hang as a **wall** |
 | **film / watch** | a video in an answer, and playing it |
 | **watched** | the films kin has played for you |
 
@@ -306,6 +306,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **up** | the program that finds, gets and runs the best model for this Mac, one copy for every app |
 | **decision model** | the model that makes the quick yes-or-no choices; Classification in the settings |
 | **what kin can reach** | every ability, sign-in and key, each removable |
+| **kin's own colour** | the one it picks for itself, there only while it is doing something |
 | **kin's colour** | the background you gave it; **swatches** are ones it offers |
 | **ink** | what kin's words, icons and flock are drawn in: near black or near white by itself, or a colour you ask for |
 | **update** | getting the latest kin; kin tells you when there is one |

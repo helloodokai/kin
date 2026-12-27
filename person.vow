@@ -76,13 +76,67 @@ pub fn nearness(q: []f64, v: []f64, words: i64) -> f64
   example nearness(json_vec("[]", ""), json_vec("[1, 0]", ""), 2) > TRAIL_BAR
   example nearness(json_vec("[]", ""), json_vec("[]", ""), 0) == 0.0
 {
-    if q.len > 0 and v.len == q.len {
-        let c = on_scale(cosine(q, v), q.len);
-        if c >= TRAIL_BAR { return c; }
-        return 0.0;
-    }
+    if q.len > 0 and v.len == q.len { return near_enough(cosine(q, v), q.len); }
     if words < 1 { return 0.0; }
     return TRAIL_BAR + 0.01 * (words as f64);
+}
+
+// two meanings this alike (their cosine, long numbers each), as nearness has it: 0 when not near enough to show
+pub fn near_enough(alike: f64, long: i64) -> f64
+  ensures result == 0.0 or result >= TRAIL_BAR
+  example near_enough(1.0, 768) == 1.0
+  example near_enough(0.1, 768) == 0.0
+{
+    let c = on_scale(alike, long);
+    return if c >= TRAIL_BAR { c } else { 0.0 };
+}
+
+// how alike q is to a meaning as it is kept, their cosine, read straight from the end of its document, "vec" and all: there
+// are a couple of thousand to go over at every request, and this is a tenth of the time reading each as JSON takes. -2 when
+// there is none, or it is of another length (another model's)
+pub fn alike_kept(q: []f64, kept: str) -> f64 uses Alloc
+  example alike_kept(json_vec("[0.31, -0.2, 0.07]", ""), "\"vec\":[3100,-2000,700]}") > 0.9999
+  example alike_kept(json_vec("[0.31, -0.2, 0.07]", ""), "\"vec\": [3100, -2000, 700], \"at\": \"9\"}") > 0.9999
+  example alike_kept(json_vec("[0.31, -0.2]", ""), "\"vec\":[-3100,2000]}") < -0.9999
+  example alike_kept(json_vec("[0.31, -0.2]", ""), "\"vec\":[0.31,-0.2]}") > 0.9999
+  example alike_kept(json_vec("[0.31, -0.2]", ""), "\"vec\":[3100,-2000,700]}") == -2.0
+  example alike_kept(json_vec("[0.31, -0.2]", ""), "\"vec\":[3100]}") == -2.0
+  example alike_kept(json_vec("[1, 0]", ""), "\"vec\":[0,0]}") == 0.0
+  example alike_kept(json_vec("[1, 0]", ""), "\"vec\":[]}") == -2.0
+  example alike_kept(json_vec("[]", ""), "\"vec\":[1]}") == -2.0
+  example alike_kept(json_vec("[1, 0]", ""), "") == -2.0
+{
+    var at = 0;
+    while at < kept.len and kept[at] != '[' { at += 1; }
+    if q.len == 0 or at >= kept.len { return -2.0; }
+    var n = 0;
+    var dot = 0.0;
+    var qq = 0.0;
+    var vv = 0.0;
+    var x = 0;
+    var less = false;
+    var any = false;
+    for i in at + 1..kept.len {
+        let c = kept[i];
+        if c >= '0' and c <= '9' { x = x * 10 + ((c - '0') as i64); any = true; }
+        else if c == '-' { less = true; }
+        else if c == ',' or c == ']' {
+            if any {
+                if n >= q.len { return -2.0; }
+                let v = if less { 0.0 - (x as f64) } else { x as f64 };
+                dot += q[n] * v;
+                qq += q[n] * q[n];
+                vv += v * v;
+                n += 1;
+            }
+            x = 0; less = false; any = false;
+            if c == ']' { break; }
+        }
+        // kept by an older kin, not in whole numbers
+        else if c != ' ' { let v = json_vec(f"{{{kept}", "vec"); return if v.len == q.len { cosine(q, v) } else { -2.0 }; }
+    }
+    if n != q.len { return -2.0; }
+    return if qq > 0.0 and vv > 0.0 { dot / (sqrt(qq) * sqrt(vv)) } else { 0.0 };
 }
 
 // a text's meaning as it is kept: whole ten-thousandths. How near two are goes by their direction alone, so it is as true, in

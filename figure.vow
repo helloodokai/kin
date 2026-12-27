@@ -76,10 +76,11 @@ pub fn figure_slug(name: str) -> str uses Alloc
   example figure_slug("the Eiffel Tower") == "eiffel-tower"
   example figure_slug("Spotify's logo") == "spotify"
   example figure_slug("logo") == "logo"
+  example figure_slug("Acme Motorcycles badge") == "acme-motorcycles"
 {
     var out = list(str);
     for w in name.to_lower().replace("'s", "").replace("-", " ").split(" ") {
-        if w != "" and not (" the a an logo symbol icon sign ".contains(f" {w} ")) { out.push(w); }
+        if w != "" and not (" the a an of logo symbol icon sign badge crest emblem ".contains(f" {w} ")) { out.push(w); }
     }
     return address_part(if out.len == 0 { name.trim().to_lower() } else { join(out, "-") });
 }
@@ -101,10 +102,37 @@ fn address_part(s: str) -> str uses Alloc
 pub fn figure_mark(name: str) -> bool uses Alloc
   example figure_mark("Nike logo")
   example figure_mark("peace symbol")
+  example figure_mark("Acme Motorcycles badge")
   example not figure_mark("lighthouse")
 {
     let n = f" {name.trim().to_lower()} ";
-    return n.contains(" logo ") or n.contains(" sign ") or n.contains(" symbol ") or n.contains(" icon ");
+    for w in ["logo", "sign", "symbol", "icon", "badge", "crest", "emblem"] { if n.contains(f" {w} ") { return true; } }
+    return false;
+}
+
+// the mark a maker, a club or a body goes by, as its own article wears it, best first in the order the article has them: a
+// picture filed as a mark, with the name in it. A drawn one is had large, as it can be had at any size
+pub fn figure_worn(media: str, slug: str) -> str uses Alloc
+  example figure_worn("{\"items\": [{\"title\": \"File:Works_1910.jpg\", \"srcset\": [{\"src\": \"//a.example/1.jpg\"}]}, {\"title\": \"File:Logo_Acme.svg\", \"srcset\": [{\"src\": \"//a.example/330px-Logo_Acme.svg.png?x=1\"}]}]}", "acme-motorcycles") == "https://a.example/960px-Logo_Acme.svg.png"
+  example figure_worn("{\"items\": [{\"title\": \"File:Acme_A7_Badge.jpg\", \"srcset\": [{\"src\": \"//a.example/330px-Acme_A7_Badge.jpg\"}]}]}", "acme") == "https://a.example/330px-Acme_A7_Badge.jpg"
+  example figure_worn("{\"items\": [{\"title\": \"File:Rival_logo.svg\", \"srcset\": [{\"src\": \"//a.example/1.png\"}]}]}", "acme") == ""
+  example figure_worn("", "acme") == ""
+{
+    for i in 0..json_len(media, "items") {
+        let words = json_str(media, f"items.{i}.title", "").to_lower().replace("file:", "").replace(".", "_").replace("-", "_").split("_");
+        if not any_of(words, "logo logotype wordmark badge crest emblem arms seal".split(" ")) or not any_of(words, slug.split("-")) { continue; }
+        let src = json_str(media, f"items.{i}.srcset.0.src", "").split("?")[0];
+        let at = src.split("/");
+        // a drawing's picture is named by how wide it is ("330px-Logo.svg.png")
+        let wide = at[at.len - 1].find("px-");
+        if src.starts_with("//") { return f"https:{if src.contains(".svg") and wide > 0 { f"{src[0..src.len - at[at.len - 1].len]}960{at[at.len - 1][wide..at[at.len - 1].len]}" } else { src }}"; }
+    }
+    return "";
+}
+
+fn any_of(words: List[str], wanted: List[str]) -> bool uses Alloc {
+    for w in wanted { if words.contains(w) { return true; } }
+    return false;
 }
 
 // whether a name is one particular thing (a person, a building, a make): its photo is truer than any emoji of its kind
@@ -208,47 +236,130 @@ fn figure_commons(body: str) -> List[str] uses Alloc
     return out;
 }
 
+// what the web had at an address that was looked at
+pub struct Page { url: str, status: i64, body: str, }
+
+fn page_at(had: List[Page], url: str) -> Page uses Alloc {
+    var last = Page { url: "", status: 0, body: "" };
+    for p in had { if p.url == url { last = p; } }
+    return last;
+}
+
 // what there is to draw a named thing from: {draw: ready at once, photos: addresses to lift it out of, draw being what is
-// left when none will do}. emoji: the one the model gave, once it is known to be the very thing, or ""
-pub fn figure_for(name: str, emoji: str, agent: str) -> str uses Net, Alloc {
+// left when none will do, whole: true when the first of them is the thing already, with nothing behind it}; or {look}, the
+// addresses to look at before that is known, to be asked again with what was there. emoji: the one the model gave, once it
+// is known to be the very thing, or ""
+pub fn figure_for(name: str, emoji: str, had: List[Page]) -> str uses Alloc
+  example figure_for("hedgehog", "🦔", list(Page)) == "{\"draw\": \"🦔\", \"photos\": []}"
+  example json_str(figure_for("lighthouse", "", list(Page)), "look.0", "").ends_with("noto/lighthouse.svg")
+  example json_len(figure_for("Eiffel Tower", "", list(Page)), "look") == 2
+  example json_len(figure_for("Nike logo", "", list(Page)), "look") == 1
+{
     let slug = figure_slug(name);
-    if slug == "" { return f"{{\"draw\": {json_quote(emoji)}, \"photos\": []}}"; }
+    if slug == "" { return drawn_from(emoji, list(str)); }
     let words = slug.replace("-", "%20");
     let mark = figure_mark(name);
     // an emoji that is the very thing, or one by that very name it did not think to give
-    if emoji != "" and not mark { return f"{{\"draw\": {json_quote(emoji)}, \"photos\": []}}"; }
+    if emoji != "" and not mark { return drawn_from(emoji, list(str)); }
     if not mark and not figure_particular(name) {
-        let r = http_request("GET", f"https://api.iconify.design/noto/{slug}.svg", list(str), "");
+        let at = f"https://api.iconify.design/noto/{slug}.svg";
+        let r = page_at(had, at);
+        if r.url == "" { return look_at(list_of([at])); }
         let ready = if r.status == 200 { safe_svg(r.body) } else { "" };
-        if ready != "" { return f"{{\"draw\": {json_quote(ready)}, \"photos\": []}}"; }
+        if ready != "" { return drawn_from(ready, list(str)); }
     }
-    let found = http_request("GET", f"https://api.iconify.design/search?limit=64&query={words}", list(str), "");
+    // an icon of it, and unless it is a mark Wikipedia's page of that name, the lightest thing to ask it for
+    let icons = f"https://api.iconify.design/search?limit=64&query={words}";
+    let article = f"https://en.wikipedia.org/api/rest_v1/page/summary/{words}?redirect=true";
+    let found = page_at(had, icons);
+    if found.url == "" { return look_at(if mark { list_of([icons]) } else { list_of([icons, article]) }); }
     var icon = "";
     for pick in figure_picks(found.body, slug) {
-        let r = http_request("GET", f"https://api.iconify.design/{pick.replace(":", "/")}.svg", list(str), "");
+        let at = f"https://api.iconify.design/{pick.replace(":", "/")}.svg";
+        let r = page_at(had, at);
+        if r.url == "" { return look_at(list_of([at])); }
         let ready = if r.status == 200 and not r.body.contains("<animate") { safe_svg(r.body) } else { "" };
         if ready == "" { continue; }
         icon = ready;
         if not ready.contains("stroke=") { break; }
     }
-    if mark and icon != "" { return f"{{\"draw\": {json_quote(icon)}, \"photos\": []}}"; }
-    // Wikipedia's page of that name, the lightest thing to ask it for; a search only when there is none, and Commons last
-    let page = http_request("GET", f"https://en.wikipedia.org/api/rest_v1/page/summary/{words}?redirect=true", list_of([agent]), "");
-    var photos = list(str);
+    if mark and icon != "" { return drawn_from(icon, list(str)); }
+    if mark {
+        let search = f"https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srlimit=1&srsearch={words}";
+        let pages = page_at(had, search);
+        if pages.url == "" { return look_at(list_of([search])); }
+        let title = json_str(pages.body, "query.search.0.title", "").replace(" ", "_");
+        let at = f"https://en.wikipedia.org/api/rest_v1/page/media-list/{url_encode(title)}";
+        let media = page_at(had, at);
+        if title != "" and media.url == "" { return look_at(list_of([at])); }
+        let worn = figure_worn(media.body, slug);
+        // no photo stands in for a mark nobody has filed: whatever comes nearest is someone else's
+        return set_field(drawn_from("", if worn == "" { list(str) } else { list_of([worn]) }), "whole", if worn.ends_with(".png") { "true" } else { "false" });
+    }
+    let page = page_at(had, article);
     var lead = figure_lead(page.body);
-    let many = json_str(page.body, "type", "") == "disambiguation";
-    if lead == "" and not many {
-        let pages = http_request("GET", f"https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=3&gsrsearch={words}&prop=pageimages&piprop=thumbnail&pithumbsize=960", list_of([agent]), "");
+    // a search only when there is no such page, and Commons last
+    if lead == "" and json_str(page.body, "type", "") != "disambiguation" {
+        let at = f"https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=3&gsrsearch={words}&prop=pageimages&piprop=thumbnail&pithumbsize=960";
+        let pages = page_at(had, at);
+        if pages.url == "" { return look_at(list_of([at])); }
         lead = figure_photo(pages.body, name);
     }
-    if lead != "" { photos.push(json_quote(lead)); }
-    else {
-        // its search is often too busy the first time, and answers a moment later
-        for again in 0..3 {
-            let more = http_request("GET", f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit={COMMONS_ASKED}&gsrsearch={words}%20filetype:bitmap&prop=imageinfo&iiprop=url&iiurlwidth=960", list_of([agent]), "");
-            for p in figure_commons(more.body) { photos.push(json_quote(p)); }
-            if photos.len > 0 or not more.body.contains("too-busy") { break; }
+    if lead != "" { return drawn_from(icon, list_of([lead])); }
+    let commons = f"https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit={COMMONS_ASKED}&gsrsearch={words}%20filetype:bitmap&prop=imageinfo&iiprop=url&iiurlwidth=960";
+    let more = page_at(had, commons);
+    // its search is often too busy the first time, and answers a moment later
+    var times = 0;
+    for p in had { if p.url == commons { times += 1; } }
+    if times == 0 or (more.body.contains("too-busy") and times < 3) { return look_at(list_of([commons])); }
+    return drawn_from(icon, figure_commons(more.body));
+}
+
+// what is known of a thing once the web has had these said of it, in the order they are looked at
+fn seen_as(name: str, said: List[Page]) -> str uses Alloc {
+    var had = list(Page);
+    var known = figure_for(name, "", had);
+    var next = 0;
+    while json_has(known, "look") and next < said.len {
+        for i in 0..json_len(known, "look") {
+            if next < said.len { had.push(Page { url: json_str(known, f"look.{i}", ""), status: said[next].status, body: said[next].body }); }
+            next += 1;
         }
+        known = figure_for(name, "", had);
     }
-    return f"{{\"draw\": {json_quote(icon)}, \"photos\": [{join(photos, ", ")}]}}";
+    return known;
+}
+
+example "a thing is looked for one place after another, until something will do" {
+    let none = Page { url: "", status: 404, body: "" };
+    let svg = Page { url: "", status: 200, body: "<svg viewBox=\"0 0 24 24\"><path d=\"M0 0h9v9z\"/></svg>" };
+    let owl = Page { url: "", status: 200, body: "{\"type\": \"standard\", \"thumbnail\": {\"source\": \"https://a.example/Owl.jpg\"}}" };
+    let busy = Page { url: "", status: 200, body: "{\"error\": {\"code\": \"cirrussearch-too-busy-error\"}}" };
+    let commons = Page { url: "", status: 200, body: "{\"query\": {\"pages\": {\"9\": {\"index\": 1, \"imageinfo\": [{\"thumburl\": \"https://a.example/1.jpg\"}]}}}}" };
+    let icons = Page { url: "", status: 200, body: "{\"icons\": [\"simple-icons:nike\"]}" };
+    // an emoji by that very name
+    check json_str(seen_as("lighthouse", list_of([svg])), "draw", "").contains("<path");
+    // no icon, and its photo at Wikipedia
+    check json_str(seen_as("lighthouse", list_of([none, none, owl])), "photos.0", "") == "https://a.example/Owl.jpg";
+    // no page of that name nor any found for it: Commons, asked again while it is too busy, three times at most
+    check json_str(seen_as("lighthouse", list_of([none, none, none, none, busy, commons])), "photos.0", "") == "https://a.example/1.jpg";
+    check json_len(seen_as("lighthouse", list_of([none, none, none, none, busy, busy])), "look") == 1;
+    check seen_as("lighthouse", list_of([none, none, none, none, busy, busy, busy])) == "{\"draw\": \"\", \"photos\": []}";
+    // a logo is its icon, and no photo is looked for; without one it is the mark its own article wears, or nothing
+    check json_str(seen_as("Nike logo", list_of([icons, svg])), "draw", "").contains("<path");
+    check json_len(seen_as("Nike logo", list_of([icons, svg])), "photos") == 0;
+    let named = Page { url: "", status: 200, body: "{\"query\": {\"search\": [{\"title\": \"Nike, Inc.\"}]}}" };
+    let worn = Page { url: "", status: 200, body: "{\"items\": [{\"title\": \"File:Logo_Nike.svg\", \"srcset\": [{\"src\": \"//a.example/330px-Logo_Nike.svg.png\"}]}]}" };
+    check json_str(seen_as("Nike logo", list_of([none, named, worn])), "photos.0", "") == "https://a.example/960px-Logo_Nike.svg.png";
+    check json_bool(seen_as("Nike logo", list_of([none, named, worn])), "whole", false);
+    check json_len(seen_as("Nike logo", list_of([none, none])), "photos") == 0;
+    check not json_has(seen_as("Nike logo", list_of([none, none])), "look");
+}
+
+fn drawn_from(draw: str, photos: List[str]) -> str uses Alloc { return f"{{\"draw\": {json_quote(draw)}, \"photos\": {addresses(photos)}}}"; }
+fn look_at(urls: List[str]) -> str uses Alloc { return f"{{\"look\": {addresses(urls)}}}"; }
+fn addresses(xs: List[str]) -> str uses Alloc {
+    var out = list(str);
+    for x in xs { out.push(json_quote(x)); }
+    return f"[{join(out, ", ")}]";
 }

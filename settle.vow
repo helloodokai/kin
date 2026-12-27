@@ -8,6 +8,10 @@ import "store";
 // untrue; and only when there are some, a second small call says what in them is still so. This is the pure part, and
 // the calls begun.
 
+// a quick question, yet to be asked: what is asked, and of what
+pub struct Quick { ask: str, of: str, }
+fn quickly(q: Quick) -> f64 uses Model { return decide(q.ask, q.of); }
+
 // one thing true of them, the last day it is ("" when it has no end), and whether it is a rule: how they want kin to do things
 pub struct Fact { fact: str, until: str, rule: bool, }
 // a person or place of theirs that changed: its field and what it is now
@@ -164,8 +168,11 @@ pub fn told_so(now: str, before: str, said: str, fact: str) -> f64 uses Model, A
   example told_so("Tuesday 2027-02-02", "", "Find me a steak recipe for my brother's birthday dinner", "Eats steak") < 0.7
   example told_so("Tuesday 2027-02-02", "", "Find me somewhere to get a coffee near where I am", "In Lisbon for work until 2027-02-09") < 0.7
 {
+    return quickly(told_asked(now, before, said, fact));
+}
+pub fn told_asked(now: str, before: str, said: str, fact: str) -> Quick uses Alloc {
     let last = if before == "" { "" } else { f"kin had just said: {clip(before, 600)}\n" };
-    return decide("Did this person, in these words, tell the fact, of themselves or of someone in their life? No when they only ask for something, wonder, or the fact is supposed from what they ask.", f"Today: {now}\n{last}They say: {clip(said, 2000)}\nFact: {fact}");
+    return Quick { ask: "Did this person, in these words, tell the fact, of themselves or of someone in their life? No when they only ask for something, wonder, or the fact is supposed from what they ask.", of: f"Today: {now}\n{last}They say: {clip(said, 2000)}\nFact: {fact}", };
 }
 
 // the probability that they asked for this rule: something to be done from now on, not only this once
@@ -180,7 +187,10 @@ pub fn asked_so(said: str, rule: str) -> f64 uses Model, Alloc
   example asked_so("remember my sister lives in York", "Has a sister in York") < 0.7
   example asked_so("what's the price in euros?", "Give prices in euros") < 0.7
 {
-    return decide("Did this person, in these words, ask their assistant to do this as a rule: always, from now on, or whenever something happens, or say how they like it to do things? No when they only want it done this once, never asked for it, or it is a fact about them and their life (an allergy, a relation, where they live) and not something for the assistant to do.", f"They say: {clip(said, 2000)}\nThe rule: {rule}");
+    return quickly(rule_asked(said, rule));
+}
+pub fn rule_asked(said: str, rule: str) -> Quick uses Alloc {
+    return Quick { ask: "Did this person, in these words, ask their assistant to do this as a rule: always, from now on, or whenever something happens, or say how they like it to do things? No when they only want it done this once, never asked for it, or it is a fact about them and their life (an allergy, a relation, where they live) and not something for the assistant to do.", of: f"They say: {clip(said, 2000)}\nThe rule: {rule}", };
 }
 
 // their words with what kin took them to tell: "it's the 9th, not the 8th" says nothing on its own of what it is about
@@ -220,7 +230,10 @@ pub fn stale_now(said: str, kept: str) -> f64 uses Model, Alloc
   example stale_now(with_meaning("Sorry, it's the 9th of June, not the 8th", list_of(["Brother Sam's birthday is 9 June"])), "Has a brother Sam, whose birthday is 8 June") > 0.7
   example stale_now(with_meaning("Sorry, it's the 9th of June, not the 8th", list_of(["Brother Sam's birthday is 9 June"])), "Sam's wife is Ruth, born 8 June 1990") < 0.7
 {
-    return decide("Does what this person says make what is kept about them untrue now, in whole or in part? What is kept may be of someone in their life: news of that person makes it untrue just the same. No when they only ask or wonder, when it is of someone other than the line is, and no when the kept line can still be so.", f"They say: {clip(said, 2000)}\nKept about them: {kept}");
+    return quickly(stale_asked(said, kept));
+}
+pub fn stale_asked(said: str, kept: str) -> Quick uses Alloc {
+    return Quick { ask: "Does what this person says make what is kept about them untrue now, in whole or in part? What is kept may be of someone in their life: news of that person makes it untrue just the same. No when they only ask or wonder, when it is of someone other than the line is, and no when the kept line can still be so.", of: f"They say: {clip(said, 2000)}\nKept about them: {kept}", };
 }
 
 // a person or place of theirs with one field changed; a place that moved loses where it was on the map

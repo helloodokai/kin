@@ -66,6 +66,8 @@ def play(case, record):
                 "VOW_CONFIRM": "1"})   # nothing opens on this Mac: Vow asks at a terminal first, and there is none
     d = Doors(env, files=True)
     d.answered = stand_in.answered
+    call = d.call
+    d.call = lambda door, **given: (stand_in.next_turn(), call(door, **given))[1]
     (d.dir / "Downloads").mkdir()
     # every case searches the web through the model, so what it brings back is recorded, and kin's prompt is the same
     # whichever keys are there
@@ -99,7 +101,7 @@ def play(case, record):
                         problems.append(f"at {inp['keeper']} the keeper said {w!r}")
                 continue
             if "seed" in inp:   # something kin kept before the case begins (a habit built over days), put straight in the store
-                d.call("gist")
+                d.call("gist", front=0)
                 db = sqlite3.connect(d.dir / "kin.db")
                 db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (inp["seed"]["kind"], json.dumps(inp["seed"]["body"])))
                 db.commit()
@@ -147,6 +149,8 @@ def play(case, record):
         for w in case.get("not_told", []):
             if w.lower() in said:
                 problems.append(f"the keeper said {w!r}")
+        if stand_in.let_go < case.get("let_go", 0):
+            problems.append(f"{stand_in.let_go} steps were begun early and let go, not {case['let_go']}")
         if case.get("saves", "") != "".join(b.get("save", "") for b in blocks):
             problems.append(f"the page was not asked to save it as {case.get('saves', 'nothing')}")
         if "files" in case:

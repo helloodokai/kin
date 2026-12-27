@@ -3,7 +3,7 @@ as the page does it, with a line above it and without, and must be on the screen
 
   python3 tests/shows.py [pictures DIR]
 """
-import json, os, re, sqlite3, sys, time
+import base64, http.server, json, os, re, sqlite3, sys, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -22,10 +22,11 @@ SHOWN = {
     "a month": ("chart", {"type": "line", "labels": [f"{d} December" for d in range(1, 32)], "series": [{"name": "Rain, mm", "values": [(d * 7) % 13 for d in range(31)]}]}, "Rain, mm", ".chart .line"),
 }
 
+DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="     # one grey dot
 pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
 kin = Doors(env)
-kin.call("gist")
+kin.call("gist", front=0)
 page = Page(kin, [])
 failed = []
 try:
@@ -58,9 +59,21 @@ try:
         "a scene that is all there in the thing": ("""note(""); await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle in flight" }); await wait(900); return JSON.stringify(newest);""", ""),
         "a scene with more in it than the thing": ("""await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle reading" }); await wait(900); return JSON.stringify(newest);""",
             "Only the eagle: the rest could not be drawn just now"),
+        # asked to see things, they are shown large, in rows; beside words worth reading, or alone, the way chosen for them stands
+        "pictures that are the answer": ("""const p = (n, way) => Array.from({ length: n }, (_, i) => `![a](https://a.example/${i}.jpg "${way}")`).join("\\n"), at = (t) => { const b = Blocks.say({ text: t }), m = b.querySelector(".media"); return `${m.dataset.placement} ${m.querySelectorAll(".row").length}`; };
+            return JSON.stringify([at(`Three.\\n${p(3, "moment")}`), at(p(6, "strip")), at(`One.\\n${p(1, "strip")}`), at(`${"word ".repeat(60)}\\n${p(3, "strip")}`), at(`- eggs\\n- milk\\n\\n${p(3, "strip")}`), at(`Look.\\n${p(2, "margin")}`)]);""",
+            ["wall 1", "wall 2", "strip 0", "strip 0", "strip 0", "margin 0"]),
+        # a list of theirs, ticked where it is: struck through at once, kept, and back as it was when it cannot be
+        "a list ticked by hand": ("""window.kept = []; stage.replaceChildren(ticks(Blocks.say({ text: "Here:\\n\\n# Shop\\n\\n- eggs\\n- milk (done)\\n- gone" }), 9)); const li = [...stage.querySelectorAll("li")], on = () => li.map((l) => l.classList.contains("done"));
+            const was = on(); li[0].click(); li[1].dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })); const at = on(); li[2].click(); const hoped = on()[2]; await wait(500); return JSON.stringify([was, at, hoped, on(), li[0].getAttribute("aria-checked")]);""",
+            [[False, True, False], [True, False, False], True, [True, False, False], "true"]),
+        "a thing nobody has a picture of": ("""const d = await drawnFrom({ formation: "", thing: "Acme Brewery logo" }); return JSON.stringify([d.what, d.missing]);""", ["", "Acme Brewery logo"]),
     }
     page.js("window.laid = []; window.lines = []; const tend = kin.tend; kin.tend = (b, f = -1) => { if (b) { laid.push([b.length, f]); lines.push(b); } tend(b, f); }; return ''")
-    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": lambda a: '{"draw": "🦅"}', "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
+    def looks(a):
+        kin.on_news(json.dumps({"job": 8001, "done": True, "ok": True}))    # what it looked for is there at once
+        return '{"came": [], "jobs": [8001], "emoji": ""}'
+    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": looks, "picture_came": lambda a: '{"draw": "", "photos": []}' if "Acme" in a["thing"] else '{"draw": "🦅"}' if a["jobs"] == [8001] else "{}", "list_tick": lambda a: "false" if a["item"] == "gone" else "true", "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
     kin.call = lambda door, **a: told[door](a) if door in told else real(door, **a)
     for name, (js, want) in FLOCK.items():
         got = json.loads(page.js(js))
@@ -267,6 +280,24 @@ try:
     print(f"{'ok  ' if got == want else 'FAIL'} a pin with nothing to show is tried less and less often" + ("" if got == want else f": {got}"))
     if got != want:
         failed.append("empty pin")
+    # a picture from the web comes while kin does other things, and one with no copy the size of the screen comes as it is
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            time.sleep(1.2 if "slow" in self.path else 0)
+            body = b"" if "gone" in self.path else base64.b64decode(DOT) if "page" not in self.path else b"<html>"
+            self.send_response(200 if body else 404); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        def log_message(self, *a): pass
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    at = f"http://127.0.0.1:{site.server_address[1]}"
+    got = json.loads(page.js(f"""const began = performance.now(), slow = Blocks.source("{at}/slow.png"); await vow.image_ask("not an address", false);
+        await vow.read_doc(1); const meanwhile = performance.now() - began; const src = await slow;
+        return JSON.stringify([meanwhile < 1000, performance.now() - began > 1100, src.slice(0, 22), await Blocks.source("{at}/gone.png"), await Blocks.source("{at}/page.html"), await Blocks.source("nothing")]);"""))
+    site.shutdown()
+    want = [True, True, "data:image/png;base64,", "", "", ""]
+    print(f"{'ok  ' if got == want else 'FAIL'} a picture comes while kin does other things" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("a picture beside")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
     # theme.js is got before the colour is set, so nothing is waited for between keeping it and opening in it but one
     # frame; should this kin put its own colour back in that frame, nothing was kept to open in, and it is asked again

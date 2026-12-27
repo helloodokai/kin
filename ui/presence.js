@@ -24,8 +24,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
   // kin's mark: the bank, the moment a flock banks, which kin's own flock forms as it opens. One curved stroke rising
-  // left to right, full in the middle and fine at both ends. Its leading edge is lime as kin opens, as its icon is (the
-  // hint): the lime motes scatter through the flock as the bank loosens, then fade to ink
+  // left to right, full in the middle and fine at both ends. Its leading edge is in kin's own colour as kin opens, as its
+  // icon is (the hint): those motes scatter through the flock as the bank loosens, then fade to ink
   const bend = (t) => { const m = 1 - t; return [2 * m * t * 0.38 + t * t * 0.82 - 0.4, m * m * 0.37 - 2 * m * t * 0.37 + t * t * 0.17]; };
   const BANK = 545 * scale, MARK_MS = 4600;
   function bank(i) {
@@ -35,7 +35,6 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     return [(x - (y1 - y0) / len * d) * BANK, (y + (x1 - x0) / len * d) * BANK, 0, 0.4];
   }
   const leads = (i) => hash(i + 3301) < Math.pow(clamp((hash(i + 0.5) - 0.55) / 0.25, 0, 1), 1.3);
-  const LIME = [158, 219, 46], LIME_DEEP = [112, 178, 8];
 
   const flock = Murmuration(canvas, MOST, (i) => [Math.random(), Math.random(), Math.random(), mark && leads(i) ? 1 : 0]);
 
@@ -59,6 +58,8 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     watching: way({ speed: 0.5, mist: 0.45, broad: 1.15, thin: 0.25, hawk: 0.4 }),
     gear: way({ shape: "gear" }), mic: way({ shape: "mic" }), micHearing: way({ shape: "mic" }), micDozing: way({ shape: "mic", speed: 0.3 }),
   };
+  // the ways it has while kin is doing something: only then is kin's own colour on it (ADR 0096)
+  const WORKS = new Set(["thinking", "reaching", "reading", "making", "waiting", "remembering"]), PART = 0.18;       // PART: how much of it wears it
   const SHOWS = Object.keys(REST);
   const now_ = { ...REST };    // how much of each it shows now, eased
 
@@ -111,6 +112,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   let shaken = -1e9;           // when it last shuddered
   let beaten = -1e9, beatBy = 0, hurry = 0, quick = 0, slow = 0;
   let homeX = at ? at[0] : innerWidth / 2, homeY = at ? at[1] : innerHeight / 2;
+  let stretch = [1, 0, 0, 0];  // the part of it in kin's own colour: which way the flock lies, how far along that it is, and half its length
   let mid = [homeX, homeY, 0], half = [120 * scale, 90 * scale, 90 * scale], box = { x: homeX, y: homeY, wide: 90 * scale, tall: 60 * scale }, widest = 140 * scale, tallest = 80 * scale;
   let pace = 1, bendy = 1, broad = 1, pacing = 1, lean = [0.48, 0.26, 0.12, 1];
   const born = performance.now(), waves = [];
@@ -129,14 +131,14 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   const seen = (b) => b.top + b.height / 2 > 0 && b.top + b.height / 2 < H && b.left + b.width / 2 > 0 && b.left + b.width / 2 < W;
   function refit() { fit(); if (!wing) to(homeX, homeY); }
 
-  // the ink, read now and then and at once when the theme changes, with a little of the mood's colour in it. It is read from the
+  // the ink and kin's own colour, read now and then and at once when the theme changes, with a little of the mood's colour in the ink. They are read from the
   // page's root: WebKit does not always restyle a canvas when the Mac turns dark
   const probe = document.createElement("i");
-  probe.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;color:var(--ink)";
+  probe.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;color:var(--ink);background-color:var(--kin)";
   document.documentElement.append(probe);
   const rgb = (c) => (String(c).match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-  let mood = null, ink = [0, 0, 0];
-  const inked = () => { let i = rgb(getComputedStyle(probe).color); if (i.length < 3) i = rgb(getComputedStyle(canvas).color); ink = i.map((v, n) => v * 0.84 + (mood || i)[n] * 0.16); };
+  let mood = null, ink = [0, 0, 0], own = [0, 0, 0];
+  const inked = () => { let i = rgb(getComputedStyle(probe).color); if (i.length < 3) i = rgb(getComputedStyle(canvas).color); ink = i.map((v, n) => v * 0.84 + (mood || i)[n] * 0.16); own = rgb(getComputedStyle(probe).backgroundColor); };
   inked();
   const dark = matchMedia("(prefers-color-scheme: dark)"), themed = new MutationObserver(inked);
   dark.addEventListener("change", inked);
@@ -320,7 +322,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       shape = S;
     } else if (gl.hold < 0.02) shown = "";
     const hold = glide("hold", on ? 1 : 0, S && S.key === "wing" ? 0.3 : on ? 0.75 : flight ? 0.3 : 1, dt), clear = glide("clear", on ? S.clear : 0, 0.9, dt);
-    const lime = glide("lime", mark && now - born < MARK_MS && wantName === "resting" ? 1 : 0, 3.2, dt);
+    const hint = glide("hint", mark && now - born < MARK_MS && wantName === "resting" ? 1 : 0, 3.2, dt);
 
     // the seam: whether it leans on the edge, where along it, reading or pointing
     const point = seam ? seam.point : null, reads = seam && point === null && wantName === "reading";
@@ -359,12 +361,12 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     const steps = dt > 1 / 55 && (hold > 0.05 || quick > 0.05 || round > 0.05) ? 2 : 1;
     for (let i = 0; i < steps; i++) flock.live(n, { ...wants, uDt: dt / steps });
 
-    const green = ink[1] < 128 ? LIME_DEEP : LIME, fine = Math.sqrt(FULL / n), small = Math.sqrt(clamp(scale * sizeNow, 0.25, 1.4));
+    const fine = Math.sqrt(FULL / n), small = Math.sqrt(clamp(scale * sizeNow, 0.25, 1.4));
     const lit = Math.max(now_.light, glide("lit", S && S.light ? 0.8 : 0, 0.8, dt)), sweep = ((t * 0.3) % 1) * 3 - 1;
     flock.draw(n, {
-      uMid: mid, uHalf: half, uEven: wants.uEven, uR: R, uWindow: [W, H], uDpr: dpr, uSpeed: wants.uSpeed, uMist: now_.mist, uClear: Math.max(clear, 0.6 * edge, 0.5 * round), uLime: lime, uHush: 1.12, uFew: glide("few", S && (S.key === "gear" || S.key === "mic" || S.few) ? 1 : 0, 0.5, dt), uBirds: 1 - 0.13 * fine * fine,
+      uMid: mid, uHalf: half, uEven: wants.uEven, uR: R, uWindow: [W, H], uDpr: dpr, uSpeed: wants.uSpeed, uMist: now_.mist, uClear: Math.max(clear, 0.6 * edge, 0.5 * round), uLeads: hint, uOwn: glide("own", WORKS.has(wantName) ? 1 : 0, 0.7, dt), uStretch: stretch, uHush: 1.12, uFew: glide("few", S && (S.key === "gear" || S.key === "mic" || S.few) ? 1 : 0, 0.5, dt), uBirds: 1 - 0.13 * fine * fine,
       uSize: 1.35 * fine * (0.7 + 0.3 * small) * (1 + 0.35 * clear), uLight: [0.94, 0.34, sweep * R * 1.4, lit],
-      uInk: ink.map((v) => v / 255), uGreen: green.map((v) => v / 255), uSoft: (38 + 20 * now_.mist) * small * dpr * (1 - 0.45 * clear), uBody: 0.13 * (1 - 0.6 * clear) * (1 - 0.35 * now_.mist), uThick: 0.012 * (5760 / n) * clamp(scale * sizeNow, 0.3, 1.2) ** 2,
+      uInk: ink.map((v) => v / 255), uColour: own.map((v) => v / 255), uSoft: (38 + 20 * now_.mist) * small * dpr * (1 - 0.45 * clear), uBody: 0.13 * (1 - 0.6 * clear) * (1 - 0.35 * now_.mist), uThick: 0.012 * (5760 / n) * clamp(scale * sizeNow, 0.3, 1.2) ** 2,
     });
   }
   if (flock) requestAnimationFrame(draw);
@@ -378,6 +380,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       mid[k] += (col[k].reduce((a, b) => a + b, 0) / n - mid[k]) * 0.6;
       half[k] += (clamp(Math.max(hi - mid[k], mid[k] - lo) * 1.3, 30 * scale, 1600) - half[k]) * 0.4;
     }
+    coloured(p, n);
     sp.mid = [0, 1].map((k) => (sp.mid?.[k] || 0) * 0.5 + clamp((mid[k] - was[k]) / Math.max(dt * 3, 0.03), -2000, 2000) * 0.5 * 0);
     const wide = (q(0, 0.97) - q(0, 0.03)) / 2, high = (q(1, 0.97) - q(1, 0.03)) / 2;
     box = { low: q(1, 0.97), x: (q(0, 0.97) + q(0, 0.03)) / 2, y: (q(1, 0.97) + q(1, 0.03)) / 2, wide: box.wide + (wide - box.wide) * 0.15, tall: box.tall + (high - box.tall) * 0.15 };
@@ -385,6 +388,16 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (hurry < 0.1 && !shape_() && !ring && !seam) { const fades = 0.5 ** (dt * 3 / 20); widest = Math.max(box.wide / sizeNow, widest * fades); tallest = Math.max(box.tall / sizeNow, tallest * fades); }
   }
   const shape_ = () => (gl.hold || 0) > 0.05;
+  // a stretch of the flock, across the way it lies, that drifts from end to end: always that much of it, whatever shape it is in
+  function coloured(p, n) {
+    let xx = 0, yy = 0, xy = 0;
+    for (let i = 0; i < n; i++) { const x = p[i * 4] - mid[0], y = p[i * 4 + 1] - mid[1]; xx += x * x; yy += y * y; xy += x * y; }
+    const lies = Math.atan2(2 * xy, xx - yy) / 2, same = Math.cos(lies) * stretch[0] + Math.sin(lies) * stretch[1] < 0 ? -1 : 1;
+    const x = stretch[0] + (same * Math.cos(lies) - stretch[0]) * 0.3, y = stretch[1] + (same * Math.sin(lies) - stretch[1]) * 0.3, long = Math.hypot(x, y);
+    const along = Float32Array.from({ length: n }, (_, i) => ((p[i * 4] - mid[0]) * x + (p[i * 4 + 1] - mid[1]) * y) / long).sort();
+    const at = 0.5 + 0.3 * Math.sin(performance.now() / 2200), from = along[Math.floor((at - PART / 2) * n)], to = along[Math.floor((at + PART / 2) * n)];
+    stretch = [x / long, y / long, stretch[2] + ((from + to) / 2 - stretch[2]) * 0.6, stretch[3] + ((to - from) / 2 - stretch[3]) * 0.6];
+  }
 
   // an answer carried away: where the birds really are paces the wing, so what it carries goes where they have passed, never
   // ahead of them

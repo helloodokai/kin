@@ -570,6 +570,22 @@ pub fn list_change(was: str, now: str) -> str uses Alloc
     return join(out, "; ");
 }
 
+// whether what kin says is lines off this list, word for word: "what's left?" answered with what is not ticked. Two or more,
+// so a single line that happens to be on it is only a line
+pub fn read_off(list: str, said: str) -> bool uses Alloc
+  example read_off("{\"items\": [\"eggs\", \"milk\", \"tea\"]}", "Still to get:\n\n- eggs\n- tea")
+  example not read_off("{\"items\": [\"eggs\", \"milk\"]}", "- eggs\n- flour")
+  example not read_off("{\"items\": [\"eggs\"]}", "- eggs")
+{
+    var n = 0;
+    for l in said.split("\n") {
+        if not l.starts_with("- ") { continue; }
+        if item_at(list, l[2..l.len].trim()) < 0 { return false; }
+        n += 1;
+    }
+    return n > 1;
+}
+
 // what a change to a thing did: to what is on a list, or to when an event is
 pub fn thing_change(kind: str, was: str, now: str) -> str uses Alloc
   example thing_change("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30T15:00\"}", "{\"title\": \"Dentist\", \"at\": \"2026-12-31T15:00\"}") == "from Wednesday 30 December at 3pm to Thursday 31 December at 3pm"
@@ -595,7 +611,7 @@ pub fn how_many(body: str) -> str uses Alloc
     return if done == 0 { f" ({n} on it now)" } else { f" ({n} on it now, {done} of them ticked)" };
 }
 
-fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }
+pub fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }
 
 fn item_at(items: str, word: str) -> i64 uses Alloc {
     for i in 0..json_len(items, "items") { if item_words(items, i) == word { return i; } }

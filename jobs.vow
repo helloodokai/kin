@@ -20,15 +20,31 @@ pub fn put_stream(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc
 // a web request begun, the same
 pub fn put_request(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc { return put_job(d, "request", run, kind, about); }
 
+// a quick question asked beside everything else, for what it settles (settled_by in main.vow). There may be a dozen at once,
+// so they are kept under numbers of their own (minus the job's), and use up none of those kin gives things
+pub fn put_question(d: i64, run: i64, about: str) -> i64 uses Db, Alloc {
+    let id = next_job(d, "request", run);
+    db_exec(d, "INSERT INTO docs(id, kind, body) VALUES (-CAST(? AS INTEGER), 'job', ?)", list_of([f"{id}", new_job(id, "request", run, "settled", about)]));
+    return id;
+}
+
 fn put_job(d: i64, line: str, run: i64, kind: str, about: str) -> i64 uses Db, Alloc {
+    let id = next_job(d, line, run);
+    put_doc(d, "job", new_job(id, line, run, kind, about));
+    return id;
+}
+
+fn new_job(id: i64, line: str, run: i64, kind: str, about: str) -> str uses Alloc {
+    return f"{{\"job\": {id}, \"line\": {json_quote(line)}, \"run\": {run}, \"for\": {json_quote(kind)}, \"about\": {json_quote(about)}, \"text\": \"\", \"code\": 0, \"ok\": true, \"done\": false}}";
+}
+
+fn next_job(d: i64, line: str, run: i64) -> i64 uses Db, Alloc {
     // Vow's numbers start again when kin does: one left unfinished under this one is no longer coming, and one
     // nobody took in a day is not wanted
     db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND (at < datetime('now', '-1 day') OR (NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = ? AND json_extract(body, '$.run') = CAST(? AS INTEGER)))", list_of([line, f"{run}"]));
     // the time in milliseconds, or one more than the last when two begin together
     let rows = db_query(d, "SELECT MAX(CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), COALESCE((SELECT MAX(json_extract(body, '$.job')) + 1 FROM docs WHERE kind = 'job'), 0)) AS n", list(str));
-    let id = json_i64(rows, "0.n", 0);
-    put_doc(d, "job", f"{{\"job\": {id}, \"line\": {json_quote(line)}, \"run\": {run}, \"for\": {json_quote(kind)}, \"about\": {json_quote(about)}, \"text\": \"\", \"code\": 0, \"ok\": true, \"done\": false}}");
-    return id;
+    return json_i64(rows, "0.n", 0);
 }
 
 // the job a stream's news is for, or a request's; 0 when kin waits on no such thing
@@ -106,20 +122,70 @@ pub fn ask_lightly(d: i64, system: str, prompt: str, shape: str, default: str) -
     return got;
 }
 
+// Claude reads kin's own words afresh at every step unless it is told where they end; told, it has them read for the next
+// five minutes and starts on what is new. Other providers do so by themselves
+fn read_once(chat: str, name: str) -> str uses Alloc
+  example read_once("{\"model\": \"\", \"system\": \"You are kin\", \"messages\": []}", "openai:gpt-6") == "{\"model\": \"\", \"system\": \"You are kin\", \"messages\": []}"
+  example json_str(read_once("{\"system\": \"You are kin\", \"messages\": []}", "anthropic:claude-sonnet-5-6"), "system.0.text", "") == "You are kin"
+  example json_str(read_once("{\"system\": \"You are kin\", \"messages\": []}", "anthropic:claude-sonnet-5-6"), "system.0.cache_control.type", "") == "ephemeral"
+{
+    if model_provider(name) != "anthropic" { return chat; }
+    return set_field(chat, "system", f"[{{\"type\": \"text\", \"text\": {json_raw(chat, "system")}, \"cache_control\": {{\"type\": \"ephemeral\"}}}}]");
+}
+
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
 // with extra, this one call is made with that in place of the model's own extra setting: without thinking
 pub fn start_step(d: i64, messages: List[str], extra: str) -> i64 uses Model, Db, Alloc {
     var c = chat_new(step_system());
     for x in messages { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
+    return step_begun(d, read_once(c, model_setting("model")), chat_text(messages), extra, false);
+}
+
+// the same with a picture in view, at a path of kin's own: asked of eyes, the model that can see it. It goes with what is
+// asked now, the last of the messages
+pub fn start_seeing(d: i64, messages: List[str], extra: str, eyes: str, picture: str) -> i64 uses Model, Db, Fs(read, "making"), Alloc {
+    var c = chat_model(chat_new(step_system()), eyes);
+    for i in 0..messages.len {
+        let text = json_str(messages[i], "text", "");
+        c = if i == messages.len - 1 { chat_add_image(c, picture, text) } else { chat_add(c, json_str(messages[i], "role", "user"), text) };
+    }
+    return step_begun(d, read_once(c, eyes), chat_text(messages), extra, true);
+}
+
+fn step_begun(d: i64, c: str, told: str, extra: str, sees: bool) -> i64 uses Model, Db, Alloc {
     // the chat as text goes with the job, so a reply that is not one action can be asked for again whole
     let was = model_setting("extra");
     if extra != "" { let set = model_set("extra", extra); }
     let run = chat_stream(c);
     if extra != "" { let back = model_set("extra", was); }
-    let id = put_stream(d, run, "step", chat_text(messages));
-    if extra == "" { set_job(d, id, "chat", c); }
+    let id = put_stream(d, run, "step", "");
+    let whole = extra == "" or sees;
+    keep_chat(d, id, if whole { c } else { "" }, told);
+    if whole { db_exec(d, "UPDATE docs SET body = json_set(body, '$.whole', json('true')) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"])); }
     if extra != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.plain', json('true')) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"])); }
     return id;
+}
+
+// what a step was asked, all of it, beside its job: the job is written again at every piece of the reply, and this is long.
+// Under a number of its own (as held is), so it takes none from what is theirs
+fn keep_chat(d: i64, id: i64, chat: str, told: str) uses Db {
+    db_exec(d, "DELETE FROM docs WHERE kind = 'job_chat' AND -id NOT IN (SELECT json_extract(body, '$.job') FROM docs WHERE kind = 'job')", list(str));
+    db_exec(d, "INSERT OR REPLACE INTO docs(id, kind, body) VALUES (-CAST(? AS INTEGER), 'job_chat', ?)", list_of([f"{id}", f"{{\"chat\": {json_quote(chat)}, \"told\": {json_quote(told)}}}"]));
+}
+fn chat_kept(d: i64, id: i64) -> str uses Db(read) { return json_str(get_doc(d, -id), "body", "{}"); }
+
+example "what a step was asked is kept beside its job, and goes with it" {
+    let d = store_open(":memory:");
+    let id = put_stream(d, 1, "step", "");
+    keep_chat(d, id, "{\"messages\": []}", "the weather");
+    check json_str(chat_kept(d, id), "told", "") == "the weather" and json_str(chat_kept(d, id), "chat", "") == "{\"messages\": []}";
+    check not job_body(d, id).contains("the weather");
+    check put_doc(d, "note", "{}") == 2;
+    let next = put_stream(d, 2, "step", "");
+    db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND json_extract(body, '$.run') = 1", list(str));
+    keep_chat(d, next, "", "the news");
+    check chat_kept(d, id) == "{}" and json_str(chat_kept(d, next), "told", "") == "the news";
+    db_close(d);
 }
 
 // ---- a step slow to speak is asked a second time beside the first (ADR 0094) ----
@@ -142,14 +208,14 @@ pub fn pace_after(pace: i64, took: i64) -> i64
 
 // the steps that have said nothing for twice that long, and are still asked only once
 fn slow_to_speak(d: i64, pace: i64) -> List[i64] uses Db(read), Alloc {
-    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.beside') IS NULL AND json_extract(body, '$.chat') IS NOT NULL AND {now_ms()} - json_extract(body, '$.job') > {max(BESIDE_LEAST, pace_after(pace, 0) * 2)}", list(str));
+    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.beside') IS NULL AND json_extract(body, '$.whole') AND {now_ms()} - json_extract(body, '$.job') > {max(BESIDE_LEAST, pace_after(pace, 0) * 2)}", list(str));
     var out = list(i64);
     for i in 0..json_len(rows, "") { out.push(json_i64(rows, f"{i}.n", 0)); }
     return out;
 }
 pub fn ask_beside(d: i64, pace: i64) uses Model, Db, Alloc {
     for id in slow_to_speak(d, pace) {
-        let run = chat_stream(json_str(job_body(d, id), "chat", ""));
+        let run = chat_stream(json_str(chat_kept(d, id), "chat", ""));
         db_exec(d, "UPDATE docs SET body = json_set(body, '$.beside', CAST(? AS INTEGER)) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{run}", f"{id}"]));
     }
 }
@@ -159,7 +225,7 @@ pub fn ask_beside(d: i64, pace: i64) uses Model, Db, Alloc {
 pub fn speaks_first(d: i64, id: i64, run: i64) -> i64 uses Model, Db, Alloc {
     let j = job_body(d, id);
     if json_str(j, "for", "") != "step" or json_has(j, "heard") { return 0; }
-    let took = if json_has(j, "chat") { age_of(d, id) } else { 0 };
+    let took = if json_has(j, "whole") { age_of(d, id) } else { 0 };
     if json_has(j, "beside") {
         chat_stream_stop(other_line(j, run));
         one_line(d, id, run);
@@ -182,14 +248,11 @@ fn other_line(j: str, run: i64) -> i64
 fn one_line(d: i64, id: i64, run: i64) uses Db {
     db_exec(d, "UPDATE docs SET body = json_remove(json_set(body, '$.run', CAST(? AS INTEGER)), '$.beside') WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{run}", f"{id}"]));
 }
-fn set_job(d: i64, id: i64, field: str, value: str) uses Db {
-    db_exec(d, "UPDATE docs SET body = json_set(body, '$.' || ?, ?) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([field, value, f"{id}"]));
-}
 
 example "a step slow to speak is asked beside, and goes on with whichever speaks" {
     let d = store_open(":memory:");
     let id = put_stream(d, 3, "step", "");
-    set_job(d, id, "chat", "[]");
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.whole', json('true')) WHERE kind = 'job'", list(str));
     check slow_to_speak(d, 0).len == 0;
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') - 9000) WHERE kind = 'job'", list(str));
     let late = id - 9000;
@@ -207,7 +270,7 @@ example "a step slow to speak is asked beside, and goes on with whichever speaks
 // the one small question a drawing takes (ADR 0074): what the thing is, never how it looks, as kin finds its picture. With
 // so little to read, any model is quick and sure at it
 fn drawing_system() -> str uses Alloc {
-    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}\n\nWhen they ask for anything but to see a thing itself (an answer, a change to a plan or to something you told them, something explained or made to use, or anything to turn, go round or go into, or to be put, taken, stood or walked somewhere, in three dimensions or as a scan, a model, an inside or a place's own ground), do not draw: reply only {drawing_not()}";
+    return f"You are kin, someone's company on their Mac: warm, brief, a little playful. You have a body, a flock of thousands of motes, and it can become anything: animals, objects, famous people and places, any logo, signs, words. They ask to see something, and kin has true pictures of it all, or has one made; you only say what it is. They type fast: a word that makes no sense where it stands is a slip of the keys, so draw what they plainly meant (\"drwa a cta\" is a cat, drawn), never the slip.\n\nReply with only one JSON object, no prose and no code fence, in this shape: {drawing_shape()}\n\nWhen they ask for anything but to see a thing itself (an answer, a change to a plan or to something you told them, something explained or made to use, or anything to turn, go round or go into, or to be put, taken, stood or walked somewhere, in three dimensions or as a scan, a model, an inside or a place's own ground), do not draw: reply only {drawing_not()}";
 }
 
 // what the small question answers when it was never a drawing they asked for: the whole of kin takes it up instead
@@ -371,6 +434,37 @@ example "what a step is doing is told once, as soon as it is plain, and then how
     db_close(d);
 }
 
+// whether a step's reply is on its way, begun or not
+pub fn answering(d: i64) -> bool uses Db(read) {
+    return db_query(d, "SELECT 1 AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' LIMIT 1", list(str)).contains("n");
+}
+
+// the settlings that came while an answer was on its way, to be taken now it is over; or after half a minute whatever is
+// on its way, so what they told kin is known before long in long work too
+const SETTLED_BY: i64 = 30000;
+pub fn settled_after(d: i64) -> List[i64] uses Db(read), Alloc {
+    let least = if answering(d) { f" AND {now_ms()} - json_extract(body, '$.job') >= {SETTLED_BY}" } else { "" };
+    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND json_extract(body, '$.done') AND json_extract(body, '$.for') = 'settle'{least}", list(str));
+    var out = list(i64);
+    for i in 0..json_len(rows, "") { out.push(json_i64(rows, f"{i}.n", 0)); }
+    return out;
+}
+
+example "what they told kin is settled once the answer is over, or before long" {
+    let d = store_open(":memory:");
+    let step = put_stream(d, 1, "step", "");
+    let settle = put_stream(d, 2, "settle", "");
+    check settled_after(d).len == 0;
+    job_end(d, settle, true, 0, "");
+    check answering(d) and settled_after(d).len == 0;
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') - 31000) WHERE kind = 'job'", list(str));
+    check settled_after(d) == list_of([settle - 31000]);
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') + 31000) WHERE kind = 'job'", list(str));
+    job_end(d, step, true, 0, "");
+    check not answering(d) and settled_after(d) == list_of([settle]);
+    db_close(d);
+}
+
 // a job is over: a fetch's answer, or the end of a stream (its text, if not ok, says why); the page is told
 pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, Alloc {
     let j = job_body(d, id);
@@ -531,12 +625,14 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = job_body(d, id);
     if j != "" and not json_bool(j, "done", false) and json_str(j, "line", "") == "stream" { stop_lines(j); }
     db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"]));
+    db_exec(d, "DELETE FROM docs WHERE kind = 'job_chat' AND id = -CAST(? AS INTEGER)", list_of([f"{id}"]));
     return j;
 }
 
 // the step's reply, as one action. Plain words are a say, as the model meant (asking again whole cost seconds and
 // said the same); a reply that is broken JSON is asked for again whole, in the shape. One that never came is ""
 pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
+    let was = chat_kept(d, id);
     let j = take_job(d, id);
     // its sums are worked out before anything else reads it (ADR 0065)
     let raw = plain_marks(json_str(j, "text", ""));
@@ -557,16 +653,18 @@ pub fn step_action(d: i64, id: i64) -> str uses Model, Db, Alloc {
     if led != "" { return led; }
     let said = plain_say(text);
     if said != "" { return said; }
-    let p = json_str(j, "about", "");
+    let p = json_str(was, "told", json_str(j, "about", ""));
     if p == "" or not json_bool(j, "ok", true) { return ""; }
-    if text.trim() == "" { return called_whole(p); }
+    // what was asked with a picture is asked again with it
+    let whole = json_str(was, "chat", "");
+    if text.trim() == "" or whole.contains("\"image") { return called_whole(if whole != "" { whole } else { chat_add(chat_new(step_system()), "user", p) }); }
     return fitted_action(worked_out(try_ask_json(system_prompt(), p, action_shape(), "")));
 }
 
 // a step whose reply came with nothing in it, asked again whole: some models call an action as a tool though they are
 // given none, which a stream does not carry, and the call is the action they mean
-fn called_whole(p: str) -> str uses Model, Alloc {
-    let t = chat_turn(chat_add(chat_new(step_system()), "user", p), list(str));
+fn called_whole(chat: str) -> str uses Model, Alloc {
+    let t = chat_turn(chat, list(str));
     if t.stop == "error" { return ""; }
     for c in t.calls { return fitted_action(worked_out(as_called(c.name, c.input))); }
     let a = action_of(worked_out(plain_marks(t.text)));
@@ -1137,6 +1235,8 @@ fn led_by_action(text: str) -> bool uses Alloc
   example not led_by_action("put the title: Hobs")
 {
     let t = text.trim();
+    // every action's name is in small letters, and most of what is said opens with a capital: this is asked at every piece
+    if t.len == 0 or t[0] < 97u8 or t[0] > 122u8 or not t.contains(":") { return false; }
     let schema = json_schema(action_shape());
     let keys = json_keys(schema, "properties");
     for i in 0..json_len(schema, "properties.action.enum") {

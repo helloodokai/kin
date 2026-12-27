@@ -1,0 +1,34 @@
+{
+ "name": "puts-right-what-came-wrong",
+ "turns": [
+  {
+   "text": "show me a 3d map of Kent",
+   "now": "2026-12-22T09:00"
+  },
+  {
+   "missed": "Only a few streets of one town are there, not the county of Kent",
+   "seen": "a map in three dimensions of Kent (a street in Maidstone), 1500 metres from side to side and nothing beyond that. Lit on it: nothing",
+   "now": "2026-12-22T09:00"
+  },
+  {
+   "missed": "Still only a few streets of one town, not the county of Kent",
+   "seen": "a map in three dimensions of Kent (a street in Maidstone), 1500 metres from side to side and nothing beyond that. Lit on it: nothing",
+   "now": "2026-12-22T09:01"
+  }
+ ],
+ "screen": [],
+ "store": [
+  {
+   "sql": "SELECT json_extract(body, '$.again') FROM docs WHERE kind = 'state' ORDER BY id DESC LIMIT 1",
+   "is": "2"
+  },
+  {
+   "sql": "SELECT count(*) FROM docs WHERE kind = 'space'",
+   "is": "2"
+  },
+  {
+   "sql": "SELECT json_array_length(body, '$.turns') FROM docs WHERE kind = 'state' ORDER BY id DESC LIMIT 1",
+   "is": "1"
+  }
+ ]
+}

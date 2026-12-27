@@ -72,7 +72,7 @@ const Blocks = (() => {
         if (!list) { list = el(/^\s*\d/.test(line) ? "ol" : "ul"); box.append(list); }
         // a ticked item ("Eggs (done)", "[x] Eggs") looks ticked, struck through and faded, not written so
         const ticked = item[1].match(/^\[[xX]\]\s+(.*)$/) || item[1].match(/^(.*?)\s*\((?:done|ticked)\)$/i);
-        const li = el("li", ticked ? "done" : null); inline(li, ticked ? ticked[1] : item[1].replace(/^\[ \]\s+/, "")); list.append(li);
+        const li = el("li", ticked ? "done" : null), words = ticked ? ticked[1] : item[1].replace(/^\[ \]\s+/, ""); li.dataset.item = words; inline(li, words); list.append(li);
         continue;
       }
       list = null;
@@ -83,8 +83,32 @@ const Blocks = (() => {
     if (rows.length) endTable();
     endPara();
     if (s.replace(PIC, "").trim().length > 160 || s.replace(PIC, "").trim().includes("\n")) box.classList.add("long");
-    if (layout) lay(box, layout);
+    if (layout) lay(box, layout); else if (askedToSee(box)) wall(box.querySelector(".media"));
     return box;
+  }
+
+  // two pictures or more with next to nothing said are what was asked for, not something beside the words: they are laid
+  // out large, whatever way was chosen for them
+  const FEW_WORDS = 140;
+  function askedToSee(box) {
+    const views = box.querySelectorAll(".media"), said = [...box.children].filter((c) => !c.classList.contains("media"));
+    return views.length === 1 && views[0].matches(".strip, .moment") && views[0].children.length > 1 && !views[0].querySelector(".film")
+      && said.every((c) => c.matches("p:not(.head)")) && said.reduce((n, c) => n + c.textContent.length, 0) <= FEW_WORDS;
+  }
+  // a wall: rows the same width, each picture whole, as large as the room allows
+  const ROW_MOST = 4;
+  function wall(view) {
+    const figs = [...view.children], rows = Math.ceil(figs.length / ROW_MOST), each = Math.ceil(figs.length / rows);
+    figs.forEach((f, i) => f.style.setProperty("--i", i));
+    view.className = "media wall";
+    view.dataset.placement = "wall";
+    for (let i = 0; i < figs.length; i += each) { const row = el("div", "row"); row.append(...figs.slice(i, i + each)); view.append(row); }
+    hang(view);
+  }
+  // how tall a wall is for its width, by the pictures that have come (one still on its way is taken for a photo's shape)
+  function hang(view) {
+    const wide = (row) => [...row.children].reduce((n, f) => n + (parseFloat(f.style.flex) || 1.5), 0);
+    view.style.setProperty("--tall", [...view.children].filter((r) => r.children.length).reduce((n, r) => n + 1 / wide(r), 0));
   }
 
   // the parts of an answer, each a heading and what is under it, put in the layout kin chose (ADR 0053): two or three
@@ -176,7 +200,8 @@ const Blocks = (() => {
   // an address that is a picture file itself, not a page about one ("/wiki/File:Owl.jpg")
   const isPicture = (url) => /^[^?#]*\.(?:jpe?g|png|webp|gif|avif)(?:[?#][^\s]*)?[.,;:]*$/i.test(url) && !/\/[^/]*:[^/]*$/.test(url.replace(/[?#].*$/, "").replace(/[.,;:]*$/, ""));
   // the placements, how pictures sit: strip (small, apart, at the foot), moment (the middle for a moment, then the strip),
-  // margin (beside the words), lead (wide, above the words), whole (the picture is the answer, large in the middle)
+  // margin (beside the words), lead (wide, above the words), whole (the picture is the answer, large in the middle).
+  // Several that are the whole answer are laid out as a wall by kin itself (askedToSee)
   const PLACEMENTS = ["strip", "moment", "margin", "lead", "whole"];
 
   // the names of a painted picture's parts (ADR 0068), in two straight columns beside it, a hairline from each to its
@@ -305,48 +330,30 @@ const Blocks = (() => {
       if (row && row.parentElement && row.parentElement.textContent.length > 260) row.classList.add("told-long");
       if (row) named(row, fig).catch(() => { /* a picture without its names is still the picture */ });
       fig.style.flex = `${img.naturalWidth / Math.max(1, img.naturalHeight)} 1 0`;
+      if (fig.closest(".wall")) hang(fig.closest(".wall"));
       fig.classList.add("in");
     });
     // one that cannot be had quietly leaves the strip
-    const instead = () => { const row = fig.parentElement; fig.remove(); if (row && !row.children.length) row.classList.remove("on"); };
+    const instead = () => { const row = fig.parentElement; fig.remove(); if (row && !row.children.length) row.classList.remove("on"); if (row && row.closest(".wall")) hang(row.closest(".wall")); };
     // fetched a moment later, unless a picture already showing took its place (keep)
     queueMicrotask(() => {
       if (fig.dataset.kept) return;
       if (typeof vow !== "undefined") source(url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; else instead(); }).catch(instead);
       else img.src = url;
     });
-    fig.addEventListener("click", () => look(fig));
+    fig.addEventListener("click", () => Look.open(fig));
     return fig;
   }
 
-  // looking closer: the picture alone, as large as the window allows, everything else stepped back; a click or
-  // Esc returns, the arrow keys move between pictures that sit together
-  let looking = null;
-  function look(fig) {
-    if (!fig.classList.contains("in") || fig.classList.contains("film")) return;
-    let view = document.getElementById("look");
-    if (!view) {
-      view = el("div"); view.id = "look"; document.body.append(view);
-      view.addEventListener("click", unlook);
-    }
-    const img = el("img"); img.src = fig.querySelector("img").src; img.alt = fig.querySelector("img").alt; img.dataset.src = fig.dataset.src;
-    view.replaceChildren(img, el("p", null, img.alt));
-    looking = fig;
-    document.body.classList.add("looking");
-    requestAnimationFrame(() => view.classList.add("on"));
+  // those of an answer that kin found somewhere, not one of theirs
+  const found = () => [...document.querySelectorAll("#stage figure.pic:not(.film), #strip figure.pic:not(.film)")].filter((f) => !/^photo:/.test(f.dataset.src || ""));
+  // these, small and side by side in their order, as one picture for kin to look at
+  function sheet(figs) {
+    const across = Math.min(3, figs.length), side = 420, c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = across * side; c.height = Math.ceil(figs.length / across) * side; x.fillStyle = "#777"; x.fillRect(0, 0, c.width, c.height);
+    figs.forEach((f, k) => { const p = f.querySelector("img"), by = Math.min(side / p.naturalWidth, side / p.naturalHeight), w = p.naturalWidth * by, h = p.naturalHeight * by; x.drawImage(p, k % across * side + (side - w) / 2, Math.floor(k / across) * side + (side - h) / 2, w, h); });
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
   }
-  function unlook() {
-    looking = null;
-    document.body.classList.remove("looking");
-    document.getElementById("look")?.classList.remove("on");
-  }
-  window.addEventListener("keydown", (ev) => {
-    if (!looking) return;
-    const all = [...looking.parentElement.querySelectorAll("figure.in:not(.film)")], at = all.indexOf(looking);
-    if (ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); unlook(); }
-    else if (ev.key === "ArrowRight" && at < all.length - 1) { ev.preventDefault(); look(all[at + 1]); }
-    else if (ev.key === "ArrowLeft" && at > 0) { ev.preventDefault(); look(all[at - 1]); }
-  }, true);
 
   // a picture in the middle of a sentence: kin fetches it (the page may only load from kin), and it fades in when it comes
   function picture(alt, url) {
@@ -376,6 +383,13 @@ const Blocks = (() => {
     }
     return asked.get(url);
   }
+  // it comes while kin does other things
+  async function fetched(url, whole) {
+    const job = await vow.image_ask(url, whole);
+    if (!job) return "";
+    await hear([job]);
+    return vow.image_came(job);
+  }
   async function sourced(url) {
     const id = (String(url).match(/^photo:(\d+)$/) || [])[1];
     if (id) {
@@ -384,8 +398,9 @@ const Blocks = (() => {
     }
     // a site asked too much at once says so: asked again a little later each time, then let go
     for (const wait of [2, 5, 10, 0]) {
-      const src = await vow.image(url);
-      if (src !== "later") return src;
+      let src = await fetched(url, false);
+      if (src === "whole") src = await fetched(url, true);
+      if (src !== "later") return src === "whole" ? "" : src;
       if (wait) await new Promise((r) => setTimeout(r, wait * 1000));
     }
     return "";
@@ -456,7 +471,7 @@ const Blocks = (() => {
   }
   function watch(alt, url, still) {
     if (watching === url) return;
-    unlook();
+    Look.close();
     let view = document.getElementById("watch");
     if (!view) {
       view = el("div"); view.id = "watch"; document.body.append(view);
@@ -921,5 +936,5 @@ const Blocks = (() => {
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text, layout) => shortened(String(text || "").trim(), layout ? LAID : LONG);
-  return { on: (jobs) => { hear = jobs; }, say, app, builds, ask, show, table, glimpse, gathered, el, stopEyes, look, unlook, watch, unwatch, cut, settled, forming, keep, source };
+  return { on: (jobs) => { hear = jobs; }, say, app, builds, ask, show, table, glimpse, gathered, el, stopEyes, watch, unwatch, cut, settled, forming, keep, source, found, sheet };
 })();

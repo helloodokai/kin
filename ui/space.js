@@ -5,8 +5,8 @@
 "use strict";
 
 const Space = (() => {
-  const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip"), whose_ = room.querySelector(".from");
-  const MOTES = 220000, MOTES_PLACE = 420000, LINE = 240, SPOKEN = 900, THICK = 0.72, SIGHT = 0.42;   // half of how wide it sees, in radians
+  const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip"), marks = room.querySelector(".marks"), whose_ = room.querySelector(".from");
+  const MOTES = 220000, MOTES_PLACE = 420000, LINE = 240, THICK = 0.72, SIGHT = 0.42, USUAL = 1280 * 800, MOST_ROOM = 2.4;   // half of how wide it sees, in radians
   const S = Solids, now = () => performance.now() / 1000;
   let gl = null, points = null, walls = null, tones = null;
 
@@ -17,9 +17,9 @@ uniform mat3 uSee; uniform vec3 uEye; uniform vec4 uLens; uniform float uFar;
 vec4 seen(vec3 p, float near) { vec3 c = uSee * (p - uEye); float d = -c.z, n = uFar * .0004; return vec4(c.xy * uLens.xy + uLens.zw * d, ((uFar + n) * d - 2. * uFar * n / near) / (uFar - n), d); }`;
   const POINTS = `#version 300 es
 precision highp float;
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aOf;   // how light it is, which name
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aOf;   // how light it is, which name (-1 none, -2 none and it can be seen through)
 ${SEEN}
-uniform vec3 uFrom, uInk, uLitInk, uMid; uniform float uFit, uFromR, uBorn, uDies, uNow, uSize, uDpr, uR, uClear, uOpen, uDark, uStrong, uOthers, uPicture, uDist, uSpotOn, uLitNames[12]; uniform int uLitMany; uniform vec4 uRound, uSpot, uWords[2];
+uniform vec3 uFrom, uInk, uLitInk, uMid; uniform float uFit, uFromR, uBorn, uDies, uNow, uSize, uDpr, uR, uClear, uOpen, uPainted, uDark, uStrong, uOthers, uPicture, uDist, uSpotOn, uLitNames[12]; uniform int uLitMany; uniform vec4 uRound, uSpot, uWords[2];
 out vec4 vC; out float vPx;
 float h(float n) { return fract(sin(n * 91.17 + 3.1) * 43758.5453); }
 void main() {
@@ -37,11 +37,13 @@ void main() {
   if (uPicture > 0.) { vC = vec4(uInk, .92 * there * mix(1., mix(.66, 1., spot), uSpotOn)); vPx = uDpr * (.8 + .45 * c); gl_PointSize = vPx + 1.; return; }
   vec3 to = normalize(uEye - p); float f = dot(n, to); if (uOpen > 0. && f < 0.) { n = -n; f = -f; }
   // a thing is lit from over their shoulder, the land by a low sun that stays where it is
-  vec3 sun = uRound.w > 0. ? normalize(vec3(-.72, .42, -.55)) : transpose(uSee) * normalize(vec3(-.55, .7, .45)); float lit = uRound.w > 0. ? clamp(dot(n, sun) * 1.15 + .12, 0., 1.) : clamp(dot(n, sun) * .55 + .45, 0., 1.), rim = pow(1. - abs(f), 3.), shade = lit * lit * (.2 + .95 * aOf.x);
+  vec3 sun = uRound.w > 0. ? normalize(vec3(-.72, .42, -.55)) : transpose(uSee) * normalize(vec3(-.55, .7, .45)); float lit = uRound.w > 0. ? clamp(dot(n, sun) * 1.15 + .12, 0., 1.) : clamp(dot(n, sun) * .55 + .45, 0., 1.), rim = pow(1. - abs(f), 3.), shade = lit * lit * (.05 + 1.1 * aOf.x * aOf.x);
   // what is solid is known by its light, on dark or on light ground; what is clear by its edges, so what is in it shows
-  float solid = uDark > 0. ? .13 + 1.3 * shade + .22 * rim : .1 + .95 * pow(1. - min(shade, 1.), 1.5) + .1 * rim;
+  // what is painted is known by its paint: light only says which way it curves
+  float solid = uPainted > 0. ? 1.35 * (uDark > 0. ? (.04 + .96 * pow(aOf.x, 1.5)) * (.35 + .65 * lit) + .2 * rim : (.04 + .96 * pow(1. - aOf.x, 1.5)) * (1. - .45 * lit) + .3 * pow(1. - lit, 2.) + .1 * rim)
+    : uDark > 0. ? .13 + 1.3 * shade + .22 * rim : .1 + .95 * pow(1. - min(shade, 1.), 1.5) + .1 * rim;
   float see = f > -.05 ? .13 + .6 * pow(1. - abs(f), 2.2) + .22 * lit * lit : .05 + .16 * rim;
-  float al = faces > 0. ? mix(solid, see, uClear) : .85;
+  float al = faces > 0. ? mix(aOf.y < -1.5 ? .16 * solid : solid, see, uClear) : .85;
   bool named = uLitMany == 0; for (int k = 0; k < uLitMany; k++) if (abs(aOf.y - uLitNames[k]) < .5) named = true; float strong = max(uStrong > 0. && named ? 1. : 0., uSpotOn * spot);
   al *= mix(uOthers > 0. ? .3 : mix(1., .4, uSpotOn), 1.35, strong) * mix(1., .28, smoothstep(uDist * 1.1, uDist * 1.1 + uR * 2.4, d)) * there;
   if (uRound.z > 0.) al *= smoothstep(uRound.z, uRound.z * .68, length(p.xz - uRound.xy) + (a - .5) * uRound.z * .16);   // ground has no edge
@@ -54,12 +56,12 @@ void main() {
 precision highp float; in vec4 vC; in float vPx; out vec4 o;
 void main() { float r = length(gl_PointCoord - .5) * (vPx + 1.), a = vC.a * smoothstep(vPx * .5 + .5, vPx * .5 - .5, r); o = vec4(vC.rgb * a, a); }`;
   const WALLS = `#version 300 es
-precision highp float; layout(location=0) in vec3 aPos; out vec3 vAt; ${SEEN}
-void main() { vAt = aPos; gl_Position = seen(aPos, 1.); }`;
+precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in float aLight; out vec3 vAt; out float vLight; ${SEEN}
+void main() { vAt = aPos; vLight = aLight; gl_Position = seen(aPos, 1.); }`;
   // unseen when it only hides what is behind it; plainly lit in a picture a model is to know its parts by
   const PLAIN = `#version 300 es
-precision highp float; in vec3 vAt; out vec4 o; uniform mat3 uSee; uniform vec3 uEye;
-void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uEye - vAt); if (dot(n, to) < 0.) n = -n; o = vec4(vec3(.1 + .45 * dot(n, to) + .45 * max(0., dot(n, transpose(uSee) * normalize(vec3(-.6, .7, .4))))), 1.); }`;
+precision highp float; in vec3 vAt; in float vLight; out vec4 o; uniform mat3 uSee; uniform vec3 uEye;
+void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uEye - vAt); if (dot(n, to) < 0.) n = -n; o = vec4(vec3((.1 + .45 * dot(n, to) + .45 * max(0., dot(n, transpose(uSee) * normalize(vec3(-.6, .7, .4))))) * (.25 + .75 * vLight)), 1.); }`;
   function program(vs, fs) {
     const p = gl.createProgram();
     for (const [k, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(k); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
@@ -72,7 +74,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" });
     if (!gl) throw new Error("this Mac cannot draw it");
     points = program(POINTS, DOT);
-    walls = program(WALLS, PLAIN);
+    walls = program(WALLS, PLAIN); gl.vertexAttrib1f(1, 1);     // a surface with no picture on it is light all over
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   }
   const rgb = (c) => (c.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map((v) => v / 255);
@@ -88,7 +90,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
 
   // ---- the space that is up ----
   // bodies: each a surface with its motes, {part, says, mesh, clear, faint, way, mark, weight, least}
-  let id = 0, title = "", bodies = [], steps = [], afoot = false, turnNo = 0, high = null, motes = MOTES, lit = null, asleep = true, last = 0, slow = 0, thin = 1, fading = 0, tells = null, flat = null, stages = null, waiting = 0, whole = 1, round = 0, rest = { yaw: 0, pitch: 0 };     // rest: the side it is best seen from
+  let id = 0, title = "", bodies = [], steps = [], afoot = false, turnNo = 0, high = null, motes = MOTES, lit = null, asleep = true, last = 0, slow = 0, thin = 1, fading = 0, tells = null, flat = null, stages = null, lands = null, brought = {}, waiting = 0, whole = 1, round = 0, rest = { yaw: 0, pitch: 0 };     // rest: the side it is best seen from
   const cam = { p: [0, 0, 0], yaw: -0.5, pitch: 0.28, d: 4, r: 1 }, goal = { ...cam, p: [0, 0, 0] };
   let stands = null;                       // the picture they stand in: {mesh, light: the picture as lights and darks, wide, high}
   let walks = null, pushed = 0;            // the pictures to walk through: {all: [{photo, by, inside}], at: which, ready, since: when they came to its end, going}; when they last pushed on
@@ -102,6 +104,8 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     for (let k = 0; k < pos.length; k += 3) for (let h = 0; h < 3; h++) { const v = pos[k + h]; if (v < lo[h]) lo[h] = v; if (v > hi[h]) hi[h] = v; }
     return { mid: lo.map((v, h) => (v + hi[h]) / 2), half: lo.map((v, h) => (hi[h] - v) / 2), r: Math.hypot(...lo.map((v, h) => hi[h] - v)) / 2 };
   }
+  // a wide window has more to fill: as many motes as cover it like a small one, as far as a Mac can turn them
+  const amount = () => Math.round(motes * S.clamp(innerWidth * innerHeight / USUAL, 1, MOST_ROOM));
   // lies: where its motes go, when that is not simply all over it
   function add(b, lies = null) {
     const { mesh } = b, all = bodies.reduce((s, o) => s + (o.dies ? 0 : o.area), 0);
@@ -109,7 +113,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     b.area = Math.max(1e-12, S.lie(mesh, 1, false).area) * (b.faint ? 0.5 : 1) * (b.weight || 1);
     // the more of it there is beside the rest, the more it may need; what is first or alone may need it all. A plain thing
     // is known by its corners; the ground is not
-    const many = Math.round(Math.min(motes, Math.max(b.least || 3000, 1.6 * motes * Math.sqrt(b.area / (all + b.area))))), edged = !mesh.light && !mesh.wild;
+    const many = Math.round(Math.min(amount(), Math.max(b.least || 3000, 1.6 * amount() * Math.sqrt(b.area / (all + b.area))))), edged = !mesh.light && !mesh.wild;
     // what is solid has them where they are seen from outside; those in it are only drawn to someone who has gone in
     b.lies = lies || (b.clear || b.within || mesh.wild ? S.lie(mesh, many, edged) : S.outward(mesh, S.lie(mesh, Math.round(many * 1.6), edged), many));
     const { tri, a, b: c, seen = 1, out = tri.length } = b.lies;
@@ -118,13 +122,13 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     for (let k = 0; k < b.count; k++) {
       const f = tri[k] * 3, A = I[f], B = I[f + 1], C = I[f + 2], y = a[k], z = c[k], x = 1 - y - z;
       for (let h = 0; h < 3; h++) { pos[k * 3 + h] = P[A * 3 + h] * x + P[B * 3 + h] * y + P[C * 3 + h] * z; nor[k * 3 + h] = N[A * 3 + h] * x + N[B * 3 + h] * y + N[C * 3 + h] * z; }
-      of[k * 2] = L ? L[A] * x + L[B] * y + L[C] * z : 1; of[k * 2 + 1] = -1;
+      of[k * 2] = L ? L[A] * x + L[B] * y + L[C] * z : 1; of[k * 2 + 1] = f < (mesh.hides ?? I.length) ? -1 : -2;
       if (names.length) { let lo = 0, hi = names.length; while (lo < hi) { const m = (lo + hi) >> 1; if (names[m][0] <= tri[k]) lo = m + 1; else hi = m; } of[k * 2 + 1] = lo - 1; }
     }
     const kept = (to, what) => { const x = gl.createBuffer(); gl.bindBuffer(to, x); gl.bufferData(to, what, gl.STATIC_DRAW); b.bufs.push(x); }, given = (k, what, w) => { kept(gl.ARRAY_BUFFER, what); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, w, gl.FLOAT, false, 0, 0); };
     b.bufs = [];
     b.vao = gl.createVertexArray(); gl.bindVertexArray(b.vao); given(0, pos, 3); given(1, nor, 3); given(2, of, 2);
-    if (!b.clear) { b.wall = gl.createVertexArray(); gl.bindVertexArray(b.wall); given(0, P, 3); kept(gl.ELEMENT_ARRAY_BUFFER, I); }
+    if (!b.clear) { b.wall = gl.createVertexArray(); gl.bindVertexArray(b.wall); given(0, P, 3); if (L) given(1, L, 1); kept(gl.ELEMENT_ARRAY_BUFFER, I); }
     gl.bindVertexArray(null);
     // where it comes from is where kin's flock is, as far off as what it is becoming
     b.from = kin ? back(...kin.at()) : goal.p; b.fromR = cam.d * 0.05;
@@ -228,13 +232,14 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const all = bounds(up_()); if (!at || !all || !at.mid) return;
     faces(rest.yaw + (S.dot(S.sub(at.mid, all.mid), see(rest).z) < 0 ? Math.PI : 0), rest.pitch);
   }
+  const CLOSE = 0.42;      // as near as they are taken to a place spoken of, by how far off all of it is: near enough to see it, with enough round it to tell where it is
   // a place in it with no name of its own, brought out by what is round it and gone a little toward
   // from: where they saw it from when it was pointed at, to be taken round to that side of it and close
   function lights(at, r, from) {
     leave();
     spot = { ...spot, at, r, to: 1 };
     if (theirs || afoot) return;
-    if (from && !stands) { faces(from.yaw, from.pitch); goal.p = [...at]; goal.d = S.clamp(reach({ wide: r, tall: r }) * 1.6, whole * 0.58, whole * 0.88); return; }
+    if (from && !stands) { faces(from.yaw, from.pitch); goal.p = [...at]; goal.d = S.clamp(reach({ wide: r, tall: r }) * 1.6, whole * CLOSE, whole * 0.88); return; }
     if (stands) { goal.yaw = Math.atan2(-at[0], -at[2]) * 0.35; goal.pitch = -Math.atan2(at[1] - Opened.EYES, Math.hypot(at[0], at[2])) * 0.4; goal.p = [at[0] / Math.abs(at[2] || 1) * 0.4, Opened.EYES, -0.7]; return; }
     const all = bounds(up_()); goal.p = [0, 1, 2].map((h) => S.mix(all.mid[h], at[h], 0.2)); goal.d = whole * 0.9;
   }
@@ -331,7 +336,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     bodies = bodies.filter((b) => { if (b.dies && at - b.dies > 1) { free(b); return false; } return true; });
     const live = went || swings || drifts || bodies.some((b) => at - b.born < 2 || b.dies);
     if (at - inked > 0.25) { inked = at; inks(); }     // kin's own colours fade from one to the next, and this with them
-    draw(at);
+    draw(at); calls();
     told(at);
     // a Mac that cannot keep up is given fewer motes, never a slower thing
     slow = slow * 0.95 + (dt > 0.03 ? 0.05 : 0); if (slow > 0.6 && thin > 0.3) { thin *= 0.8; slow = 0; }
@@ -349,26 +354,46 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     // what is solid first, unseen, so that motes behind it stay behind it
     const solid = plain && up_().length && up_().every((b) => b.wall);
     common(walls); if (!solid) gl.colorMask(false, false, false, false);
-    for (const b of bodies) if (b.wall && !b.dies && (solid || at - b.born > 1.2)) { gl.bindVertexArray(b.wall); gl.drawElements(gl.TRIANGLES, b.mesh.idx.length, gl.UNSIGNED_INT, 0); }
+    for (const b of bodies) if (b.wall && !b.dies && (solid || at - b.born > 1.2)) { gl.bindVertexArray(b.wall); gl.drawElements(gl.TRIANGLES, b.mesh.hides ?? b.mesh.idx.length, gl.UNSIGNED_INT, 0); }
     if (solid) return void gl.bindVertexArray(null);
     gl.colorMask(true, true, true, true); gl.depthMask(false);
     common(points); const u = points.at, about = bodies.find((b) => b.within && !b.dies), others = lit && bodies.some((b) => !b.dies && isLit(b));
-    gl.uniform1f(u.uNow, at % 1e4); gl.uniform1f(u.uDpr, dpr); gl.uniform1f(u.uR, goal.r); gl.uniform1f(u.uDark, tones.dark ? 1 : 0); gl.uniform1f(u.uDist, about ? Math.max(cam.d, about.r) : cam.d); gl.uniform1f(u.uOthers, others ? 1 : 0); gl.uniform3fv(u.uLitInk, tones.accent); gl.uniform1f(u.uSize, motes > MOTES ? 1.15 : 1.4);
+    gl.uniform1f(u.uNow, at % 1e4); gl.uniform1f(u.uDpr, dpr); gl.uniform1f(u.uR, goal.r); gl.uniform1f(u.uDark, tones.dark ? 1 : 0); gl.uniform1f(u.uDist, about ? Math.max(cam.d, about.r) : cam.d); gl.uniform1f(u.uOthers, others ? 1 : 0); gl.uniform3fv(u.uLitInk, tones.accent);
     gl.uniform4f(u.uSpot, ...spot.at, spot.r); gl.uniform4fv(u["uWords[0]"], plain ? [...NOTHING, ...NOTHING] : wordsAt()); gl.uniform1f(u.uFit, innerWidth / innerHeight);
     // as many motes as there is room to see: the nearer it is the more, so there is always more in it as they go in. What
     // they stand in is all round them, so most are its
     const px = l.y * innerHeight / 2; let total = 0;
     for (const b of bodies) { const near = Math.max(cam.d * 0.12, Math.hypot(...S.sub(b.mid, e)) - b.r * 0.5); b.wants = b.picture ? b.count * thin : Math.max(120, b.area * (px / near) ** 2 * (b.clear ? THICK * 0.21 : tones.dark ? THICK * 1.5 : THICK) * (others && isLit(b) && !b.within ? 5 : 1)); if (about && b !== about) b.wants = Math.min(b.wants, b.out * (Math.hypot(...S.sub(b.mid, about.mid)) + b.r < about.r * 1.1 ? 1 : 0.06)); total += Math.min(b.wants, b.out); }
-    const enough = Math.min(1, motes * thin / total);
+    const enough = Math.min(1, amount() * thin / total);
+    // where there are too few for all of it even so, each is larger: what is painted on it reads as well across a wide window
+    gl.uniform1f(u.uSize, (motes > MOTES ? 1.15 : 1.4) * S.clamp(Math.sqrt(0.5 / enough), 1, 1.5));
     for (const b of bodies) {
       gl.uniform1f(u.uBorn, b.born % 1e4); gl.uniform1f(u.uDies, b.dies ? b.dies % 1e4 : 0); gl.uniform3fv(u.uFrom, b.from); gl.uniform1f(u.uFromR, b.fromR); gl.uniform3fv(u.uMid, goal.p); gl.uniform1f(u.uPicture, b.picture ? 1 : 0); gl.uniform1f(u.uSpotOn, b.way ? 0 : spot.on);
-      gl.uniform1f(u.uClear, b.clear ? 1 : 0); gl.uniform1f(u.uOpen, b.clear ? 0 : 1); const mine = isLit(b); gl.uniform1f(u.uStrong, mine ? 1 : 0); const some = mine && !lit.some((x) => x.k < 0 && same(x.name, b.part)) ? lit.filter((x) => x.b === b).slice(0, 12).map((x) => x.k) : []; gl.uniform1i(u.uLitMany, some.length); if (some.length) gl.uniform1fv(u["uLitNames[0]"], some);
+      gl.uniform1f(u.uClear, b.clear ? 1 : 0); gl.uniform1f(u.uOpen, b.clear ? 0 : 1); gl.uniform1f(u.uPainted, b.mesh.painted ? 1 : 0); const mine = isLit(b); gl.uniform1f(u.uStrong, mine ? 1 : 0); const some = mine && !lit.some((x) => x.k < 0 && same(x.name, b.part)) ? lit.filter((x) => x.b === b).slice(0, 12).map((x) => x.k) : []; gl.uniform1i(u.uLitMany, some.length); if (some.length) gl.uniform1fv(u["uLitNames[0]"], some);
       const land = round && !b.way; gl.uniform4f(u.uRound, 0, 0, land ? round : 0, land ? 1 : 0);
       gl.uniform3fv(u.uInk, b.accent ? tones.accent : tones.ink);
       gl.bindVertexArray(b.vao); gl.drawArrays(gl.POINTS, 0, Math.min(b.out, Math.round(b.wants * (b.picture ? 1 : enough))));
       if (b.count > b.out && Math.hypot(...S.sub(b.mid, e)) < b.r) gl.drawArrays(gl.POINTS, b.out, b.count - b.out);
     }
     gl.bindVertexArray(null);
+  }
+
+  // the places brought out on a map have their names beside them: one round among hundreds says nothing by itself
+  const NAMES = 6;
+  let marked = "";
+  function calls() {
+    const on = high && lit ? lit.filter((x) => x.b.mark && x.k >= 0).slice(0, NAMES) : [], key = on.map((x) => x.name).join("|");
+    if (key !== marked) { marked = key; marks.replaceChildren(...on.map((x) => Blocks.el("span", null, x.name))); }
+    if (!on.length) return;
+    const l = lens(), s = see(cam), e = eye(cam);
+    // a name that would lie over one before it is left off: they are there to be read
+    const kept = [];
+    on.forEach((x, n) => {
+      const v = S.sub((x.at = x.at || where(x)).mid, e), z = -S.dot(v, s.z), px = (S.dot(v, s.x) * l.x / z + 1) / 2 * innerWidth, py = (1 - (S.dot(v, s.y) * l.y / z + l.up)) / 2 * innerHeight, edge = x.at.wide * l.y / z * innerHeight / 2;
+      const word = marks.children[n], l_ = px + edge + 9, r_ = l_ + (word.wide = word.wide || word.offsetWidth), over = kept.some((k) => Math.abs(k.y - py) < 18 && l_ < k.r + 8 && r_ > k.l - 8);
+      word.style.translate = `${l_}px calc(${py}px - 50%)`; word.classList.toggle("off", over);
+      if (!over) kept.push({ l: l_, r: r_, y: py });
+    });
   }
 
   // where the words at its foot are, and those that say whose it is, as the drawing has it: their middle, and how far they go to each side
@@ -455,7 +480,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
 
   // ---- what is said of it: its steps, one after another, each going to what it is about ----
   let step = -1, until = 0, saidAt = "", answers = false;     // answers: the lines are an answer to them, not kin taking them round
-  function say(text) { if (text === saidAt) return; saidAt = text; said_ = null; says.replaceChildren(...String(text).split(/(?<=\s)/).map((w, i) => { const s = Blocks.el("span", "w", w); s.style.setProperty("--i", Math.min(i, 60)); return s; })); }
+  function say(text) { if (text === saidAt) return; saidAt = text; said_ = null; Lines.form(says, text); }
   function told(at) {
     if (step < 0 || at < until || waiting || (ways && ways.left.length)) return;
     const s = steps[step];
@@ -466,7 +491,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (!s) { step = -1; steps = []; if (!theirs) fit(); return; }
     step++;
     const text = String(s.step); say(text); aim(s);
-    until = at + 2.4 + text.length * 0.058;
+    until = at + Lines.lasts(text);
   }
   // it is turned to what a line is about, and that is brought out
   function aim(s) {
@@ -494,18 +519,45 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   }
 
   // what they asked is answered in it: said a line at a time, and as each is found in it they are taken there
-  const lines_ = (text) => text.split(/(?<=[!?;]|(?<!\b\p{L})\.)\s+/u).reduce((all, one) => { const last = all[all.length - 1]; if (last && last.length + one.length < 90) all[all.length - 1] = `${last} ${one}`; else all.push(one); return all; }, []);
-  async function answer(text, go) {
+  async function answer(text, go, fresh = false) {
     const mine = id, mark = ++turnNo, stop = () => id !== mine || turnNo !== mark;
-    steps = lines_(text).map((step, k) => ({ step, go: k ? "" : go })); step = 0; until = 0; answers = true; theirs = false; lit = null; spot.to = 0;
+    const told = steps = Lines.of(text).map((step, k) => ({ step, go: k ? "" : go })); step = 0; until = 0; answers = true; theirs = false; lit = null; spot.to = 0;
     if (ways) { ways.left = []; hush(); }
     wake();
-    const named = up_().length > 1 || up_().some((b) => (b.mesh.names || []).length), views = named ? [] : stands ? [{ ...cam, p: [...cam.p] }] : round_(), seen = named ? "" : stands ? shot(views) : sheet(views);
-    let text_ = "";
-    const heard = (end) => { const all = text_.split(/\n|(?<=\})\s*(?=\{)/); text_ = end ? "" : all.pop(); for (const l of all) placed(plain(l), views); };
-    const job = await Seek.first(() => vow.space_point(mine, steps.map((s, k) => `${k + 1}. ${s.step}`).join("\n"), seen, views.length), (piece) => { if (!stop()) { text_ += piece; heard(false); } }, stop);
-    if (job && !stop()) heard(true);
+    const named = up_().length > 1 || up_().some((b) => (b.mesh.names || []).length), views = named ? [] : stands ? [{ ...cam, p: [...cam.p] }] : round_(), shown = named ? "" : stands ? shot(views) : sheet(views);
+    await Lines.find(told.map((s) => s.step), (asked) => vow.space_point(mine, asked, shown, views.length), (l) => placed(l, views), stop);
+    // nowhere in it was come to, or somewhere that is not in it was asked for: kin looks at what came of its words (ADR 0097)
+    const lost = told.filter((s) => s.go && !find(s.go)).map((s) => s.go);
+    if (!fresh && !stop() && (lost.length || !told.some((s) => s.all || s.spot || s.from || s.go))) looks(mine, lost);
   }
+  // what is truly up, in words, for kin to go by; lost: the places it was asked to go to that are not in it
+  function seen(lost = []) {
+    if (waiting || !bodies.length) return `${title || "something in three dimensions"}, which is still on its way: none of it is there for them to see yet`;
+    const all = [...new Set(up_().flatMap((b) => (b.mesh.names || []).map((n) => n[1]).concat(high ? [] : b.part)).filter(Boolean))], wide = round * 2;
+    const what = high ? `a map in three dimensions of ${brought.place}${brought.called ? ` (${brought.called})` : ""}, ${wide < 2000 ? `${Math.round(wide)} metres` : `${Math.round(wide / 1000)} km`} from side to side and nothing beyond that`
+      : stands ? `a photo opened up around them to stand in: ${brought.by || title}` : `a model in three dimensions: ${brought.by || title}`;
+    const on = lit ? lit.map((x) => x.name).join(", ") : spot.to ? "a place on it that has no name" : "";
+    return [what, all.length > 1 ? `Named on it: ${all.slice(0, MOST_NAMED).join(", ")}${all.length > MOST_NAMED ? ` and ${all.length - MOST_NAMED} more` : ""}` : "", on ? `Picked out on it for them: ${on}` : "No one part of it is picked out for them", lost.length ? `They were to be taken to ${lost.join(", ")}, which is not on it, so they were not` : ""].filter(Boolean).join(". ");
+  }
+  const MOST_NAMED = 60;
+  const looks = (mine, lost) => lands(seen(lost), stands ? stands.jpeg : asShown(), () => id === mine);
+  const NEARER = 0.6;
+  // moved because they asked for that and no more: what was lit stays lit when they only go nearer to it or away
+  function moved(how) {
+    theirs = false; if (ways) { ways.left = []; hush(); }
+    turned(how); wake();
+  }
+  function turned(how) {
+    const at = spot.to ? spot.at : lit && (where(lit[0]) || {}).mid;
+    if (how === "above" || how === "below") return aim({ from: how });
+    if (stands) { const on = { closer: -1, back: 1 }[how]; if (on) goal.p = S.add(goal.p, [0, 0, on]); else if (how === "around") goal.yaw = goal.yaw > 0 ? -stands.room.yaw : stands.room.yaw; else fit(); return; }
+    if (how === "closer") { if (at) goal.p = [...at]; goal.d = Math.max(goal.d * NEARER, near()); }
+    if (how === "back") goal.d = Math.min(goal.d / NEARER, whole);
+    if (how === "around") goal.yaw += Math.PI;
+    if (how === "whole" || (how === "around" && at)) { lit = null; spot.to = 0; afoot = false; fit(); }
+  }
+  // they have said something: kin leaves off what it was telling them, and what it had come to stays lit
+  function asked() { if (!id) return; turnNo++; steps = []; step = -1; }
   // where a line belongs has come: gone to at once when it is the one being said, or the last one was
   function placed(at, views) {
     const k = Number(at && at.n) - 1, s = steps[k]; if (!s) return;
@@ -535,16 +587,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
 
   // ---- what it is, brought ----
   const surface = (part, mesh, more) => ({ part, mesh, ...more });
-  // a line of a model's as what it says, or null. A comma left before the end of it, as smaller models leave one, is no reason to lose it
-  const plain = (text) => {
-    const t = text.trim().replace(/^[`,[\s]+|[`,\]\s]+$/g, ""), read = (s) => { try { return JSON.parse(s); } catch (_) { return null; } };
-    return t.startsWith("{") ? read(t) || read(t.replace(/,\s*([}\]])/g, "$1")) : null;
-  };
   const sought = (g) => !g || !!(g.find || g.stand && !g.by || g.place && g.lat === undefined);     // still to be found, not brought back
   // the line that says what it is: something to find, or what was found. True once it stands there
   async function bring(g, line, mine) {
     const got = sought(g) ? await Seek.what(g, mine, () => id !== mine) : g;
     if (id !== mine || !got) return false;
+    brought = got;
     credit(got.by || ""); stages("bringing");
     const up = got.photo ? await photo(got, mine) : got.scan ? await scan(got, mine) : got.place ? await place(got, mine) : await model(got, mine);
     if (id !== mine || !up) return false;
@@ -552,7 +600,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (line && JSON.stringify(got) !== line) await vow.space_found(mine, line, JSON.stringify(got));
     return true;
   }
-  const names = async (list) => { const all = [...new Set(list.filter(Boolean))].slice(0, 60); if (all.length > 1) await vow.space_holds(id, all).catch(() => {}); };
+  const names = async (list) => { const all = [...new Set(list.filter(Boolean))].slice(0, 300); if (all.length > 1) await vow.space_holds(id, all).catch(() => {}); };
   const WHOSE = /^(vh|allen|sbu|nih|uchi)( [fm])? /;     // an organ's names begin with whose scan it was
   async function model(g, mine) {
     const mesh = await S.glb(await Seek.bytes(g.file), picture, unpack), part = String(g.part || title);
@@ -560,6 +608,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     // an atlas names every piece truly; what else is in the names of a model someone made is only their own notes
     mesh.names = g.clear ? mesh.names.map(([from, n]) => [from, n.replace(WHOSE, "")]) : [];
     const pieces = g.clear ? S.apart(mesh, part) : [[part, mesh]];
+    if (mesh.painted) motes = MOTES_PLACE;      // what is painted on it is told by its motes, so it is given more and finer ones
     if (!theirs) { const { half } = extent(mesh), lies = S.clamp(1 - half[1] / Math.max(half[0], half[2]) / 0.4); goal.yaw = g.clear ? -0.5 : S.side(mesh) + 0.32; goal.pitch = g.clear ? 0.2 : 0.2 + 0.75 * lies; rest = { yaw: goal.yaw, pitch: goal.pitch }; }     // what lies flat is seen from above
     for (const [name, m] of pieces) add(surface(name, m, { clear: g.clear, least: g.clear ? S.clamp(Math.round(300000 / pieces.length), 500, 3000) : 0 }));
     fit();
@@ -650,33 +699,39 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     await names([...bodies.filter((b) => b.mark), ...bodies.filter((b) => !b.mark && !b.way)].map((b) => b.part));
     return true;
   }
-  const ROUND = 40075016.686, STREETS = 5000;     // as far across as its streets and buildings can be told apart, in metres
+  const ROUND = 40075016.686, STREETS = 5000, COUNTRY = 30000;     // as far across as its streets and buildings can be told apart, and from where it is wide country known by its towns, in metres
   async function place(g, mine) {
-    const at = { lat: Number(g.lat), lon: Number(g.lon) }, across = S.clamp(Number(g.across) || 1500, 300, 60000);
-    const wide = ROUND * Math.cos(at.lat * Math.PI / 180), z = Math.min(15, Math.max(1, Math.floor(Math.log2(wide / across)) + 1)), n = 2 ** z;
+    const at = { lat: Number(g.lat), lon: Number(g.lon) }, across = S.clamp(Number(g.across) || 1500, 300, 2500000), country = across > COUNTRY;
+    const wide = ROUND * Math.cos(at.lat * Math.PI / 180), z = Math.min(15, Math.max(1, Math.floor(Math.log2(wide / across)) + (country ? 2 : 1))), n = 2 ** z;
     const X = (lon) => (lon + 180) / 360 * n, Y = (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n, half = across / wide * n / 2, x = X(at.lon), y = Y(at.lat), tiles = new Map(), asks = [];
     for (let a = Math.floor(x - half); a <= Math.floor(x + half); a++) for (let b = Math.floor(y - half); b <= Math.floor(y + half); b++) asks.push(Seek.bytes(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${((a % n) + n) % n}/${b}.png`).then((d) => picture(new Uint8Array(d), "image/png")).then((p) => tiles.set(`${a},${b}`, p)).catch(() => {}));
-    const streets = across > STREETS ? null : Seek.json(streetsOf(at, across)).catch(() => null);
+    const streets = across > STREETS ? null : Seek.json(streetsOf(at, across)).catch(() => null), placed = across > STREETS ? Seek.json(townsOf(at, across)).catch(() => null) : null;
     await Promise.all(asks);
     if (id !== mine || !tiles.size) return false;
     const one = (a, b) => { const p = tiles.get(`${Math.floor(a / 256)},${Math.floor(b / 256)}`); if (!p) return 0; const o = ((((b % 256) + 256) % 256) * 256 + (((a % 256) + 256) % 256)) * 4; return p.data[o] * 256 + p.data[o + 1] + p.data[o + 2] / 256 - 32768; };
     const heights = (lat, lon) => { const a = X(lon) * 256 - 0.5, b = Y(lat) * 256 - 0.5, i = Math.floor(a), j = Math.floor(b), p = a - i, q = b - j; return S.mix(S.mix(one(i, j), one(i + 1, j), p), S.mix(one(i, j + 1), one(i + 1, j + 1), p), q); };
-    const land = S.ground(at, across, heights), highs = land.mesh.pos.filter((_, k) => k % 3 === 1), rises = highs.reduce((m, v) => Math.max(m, v), -1 / 0) - highs.reduce((m, v) => Math.min(m, v), 1 / 0), flat = rises < across * 0.006;
+    const land = S.ground(at, across, heights, country), highs = land.mesh.pos.filter((_, k) => k % 3 === 1), rises = highs.reduce((m, v) => Math.max(m, v), -1 / 0) - highs.reduce((m, v) => Math.min(m, v), 1 / 0), flat = rises < across * 0.006;
     // land as flat as that shows nothing from so far off: what is there is what was built on it
-    if (flat && across > STREETS) return place({ ...g, across: STREETS * 0.6 }, mine);
-    high = land.high; round = across / 2; motes = MOTES_PLACE; rest = { yaw: 0, pitch: across > STREETS ? 0.38 : 0.5 }; if (!theirs) goal.pitch = rest.pitch; land.mesh.wild = true;
+    if (flat && across > STREETS && !country) return place({ ...g, across: STREETS * 0.6 }, mine);
+    high = land.high; round = across / 2; motes = MOTES_PLACE; rest = { yaw: 0, pitch: country ? 0.85 : across > STREETS ? 0.38 : 0.5 }; if (!theirs) goal.pitch = rest.pitch; land.mesh.wild = true;
     add(surface(streets ? "the ground" : title, land.mesh, { faint: !!streets })); fit();
+    const towns = placed && await placed, homes = towns && id === mine ? S.towns(towns, at, across, high) : null;
+    if (homes) { add(surface("towns", homes, { weight: 1.4, mark: true })); await names(homes.named); }
     const map = streets && await streets, t = map ? S.town(map, at, across, high) : {};
     if (id !== mine) return false;
     // open sea, or a plain with nothing on it, says nothing of what it is like to be there
-    if (!t.roads && !t.buildings && flat) return false;
+    if (!t.roads && !t.buildings && !homes && flat) return false;
     if (t.roads) { t.roads.wild = true; add(surface("the streets", t.roads, { faint: true, weight: 0.8 })); }
     if (t.buildings) add(surface("buildings", t.buildings, { weight: 1.6 }));
     // what is named there is told to kin, so it can go to any of it
     if (t.named) await names(t.named.map((x) => x.name));
     return true;
   }
-  const streetsOf = (at, across) => { const d = across / 2 / 111320, e = d / Math.cos(at.lat * Math.PI / 180), box = [at.lat - d, at.lon - e, at.lat + d, at.lon + e].map((v) => v.toFixed(5)).join(","); return `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(`[out:json][timeout:20];(way["building"](${box});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|pedestrian|unclassified|living_street)$"](${box}););out geom tags;`)}`; };
+  const boxed_ = (at, across) => { const d = across / 2 / 111320, e = d / Math.cos(at.lat * Math.PI / 180); return [at.lat - d, at.lon - e, at.lat + d, at.lon + e].map((v) => v.toFixed(5)).join(","); };
+  const mapped = (query) => `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+  // the wider the country, the larger a place must be to be marked on it
+  const townsOf = (at, across) => mapped(`[out:json][timeout:20];node["place"~"^(city${across < 600000 ? "|town" : ""}${across < COUNTRY * 2 ? "|village" : ""})$"](${boxed_(at, across)});out;`);
+  const streetsOf = (at, across) => { const box = boxed_(at, across); return mapped(`[out:json][timeout:20];(way["building"](${box});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|pedestrian|unclassified|living_street)$"](${box}););out geom tags;`); };
   // a picture as its bytes of colour, no larger than motes can show
   async function picture(bytes, type) {
     const b = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), k = Math.min(1, 1024 / Math.max(b.width, b.height)), c = new OffscreenCanvas(Math.round(b.width * k), Math.round(b.height * k)), x = c.getContext("2d", { willReadFrequently: true });
@@ -704,9 +759,9 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     }
     steps = []; step = -1; lit = null; spot.to = 0; level = null;
     // more than a line is the answer itself; a line on the way to more is said before they are taken round
-    if (!fresh && b.text && (!b.tell || lines_(b.text).length > 1)) return answer(b.text, b.go);
+    if (!fresh && b.text && (!b.tell || Lines.of(b.text).length > 1)) return answer(b.text, b.go);
     if (b.text && !fresh) say(b.text);
-    const mine = id, line = (b.lines || "").split("\n")[0], g = plain(line);
+    const mine = id, line = (b.lines || "").split("\n")[0], g = Lines.plain(line);
     if (fresh) {
       let up = false, later = false; waiting++; there(); stages("looking");
       try { up = !!g && await bring(g, line, mine); } catch (e) { later = true; console.warn("a space did not come:", String(e && e.message || e)); } finally { waiting--; if (id === mine) { there(); stages(""); } }
@@ -714,10 +769,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
       // there is no true one of it, or it is out of reach: kin is told, and shows it another way
       if (!up) { close(); return flat(mine, later); }
       wake();
+      // once it has gathered, kin looks at what came
+      setTimeout(() => { if (id === mine) looks(mine, []); }, 1900);
       // a photo just found was not seen by whoever wrote the words: what is said there is said by looking
       if (g.stand && sought(g)) return void await tour(mine, "");
       // said once there is something to say it of; when it is much, a line at a time, and that is the way round it
-      if (b.text && lines_(b.text).length > 2) return answer(b.text, b.go);
+      if (b.text && Lines.of(b.text).length > 2) return answer(b.text, b.go, true);
       if (b.text) say(b.text);
       if (sought(g)) await tour(mine, "");
     }
@@ -730,23 +787,24 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (!named) { if (!stands) await new Promise((r) => setTimeout(r, 1900)); if (id !== mine) return; from = stands || high ? { ...cam, p: [...cam.p] } : all_(); seen = stands ? stands.jpeg : shot([from]); }
     turnNo++; answers = false;
     const mark = turnNo, stop = () => id !== mine || turnNo !== mark, ask = () => vow.space_tour(mine, want, seen, high ? SIDES[((Math.round((from || cam).yaw / (Math.PI / 4)) % 8) + 8) % 8] : "");
-    let text = "";
-    const heard = (end) => { const all = text.split(/\n|(?<=\})\s*(?=\{)/); text = end ? "" : all.pop(); for (const l of all) { const s = plain(l); if (s && s.step) { steps.push(s.from ? { step: s.step, from: s.from } : pointed(s, from)); if (step < 0) { step = 0; until = now() + 0.4; } wake(); } } };
-    const job = await Seek.first(ask, (piece) => { if (!stop()) { text += piece; heard(false); } }, stop); if (!job || stop()) return;
-    heard(true);
+    const heard = Lines.heard((s) => { if (!s.step) return; steps.push(s.from ? { step: s.step, from: s.from } : pointed(s, from)); if (step < 0) { step = 0; until = now() + 0.4; } wake(); });
+    const job = await Seek.first(ask, (piece) => { if (!stop()) heard(piece); }, stop); if (!job || stop()) return;
+    heard("", true);
     const { problem } = JSON.parse(await vow.space_written(mine, job).catch(() => "") || "{}");
     if (problem && want && !stop()) say(problem);
   }
   // it as it is seen from where they are, on their own background
   const shot = ([view]) => { const k = Math.min(1, 1000 / canvas.width); return drawn([view], { x: 0, y: 0, w: innerWidth, h: innerHeight }, Math.round(canvas.width * k), Math.round(canvas.height * k), 1); };
+  // it as it is on their screen, dots and all: what kin judges is what they have
+  const asShown = () => { const k = Math.min(1, 1000 / canvas.width); return drawn([{ ...cam, p: [...cam.p] }], { x: 0, y: 0, w: innerWidth, h: innerHeight }, Math.round(canvas.width * k), Math.round(canvas.height * k), 1, false); };
   // it from four sides, two by two. As many dots across as a place in it is told by, so a model that counts either means the same
   const sheet = (views) => { const { x, y, side } = framed(); return drawn(views, { x, y, w: side, h: side }, 500, 500, 2); };
-  function drawn(views, { x, y, w, h }, wide, tall, across) {
+  function drawn(views, { x, y, w, h }, wide, tall, across, plain = true) {
     const c = document.createElement("canvas"), on = c.getContext("2d"), css = getComputedStyle(document.documentElement), k = canvas.width / innerWidth;
     c.width = wide * across; c.height = tall * Math.ceil(views.length / across);
-    const was = [{ ...cam, p: [...cam.p] }, lit, spot.on]; lit = null; spot.on = 0;
-    on.fillStyle = css.getPropertyValue("--bg"); on.fillRect(0, 0, c.width, c.height);
-    views.forEach((v, n) => { Object.assign(cam, v); draw(now(), true); on.drawImage(canvas, x * k, y * k, w * k, h * k, n % across * wide, Math.floor(n / across) * tall, wide, tall); });
+    const was = [{ ...cam, p: [...cam.p] }, lit, spot.on]; if (plain) { lit = null; spot.on = 0; }
+    on.imageSmoothingQuality = "high"; on.fillStyle = css.getPropertyValue("--bg"); on.fillRect(0, 0, c.width, c.height);
+    views.forEach((v, n) => { Object.assign(cam, v); draw(now(), plain); on.drawImage(canvas, x * k, y * k, w * k, h * k, n % across * wide, Math.floor(n / across) * tall, wide, tall); });
     Object.assign(cam, was[0]); lit = was[1]; spot.on = was[2]; draw(now());
     return c.toDataURL("image/jpeg", 0.88).split(",")[1];
   }
@@ -762,13 +820,14 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   addEventListener("front", () => { if (id && (Made.front() || Easel.on())) close(); });
   new MutationObserver(() => { fading = now() + 2; wake(); }).observe(document.documentElement, { attributes: true });
   // what kin says while it is up is said in it, a line at a time; what is not only words is an answer over it, and it falls quiet
-  const spoken = (b) => b.type === "say" && !b.swatches && !b.layout && String(b.text || "").length <= SPOKEN && !/\n|!\[|\]\(/.test(String(b.text || "").trim());
   function hears(blocks) {
     if (!id || !blocks.length) return false;
-    if (!blocks.every(spoken)) { turnNo++; steps = []; step = -1; says.replaceChildren(); saidAt = ""; said_ = null; return false; }
-    const text = blocks.map((b) => String(b.text || "").trim()).join(" "), to = blocks.find((b) => b.go);
+    if (Lines.elsewhere(blocks)) { close(); return false; }
+    if (!blocks.every(Lines.spoken)) { turnNo++; steps = []; step = -1; says.replaceChildren(); saidAt = ""; said_ = null; return false; }
+    const text = blocks.map((b) => String(b.text || "").trim()).join(" "), to = blocks.find((b) => b.go), how = blocks.find((b) => b.move);
+    if (how) { moved(how.move); return true; }
     answer(text, to && to.go).catch((e) => console.warn("an answer was not shown:", String(e && e.message || e)));
     return true;
   }
-  return { open, close, hears, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, begins: (hear, none, at) => { tells = hear; flat = none; stages = at; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: whose_.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
+  return { open, close, hears, asked, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, seen, begins: (hear, none, at, came) => { tells = hear; flat = none; stages = at; lands = came; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: whose_.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
 })();

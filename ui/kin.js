@@ -96,6 +96,7 @@ function settle() {
 async function go(input, pictures = [], before = []) {
   const from = stops, over = () => stops !== from;   // they stopped it: what comes back after that is let go
   onIt = true;
+  asks++;
   Observed.close();
   Shelf.close();
   outOfMind();    // the answer comes where they can see it
@@ -107,8 +108,14 @@ async function go(input, pictures = [], before = []) {
   if (!stage.childElementCount) input = { ...input, blank: true };
   const front = Made.front() || Easel.on() || Space.on();
   if (front) input = { ...input, front };
+  const looked = Look.told();
+  if (looked) input = { ...input, looking: looked };
+  const there = input.text ? (Easel.works() ? "what they gave you, as it was: the change to it is still being made" : Space.on() ? Space.seen() : Look.on() ? Look.seen() : "") : "";
+  if (there) input = { ...input, seen: there };
+  if (input.text) { Space.asked(); Look.asked(); }
   input = { ...input, ...clock(input.text) };
   document.body.classList.add("busy");
+  for (const el of pinsEl.querySelectorAll(".fresh")) el.classList.remove("fresh");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
   // the offshoots that are out go with it: what they say may change what one is doing, and then it joins them
   if (input.text) input = { ...input, out: [...offshoots.keys()].filter((id) => id > 0) };
@@ -161,7 +168,7 @@ async function go(input, pictures = [], before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on()) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
+        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
@@ -308,7 +315,7 @@ async function present(blocks, pictures = []) {
     for (const p of pictures) { const img = document.createElement("img"); img.src = p; img.alt = ""; row.append(img); }
     nodes.unshift(row);
   }
-  if (blocks.some((b) => b.type === "close")) { Made.close(); Easel.close(); Space.close(); }
+  if (blocks.some((b) => b.type === "close")) { Made.close(); Easel.close(); Space.close(); Look.close(); }
   // what is worked on together stays up, and a line of kin's stands at its foot
   const up = blocks.filter((b) => b.type === "easel");
   if (up.length) { blocks = blocks.filter((b) => b.type !== "easel"); await Easel.show(up[up.length - 1]); }
@@ -316,7 +323,7 @@ async function present(blocks, pictures = []) {
   // a space goes up at once and takes shape as it is written, with the composer theirs meanwhile
   const about = blocks.filter((b) => b.type === "space");
   if (about.length) { blocks = blocks.filter((b) => b.type !== "space"); Space.open(about[about.length - 1]).catch((e) => console.error("a space broke:", String(e && e.message || e))); }
-  if (Easel.hears(blocks) || Space.hears(blocks)) blocks = [];
+  if (Look.hears(blocks) || Easel.hears(blocks) || Space.hears(blocks)) blocks = [];
   for (const b of blocks.filter((b) => b.type !== "close")) { const n = b.type === "setup" && nodes.length ? setup(b, true) : await draw(b); if (n) nodes.push(n); }
   // what the answer is about, drawn by kin: the flock forms it in dots a moment, where it is, before it speaks
   const timed = blocks.find((b) => b.rhythm), drawn = timed ? null : blocks.find((b) => b.formation || b.thing);
@@ -350,6 +357,7 @@ async function present(blocks, pictures = []) {
   if (timed) stillWords().then(() => keepTime(timed));
   else if (alone) showAlone(drawn);
   else if (drawn) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
+  picturesCame().catch((e) => console.warn("kin could not look at what came:", String(e && e.message || e)));
   suggest(3200);
   keepGist();
   keepCues(true);
@@ -577,6 +585,8 @@ async function keepPins() {
     if (el) pinNow(el, p);
     else {
       el = pinThing(p); pinsGlide(() => pinsEl.append(el)); el.getBoundingClientRect(); el.classList.add("on");
+      // one just pinned stays clear until they ask for something else, so the words that tell of it have it to show
+      el.classList.toggle("fresh", pinsKnown);
       if (pinsKnown && pinPicture(p)) pinFormation(el, pinPicture(p));
     }
     if (p.stale || p.again) freshen(p, p.again, p.stale);
@@ -850,7 +860,7 @@ function pinFigure(el) {
   img.src = stillness.matches ? el.shows.still : el.shows.src;
   img.alt = pinReads(el.p).value;
   fig.append(img);
-  fig.addEventListener("click", () => Blocks.look(fig));
+  fig.addEventListener("click", () => Look.open(fig));
   return fig;
 }
 // what a pin says now: a clock its time and day, where it is; a timer what is left; anything else as last looked up
@@ -1374,7 +1384,32 @@ vow.on((text) => {
 Space.begins((jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), async (doc, later) => {
   while (working()) await new Promise((r) => setTimeout(r, 150));     // it is still said, once kin has done what it is on
   go({ nospace: doc, later });
-}, (stage) => { if (!stage) return finding.over(); if (stage === "looking") finding.begin(); finding.show(...FINDS[stage]); });
+}, (stage) => { if (!stage) return finding.over(); if (stage === "looking") finding.begin(); finding.show(...FINDS[stage]); }, seeCame);
+Look.begins(seeCame);
+// kin sees what came of its answer (ADR 0097): seen is what is truly up, in words, and picture that same thing. It is held
+// against what they asked for while they look at it, and what is not that is work again. Asking for something else, or
+// putting it away, ends it
+let asks = 0;
+async function seeCame(seen, picture, stands) {
+  const from = asks, over = () => asks !== from || !stands();
+  const job = Number(await vow.came(seen, picture));
+  if (!job) return;
+  await hear([job], () => {}, over);
+  const missed = await vow.came_said(job);
+  if (missed && !over() && !working()) go({ missed, seen });
+}
+// the pictures an answer found and nobody has looked at yet, once each has come or cannot be had. Their own are theirs
+const lookedAt = new WeakSet();
+async function picturesCame() {
+  const all = Blocks.found().filter((f) => !lookedAt.has(f)), from = asks;
+  for (const f of all) lookedAt.add(f);
+  if (!all.length) return;
+  for (let k = 0; k < 40 && all.some((f) => f.isConnected && !f.classList.contains("in")); k++) await wait(250);
+  if (asks !== from) return;
+  const up = all.filter((f) => f.isConnected && f.classList.contains("in")), gone = all.length - up.length;
+  const names = up.map((f, k) => `${k + 1}. ${f.querySelector("img").alt || "no name"}`).join("; ");
+  await seeCame(`${up.length ? `beside kin's words, ${up.length === 1 ? "a picture" : `${up.length} pictures`}, called: ${names}` : "kin's words alone, and no picture"}${gone ? `. ${gone} more could not be had, and ${gone === 1 ? "is" : "are"} not there` : ""}`, up.length ? Blocks.sheet(up) : "", () => up.every((f) => f.isConnected));
+}
 // what they are to see in three dimensions is not here yet: the flock is plainly out getting it, a picture of each stage
 const FINDS = { looking: ["reaching", "search"], choosing: ["reading", "look"], bringing: ["making", "make"] };
 const finding = steadily((state, picture) => { kin.set(state); signals(picture); }, () => Space.gathers(), () => { if (!working()) { signals(""); kin.set("resting"); } });
@@ -1505,6 +1540,7 @@ function note(text) {
     }
     if (was) { noteEl.classList.add("go"); await wait(600); }
     noteEl.classList.remove("go");
+    noteEl.classList.toggle("says", !!text);      // not :empty, which WebKit does not look at again as words come
     noteEl.replaceChildren(...letters(text));
   });
 }
@@ -1545,14 +1581,16 @@ for (const when of ["settings", "needs"]) addEventListener(when, () => {
   for (const e of met) { if (e.classList.contains("also")) e.remove(); else clearAnswer(); }
 });
 
-// a newer kin is out, told once for each: on the screen when it is empty, and by the Mac when they are elsewhere. The
-// cog keeps a mote, and the settings its line, until it is here
+// a newer kin is out, told once for each: on the screen when it is empty, and by the Mac when they are elsewhere. While they
+// have something open it waits for another time. The cog keeps a mote, and the settings its line, until it is here
 addEventListener("kin:newer", (ev) => {
   const v = ev.detail;
   if (localStorage.getItem("kin-told") === v || settingsOpen()) return;
+  const empty = free() && !stage.childElementCount && !Made.front() && !Easel.on() && !Space.on() && !Look.on(), away = !document.hasFocus();
+  if (!empty && !away) return;
   localStorage.setItem("kin-told", v);
-  if (!document.hasFocus()) vow.say_newer(v).catch(() => {});
-  if (!free() || stage.childElementCount) return;
+  if (away) vow.say_newer(v).catch(() => {});
+  if (!empty) return;
   const box = Blocks.el("div", "say setup"), words = Blocks.el("p", null, `kin ${v} is out.`), to = Blocks.el("button", null, "Update");
   to.type = "button";
   to.addEventListener("click", async () => { to.remove(); words.textContent = "Updating. I'll close and open again when it's done, knowing everything I knew."; if (!(await Settings.update())) words.textContent = "I couldn't start the update."; });
@@ -1588,7 +1626,26 @@ async function draw(b) {
   else if (b.mark) setTimeout(() => underline(b.mark), 1300);
   else if (b.gesture) setTimeout(() => gesture(b.gesture), 700);
   if (b.swatches && b.swatches.length) { const said = Blocks.say(b); said.append(swatchesOf(b.swatches)); return said; }
-  return Blocks.say(b);
+  return b.list ? ticks(Blocks.say(b), b.list) : Blocks.say(b);
+}
+// a list they keep, in front of them: a click or a press on a thing ticks it, and another takes the tick off. It is ticked
+// at once and kept meanwhile; one that could not be kept goes back. The last one done, the flock is glad with them
+function ticks(said, list) {
+  said.classList.add("ticks");
+  const all = [...said.querySelectorAll("ul > li")], isDone = (li) => li.classList.contains("done");
+  const mark = (li, done) => { li.classList.toggle("done", done); li.setAttribute("aria-checked", String(done)); };
+  const turn = async (li) => {
+    const done = !isDone(li);
+    mark(li, done);
+    if (done) kin.beat(all.every(isDone) ? 1 : 0.3);
+    if (!await vow.list_tick(list, li.dataset.item, done).catch(() => false)) mark(li, !done);
+  };
+  for (const li of all) {
+    li.tabIndex = 0; li.setAttribute("role", "checkbox"); mark(li, isDone(li));
+    li.addEventListener("click", (ev) => { if (!ev.target.closest("a") && getSelection().isCollapsed) turn(li); });
+    li.addEventListener("keydown", (ev) => { if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); turn(li); } });
+  }
+  return said;
 }
 // colours kin offers to pick from (ADR 0035): a row of soft round swatches under its words, forming one after another;
 // a click is the choice, the whole room gliding to it at once, with no turn in between
@@ -1977,9 +2034,11 @@ function letters(text) {
 }
 async function keepGist() {
   let g = "";
-  try { g = sentence(((await vow.gist()) || "").trim()); } catch (_) { g = ""; }
+  try { g = Look.name() || sentence(((await vow.gist(Made.front() || Easel.on() || Space.on())) || "").trim()); } catch (_) { g = ""; }
   await showGist(g);
 }
+// something was opened or put away: what is open is the title, and with nothing left on screen there is none
+const titled = () => (Look.on() || Made.front() || Easel.on() || Space.on() || stage.childElementCount ? keepGist() : showGist(""));
 async function showGist(g) {
   if (withApp) g = `With ${withApp}`;   // side by side, the thread says who with
   if (g === gistNow) return;
@@ -2150,7 +2209,8 @@ Shelf.on(openApp, async (id) => {
 });
 addEventListener("shelved", () => { if (Shelf.open) { Observed.close(); outOfMind(); aside(); } });
 // an app opened may be a new one; closed, it goes back among the others
-addEventListener("front", () => { alongTop(); if (Made.front()) outOfMind(); Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
+addEventListener("looked", titled);
+addEventListener("front", () => { alongTop(); titled(); if (Made.front()) outOfMind(); Shelf.close(); Shelf.load(); if (Made.front()) Shelf.sit(Made.front()); else { Shelf.unsit(); Shelf.stir(); } });
 addEventListener("observing", () => { if (Observed.open) Shelf.close(); outOfMind(); aside(); if (Observed.open) kin.dash(...kin.at()); });
 
 let pointer = { x: -999, y: -999, at: 0 };
@@ -2159,7 +2219,7 @@ function readable() {
   // of a long answer, only what is seen: the rest is out of sight under the composer
   const foot = document.getElementById("composer").getBoundingClientRect().top;
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
-  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #echo, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
+  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .media.wall .row, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #echo, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
 const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));
@@ -2295,7 +2355,7 @@ function gone(nodes) {
   for (const n of nodes) n.remove();
   if (stage.childElementCount || document.body.classList.contains("busy")) return;
   document.body.classList.remove("asking");
-  showGist("");
+  titled();
   composing.focus({ preventScroll: true });
   suggest();
 }
@@ -2327,7 +2387,7 @@ async function clearAnswer() {
 document.getElementById("clear").addEventListener("click", clearAnswer);
 document.getElementById("amiss").addEventListener("click", () => Made.mend());
 // what is in front is left by the cross or Escape, and they are back with kin
-function backToKin() { const was = inFront(); if (!Easel.close() && !Space.close()) Made.close(); if (was) WayBack.known(); }
+function backToKin() { const was = inFront(); if (!Look.close() && !Easel.close() && !Space.close()) Made.close(); if (was) WayBack.known(); }
 document.getElementById("shut").addEventListener("click", backToKin);
 // what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
 new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
@@ -2610,7 +2670,7 @@ function arrived(view, moment) {
   const go = () => {
     const first = view.querySelector("figure.in");
     if (!first) return;
-    if (moment) { Blocks.look(first); setTimeout(() => { Blocks.unlook(); setTimeout(() => notice(view), 500); }, 2600); }
+    if (moment) { Look.glance(first, () => setTimeout(() => notice(view), 500)); }
     else notice(view);
   };
   // the picture marks itself as come on its own load, after this hears it
@@ -2869,7 +2929,8 @@ async function home(id) {
 // meanwhile, so nothing waits on it
 const OFFERED = 7000, ITS_WORDS = 140;
 async function showHeld(drawn, place = null) {
-  const { held: asked } = drawn, { what, print } = await drawnFrom(drawn);
+  const { held: asked } = drawn, from = asks, { what, print, missing } = await drawnFrom(drawn);
+  if (missing && asked) nothingOf(missing, () => asks === from);
   if (!what || (!place && !asked)) return aside();
   const across = place ? Math.min(place.room, asked ? 520 : 320) : Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.6, 520));
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
@@ -2882,9 +2943,17 @@ async function showHeld(drawn, place = null) {
 }
 // what a formation is drawn from (ADR 0074), as {what, print}: as it was given, or, for a thing given by name, what kin
 // finds of it: ready at once (its emoji, its mark), else its photo with the thing itself lifted off its background; a
-// scene no photo shows is made as a print (ADR 0075). When nothing can be had it is the name, in letters, so there is
-// always something there
+// scene no photo shows is made as a print (ADR 0075). When nothing can be had there is nothing to form: its name in
+// letters is not it, and kin hears so, to find it another way
 let drawing = 0;
+async function pictureOf(thing, emoji) {
+  let got = JSON.parse(await vow.picture_of(thing, emoji));
+  while (got.jobs) {
+    await hear(got.jobs);
+    got = JSON.parse(await vow.picture_came(thing, got.emoji, [...got.came, ...got.jobs]));
+  }
+  return got;
+}
 async function drawnFrom({ formation: given, thing, scene }) {
   if (scene) {
     const what = await sketched(scene);
@@ -2895,11 +2964,12 @@ async function drawnFrom({ formation: given, thing, scene }) {
   }
   const own = /^photo:/.test(given || "");
   if (!own && (!thing || !/^\p{Extended_Pictographic}|^$/u.test(given || ""))) return { what: given };
-  const { draw, photos } = own ? { draw: "", photos: [given] } : JSON.parse(await vow.picture_of(thing, given || "").catch(() => "") || "{}");
+  const { draw, photos, whole: ready } = own ? { draw: "", photos: [given] } : await pictureOf(thing, given || "").catch(() => ({}));
   if (draw && !(photos || []).length) return { what: draw };
   let whole = "";
   for (const at of photos || []) {
     const src = await Blocks.source(at).catch(() => "");
+    if (src && ready) return { what: src };
     whole = whole || src;
     const it = src && await vow.lift(src.slice(src.indexOf(",") + 1)).then(came).catch(() => null);
     if (it && it.picture) return { what: it.picture };
@@ -2907,8 +2977,9 @@ async function drawnFrom({ formation: given, thing, scene }) {
   // nothing stands out from it (a canyon, a view): its simple picture, else the whole of the photo
   if (draw || whole || !thing) return { what: draw || whole };
   const made = await sketched(thing);
-  return made ? { what: made, print: true } : { what: `"${thing}"` };
+  return made ? { what: made, print: true } : { what: "", missing: thing };
 }
+const nothingOf = (thing, stands) => seeCame(`kin's words alone. The flock was to become ${thing}, and no true picture of it could be had there: the flock is only itself, and nothing of ${thing} is on the screen`, "", stands);
 // a print made for the flock by an image model, "" when none can be. It takes a few seconds, so the flock is seen drawing
 async function sketched(scene) {
   const turn = drawing, job = await vow.sketch(scene).catch(() => 0);
@@ -2924,8 +2995,9 @@ const SKETCH_LIMIT = 40000;
 const CEILING = 64, UNDER = 34;
 async function showAlone(drawn) {
   letDrawingGo();
-  const turn = drawing, { what, print } = await drawnFrom(drawn);
+  const turn = drawing, { what, print, missing } = await drawnFrom(drawn);
   if (turn !== drawing || document.body.classList.contains("busy")) return;   // they asked something else while it was found
+  if (missing) { aside(); return void nothingOf(missing, () => turn === drawing); }
   if (flockNow.hide) flockTo({ hide: false });   // asked to be something, it comes out to be seen
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
   // asked for large, it has the window: the composer steps back until a key, as the caption stands where it was

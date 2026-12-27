@@ -9386,6 +9386,8 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and json_str(a, "text", "").trim() == "" and wants_it_explained(t.outcome) { "they asked to understand something, and a page takes a while to make: give the same make again with text, before the brief: the whole explanation in one or two short paragraphs, which they read meanwhile" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
         else if act == "put" and not was_told(t.talk, its_way()) and unseen_way(d, a) != "" { f"{its_way()}, or what you put is lost on it. {unseen_way(d, a)}" }
+        else if act == "put" and put_kind(d, a) == "event" and rings_never(json_str(a, "body", ""), now_local()) { "it begins this very minute, so a reminder before it can never come. Something to time is a timer: pin it, with until when it ends, and no event. If it truly has just begun and they want it kept, put it with no remind" }
+        else if act == "put" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and json_str(json_str(a, "body", ""), "every", "") != "" and comes_round(said, json_str(json_str(a, "body", ""), "title", "")) < 0.4 { "they said nothing of it coming round again: put it once, with no every" }
         else { refusal(d, a, known, t.read, said, day_of(t.now, now_local())) };
     let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local()), came_of(t.talk)) } else { 0 };
     let doubled = if twin > 0 and not was_told(t.talk, have_this(twin)) { f"{have_this(twin)}{clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change, move or correct it, put it with doc {twin}, all of it as it should be, and so with any other of theirs you change now, each by its doc; if this is truly another one, put it again as you did" } else { refused };
@@ -10126,6 +10128,30 @@ fn picture_problem(url: str, read: str) -> str uses Alloc
     let found = pictures_read(read, 8);
     let ways = if found == "" { "search for one and show an address it gives" } else { f"show one of these instead, its address exactly as here:\n{found}" };
     return f"nothing you read has the picture {url}, so it would not show: {ways}";
+}
+
+// an event that begins as it is kept, with a reminder set for before that: it would never be heard
+fn rings_never(event: str, now: str) -> bool uses Alloc
+  example rings_never("{\"at\": \"2026-12-27T18:24\", \"until\": \"2026-12-27T18:36\", \"remind\": 5}", "2026-12-27 18:24:32")
+  example not rings_never("{\"at\": \"2026-12-27T18:34\", \"remind\": 30}", "2026-12-27 18:24:32")
+  example not rings_never("{\"at\": \"2026-12-27T18:24\"}", "2026-12-27 18:24:32")
+  example not rings_never("{\"at\": \"2026-12-27T18:24\", \"every\": \"day\", \"remind\": 5}", "2026-12-27 18:24:32")
+  example not rings_never("{\"at\": \"2026-12-26T18:24\", \"remind\": 5}", "2026-12-27 18:24:32")
+{
+    if json_i64(event, "remind", 0) <= 0 or json_str(event, "every", "") != "" or json_str(event, "at", "").len < 16 { return false; }
+    let since = minutes_between(json_str(event, "at", ""), now.replace(" ", "T"));
+    return since >= 0 and since < 3;
+}
+
+// how sure it is that something in their diary comes round again, by what they said or by what it is
+fn comes_round(said: str, title: str) -> f64 uses Model, Alloc
+  example comes_round("note: the boiler man is called Dev, comes Tuesday 2pm", "Boiler man: Dev") < 0.4
+  example comes_round("dentist on Friday at 3", "Dentist") < 0.4
+  example comes_round("Mum's birthday is 4 June", "Mum's birthday") >= 0.4
+  example comes_round("I've got choir on Tuesdays at 7", "Choir") >= 0.4
+  example comes_round("bins go out every other Thursday", "Bins out") >= 0.4
+{
+    return decide("Does this come round again and again: they said so (every week, on Tuesdays, monthly), or it is a thing that does by its nature, such as a birthday or an anniversary? No for something on one day, even when they name only the weekday (he comes Tuesday, dentist on Friday).", f"They said: {clip(said, 600)}\nIn the diary: {title}");
 }
 
 // why this action may not run now, or ""
@@ -12261,10 +12287,22 @@ fn look_was(kind: str, was: str) -> str uses Alloc
     return f"your {kind}: it was {before} (back with {kind} {before}, not undo)";
 }
 
+// one thing of theirs as it was before it changed, and what sets it back
+fn thing_was(id: i64, kind: str, was: str, now: str) -> str uses Alloc
+  example thing_was(4, "event", "{\"title\": \"Dentist\"}", "{\"title\": \"Dentist at 9\"}") == "#4 event: it was {\"title\": \"Dentist\"}"
+  example thing_was(4, "event", "{\"title\": \"Dentist\"}", "") == "#4 event: it was {\"title\": \"Dentist\"}, and is gone now"
+  example thing_was(7, "list", "", "{\"title\": \"Shopping\"}") == "#7 list Shopping: it is new (back with forget [7], not undo)"
+  example thing_was(8, "pin", "", "{\"what\": \"weather\"}") == "#8 pin weather: it is new (back with unpin [\"weather\"], not undo)"
+{
+    if was != "" { return f"#{id} {kind}: it was {clip(was, 260)}{if now == "" { ", and is gone now" } else { "" }}"; }
+    if kind == "pin" { return f"#{id} pin {json_str(now, "what", "")}: it is new (back with unpin [{json_quote(json_str(now, "what", ""))}], not undo)"; }
+    return f"#{id} {kind} {clip(thing_name(kind, now), 80)}: it is new (back with forget [{id}], not undo)";
+}
+
 // what changed in the last half hour as it was before, their things and kin's own look, newest first, so taking one back
 // is never done from memory
 fn lately_changed(d: i64) -> str uses Db(read), Alloc {
-    let rows = changed_lately(d, 30, 3);
+    let rows = changed_lately(d, 30, 4);
     let looks = looks_lately(d, 30);
     var out = list(str);
     var l = 0;
@@ -12274,7 +12312,7 @@ fn lately_changed(d: i64) -> str uses Db(read), Alloc {
             l += 1;
         }
         let now = json_str(rows, f"{i}.now", "");
-        out.push(f"#{json_i64(rows, f"{i}.id", 0)} {json_str(rows, f"{i}.kind", "")}: it was {clip(json_str(rows, f"{i}.was", ""), 260)}{if now == "" { ", and is gone now" } else { "" }}");
+        out.push(thing_was(json_i64(rows, f"{i}.id", 0), json_str(rows, f"{i}.kind", ""), json_str(rows, f"{i}.was", ""), now));
     }
     while l < json_len(looks, "") {
         out.push(look_was(json_str(looks, f"{l}.kind", ""), json_str(looks, f"{l}.was", "")));

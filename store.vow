@@ -245,9 +245,14 @@ example "an undo takes back who and where with the rest, and never a change that
     db_close(d);
 }
 
-// what changed in the last while and how each was before, newest first: [{"id", "was", "kind", "now"}], now "" when it went
+// what they had made, changed or removed in the last while and how each was before, newest first: [{"id", "at", "was",
+// "kind", "now"}], was "" when it is new, now "" when it went. A pin still up is only ever new: it fills in by itself,
+// and that is no change of theirs. A timer's own event goes with its pin
 pub fn changed_lately(db: i64, minutes: i64, n: i64) -> str uses Db(read), Alloc {
-    return db_query(db, f"SELECT v.doc AS id, v.at AS at, v.kind AS kind, v.body AS was, coalesce(d.body, '') AS now FROM versions v LEFT JOIN docs d ON d.id = v.doc WHERE v.id IN (SELECT max(id) FROM versions GROUP BY doc) AND v.at > datetime('now', '-{minutes} minutes') ORDER BY v.id DESC LIMIT {n}", list(str));
+    let since = f"datetime('now', '-{minutes} minutes')";
+    let before = f"SELECT v.doc AS id, v.at AS at, v.kind AS kind, v.body AS was, coalesce(d.body, '') AS now FROM versions v LEFT JOIN docs d ON d.id = v.doc WHERE v.id IN (SELECT max(id) FROM versions GROUP BY doc) AND v.at > {since} AND (v.kind != 'pin' OR d.id IS NULL)";
+    let new = f"SELECT d.id, d.at, d.kind, '', d.body FROM docs d WHERE d.kind IN ('list', 'note', 'person', 'place', 'event', 'money', 'saved', 'table', 'chart', 'pin') AND d.at > {since} AND (d.kind = 'pin' OR (d.id NOT IN (SELECT doc FROM versions) AND NOT (json_valid(d.body) AND coalesce(json_extract(d.body, '$.pin'), 0))))";
+    return db_query(db, f"SELECT id, at, kind, was, now FROM ({before} UNION ALL {new}) ORDER BY at DESC, id DESC LIMIT {n}", list(str));
 }
 
 // how kin looked before its last change of each kind (colour, ink, flock) in the last while, newest first:
@@ -271,7 +276,10 @@ example "a new look is told as it was before" {
 example "what changed is told as it was" {
     let d = store_open(":memory:");
     let id = put_doc(d, "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-26T11:30\"}");
-    check json_len(changed_lately(d, 60, 3), "") == 0;
+    check json_i64(changed_lately(d, 60, 3), "0.id", 0) == id and json_str(changed_lately(d, 60, 3), "0.was", "-") == "";
+    put_doc(d, "trail", "{}");
+    put_doc(d, "event", "{\"title\": \"Timer: time's up\", \"pin\": true}");
+    check json_len(changed_lately(d, 60, 3), "") == 1;
     replace_doc(d, id, "{\"title\": \"Dentist\", \"at\": \"2026-12-28T09:00\"}");
     let c = changed_lately(d, 60, 3);
     check json_i64(c, "0.id", 0) == id;

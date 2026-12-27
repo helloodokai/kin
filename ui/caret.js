@@ -17,7 +17,7 @@ const Caret = (() => {
   const LINE = 360, FOOT = 7, FAINT = 0.26;
   const along = Array.from({ length: LINE }, (_, i) => { const u = (i + chance(i + 400)) / LINE; return { u, y: (chance(i + 700) + chance(i + 1000) - 1) * 2.6, s: 0.35 + 0.5 * chance(i + 1300), dim: Math.ceil(Math.min(1, Math.min(u, 1 - u) / 0.07) * 6) / 6 }; });
   const SHADES = [...new Set(along.map((m) => m.dim))].map((dim) => ({ dim, motes: along.filter((m) => m.dim === dim) }));   // each filled in one go: the line is there all day
-  const CALM = 50;                                             // a line with nothing going through it moves so slowly that 20 a second look the same
+  const CALM = 100;                                            // a line with nothing going through it moves so slowly that ten a second look the same
   // a mark is a few strokes with the motes spread evenly along them
   function strokes(lines) {
     const long = lines.map(([a, b, c, d]) => Math.hypot(c - a, d - b)), all = long.reduce((a, b) => a + b, 0);
@@ -38,7 +38,7 @@ const Caret = (() => {
     return [back ? 5 + Math.abs(u) * 4 : 21 - Math.abs(u) * 4, u * 5];
   });
   let form, box, busy, said, canvas, pen, laid, does, W = 0, H = 0;
-  let last = 0, drawn = "", size = 1, grows = 0, light = 1, loose = 0, left = 0, at = [2, 0], calm = -1;
+  let last = 0, drawn = "", size = 1, grows = 0, light = 1, loose = 0, left = 0, at = [2, 0];
   let telling = "", timer = 0, rungs = null, going = null, knock = null;
 
   // where the next letter goes, on any row: their words laid again unseen, with a mark where they are in them
@@ -67,10 +67,15 @@ const Caret = (() => {
     return from.map((v, i) => v + (to[i] - v) * back);
   }
 
+  // it asks for a frame only while something of it moves: each one asked for has the whole window put together again, and
+  // kin is open all day. Still, it looks ten times a second whether anything has changed, and whatever they do wakes it at once
+  let asked = 0, dozing = 0;
   function step(now) {
-    requestAnimationFrame(step);
-    if (Math.floor(now / CALM) !== calm || attended()) draw(now);
+    asked = 0;
+    if (draw(now)) wake(); else dozing = setTimeout(() => step(performance.now()), CALM);
   }
+  function wake() { clearTimeout(dozing); if (!asked) asked = requestAnimationFrame(step); }
+  // draws it as it is now, and says whether it is on its way to something
   function draw(now) {
     // a spring takes small steps however slow the frames are; what only eases goes by the clock
     const passed = Math.max(0, now - last) / 1000, dt = Math.min(0.03, passed), nears = (rate) => 1 - Math.exp(-rate * passed);
@@ -108,10 +113,10 @@ const Caret = (() => {
       }
       if (!m.out) { m.x = x; m.y = y; m.vx = m.vy = 0; }
     });
-    calm = loose === 1 && !line.quick && !flying && !telling ? Math.floor(now / CALM) : -1;
+    const calm = loose === 1 && !line.quick && !flying && !telling;
     // at rest there is nothing to draw again, unless the ink or the line changed
     const ink = getComputedStyle(canvas).color, now_ = [at, size, light.toFixed(3), loose, loose && !less.matches && (line.quick ? now : Math.floor(now / CALM)), W, H, ink, !!telling, !!rungs, going && going.further].join();
-    if (!flying && now_ === drawn) return;
+    if (!flying && now_ === drawn) return false;
     drawn = now_;
     pen.clearRect(0, 0, W + 2 * SIDE, H + 2 * OVER);
     pen.fillStyle = ink;
@@ -123,6 +128,7 @@ const Caret = (() => {
       for (const m of some) { const x = SIDE + at[0] + (m.u * W - at[0]) * loose, y = OVER + H + at[1] + (m.y - FOOT - line.lift(m.u) - at[1]) * loose; pen.moveTo(x + m.s, y); pen.arc(x, y, m.s, 0, TAU); }
       pen.fill();
     }
+    return !calm;
   }
   // where a mote is to be, from the caret: in the point, along a mark in the margin, in a chevron or in a rung
   function aim(m, i, wide) {
@@ -150,6 +156,7 @@ const Caret = (() => {
       know(key, (known()[key] || 0) + 1);
       telling = key; does.textContent = KEYS[key]; does.classList.add("on");
       form.classList.toggle("tells-tab", key === "tab");
+      wake();
       timer = setTimeout(hush, TELLS);
     }, WAITS);
   }
@@ -170,17 +177,19 @@ const Caret = (() => {
     fit();
     new ResizeObserver(fit).observe(form);
     box.addEventListener("keydown", hush);
-    box.addEventListener("scroll", () => { down = box.scrollTop; }, { passive: true });
-    requestAnimationFrame(step);
+    box.addEventListener("scroll", () => { down = box.scrollTop; wake(); }, { passive: true });
+    for (const did of ["keydown", "input", "selectionchange", "focusin", "focusout", "pointerdown"]) document.addEventListener(did, wake, { capture: true, passive: true });
+    for (const did of ["focus", "blur"]) addEventListener(did, wake);
+    wake();
   }
   return {
     start, tell, used,
     // each key is felt
-    felt() { if (!less.matches) grows += 5; },
+    felt() { if (!less.matches) grows += 5; wake(); },
     // it knocks what they send on its way
-    sent() { if (!less.matches && box.value) knock = { since: performance.now(), from: next() }; },
+    sent() { if (!less.matches && box.value) knock = { since: performance.now(), from: next() }; wake(); },
     // going through kin's ideas: n of them, and the one they are at
-    ideas(n, one) { used("ideas"); rungs = { n, at: one, till: performance.now() + 1500 }; },
+    ideas(n, one) { used("ideas"); rungs = { n, at: one, till: performance.now() + 1500 }; wake(); },
     at() { const r = form.getBoundingClientRect(); return [r.left + at[0], r.bottom + at[1]]; },
     size: () => size,
   };

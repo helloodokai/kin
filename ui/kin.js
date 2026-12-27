@@ -309,7 +309,7 @@ async function present(blocks, pictures = []) {
   // kin's own words said again: it is seen to think back a moment before they form
   if (blocks.some((b) => b.back)) { kin.set("remembering"); await wait(1600); }
   const live = liveEl;
-  liveEl = null;
+  liveEl = toDraw = null;
   if (stage.childElementCount && !live) { stage.classList.add("out"); await wait(FADE); }
   letDrawingGo();
   const nodes = [];
@@ -1473,12 +1473,17 @@ function settleParts(were) {
 }
 
 // an answer forming in the middle as kin says it, drawn as it will be when done; the finished one takes its place
-// without a fade
-let liveEl = null;
+// without a fade. Pieces can come many to a frame: the first is drawn at once, then all that has come, once a frame
+let liveEl = null, toDraw = null;
 const unsure = () => !!liveEl && liveEl.classList.contains("unsure");   // kin took these words back, and is putting them right
-const takeBack = () => liveEl.classList.add("unsure");
+const takeBack = () => { toDraw = null; liveEl.classList.add("unsure"); };
 function speakLive(text, layout) {
   Voice.stream(text);
+  if (!liveEl || unsure()) return drawLive(text, layout);
+  if (!toDraw) requestAnimationFrame(() => { const last = toDraw; toDraw = null; if (last && liveEl) drawLive(last.text, last.layout); });
+  toDraw = { text, layout };
+}
+function drawLive(text, layout) {
   if (!liveEl || unsure()) {
     thinking.classList.remove("on");
     stage.classList.remove("out", "in");
@@ -1510,6 +1515,7 @@ function handOver(text, said = text) {
   echo(said, from);
 }
 function clearLive() {
+  toDraw = null;
   if (liveEl) { liveEl.remove(); liveEl = null; }
 }
 

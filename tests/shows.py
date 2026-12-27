@@ -272,6 +272,18 @@ try:
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=site.serve_forever, daemon=True).start()
     at = f"http://127.0.0.1:{site.server_address[1]}"
+    # words come many to a frame: the first shows at once, the rest are drawn once a frame, and none is missed
+    got = json.loads(page.js("""stage.replaceChildren(); const frame = () => new Promise(requestAnimationFrame), text = "one two three four five six seven eight nine ten", words = text.split(" ");
+        let drawn = 0; const forming = Blocks.forming; Blocks.forming = (...a) => { drawn++; return forming(...a); };
+        const at = [], shows = () => at.push(stage.textContent.trim());
+        words.forEach((_, i) => { speakLive(words.slice(0, i + 1).join(" "), ""); if (!i) shows(); });
+        await frame(); await frame(); shows(); const times = drawn;
+        speakLive(text + " eleven", ""); clearLive(); await frame(); await frame(); shows();
+        Blocks.forming = forming; return JSON.stringify([at, times]);"""))
+    want = [["one", "one two three four five six seven eight nine ten", ""], 2]
+    print(f"{'ok  ' if got == want else 'FAIL'} words that come many to a frame are drawn once in it" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("words many to a frame")
     got = json.loads(page.js(f"""const began = performance.now(), slow = Blocks.source("{at}/slow.png"); await vow.image_ask("not an address", false);
         await vow.read_doc(1); const meanwhile = performance.now() - began; const src = await slow;
         return JSON.stringify([meanwhile < 1000, performance.now() - began > 1100, src.slice(0, 22), await Blocks.source("{at}/gone.png"), await Blocks.source("{at}/page.html"), await Blocks.source("nothing")]);"""))
@@ -281,7 +293,8 @@ try:
     if got != want:
         failed.append("a picture beside")
     # words kin takes back stay, faint, and the right ones take their place: never a blank where an answer was
-    got = json.loads(page.js("""await present([]); speakLive("Madrid is in Portugal, and has been the capital for years."); takeBack();
+    got = json.loads(page.js("""await present([]); speakLive("Madrid is in Portugal, and has been the capital for years.");
+        speakLive("Madrid is in Portugal, and has been the capital for years. A piece still waiting for its frame"); takeBack();
         await new Promise((r) => setTimeout(r, 900)); const back = [stage.textContent.includes("Portugal"), getComputedStyle(liveEl).opacity];
         speakLive("Madrid is"); const now = [stage.textContent, unsure()]; await present([{ type: "say", text: "Madrid is in Spain." }]);
         return JSON.stringify([...back, ...now, stage.textContent, stage.querySelectorAll(".unsure").length]);"""))

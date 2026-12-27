@@ -58,7 +58,7 @@ the retired words we no longer use for it. Look a word up here before changing t
 | **files** | what kin gives the person, saved in their Downloads (never over a file already there): from the **ways**, a **save**, or an app's `kin.file(name, text)` (and its download links); each opens in its usual app | files.vow, `save_file` and `save_words` doors, `file_name()`, `numbered()`, the `Downloads` link run.sh makes | export |
 | **save** | the action kin takes when they ask for a file: a new document, the answer on their screen or one of their things, written to their Downloads as Markdown or plain text and opened (a PDF is made by the page), and shown with its **way** marked (ADR 0042) | `save` action, `words_to_save()`, `words_name()`, `words_in()` | export, download |
 | **not now** | the quiet way out of a question kin asks: it recedes and the composer is back (Esc too) | `.later`, `kin:later` | cancel, dismiss |
-| **recede** | the answer fading away by itself after a few quiet minutes; the thread stays, fainter | `recede()` | reset |
+| **recede** | the answer fading away by itself after a few quiet minutes, never while something is still being made; the thread stays, fainter | `recede()` | reset |
 | **clear** | the person sending the answer away, with the cross beside it or Esc: the flock **sweeps** it off, a wing passing over the words once. Only the screen is cleared; the thread and all that was made stay | `clearAnswer()`, `#clear`, `kin.sweep()` | delete, dismiss |
 
 kin's states: **resting** (gathered), **idle** (loosened after a while alone), **stirring** (something

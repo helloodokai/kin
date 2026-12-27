@@ -67,6 +67,11 @@ const READ_MAX: i64 = 200000;
 const FOLDER_WAITS: i64 = 400;
 const READ_KEEP: i64 = 60000;
 const FETCHED_MAX: i64 = 4000;
+// a page facts are wanted off, with no more words than this, kin reads whole for itself: a service's browser and reader take
+// ten to twenty seconds over the same
+const READ_WHOLE: i64 = 20000;
+fn taken_off() -> str { return "the facts taken off it by a browser"; }
+fn own_words() -> str { return "the page's own words, whole. Only when what they want is not in them, fetch it with pull again, and a browser looks"; }
 const ABOUT_MAX: i64 = 16;
 // how many things of a kind an app is given
 const APP_THINGS_MAX: i64 = 500;
@@ -8811,7 +8816,7 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
         let s = fetch_sent(d, held, jobs[0]);
         if by_web(d, held) != "" and looks_first(held) {
             held = set_field(held, "looked", "true");
-            if s.problem == "" and came_as_data(s.status, s.body) { held = set_field(held, "pull", json_quote("")); }
+            if s.problem == "" and reads_whole(s, json_str(held, "url", "")) { held = set_field(set_field(held, "pull", json_quote("")), "whole", "true"); }
             else { t.jobs = start_work(d, held, known_keys(d), false).jobs; t.held = held; return waiting_on("", "fetch", t.jobs); }
         }
         // a page a plain fetch could not read is read again with Firecrawl's browser, in the background
@@ -9303,7 +9308,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if json_str(a, "action", "") == "close" and t.front == 0 { "nothing is open in front of them, so there is nothing to close" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
-        else if t.pin == "" and act == "fetch" and json_str(a, "method", "GET").to_upper() == "GET" and just_read(d, t.recent, json_str(a, "url", "")) > 0 { f"you read that page a moment ago and it has not changed: it is #{just_read(d, t.recent, json_str(a, "url", ""))}. Answer from it, read more of it by that id, or take a page you have not read" }
+        else if t.pin == "" and act == "fetch" and json_str(a, "method", "GET").to_upper() == "GET" and just_read(d, t.recent, json_str(a, "url", "")) > 0 and not looks_deeper(t.recent, a) { f"you read that page a moment ago and it has not changed: it is #{just_read(d, t.recent, json_str(a, "url", ""))}. Answer from it, read more of it by that id, or take a page you have not read" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not recoloured(a) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour (its words, icons and flock: ink), or offer swatches to pick from; then say so" }
         else if recoloured(a) and t.misses == 0 and not_its_look(t.outcome, said_last(t)) >= NOT_LOOK_BAR { "they seem to mean something else, not how you look: do that, and leave colour and ink out, unless you are sure it is your own look they want changed" }
@@ -9498,10 +9503,11 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     if (asks_first(d, t.recent, a) or (k == "mac" and handle_waits(a, t.outcome))) and yes { record(d, f"With your yes: {send_words(a)}", 0); }
     // a fetch or a search runs in the background: the step waits on it, and worked() goes on when it is back
     if k == "fetch" or k == "search" {
-        let out = start_work(d, a, keys, t.pin == "" and wants_pictures(t.outcome));
+        let goes = if looks_deeper(t.recent, a) and last_read(t.recent, json_str(a, "url", "")).contains(own_words()) { set_field(a, "looked", "true") } else { a };
+        let out = start_work(d, goes, keys, t.pin == "" and wants_pictures(t.outcome));
         if out.problem == "" {
             t.jobs = out.jobs;
-            t.held = a;
+            t.held = goes;
             return waiting_on(doing(a), k, out.jobs);
         }
         return worked(d, t, a, Done { line: f"{k} failed: {out.problem}", doc: "", ok: false, full: "", });
@@ -9905,7 +9911,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     if w.ok and (did_keep(w.line) or (k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET") or k == "save" or k == "use" or k == "launch" or k == "go" or k == "fill" or k == "keys" or k == "press") { t.did = true; }
     // reading the app they named is working there: what it shows then says whether the ask is done
     if w.ok and json_str(a, "app", "").trim() != "" and (has_any(k, "launch,go,fill,keys,press,scroll") or (k == "look" and t.place != "")) { t.app = json_str(a, "app", "").trim(); }
-    if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
+    if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, page_room(a))); }
     // this fetch's own page, never the newest one: a pin looked up meanwhile fetches too
     if k == "fetch" and w.ok { t.data = stored_id(w.line); }
     // changing what is on screen (or the data of the app on screen) redraws it at once
@@ -11304,6 +11310,38 @@ fn looks_first(a: str) -> bool uses Alloc
     return web_way(a) == "pull" and not json_bool(a, "looked", false);
 }
 
+// whether what is at an address can be read as it came: data, or a page with its words there and not too many of them
+fn reads_whole(s: Sent, url: str) -> bool uses Alloc
+  example reads_whole(Sent { problem: "", status: 200, body: "{\"rate\": 1.19}", }, "https://a.example")
+  example reads_whole(Sent { problem: "", status: 200, body: f"<html><body><p>{repeat("Tea £3. ", 200)}</p></body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 200, body: f"<html><body><p>{repeat("Tea £3. ", 9000)}</p></body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 200, body: "<html><body><div id=\"root\"></div><script src=\"/app.js\"></script></body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 403, body: "<html><body>No</body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 200, body: "%PDF-1.7", }, "https://a.example/menu.pdf")
+{
+    if came_as_data(s.status, s.body) { return true; }
+    let page = s.status == 200 and s.body.to_lower().contains("<body") and not thin_page(s.status, s.body, url);
+    return page and content_of(page_text(s.body, url)).len <= READ_WHOLE;
+}
+
+// whether facts are wanted off a page that was read a moment ago as it came, which did not give them
+fn looks_deeper(recent: str, a: str) -> bool uses Alloc
+  example looks_deeper(f"fetched https://a.example: status 200, stored as #4; {own_words()}", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_deeper(f"fetched https://a.example: status 200, stored as #4; {own_words()}", "{\"action\": \"fetch\", \"url\": \"https://a.example\"}")
+  example looks_deeper("fetched https://a.example: status 200, stored as #4", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_deeper("", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_deeper(f"fetched https://a.example: status 200, stored as #4; {own_words()}\nfetched https://a.example: status 200, stored as #5; {taken_off()}", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+{
+    let last = last_read(recent, json_str(a, "url", ""));
+    return web_way(a) == "pull" and last != "" and not last.contains(taken_off());
+}
+// what came of the last read of an address this ask, "" when there was none
+fn last_read(recent: str, url: str) -> str uses Alloc {
+    var last = "";
+    for l in recent.split("\n") { if l.starts_with(f"fetched {url}: status 2") { last = l; } }
+    return last;
+}
+
 // what Firecrawl came back with, or why it did not
 fn web_sent(way: str, j: str) -> Sent uses Alloc
   example web_sent("pull", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{\\\"data\\\": {\\\"json\\\": {\\\"things\\\": [{\\\"name\\\": \\\"a\\\"}]}}}\"}").body.contains("\"a\"")
@@ -11390,6 +11428,9 @@ fn searched(d: i64, qs: List[str], found: List[str]) -> Done uses Db {
         return Done { line: f"searched '{said}', stored as #{id}{miss}", doc: doc_line(id, "search", join(shown, "\n\n"), SEARCH_SHOWN + 400), ok: true, full: body, };
 }
 
+// how much of a page the model is given: one read whole, all of it
+fn page_room(a: str) -> i64 uses Alloc { return if json_bool(a, "whole", false) { READ_WHOLE } else { FETCHED_MAX }; }
+
 // what a fetch brought back, kept as a document
 fn fetched(d: i64, a: str, url: str, first: Sent, keys: Map[str, str]) -> Done uses Net, Secret, Db {
     var s = first;
@@ -11403,8 +11444,8 @@ fn fetched(d: i64, a: str, url: str, first: Sent, keys: Map[str, str]) -> Done u
     if s.problem != "" { return Done { line: f"fetch {url} failed: {s.problem}; if that address was a guess, search for the service's own docs for the right one", doc: "", ok: false, full: "", }; }
     let body = page_text(s.body, url);
     let id = put_doc(d, "fetched", body);
-    let hint = if s.status >= 400 { "; if that address was a guess, search for the service's own docs for the right one" } else { "" };
-    return Done { line: f"fetched {url}: status {s.status}, stored as #{id}{hint}", doc: doc_line(id, "fetched", content_of(body), FETCHED_MAX), ok: s.status < 400, full: if s.status < 400 { body } else { "" }, };
+    let hint = if s.status >= 400 { "; if that address was a guess, search for the service's own docs for the right one" } else if json_bool(a, "whole", false) { f"; {own_words()}" } else if web_way(a) == "pull" { f"; {taken_off()}" } else { "" };
+    return Done { line: f"fetched {url}: status {s.status}, stored as #{id}{hint}", doc: doc_line(id, "fetched", content_of(body), page_room(a)), ok: s.status < 400, full: if s.status < 400 { body } else { "" }, };
 }
 
 // whether this action sends or changes something outside kin, so it waits for their yes: a fetch that is not a

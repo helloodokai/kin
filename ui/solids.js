@@ -136,15 +136,16 @@ const Solids = (() => {
           if (thick) thick[k] = (base[3] ?? 1) * (uv ? pic.data[o + 3] / 255 : wide === 4 ? own_[k * 4 + 3] : 1);
         }
         const [hard, clear] = parted(idx, thick, made.alphaMode === "BLEND", (made.extensions?.KHR_materials_transmission || {}).transmissionFactor > 0.5), piece = { pos, nor: facing(pos, idx), hue, name: tidy(g.meshes[d.mesh].name || called) };
-        if (hard.length) out.push({ ...piece, idx: hard }); if (clear.length) glass.push({ ...piece, idx: clear });
+        if (hard.length) out.push({ ...piece, idx: hard, thin: made.alphaMode === "BLEND" && thick.reduce((s, v) => s + v, 0) / thick.length < 0.75 }); if (clear.length) glass.push({ ...piece, idx: clear });
       }
       for (const c of d.children || []) walk(c, own, called);
     };
     const roots = (g.scenes || [{}])[g.scene || 0]?.nodes || g.nodes.map((_, k) => k);
     for (const n of roots) walk(n, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], "");
+    for (const m of veils(out)) { out.splice(out.indexOf(m), 1); glass.push(m); }
     const all = out.concat(glass); if (!all.length) throw new Error("there is no surface in it");
-    toned(all);
-    return { ...evenly(joined(all.length > 1 ? all : all.map((m) => ({ ...m, name: "" })))), ...(out.length && glass.length && { hides: out.reduce((s, m) => s + m.idx.length, 0) }) };
+    toned(all, out.length ? out : all);
+    return evenly({ ...joined(all.length > 1 ? all : all.map((m) => ({ ...m, name: "" }))), ...(out.length && glass.length && { hides: out.reduce((s, m) => s + m.idx.length, 0) }) });
   }
   // its triangles that hide what is behind them, and those that can be seen through, as glass is. What is only cut out of a
   // leaf's picture is neither: it is not there
@@ -152,6 +153,15 @@ const Solids = (() => {
     if (lets) return [[], idx]; if (!thick) return [idx, []];
     const of = (from, to) => idx.filter((_, k) => { const f = k - k % 3, much = (thick[idx[f]] + thick[idx[f + 1]] + thick[idx[f + 2]]) / 3; return much > from && much <= to; }), hard = of(0.35, 9);
     return [hard, blends ? (hard.length ? of(0.05, 0.35) : idx) : []];
+  }
+  // cloud round a world, varnish on a box: thin, and all round what it is over. What is painted under it is what is looked at
+  function veils(pieces) {
+    const box = ({ pos, idx }) => { const lo = [1 / 0, 1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0, -1 / 0]; for (const v of idx) for (let h = 0; h < 3; h++) { const at = pos[v * 3 + h]; if (at < lo[h]) lo[h] = at; if (at > hi[h]) hi[h] = at; } return { lo, hi }; };
+    const under = pieces.filter((m) => !m.thin).map(box);
+    return pieces.filter((m) => m.thin).filter((m) => {
+      const { lo, hi } = box(m), room = hi.map((v, h) => v - lo[h]), slack = 0.01 * Math.max(...room), held = under.filter((b) => lo.every((v, h) => b.lo[h] > v - slack && b.hi[h] < hi[h] + slack));
+      return held.length && room.every((v, h) => Math.max(...held.map((b) => b.hi[h])) - Math.min(...held.map((b) => b.lo[h])) > 0.85 * v);
+    });
   }
   // a tone for every colour. Two as light as each other, as a sea and the land in it often are, are still told apart: the
   // way the colours of one piece of it differ most, whichever they are, is added to how light they are, the way round the
@@ -161,12 +171,12 @@ const Solids = (() => {
     const [x, y, z] = [linear(r), linear(g), linear(b)], l = Math.cbrt(0.4122 * x + 0.5363 * y + 0.0514 * z), m = Math.cbrt(0.2119 * x + 0.6807 * y + 0.1074 * z), s = Math.cbrt(0.0883 * x + 0.2817 * y + 0.63 * z);
     return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
   }
-  function toned(pieces) {
+  function toned(pieces, known = pieces) {
     const all = pieces.map(({ hue }) => { const out = new Float32Array(hue.length); for (let k = 0; k < hue.length; k += 3) out.set(perceived(hue[k], hue[k + 1], hue[k + 2]), k); return out; });
     const middle = (lists) => { const sum = [0, 0, 0]; let n = 0; for (const c of lists) for (let k = 0; k < c.length; k++) { sum[k % 3] += c[k]; n += 1 / 3; } return sum.map((v) => v / n); }, spread = () => ({ ll: 0, lg: 0, lb: 0, gg: 0, gb: 0, bb: 0 });
-    const tell = (to, l, g, b, much = 1) => { to.ll += much * l * l; to.lg += much * l * g; to.lb += much * l * b; to.gg += much * g * g; to.gb += much * g * b; to.bb += much * b * b; }, over = spread(), beside = spread(), whole = middle(all);
-    pieces.forEach(({ idx }, i) => {
-      const c = all[i];
+    const tell = (to, l, g, b, much = 1) => { to.ll += much * l * l; to.lg += much * l * g; to.lb += much * l * b; to.gg += much * g * g; to.gb += much * g * b; to.bb += much * b * b; }, over = spread(), beside = spread(), whole = middle(known.map((m) => all[pieces.indexOf(m)]));
+    known.forEach((m) => {
+      const { idx } = m, c = all[pieces.indexOf(m)];
       for (const [mid, much] of [[middle([c]), 1], [whole, 0.001]]) for (let k = 0; k < c.length; k += 3) tell(over, c[k] - mid[0], c[k + 1] - mid[1], c[k + 2] - mid[2], much);
       for (let k = 0; k < idx.length; k++) { const a = idx[k] * 3, b = idx[k % 3 === 2 ? k - 2 : k + 1] * 3; tell(beside, c[a] - c[b], c[a + 1] - c[b + 1], c[a + 2] - c[b + 2]); }
     });
@@ -175,13 +185,20 @@ const Solids = (() => {
     pieces.forEach((m, i) => { const c = all[i]; m.light = Float32Array.from({ length: c.length / 3 }, (_, k) => c[k * 3] + much * (x * c[k * 3 + 1] + y * c[k * 3 + 2])); delete m.hue; });
   }
   // its own darks and lights spread over all there is to show them with, so a brown thing is not all black: half by how light
-  // each is, half by how much of it is darker, so what is only a little lighter than what is round it still stands out
+  // each is, half by how much of it is darker, so what is only a little lighter than what is round it still stands out. How
+  // much is by how wide, of what is not seen through: a pole is many small triangles, and cloud is not the land
   function evenly(m) {
-    const all = Float32Array.from(m.light).sort(), lo = all[Math.floor(all.length * 0.03)], hi = all[Math.floor(all.length * 0.97)];
-    const first = (v, past) => { let a = 0, b = all.length; while (a < b) { const mid = (a + b) >> 1; if (all[mid] < v || past && all[mid] === v) a = mid + 1; else b = mid; } return a; };
-    const darker = (v) => (first(v, false) + first(v, true)) / 2 / all.length;
-    m.painted = hi - lo >= 0.02;
-    for (let k = 0; k < m.light.length; k++) m.light[k] = m.painted ? (clamp((m.light[k] - lo) / (hi - lo)) + darker(m.light[k])) / 2 : 0.75;
+    const FINE = 2048, { light, pos, idx } = m, end = m.hides ?? idx.length; let low = 1 / 0, high = -1 / 0;
+    for (let k = 0; k < end; k++) { const v = light[idx[k]]; if (v < low) low = v; if (v > high) high = v; }
+    const step = (high - low) / FINE || 1, slot = (v) => Math.floor(clamp((v - low) / step / FINE) * (FINE - 1)), much = new Float64Array(FINE), darker = new Float64Array(FINE);
+    for (let k = 0; k < end; k += 3) {
+      const a = idx[k], b = idx[k + 1], c = idx[k + 2], ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+      const wide = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); much[slot(light[a])] += wide; much[slot(light[b])] += wide; much[slot(light[c])] += wide;
+    }
+    const all = much.reduce((s, v) => s + v, 0) || 1; let so_far = 0, lo = 0, hi = FINE - 1;
+    for (let k = 0; k < FINE; k++) { darker[k] = (so_far + much[k] / 2) / all; if (so_far < all * 0.03) lo = k; so_far += much[k]; if (so_far < all * 0.97) hi = Math.min(FINE - 1, k + 1); }
+    m.painted = (hi - lo) * step >= 0.02;
+    for (let k = 0; k < light.length; k++) light[k] = m.painted ? (clamp(((light[k] - low) / step - lo) / Math.max(1, hi - lo)) + darker[slot(light[k])]) / 2 : 0.75;
     return m;
   }
   // a surface turned by a quaternion and moved, as its makers stand it
@@ -360,18 +377,24 @@ const Solids = (() => {
   function side(m) {
     const n = m.pos.length / 3, step = Math.max(1, Math.floor(n / 6000)), CELLS = 40, [lo, hi] = [0, 1, 2].reduce(([l, h], k) => { let a = 1 / 0, b = -1 / 0; for (let v = k; v < m.pos.length; v += 3 * step) { a = Math.min(a, m.pos[v]); b = Math.max(b, m.pos[v]); } return [[...l, a], [...h, b]]; }, [[], []]);
     const mid = lo.map((v, k) => (v + hi[k]) / 2), wide = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
-    // how much is drawn on it that way: how far its tone goes from one end of a triangle to the other, all along it
-    const drawn = [], skip = 3 * Math.max(1, Math.floor(m.idx.length / 3 / 60000));
-    if (m.painted) for (let f = 0; f < m.idx.length; f += skip) {
-      const [a, b, c] = [m.idx[f], m.idx[f + 1], m.idx[f + 2]], [x, y, z] = [m.light[a], m.light[b], m.light[c]], turns = Math.max(x, y, z) - Math.min(x, y, z); if (turns < 0.15) continue;
-      const long = Math.hypot(m.pos[a * 3] - m.pos[b * 3], m.pos[a * 3 + 1] - m.pos[b * 3 + 1], m.pos[a * 3 + 2] - m.pos[b * 3 + 2]); drawn.push(m.nor[a * 3] * turns * long, m.nor[a * 3 + 2] * turns * long);
+    // how much there is to see on it that way: how far apart the tones of what faces them are, by how much of it is each, as
+    // land and sea are, and how much is drawn on it: how far a tone goes over one triangle, along all of them, as on a clock's face
+    const faces = [], skip = 3 * Math.max(1, Math.floor(m.idx.length / 3 / 60000));
+    if (m.painted) for (let f = 0; f < (m.hides ?? m.idx.length); f += skip) {
+      const [a, b, c] = [m.idx[f] * 3, m.idx[f + 1] * 3, m.idx[f + 2] * 3], at = (v) => [m.pos[v], m.pos[v + 1], m.pos[v + 2]], n = cross(sub(at(b), at(a)), sub(at(c), at(a))), out = dot(n, [m.nor[a], m.nor[a + 1], m.nor[a + 2]]) < 0 ? -1 : 1;
+      const [x, y, z] = [m.light[a / 3], m.light[b / 3], m.light[c / 3]], turns = Math.max(x, y, z) - Math.min(x, y, z);
+      faces.push(n[0] * out, n[2] * out, (x + y + z) / 3, turns < 0.15 ? 0 : turns / Math.sqrt(Math.hypot(...n) || 1));
     }
-    const sides = Array.from({ length: 16 }, (_, k) => k * Math.PI / 8 - Math.PI), drawn_ = sides.map((yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); let sum = 0; for (let k = 0; k < drawn.length; k += 2) sum += Math.max(0, drawn[k] * s + drawn[k + 1] * c); return sum; }), top = Math.max(...drawn_) || 1;
+    const sides = Array.from({ length: 16 }, (_, k) => k * Math.PI / 8 - Math.PI), drawn = sides.map((yaw) => {
+      const c = Math.cos(yaw), s = Math.sin(yaw); let much = 0, sum = 0, squares = 0, lines = 0;
+      for (let k = 0; k < faces.length; k += 4) { const w = Math.max(0, faces[k] * s + faces[k + 1] * c), tone = faces[k + 2]; much += w; sum += w * tone; squares += w * tone * tone; lines += w * faces[k + 3]; }
+      return [much ? Math.sqrt(Math.max(0, squares / much - (sum / much) ** 2)) : 0, lines];
+    }), top = [0, 1].map((h) => Math.max(...drawn.map((d) => d[h])) || 1);
     let best = 0, most = -1;
     for (let k = 0; k < 16; k++) {
       const yaw = sides[k], c = Math.cos(yaw), s = Math.sin(yaw), seen = new Set();
       for (let v = 0; v < m.pos.length; v += 3 * step) seen.add(Math.floor(((m.pos[v] - mid[0]) * c - (m.pos[v + 2] - mid[2]) * s) / wide * CELLS) * 1000 + Math.floor((m.pos[v + 1] - mid[1]) / wide * CELLS));
-      const much = seen.size * (1 + 0.12 * Math.cos(yaw)) * (1 + drawn_[k] / top); if (much > most) { most = much; best = yaw; }
+      const much = seen.size * (1 + 0.12 * Math.cos(yaw)) * (1 + (drawn[k][0] / top[0] + drawn[k][1] / top[1]) / 2); if (much > most) { most = much; best = yaw; }
     }
     return best;
   }

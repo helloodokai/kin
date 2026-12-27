@@ -1571,14 +1571,16 @@ for (const when of ["settings", "needs"]) addEventListener(when, () => {
   for (const e of met) { if (e.classList.contains("also")) e.remove(); else clearAnswer(); }
 });
 
-// a newer kin is out, told once for each: on the screen when it is empty, and by the Mac when they are elsewhere. The
-// cog keeps a mote, and the settings its line, until it is here
+// a newer kin is out, told once for each: on the screen when it is empty, and by the Mac when they are elsewhere. While they
+// have something open it waits for another time. The cog keeps a mote, and the settings its line, until it is here
 addEventListener("kin:newer", (ev) => {
   const v = ev.detail;
   if (localStorage.getItem("kin-told") === v || settingsOpen()) return;
+  const empty = free() && !stage.childElementCount && !Made.front() && !Easel.on() && !Space.on() && !Look.on(), away = !document.hasFocus();
+  if (!empty && !away) return;
   localStorage.setItem("kin-told", v);
-  if (!document.hasFocus()) vow.say_newer(v).catch(() => {});
-  if (!free() || stage.childElementCount) return;
+  if (away) vow.say_newer(v).catch(() => {});
+  if (!empty) return;
   const box = Blocks.el("div", "say setup"), words = Blocks.el("p", null, `kin ${v} is out.`), to = Blocks.el("button", null, "Update");
   to.type = "button";
   to.addEventListener("click", async () => { to.remove(); words.textContent = "Updating. I'll close and open again when it's done, knowing everything I knew."; if (!(await Settings.update())) words.textContent = "I couldn't start the update."; });

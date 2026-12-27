@@ -61,6 +61,9 @@ PAINT = lambda *c, **more: {"pbrMetallicRoughness": {"baseColorFactor": [*c]}, *
 # a sea and a land, neither lighter than the other, and a pane of glass in front of them both
 LANDS = glb([{"name": "sea", "at": [-1, 0, 0], "size": [1, 1, 1], "made": PAINT(0.1, 0.42, 0.75, 1)}, {"name": "land", "at": [1, 0, 0], "size": [1, 1, 1], "made": PAINT(0.45, 0.4, 0.1, 1)},
              {"name": "pane", "at": [0, 0, 1], "size": [4, 2, 0.1], "made": PAINT(1, 1, 1, 0.1, alphaMode="BLEND")}])
+# a world with cloud all round it, and a van whose body only says it could be seen through
+WRAPPED = {over: glb([{"name": "sea", "at": [-1, 0, 0], "size": [2, 2, 2], "made": PAINT(0.1, 0.42, 0.75, 1)}, {"name": "land", "at": [1, 0, 0], "size": [2, 2, 2], "made": PAINT(0.45, 0.4, 0.1, 1)},
+                      {"name": "over", "at": [0, 0, 0], "size": [4.1, 2.1, 2.1], "made": PAINT(1, 1, 1, over, alphaMode="BLEND")}]) for over in (0.5, 1)}
 CLOCK = glb([{"name": "case", "at": [0, 0, 0], "size": [2, 3, 1]}, {"name": "bell", "at": [0, 2, 0], "size": [0.6, 0.6, 0.6]}])
 HEART = glb([{"name": "VH_F_left_valve", "at": [-1, 0, 0], "size": [1, 1, 1]}, {"name": "VH_F_right_valve", "at": [1, 0, 0], "size": [1, 1, 1]}])
 
@@ -171,7 +174,7 @@ POINT = """const c = document.querySelector('#space canvas'), send = (type, x, y
 try:
     time.sleep(1)
     page.js("""localStorage.removeItem('kin-ways'); window.pieces = []; window.flat = 0;
-        Space.begins(async (jobs, onPiece) => { if (onPiece && jobs[0] === 7003) for (const p of window.pieces) onPiece({ piece: p + '\\n' }); }, (doc, later) => { window.flat = doc; window.later = later; }, (stage) => (window.stages ||= []).push(stage), (seen, picture, stands) => (window.looks ||= []).push([seen, picture.length > 1000, stands()])); return '1'""")
+        Space.begins(async (jobs, onPiece) => { if (onPiece && jobs[0] === 7003) for (const p of window.pieces) onPiece({ piece: p + '\\n' }); }, (doc, later) => { window.flat = doc; window.later = later; }, (stage) => (window.stages ||= []).push(stage), (seen, picture, stands) => (window.looks ||= []).push((window.looked = picture) && [seen, picture.length > 1000, stands()])); return '1'""")
     check("what is in something solid is told from what is seen of it", """const box = (r, at) => ({ pos: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].flatMap((c) => c.map((v) => v * r)), idx: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5].map((k) => k + at) });
         const a = box(1, 0), b = box(0.5, 8), mesh = { pos: [...a.pos, ...b.pos], idx: [...a.idx, ...b.idx] }, l = Solids.outward(mesh, Solids.lie(mesh, 20000, false), 20000);
         const of = (from, to) => [...l.tri.slice(from, to)].filter((t) => t < 12).length / (to - from); return JSON.stringify([of(0, l.out) > 0.99, of(l.out, l.tri.length) < 0.05, Math.abs(l.seen - 0.8) < 0.03]);""", [True, True, True])
@@ -186,6 +189,11 @@ try:
         return JSON.stringify(out);""", [True] * 4)
     toned = f"const file = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, g = await S.glb(file('{base64.b64encode(LANDS).decode()}')), of = (k) => g.light[k * 24]; "
     check("a sea and a land as light as each other are told apart", toned + "return JSON.stringify([Math.abs(of(0) - of(1)) > 0.35, g.painted]);", [True, True])
+    check("cloud all round a thing hides nothing painted on it; a body as thick as any other does", f"const file = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, hides = async (b) => (await S.glb(file(b))).hides ?? 'all'; return JSON.stringify([await hides('{base64.b64encode(WRAPPED[0.5]).decode()}'), await hides('{base64.b64encode(WRAPPED[1]).decode()}')]);", [72, "all"])
+    check("it is turned to where land and sea meet, not to a sea with wisps on it", """const pos = [], idx = [], light = [], W = 96, H = 48;
+        for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) { const round = (x / W - 0.5) * 2 * Math.PI, up = (0.5 - y / H) * Math.PI; pos.push(Math.sin(round) * Math.cos(up), Math.sin(up), Math.cos(round) * Math.cos(up)); light.push(Math.abs(round) < 1.6 ? (x % 8 || y % 8 ? 0 : 0.5) : x % 16 < 8 ? 1 : 0); }
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = y * (W + 1) + x, b = a + W + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+        return JSON.stringify(Math.abs(S.side({ pos: new Float32Array(pos), nor: new Float32Array(pos), idx: new Uint32Array(idx), light: new Float32Array(light), painted: true })) > 1.5);""")
     check("what can be seen through hides nothing behind it", toned + """const l = Solids.outward(g, Solids.lie(g, 20000, false), 20000), out = new Set([...l.tri.slice(0, l.out)].map((t) => Math.floor(t / 12)));
         return JSON.stringify([g.hides, g.idx.length, [...out].sort()]);""", [72, 108, [0, 1, 2]])
     check("it is first seen from the side with most drawn on it", """const n = 24, pos = [], idx = [], light = []; for (const z of [1, -1]) for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) { pos.push(x / n * 2 - 1, y / n * 2 - 1, z * 0.1); light.push(z < 0 && x % 2 ? 1 : 0.5); }
@@ -195,7 +203,7 @@ try:
     page.js("""window.pieces = [JSON.stringify({ step: 'The bell on top.', at: [500, 180] })]; return '1'""")
     check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",
           [clock, True, ["clock"], "A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab"])
-    check("once it has come, kin looks at what is truly there", "for (let k = 0; k < 40 && !(window.looks || []).length; k++) await after(50); return JSON.stringify(window.looks);", [["a model in three dimensions: A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab. Lit on it: nothing", True, True]])
+    check("once it has come, kin looks at what is truly there", "for (let k = 0; k < 40 && !(window.looks || []).length; k++) await after(50); return JSON.stringify(window.looks);", [["a model in three dimensions: A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab. No one part of it is picked out for them", True, True]])
     check("only what is there is looked at", lambda: says["titles"], "1. A clock (CC Attribution-NonCommercial)")
     check("asked what is inside it, one laid open is chosen", lambda: says["opened"], True)
     check("what was found is kept", lambda: json.loads(kept(clock)["lines"])["file"].endswith(f"000-117/{UID}.glb"))
@@ -215,12 +223,16 @@ try:
     check("closed", "document.getElementById('shut').click(); await after(300); await after(900); return JSON.stringify([Space.on(), body.contains('space'), body.contains('app'), document.getElementById('gist').textContent]);", [0, False, False, ""])
     before = len(asked)
     check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])
+    # on a green background a plain grey model would have none of the green in it; dots on it do
+    check("what kin looks at is what they see, their own background and all", """Paint.to('#c8f7b4'); await after(1500); window.looks = []; Space.hears([{ type: 'say', text: 'There.', go: 'Faraway' }]); for (let k = 0; k < 240 && !window.looks.length; k++) await after(50);
+        const from = await createImageBitmap(new Blob([Uint8Array.from(atob(window.looked), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })), c = document.createElement('canvas'); c.width = from.width; c.height = from.height; const on = c.getContext('2d'); on.drawImage(from, 0, 0); const { data } = on.getImageData(0, 0, c.width, c.height);
+        let grey = 0; for (let k = 0; k < data.length; k += 4) if (Math.max(data[k], data[k + 1], data[k + 2]) - Math.min(data[k], data[k + 1], data[k + 2]) < 12) grey++; window.grey = grey / data.length * 4; Paint.to('#141413'); return JSON.stringify(grey / data.length * 4 < 0.02);""")
     check("nothing was asked of the libraries", lambda: [u for u in asked[before:] if "api" in u], [])
 
     shire = keep("Wickshire", {"place": "Wickshire"})
     check("until it has come, none of it is said to be there", up(shire, "Wickshire", {"place": "Wickshire"}) + " await after(20); return JSON.stringify(Space.seen());", "Wickshire, which is still on its way: none of it is there for them to see yet")
     check("a place is all of it, however wide, with its towns", HERE_IT_IS + " for (let k = 0; k < 80 && !is().parts.includes('towns'); k++) await after(50); const seen = Space.seen(); return JSON.stringify([/ 20\\d km from side to side/.test(seen), seen.startsWith('a map in three dimensions of Wickshire (Wickshire, England)'), ['Little Wick', 'Great Wick', 'Stow'].every((n) => seen.includes(n))]);", [True, True, True])
-    check("a town asked for is lit, with its name beside it", "for (let k = 0; k < 60 && !window.looks.some((l) => l[0].includes('Wickshire')); k++) await after(50); window.looks = []; Space.hears([{ type: 'say', text: 'There.', go: 'Little Wick' }]); await after(1500); const word = document.querySelector('#space .marks span'); return JSON.stringify([is().lit, word && word.textContent, Space.seen().endsWith('Lit on it: Little Wick'), window.looks.length]);", [["Little Wick"], "Little Wick", True, 0])
+    check("a town asked for is lit, with its name beside it", "for (let k = 0; k < 60 && !window.looks.some((l) => l[0].includes('Wickshire')); k++) await after(50); window.looks = []; Space.hears([{ type: 'say', text: 'There.', go: 'Little Wick' }]); await after(1500); const word = document.querySelector('#space .marks span'); return JSON.stringify([is().lit, word && word.textContent, Space.seen().endsWith('Picked out on it for them: Little Wick'), window.looks.length]);", [["Little Wick"], "Little Wick", True, 0])
     check("one that is not on it is never passed over: kin looks again", "Space.hears([{ type: 'say', text: 'There.', go: 'Faraway' }]); await after(1500); return JSON.stringify([window.looks.length, window.looks[0] && window.looks[0][0].endsWith('They were to be taken to Faraway, which is not on it, so they were not')]);", [1, True])
     hill = keep("The Peak", {"place": "the Peak", "across": 12000})
     check("ground is told by the side it is seen from", "window.pieces = []; " + up(hill, "The Peak", {"place": "the Peak", "across": 12000}) + HERE_IT_IS + " await after(2200); return JSON.stringify(is().parts.length);", 1)

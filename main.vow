@@ -7205,8 +7205,23 @@ fn names_denied(said: str) -> List[str] uses Alloc
     return out;
 }
 
-// the things of theirs that still hold a name they said is wrong, each with its id; "" when none does
-fn still_named(d: i64, said: str) -> str uses Db(read), Alloc { return holding(d, names_denied(said), list(i64)); }
+// the things of theirs that still hold a name they said is wrong, each with its id, but for those being put right; "" when
+// none does
+fn still_named(d: i64, said: str, righted: List[i64]) -> str uses Db(read), Alloc { return holding(d, names_denied(said), righted); }
+
+// the facts this ask's steps put right: the right one is held until the settling of the same words is over, and only then is
+// the wrong one gone
+fn facts_righted(talk: List[str]) -> List[i64] uses Alloc
+  example facts_righted(list_of([f"{{\"role\": \"assistant\", \"text\": {json_quote("{\"about\": [{\"fact\": \"Moving to York\", \"replaces\": 13}, \"Runs\"]}")}}}"])) == list_of([13])
+  example facts_righted(list_of(["{\"role\": \"user\", \"text\": \"changed #8\"}"])).len == 0
+{
+    var out = list(i64);
+    for m in talk {
+        let a = json_str(m, "text", "");
+        for i in 0..json_len(a, "about") { let id = json_i64(a, f"about.{i}.replaces", 0); if id > 0 { out.push(id); } }
+    }
+    return out;
+}
 
 // the things of theirs that hold one of these names, but for some of them, each with its id
 fn holding(d: i64, names: List[str], but: List[i64]) -> str uses Db(read), Alloc {
@@ -7248,16 +7263,17 @@ example "what still holds a name they said is wrong is known, until it is put ri
     let d = store_open(":memory:");
     let mum = put_doc(d, "person", "{\"name\": \"Rose\", \"relation\": \"mum\"}");
     let lunch = put_doc(d, "event", "{\"title\": \"Lunch with Mum\", \"at\": \"2026-12-26T13:00\", \"about\": \"Rose is vegetarian.\"}");
-    let still = still_named(d, "Actually Mum's name is Ruth, not Rose");
+    let still = still_named(d, "Actually Mum's name is Ruth, not Rose", list(i64));
     check still.contains(f"#{mum}, person") and still.contains(f"#{lunch}, event");
     // the words a fact came from say the old name as they always will: the fact itself does not
     put_doc(d, "about", "{\"fact\": \"Their mum is called Ruth\", \"source\": \"it's Ruth, not Rose\"}");
     let tea = put_doc(d, "about", "{\"fact\": \"Rose likes tea\"}");
-    check still_named(d, "Mum's name is Ruth, not Rose").contains(f"#{tea}, a fact in about: Rose likes tea");
+    check still_named(d, "Mum's name is Ruth, not Rose", list(i64)).contains(f"#{tea}, a fact in about: Rose likes tea");
+    check not still_named(d, "Mum's name is Ruth, not Rose", list_of([tea])).contains(f"#{tea}, ");
     drop_doc(d, tea);
     replace_doc(d, mum, "{\"name\": \"Ruth\", \"relation\": \"mum\"}");
     replace_doc(d, lunch, "{\"title\": \"Lunch with Mum\", \"at\": \"2026-12-26T13:00\", \"about\": \"Ruth is vegetarian.\"}");
-    check still_named(d, "Actually Mum's name is Ruth, not Rose") == "";
+    check still_named(d, "Actually Mum's name is Ruth, not Rose", list(i64)) == "";
     db_close(d);
 }
 
@@ -7405,7 +7421,7 @@ fn not_put_right(d: i64, t: Thread) -> str uses Db(read), Alloc {
     let standing = if was_told(t.talk, still_as_was()) { list(str) } else { left_standing(t.talk) };
     if standing.len > 0 { return f"{still_as_was()}: {join(standing, ", ")}. If they want it changed or moved, put it now by its doc, whole; a second one is only for something they have twice. Say it is done once it is"; }
     if t.unasked or t.pin != "" or was_told(t.talk, not_yet_right()) { return ""; }
-    let still = still_named(d, t.outcome);
+    let still = still_named(d, t.outcome, facts_righted(t.talk));
     if still == "" { return ""; }
     return f"{not_yet_right()}: {still}. Where that is what they corrected, put each one right, all of them in the one answer: a thing by its doc, a fact with about's replaces, then say so; leave any that is about someone else";
 }
@@ -7449,6 +7465,29 @@ fn moving(after: str) -> List[str] uses Alloc {
 }
 fn still_as_was() -> str { return "left as it was, though you were stopped at it"; }
 fn no_day() -> str { return "they gave no day for it"; }
+// how sure it is that something learned of a person puts what was kept of them right, and is not one more thing about them
+fn takes_its_place(kept: str, learned: str) -> f64 uses Model, Alloc
+  example takes_its_place("Moving to Leeds in March", "Hates candles.") < 0.4
+  example takes_its_place("A nurse at the Royal.", "Has just had a baby boy") < 0.4
+  example takes_its_place("A nurse.", "Works as a doctor") > 0.6
+  example takes_its_place("Lives in Bath", "Has moved to York") > 0.6
+{
+    return decide("Two lines about one person: the one kept, and a newer one. Can the kept line no longer be true now that the newer one is? Yes when they are about the same matter and only one can hold (where they live, what they do, who they are with). No when the newer one is about something else, and both can be true at once.", f"Kept: {clip(kept, 400)}\nNewer: {clip(learned, 400)}");
+}
+
+// a person put again with only the new thing in their about keeps what was there, unless the new takes its place
+fn still_about(kind: str, was: str, body: str) -> str uses Model, Alloc
+  example still_about("person", "{\"name\": \"Nell\", \"about\": \"Moving to Leeds in March\"}", "{\"name\": \"Nell\", \"about\": \"Hates candles.\"}") == "{\"name\": \"Nell\", \"about\": \"Moving to Leeds in March. Hates candles.\"}"
+  example still_about("person", "{\"name\": \"Nell\", \"about\": \"Moving to Leeds in March\"}", "{\"name\": \"Nell\", \"about\": \"Not moving to Leeds.\"}") == "{\"name\": \"Nell\", \"about\": \"Not moving to Leeds.\"}"
+  example still_about("event", "{\"about\": \"Bring a mat\"}", "{\"about\": \"Half six\"}") == "{\"about\": \"Half six\"}"
+  example still_about("person", "{\"about\": \"Bring a mat\"}", "{\"name\": \"Nell\"}") == "{\"name\": \"Nell\"}"
+{
+    let old = json_str(was, "about", "").trim();
+    let new = json_str(body, "about", "").trim();
+    if kind != "person" or old == "" or new == "" or overlap(old, new) > 0 or takes_its_place(old, new) >= 0.5 { return body; }
+    return set_field(body, "about", json_quote(f"{old}{if old.ends_with(".") { "" } else { "." }} {new}"));
+}
+
 // how sure it is that they said when something is, or that what they are talking about does
 fn day_given(before: str, said: str, what: str) -> f64 uses Model, Alloc
   example day_given("", "remind me to renew my passport sometime", "Renew passport") < 0.4
@@ -11473,7 +11512,7 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
         }
         if target > 0 {
             // edits to a thing's text (a note's) change that text and keep the rest of it
-            let body = if body == "" and json_len(a, "edits") > 0 { edited_text(json_str(get_doc(d, target), "body", ""), json_raw(a, "edits")) } else { body };
+            let body = if body == "" and json_len(a, "edits") > 0 { edited_text(json_str(get_doc(d, target), "body", ""), json_raw(a, "edits")) } else { still_about(was, json_str(get_doc(d, target), "body", ""), body) };
             let change = thing_change(was, json_str(get_doc(d, target), "body", ""), body);
             replace_doc(d, target, body);
             link_up(d, target, a);

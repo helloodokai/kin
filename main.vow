@@ -8698,7 +8698,8 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
     t.settling = 0;
     t.sent = "";
     t.unshown = "";
-    t.was = t.data;
+    // what was read for an answer stays in hand for what they ask next in this conversation, until something newer is read
+    if t.data > 0 { t.was = t.data; }
     t.data = 0;
     t.ready = 0;
     t.active = t.outcome != "";
@@ -8782,6 +8783,25 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
             if table != "" { t.ready = put_doc(d, "table", table); }
         }
     }
+    // a table shown from what was read has left most of it out; a known step has just read it afresh
+    if t.fresh and t.data == 0 and t.pin == "" and given.len == 0 and (t.docs == "" or shown_kind(t.screen) == "table") { t.docs = f"{t.docs}\n{read_before_this(d, t.was)}".trim(); }
+}
+
+// what an earlier answer in this conversation was read from (their mail, a page, an ability's lines), for a question about
+// it: kin's own words left most of it out, and "what time is lunch now?" is answered from the message itself
+fn read_before_this(d: i64, id: i64) -> str uses Db(read), Alloc {
+    let doc = if id > 0 { get_doc(d, id) } else { "" };
+    if doc == "" { return ""; }
+    return f"Read for an earlier answer here, as it was then (only if what they ask is about it; read it again when it may have changed since):\n{doc_line(id, json_str(doc, "kind", ""), content_of(json_str(doc, "body", "")), FETCHED_MAX)}";
+}
+
+example "what was read for the last answer is there for a question about it, and nothing is when it has gone" {
+    let d = store_open(":memory:");
+    let mail = put_doc(d, "fetched", "{\"subject\": \"Change of plan: lunch at 12:30\"}");
+    check read_before_this(d, mail).contains("lunch at 12:30");
+    check read_before_this(d, 0) == "";
+    drop_doc(d, mail);
+    check read_before_this(d, mail) == "";
 }
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
@@ -9891,7 +9911,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     if w.ok and json_str(a, "app", "").trim() != "" and (has_any(k, "launch,go,fill,keys,press,scroll") or (k == "look" and t.place != "")) { t.app = json_str(a, "app", "").trim(); }
     if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
     // this fetch's own page, never the newest one: a pin looked up meanwhile fetches too
-    if k == "fetch" and w.ok { t.data = stored_id(w.line); }
+    if w.ok and (k == "fetch" or (k == "use" and t.data == 0)) { t.data = stored_id(w.line); }
     // changing what is on screen (or the data of the app on screen) redraws it at once
     let on = shown_doc(t.screen);
     let changed = json_i64(a, "doc", 0);

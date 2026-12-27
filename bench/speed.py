@@ -48,7 +48,7 @@ class Model:
                     return self.whole({"embeddings": [vector(random.Random(1))], "data": [{"index": 0, "embedding": vector(random.Random(1))}]})
                 if not req.get("stream"): return self.whole({"choices": [{"message": {"content": "{}"}}]})
                 main = str(req["messages"][0].get("content", "")).startswith("You are kin, on")
-                if main: me.asked.put(time.time())
+                if main: me.asked.put(time.time()); me.heard(req["messages"])
                 time.sleep(FIRST)
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
                 said = me.reply if main else me.told_of(str(req["messages"]))
@@ -72,6 +72,9 @@ class Model:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def heard(self, messages):
+        """what an answer's call was given, for a test that looks (tests/mail.py)"""
 
     def told_of(self, asked):
         """what they told of themselves, when they did, and the lines kept of them that it bears on"""

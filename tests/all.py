@@ -35,6 +35,7 @@ PARTS = {
     "pages": (page("pages"), ["*.vow", *LOOKS]),
     "keeper": ([VOWC, "test", "keeper/keeper.vow"], ["keeper/*", "*.vow"]),
     "first": (page("first"), ["*.vow", *LOOKS]),
+    "mail": (page("mail"), ["*.vow", "bench/mailserver.py", "bench/doors.py", "bench/speed.py"]),
     "up": (page("up"), ["*.vow", "tests/stand_in.py"]),
 }
 

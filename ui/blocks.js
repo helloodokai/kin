@@ -519,7 +519,7 @@ const Blocks = (() => {
     if (watching && ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); unwatch(); }
   }, true);
 
-  // A long answer shows its start, cut at a paragraph, and ends in …; under it, and under a document (one that opens
+  // A long answer shows its start, cut at a paragraph, and ends in …, which opens the rest where it is; under it, and under a document (one that opens
   // with a # title), are the ways to keep the whole of it (ADR 0042).
   const LONG = 2400, LAID = 6000;   // laid out, there is room for more before it is cut
   function say(b) {
@@ -529,9 +529,22 @@ const Blocks = (() => {
     if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return rich("say", text, b.layout);
     const box = rich("say", short || text, b.layout);
     box.classList.add("long");
-    if (short) box.append(el("span", "more", "…"));
+    if (short) box.append(theRest(box, () => rich("say", text, b.layout)));
     box.append(ways(title || "kin", text, b));
     return box;
+  }
+  // the … a long answer ends in: a press, and the rest comes in under what they have read, which stays where it is
+  function theRest(box, whole) {
+    const more = el("button", "more", "…");
+    more.type = "button";
+    more.title = "Read the rest";
+    more.ariaLabel = "Read the rest";
+    more.addEventListener("click", () => {
+      const read = [...box.children].indexOf(more), rest = [...whole().children].slice(read);
+      for (const part of rest) part.classList.add("after");
+      more.replaceWith(...rest);
+    });
+    return more;
   }
   // the ways to keep an answer, each a picture and a word: a click saves the whole of it in their Downloads and opens
   // it. The one saved says so where it is. The page hears each (kin:ways), so the flock can tell it too

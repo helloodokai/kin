@@ -1796,9 +1796,12 @@ const FACE = { calm: "calm", warm: "happy", bright: "happy", playful: "playful",
 async function feelNow() {
   let f = null;
   try { f = JSON.parse(await vow.feeling()); } catch (_) { return; }
-  // a feeling that changed with this answer shows for a moment as a face of dots, where kin is; never as kin opens,
+  // a feeling that changed with this answer shows for a moment as a face of dots, in the open beside the words; never as kin opens,
   // when the feeling it opens with is only noted (it opens as its mark, the bank)
-  if (felt !== null && f.now && f.now !== felt && FACE[f.now] && !drewSubject) { const [x, y] = kin.at(); formation(Formations.face(FACE[f.now], x, y), 2400); }
+  if (felt !== null && f.now && f.now !== felt && FACE[f.now] && !drewSubject) {
+    const [x, y] = kin.at(), place = stage.childElementCount ? openPlace() : { x, y };
+    if (place) formation(Formations.face(FACE[f.now], place.x, place.y), 2400);
+  }
   felt = f.now || felt || "";
   const word = f.now || f.often, m = FEELS[word] || FEELS.calm;
   mood = FEELS[word] ? word : "calm";
@@ -3110,8 +3113,9 @@ async function stillWords() {
   }
 }
 // the largest open square beside, over or under the words, clear of the thread, the cues, the pins and the composer:
-// its middle and how wide it is, or null when none would show a picture well
-const OPEN_ENOUGH = 180;
+// its middle and how wide it is, or null when none would show a picture well. Of those near enough as roomy the one the flock is
+// nearest, so it never crosses the words to get to another just like it
+const OPEN_ENOUGH = 180, AS_ROOMY = 0.75;
 function openPlace() {
   const seen = (all) => [...document.querySelectorAll(all)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
   // the words themselves, not the column they stand in: a few of them leave most of it open
@@ -3126,9 +3130,9 @@ function openPlace() {
   const from = Math.max(m, ...seen("#cues .at, #gist").map((r) => r.right + m)), to = Math.min(innerWidth - m, ...seen("#pins .pin").map((r) => r.left - m));
   const floor = Math.min(innerHeight - 90, ...seen("#composer").map((r) => r.top - m)), ceiling = 70;
   const open = [[right + m, to, ceiling, floor], [from, left - m, ceiling, floor], [left, right, ceiling, top - m], [left, right, foot + m, floor]];
-  const [best] = open.map(([a, b, c, d]) => ({ x: (a + b) / 2, y: Math.min(Math.max((top + foot) / 2, (c + Math.min(b - a, d - c) / 2)), d - Math.min(b - a, d - c) / 2), room: Math.min(b - a, d - c) }))
-    .sort((a, b) => b.room - a.room);
-  return best.room >= OPEN_ENOUGH ? best : null;
+  const [x, y] = kin.at(), all = open.map(([a, b, c, d]) => ({ x: (a + b) / 2, y: Math.min(Math.max((top + foot) / 2, (c + Math.min(b - a, d - c) / 2)), d - Math.min(b - a, d - c) / 2), room: Math.min(b - a, d - c) }));
+  const most = Math.max(...all.map((o) => o.room)), far = (o) => Math.hypot(o.x - x, o.y - y);
+  return most >= OPEN_ENOUGH ? all.filter((o) => o.room >= most * AS_ROOMY).reduce((a, b) => far(b) < far(a) ? b : a) : null;
 }
 // a formation they asked to see stays until they move on: a key, a click or a touch, after it has had a few seconds
 // to form and be seen, and never longer than LOOKED_MAX

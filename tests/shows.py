@@ -335,6 +335,17 @@ try:
     print(f"{'ok  ' if not got else 'FAIL'} its small grey words can be read on any background" + ("" if not got else f": {got}"))
     if got:
         failed.append("grey words read")
+    # a long answer ends in …, which opens the rest where it stops; and what the flock makes beside it is on its own side of the words
+    got = json.loads(page.js("""const wait = (ms) => new Promise((r) => setTimeout(r, ms)), parts = Array.from({ length: 14 }, (_, i) => `Part ${i + 1}. ` + "The tide is the sea following the moon. ".repeat(6));
+        await present([{ type: "say", text: parts.join("\\n\\n") }]); await wait(2500);
+        const box = stage.querySelector(".long"), has = () => [...box.querySelectorAll("p")].map((p) => p.textContent.split(".")[0]), before = has(), first = box.querySelector("p");
+        const r = first.getBoundingClientRect(), side = (x) => (x < r.left ? "left" : x > r.right ? "right" : "on the words"), at = kin.at()[0], place = openPlace();
+        const sides = innerWidth > 1300 ? side(place.x) === side(at) : true;
+        box.querySelector(".more").click(); const after = has();
+        return JSON.stringify([before.length < 14, after.length === 14 && after.at(-1) === "Part 14" && after[0] === "Part 1", box.querySelector("p") === first, !box.querySelector(".more"), box.lastElementChild.className === "ways", sides]);"""))
+    print(f"{'ok  ' if all(got) else 'FAIL'} a long answer opens to its end" + ("" if all(got) else f": {got}"))
+    if not all(got):
+        failed.append("long answer opens")
     # money lines up on the right as any number does, and the words after a number stand clear of it
     got = json.loads(page.js("""const t = Blocks.table({ columns: ["Train", "Changes", "Price", "From"], rows: [["GWR", "0", "£34.50", "Bath"], ["Avanti", "2", "£119.90", "Bristol"], ["Lumo", "—", "", "York"]] });
         document.body.append(t); const at = (n) => { const r = document.createRange(); r.selectNodeContents(t.rows[1].cells[n]); return r.getBoundingClientRect(); };

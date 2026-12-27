@@ -408,7 +408,7 @@ pub fn step_prompt(s: Step) -> str
     if s.seen != "" { p += f"What you noticed them at that may be what they mean (from the last two days, in other apps). Take it as known between you: answer from it when it holds the answer, saying when you saw it (\"at 8:12 it had...\"), look or search for the rest, and never ask them which one when it is plain here:\n{clip(s.seen, 1200)}\n"; }
     if s.mind != "" { p += f"On your mind, not told them yet (your own thought from what you noticed; bring it in, in passing, when it bears on what they say or they ask what you are thinking, else leave it):\n{clip(s.mind, 400)}\n"; }
     if s.front != "" { p += f"{s.front}\n"; }
-    if s.away != "" { p += f"Still being done by you, off to one side while you talk, none of it finished:\n{clip(s.away, 700)}\nIt comes back by itself when it is done. Until then never say it is done, fixed or ready, nor how it turned out, and never start it again; asked about it, say you are still on it.\n"; }
+    if s.away != "" { p += f"Still being done by you, off to one side while you talk, none of it finished:\n{clip(s.away, 700)}\nIt comes back by itself when it is done. Until then never say it is done, fixed or ready, nor how it turned out, and never start it again; asked about it, say you are still on it. What they tell you meanwhile does not reach it: keep it for them now, and offer to put it in once it is ready, never that it will be there by itself.\n"; }
     if s.screen != "" { p += f"On screen (your answer replaces it, so show again anything they should still see): {clip(s.screen, 600)}\n"; }
     if s.about != "" { p += f"About the person:\n{clip(s.about, ABOUT_SHOWN)}\n"; }
     if s.apps != "" { p += f"Apps made before:\n{clip(s.apps, 1500)}\n"; }

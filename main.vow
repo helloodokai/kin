@@ -152,6 +152,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 if what == "stir" { let let_go = take_job(d, j); }
                 if what == "glance" { let came = take_job(d, j); came_of_look(d, end_glance(d, json_str(came, "about", ""), json_str(came, "text", ""))); }
                 if what == "thought" { end_thought(d, take_job(d, j)); }
+                if what == "second look" { end_second_look(d, take_job(d, j)); }
             }
             // pressed anywhere on the Mac: it stops kin's work if kin has an app in hand, else it was not meant for kin
             else if e.kind == "stop" { if acting(d) { tell("{\"stopped\": true}"); } else { control_resume(); } }
@@ -1566,25 +1567,48 @@ fn begin_thought(d: i64) uses Db, Clock, Model, Alloc {
     let now = now_local();
     let st = watch_state(d);
     let lines = noticed_lines(d);
-    // that a thing has no reminder is not one to think about: they know what they asked for
-    let diary = diary_lines(d, now[0..10]).replace(f" ({reminded("{}")})", "");
+    let diary = plans_lines(d, now);
     let holding = cue_lines(d);
     save_watch(d, set_field(set_field(set_field(set_field(set_field(st, "thought_at", f"{clock_secs(now)}"), "unthought", "0"), "back", "0"), "life", json_quote(life_mark(d))), "life_day", json_quote(now[0..10])));
     if lines == "" and diary == "" and holding == "" { return; }
-    let known = f"{about_lines(d)}\n{people_lines(d)}";
-    let p = think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", json_i64(st, "back", 0), known, lines, diary, holding, thought_lines(d, 8));
+    let p = thinks_with(d, now, json_i64(st, "back", 0), lines, diary, holding);
     // nobody is waiting for it, so it is thought through as the person has their model think, never lightly
     let job = put_stream(d, chat_stream(chat_add(chat_new(think_system()), "user", p)), "thought", noticed_ids(d));
 }
 
-// what came of it: thoughts that no longer hold are let go, and one worth telling is kept. One that cannot wait is told
-// as Kin there and then, except in quiet hours; any other waits until they come to kin
-fn end_thought(d: i64, came: str) uses Db, Clock, Notify, Ui, Alloc {
+// their diary as it is thought over. That a thing has no reminder is not one to think about: they know what they asked for
+fn plans_lines(d: i64, now: str) -> str uses Db(read), Clock, Alloc {
+    return diary_lines(d, now[0..10]).replace(f" ({reminded("{}")})", "");
+}
+
+fn thinks_with(d: i64, now: str, back: i64, lines: str, diary: str, holding: str) -> str uses Db(read), Clock, Alloc {
+    let known = f"{about_lines(d)}\n{people_lines(d)}";
+    return think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", back, known, lines, diary, holding, thought_lines(d, 8));
+}
+
+// what came of it: thoughts that no longer hold are let go, and one worth telling is kept. One about their plans alone is
+// looked at again first: it is said to someone who asked nothing, and one wrong sum there costs their trust
+fn end_thought(d: i64, came: str) uses Db, Clock, Model, Notify, Ui, Alloc {
     let o = object_in(json_str(came, "text", ""));
     for i in 0..json_len(o, "settled") { mark_thought(d, json_i64(o, f"settled.{i}", 0), "settled"); }
     let now = now_local();
-    let thought = thought_of(o, now[0..16]);
-    let id = keep_thought(d, if thought == "" { "" } else { set_field(thought, "from", json_str(came, "about", "[]")) }, now);
+    let from = json_str(came, "about", "[]");
+    let bare = thought_of(o, now[0..16]);
+    let thought = if bare == "" { "" } else { set_field(bare, "from", from) };
+    if thought == "" or json_len(from, "") > 0 { tell_thought(d, thought, now); return; }
+    let p = thinks_with(d, now, 0, "", plans_lines(d, now), cue_lines(d));
+    let job = put_stream(d, chat_stream(chat_add(chat_new(second_look_system()), "user", f"{p}\n\nThe thought: {json_str(thought, "say", "")}")), "second look", thought);
+}
+
+// the second look is done: the thought is told if it stands, and otherwise let go without a word
+fn end_second_look(d: i64, came: str) uses Db, Clock, Notify, Ui, Alloc {
+    tell_thought(d, if stands(json_str(came, "text", "")) { json_str(came, "about", "") } else { "" }, now_local());
+}
+
+// a thought is kept to be told, "" for none. One that cannot wait is told as Kin there and then, except in quiet hours;
+// any other waits until they come to kin
+fn tell_thought(d: i64, thought: str, now: str) uses Db, Clock, Notify, Ui, Alloc {
+    let id = keep_thought(d, thought, now);
     thoughts_hold(d, json_str(watch_state(d), "life", ""));
     if id == 0 { return; }
     if json_str(thought, "when", "") == "now" and not quiet_now(d) { notify("kin", json_str(thought, "say", "")); }

@@ -17,7 +17,7 @@ uniform mat3 uSee; uniform vec3 uEye; uniform vec4 uLens; uniform float uFar;
 vec4 seen(vec3 p, float near) { vec3 c = uSee * (p - uEye); float d = -c.z, n = uFar * .0004; return vec4(c.xy * uLens.xy + uLens.zw * d, ((uFar + n) * d - 2. * uFar * n / near) / (uFar - n), d); }`;
   const POINTS = `#version 300 es
 precision highp float;
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aOf;   // how light it is, which name
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aOf;   // how light it is, which name (-1 none, -2 none and it can be seen through)
 ${SEEN}
 uniform vec3 uFrom, uInk, uLitInk, uMid; uniform float uFit, uFromR, uBorn, uDies, uNow, uSize, uDpr, uR, uClear, uOpen, uPainted, uDark, uStrong, uOthers, uPicture, uDist, uSpotOn, uLitNames[12]; uniform int uLitMany; uniform vec4 uRound, uSpot, uWords[2];
 out vec4 vC; out float vPx;
@@ -39,9 +39,11 @@ void main() {
   // a thing is lit from over their shoulder, the land by a low sun that stays where it is
   vec3 sun = uRound.w > 0. ? normalize(vec3(-.72, .42, -.55)) : transpose(uSee) * normalize(vec3(-.55, .7, .45)); float lit = uRound.w > 0. ? clamp(dot(n, sun) * 1.15 + .12, 0., 1.) : clamp(dot(n, sun) * .55 + .45, 0., 1.), rim = pow(1. - abs(f), 3.), shade = lit * lit * (.05 + 1.1 * aOf.x * aOf.x);
   // what is solid is known by its light, on dark or on light ground; what is clear by its edges, so what is in it shows
-  float solid = uDark > 0. ? .05 + .08 * aOf.x + 1.3 * shade + .22 * rim : (.1 + .95 * pow(1. - min(uPainted > 0. ? lit * lit : shade, 1.), 1.5)) * mix(1., 1.6 - 1.2 * aOf.x, uPainted) + .1 * rim;
+  // what is painted is known by its paint: light only says which way it curves
+  float solid = uPainted > 0. ? (uDark > 0. ? (.04 + .96 * pow(aOf.x, 1.5)) * (.35 + .65 * lit) + .2 * rim : (.04 + .96 * pow(1. - aOf.x, 1.5)) * (1. - .45 * lit) + .3 * pow(1. - lit, 2.) + .1 * rim)
+    : uDark > 0. ? .13 + 1.3 * shade + .22 * rim : .1 + .95 * pow(1. - min(shade, 1.), 1.5) + .1 * rim;
   float see = f > -.05 ? .13 + .6 * pow(1. - abs(f), 2.2) + .22 * lit * lit : .05 + .16 * rim;
-  float al = faces > 0. ? mix(solid, see, uClear) : .85;
+  float al = faces > 0. ? mix(aOf.y < -1.5 ? .16 * solid : solid, see, uClear) : .85;
   bool named = uLitMany == 0; for (int k = 0; k < uLitMany; k++) if (abs(aOf.y - uLitNames[k]) < .5) named = true; float strong = max(uStrong > 0. && named ? 1. : 0., uSpotOn * spot);
   al *= mix(uOthers > 0. ? .3 : mix(1., .4, uSpotOn), 1.35, strong) * mix(1., .28, smoothstep(uDist * 1.1, uDist * 1.1 + uR * 2.4, d)) * there;
   if (uRound.z > 0.) al *= smoothstep(uRound.z, uRound.z * .68, length(p.xz - uRound.xy) + (a - .5) * uRound.z * .16);   // ground has no edge
@@ -118,7 +120,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     for (let k = 0; k < b.count; k++) {
       const f = tri[k] * 3, A = I[f], B = I[f + 1], C = I[f + 2], y = a[k], z = c[k], x = 1 - y - z;
       for (let h = 0; h < 3; h++) { pos[k * 3 + h] = P[A * 3 + h] * x + P[B * 3 + h] * y + P[C * 3 + h] * z; nor[k * 3 + h] = N[A * 3 + h] * x + N[B * 3 + h] * y + N[C * 3 + h] * z; }
-      of[k * 2] = L ? L[A] * x + L[B] * y + L[C] * z : 1; of[k * 2 + 1] = -1;
+      of[k * 2] = L ? L[A] * x + L[B] * y + L[C] * z : 1; of[k * 2 + 1] = f < (mesh.hides ?? I.length) ? -1 : -2;
       if (names.length) { let lo = 0, hi = names.length; while (lo < hi) { const m = (lo + hi) >> 1; if (names[m][0] <= tri[k]) lo = m + 1; else hi = m; } of[k * 2 + 1] = lo - 1; }
     }
     const kept = (to, what) => { const x = gl.createBuffer(); gl.bindBuffer(to, x); gl.bufferData(to, what, gl.STATIC_DRAW); b.bufs.push(x); }, given = (k, what, w) => { kept(gl.ARRAY_BUFFER, what); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, w, gl.FLOAT, false, 0, 0); };
@@ -350,7 +352,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     // what is solid first, unseen, so that motes behind it stay behind it
     const solid = plain && up_().length && up_().every((b) => b.wall);
     common(walls); if (!solid) gl.colorMask(false, false, false, false);
-    for (const b of bodies) if (b.wall && !b.dies && (solid || at - b.born > 1.2)) { gl.bindVertexArray(b.wall); gl.drawElements(gl.TRIANGLES, b.mesh.idx.length, gl.UNSIGNED_INT, 0); }
+    for (const b of bodies) if (b.wall && !b.dies && (solid || at - b.born > 1.2)) { gl.bindVertexArray(b.wall); gl.drawElements(gl.TRIANGLES, b.mesh.hides ?? b.mesh.idx.length, gl.UNSIGNED_INT, 0); }
     if (solid) return void gl.bindVertexArray(null);
     gl.colorMask(true, true, true, true); gl.depthMask(false);
     common(points); const u = points.at, about = bodies.find((b) => b.within && !b.dies), others = lit && bodies.some((b) => !b.dies && isLit(b));
@@ -363,7 +365,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const enough = Math.min(1, motes * thin / total);
     for (const b of bodies) {
       gl.uniform1f(u.uBorn, b.born % 1e4); gl.uniform1f(u.uDies, b.dies ? b.dies % 1e4 : 0); gl.uniform3fv(u.uFrom, b.from); gl.uniform1f(u.uFromR, b.fromR); gl.uniform3fv(u.uMid, goal.p); gl.uniform1f(u.uPicture, b.picture ? 1 : 0); gl.uniform1f(u.uSpotOn, b.way ? 0 : spot.on);
-      gl.uniform1f(u.uClear, b.clear ? 1 : 0); gl.uniform1f(u.uOpen, b.clear ? 0 : 1); gl.uniform1f(u.uPainted, b.mesh.light ? 1 : 0); const mine = isLit(b); gl.uniform1f(u.uStrong, mine ? 1 : 0); const some = mine && !lit.some((x) => x.k < 0 && same(x.name, b.part)) ? lit.filter((x) => x.b === b).slice(0, 12).map((x) => x.k) : []; gl.uniform1i(u.uLitMany, some.length); if (some.length) gl.uniform1fv(u["uLitNames[0]"], some);
+      gl.uniform1f(u.uClear, b.clear ? 1 : 0); gl.uniform1f(u.uOpen, b.clear ? 0 : 1); gl.uniform1f(u.uPainted, b.mesh.painted ? 1 : 0); const mine = isLit(b); gl.uniform1f(u.uStrong, mine ? 1 : 0); const some = mine && !lit.some((x) => x.k < 0 && same(x.name, b.part)) ? lit.filter((x) => x.b === b).slice(0, 12).map((x) => x.k) : []; gl.uniform1i(u.uLitMany, some.length); if (some.length) gl.uniform1fv(u["uLitNames[0]"], some);
       const land = round && !b.way; gl.uniform4f(u.uRound, 0, 0, land ? round : 0, land ? 1 : 0);
       gl.uniform3fv(u.uInk, b.accent ? tones.accent : tones.ink);
       gl.bindVertexArray(b.vao); gl.drawArrays(gl.POINTS, 0, Math.min(b.out, Math.round(b.wants * (b.picture ? 1 : enough))));
@@ -602,7 +604,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     // an atlas names every piece truly; what else is in the names of a model someone made is only their own notes
     mesh.names = g.clear ? mesh.names.map(([from, n]) => [from, n.replace(WHOSE, "")]) : [];
     const pieces = g.clear ? S.apart(mesh, part) : [[part, mesh]];
-    if (mesh.light && mesh.light.some((v) => v !== mesh.light[0])) motes = MOTES_PLACE;      // what is painted on it is told by its motes, so it is given more and finer ones
+    if (mesh.painted) motes = MOTES_PLACE;      // what is painted on it is told by its motes, so it is given more and finer ones
     if (!theirs) { const { half } = extent(mesh), lies = S.clamp(1 - half[1] / Math.max(half[0], half[2]) / 0.4); goal.yaw = g.clear ? -0.5 : S.side(mesh) + 0.32; goal.pitch = g.clear ? 0.2 : 0.2 + 0.75 * lies; rest = { yaw: goal.yaw, pitch: goal.pitch }; }     // what lies flat is seen from above
     for (const [name, m] of pieces) add(surface(name, m, { clear: g.clear, least: g.clear ? S.clamp(Math.round(300000 / pieces.length), 500, 3000) : 0 }));
     fit();

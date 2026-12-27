@@ -92,8 +92,8 @@ fn fields_apart(o: str) -> str uses Alloc
 }
 
 // words as people say them, without the dash many models put between clauses however they are asked: a full stop before a
-// sentence of its own, a colon after a name in bold or in a heading, a comma otherwise. A range, a quotation, a table, code
-// and writing in which a dash is the grammar (Москва — столица) stay as they are
+// sentence of its own, a colon after a name in bold or in a heading, a comma otherwise. A range, a name under a quotation, a table,
+// code and writing in which a dash is the grammar (Москва — столица) stay as they are
 pub fn undashed(text: str) -> str uses Alloc
   example undashed("Ruth — I've kept her as your mum.") == "Ruth. I've kept her as your mum."
   example undashed("It is quick — and free.") == "It is quick, and free."
@@ -101,13 +101,14 @@ pub fn undashed(text: str) -> str uses Alloc
   example undashed("- **Home from day one** — a soft throw") == "- **Home from day one**: a soft throw"
   example undashed("Open 9 – 5, or 10–4") == "Open 9 – 5, or 10–4"
   example undashed("Москва — столица") == "Москва — столица"
-  example undashed("> To be — or not") == "> To be — or not"
+  example undashed("> The boiler is broken — it's freezing.") == "> The boiler is broken. It's freezing."
+  example undashed("> — Rumi") == "> — Rumi"
   example undashed("— Rumi") == "— Rumi"
   example undashed("Hello") == "Hello"
 {
     if not text.contains("—") and not text.contains(" – ") or text.contains("```") { return text; }
     var lines = list(str);
-    for line in text.split("\n") { lines.push(if line.trim().starts_with(">") or line.trim().starts_with("|") { line } else { line_undashed(line) }); }
+    for line in text.split("\n") { lines.push(if line.trim().starts_with("|") { line } else { line_undashed(line) }); }
     return join(lines, "\n");
 }
 
@@ -117,7 +118,7 @@ fn line_undashed(line: str) -> str uses Alloc {
     for i in 1..parts.len {
         let next = parts[i];
         let before = out.trim();
-        if before == "" or next == "" or next[0] >= 208u8 or re_test(before, "[0-9]$") and re_test(next, "^[0-9]") { return line; }
+        if before == "" or before == ">" or next == "" or next[0] >= 208u8 or re_test(before, "[0-9]$") and re_test(next, "^[0-9]") { return line; }
         let owned = parts.len == 2 and re_test(next.to_lower(), "^(i|it|he|she|they|we|you|that's|there's|here's|let's)( |'|’)");
         out = if re_test(before, "[.,:;!?]$") { f"{out} {next}" }
             else if before.ends_with("**") or before.starts_with("#") { f"{out}: {next}" }

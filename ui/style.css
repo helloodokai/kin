@@ -156,6 +156,9 @@ body.dragging #composer { opacity: 1; }
 .live.unsure { opacity: .3; }
 /* code is set small and quiet in a monospace, never in a box; a long line scrolls rather than pushing the column out */
 .say code, .say pre.code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .72em; color: var(--soft); }
+.say blockquote { margin: 1.1em 0 1.3em; padding-left: 1.7em; text-align: left; }   /* writing set apart: only by its place */
+.say blockquote:first-child { margin-top: 0; }
+.say blockquote .way { margin-top: .9em; }
 .say pre.code { margin: 0 0 .9em; white-space: pre; overflow-x: auto; line-height: 1.55; max-width: 100%; }
 .say pre.code:last-child { margin-bottom: 0; }
 /* … at the end of a long answer: it goes on past here */

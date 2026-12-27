@@ -63,6 +63,10 @@ try:
         "pictures that are the answer": ("""const p = (n, way) => Array.from({ length: n }, (_, i) => `![a](https://a.example/${i}.jpg "${way}")`).join("\\n"), at = (t) => { const b = Blocks.say({ text: t }), m = b.querySelector(".media"); return `${m.dataset.placement} ${m.querySelectorAll(".row").length}`; };
             return JSON.stringify([at(`Three.\\n${p(3, "moment")}`), at(p(6, "strip")), at(`One.\\n${p(1, "strip")}`), at(`${"word ".repeat(60)}\\n${p(3, "strip")}`), at(`- eggs\\n- milk\\n\\n${p(3, "strip")}`), at(`Look.\\n${p(2, "margin")}`)]);""",
             ["wall 1", "wall 2", "strip 0", "strip 0", "strip 0", "margin 0"]),
+        # an address is said by its site, never written out, and the stop after it is the sentence's
+        "an address in the words": ("""const b = Blocks.say({ text: "See [https://a.example/a/very/long/way?to=it](https://a.example/a/very/long/way?to=it), [the page](https://b.example/x) or https://www.c.example/y." });
+            return JSON.stringify([b.textContent.trim(), [...b.querySelectorAll("a")].map((a) => a.getAttribute("href"))]);""",
+            ["See a.example, the page or c.example.", ["https://a.example/a/very/long/way?to=it", "https://b.example/x", "https://www.c.example/y"]]),
         # a list of theirs, ticked where it is: struck through at once, kept, and back as it was when it cannot be
         "a list ticked by hand": ("""window.kept = []; stage.replaceChildren(ticks(Blocks.say({ text: "Here:\\n\\n# Shop\\n\\n- eggs\\n- milk (done)\\n- gone" }), 9)); const li = [...stage.querySelectorAll("li")], on = () => li.map((l) => l.classList.contains("done"));
             const was = on(); li[0].click(); li[1].dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })); const at = on(); li[2].click(); const hoped = on()[2]; await wait(500); return JSON.stringify([was, at, hoped, on(), li[0].getAttribute("aria-checked")]);""",

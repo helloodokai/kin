@@ -409,6 +409,17 @@ def begun_once():
     check("and leaves the last one whole", [p["began"] for p in past] == ["What is the capital of Peru?"] and len(past[0]["turns"]) == 3, past)
 
 
+def a_stall_is_short():
+    """a model that always begins at once, and one time says nothing, is asked again long before it would be missed"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    for words in ("What is the capital of Peru?", "and how many live there?"): kin.ask(words)
+    kin.model.dead.append(1)
+    began = time.time(); got = kin.ask("what do they eat there?"); took = time.time() - began
+    check("a model stuck once is asked again within a few seconds", "Lima." in got["text"] and not kin.model.dead and took < 4.5, [took, got])
+
+
 def a_pin_looks():
     """a pin looked up again is kin's own work: what it asks is not taken for something they said"""
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
@@ -914,7 +925,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, begun_once, a_stall_is_short, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

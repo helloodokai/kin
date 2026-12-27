@@ -191,30 +191,43 @@ example "what a step was asked is kept beside its job, and goes with it" {
 
 // ---- a step slow to speak is asked a second time beside the first (ADR 0094) ----
 
-// The same model, asked the same at the same level, thinks forty times as long one time as another. Past twice what it
-// mostly takes, the odds are that a second asking speaks before the first; whichever does is the one kept.
-const BESIDE_LEAST: i64 = 4000;
-const PACE_UNKNOWN: i64 = 2500;
+// How long the model takes to its first word, and how far from that it is as a rule, in ms; 0 until it has been heard. One
+// that always begins in a second is stuck when it has said nothing for two; one that thinks for one second or for ten is not
+pub struct Pace { usual: i64, spread: i64 }
+pub fn pace_unknown() -> Pace { return Pace { usual: 0, spread: 0, }; }
 
-// how long the model mostly takes to its first word, once one more was heard
-pub fn pace_after(pace: i64, took: i64) -> i64
-  example pace_after(0, 0) == PACE_UNKNOWN
-  example pace_after(0, 40000) > pace_after(0, 1000)
-  example pace_after(2000, 6000) == 3000
-  example pace_after(2000, 0) == 2000
+pub fn pace_after(p: Pace, took: i64) -> Pace
+  example pace_after(pace_unknown(), 0).usual == 0
+  example pace_after(pace_unknown(), 800).usual == 800
+  example pace_after(Pace { usual: 800, spread: 100, }, 1600).usual == 900
+  example pace_after(Pace { usual: 800, spread: 100, }, 1600).spread == 275
 {
-    let was = if pace > 0 { pace } else { PACE_UNKNOWN };
-    return if took > 0 { (was * 3 + took) / 4 } else { was };
+    if took <= 0 { return p; }
+    if p.usual == 0 { return Pace { usual: took, spread: took / 2, }; }
+    let off = if took > p.usual { took - p.usual } else { p.usual - took };
+    return Pace { usual: (p.usual * 7 + took) / 8, spread: (p.spread * 3 + off) / 4, };
 }
 
-// the steps that have said nothing for twice that long, and are still asked only once
-fn slow_to_speak(d: i64, pace: i64) -> List[i64] uses Db(read), Alloc {
-    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.beside') IS NULL AND json_extract(body, '$.whole') AND {now_ms()} - json_extract(body, '$.job') > {max(BESIDE_LEAST, pace_after(pace, 0) * 2)}", list(str));
+// how long it may say nothing before it is asked beside: longer than it nearly ever takes, or twice what it mostly does
+const BESIDE_LEAST: i64 = 1500;
+const BESIDE_UNSURE: i64 = 4000;
+fn slow_at(p: Pace) -> i64
+  example slow_at(pace_unknown()) == BESIDE_UNSURE
+  example slow_at(Pace { usual: 860, spread: 80, }) == BESIDE_LEAST
+  example slow_at(Pace { usual: 860, spread: 400, }) == 2460
+  example slow_at(Pace { usual: 4500, spread: 3000, }) == 9000
+{
+    return if p.usual == 0 { BESIDE_UNSURE } else { max(BESIDE_LEAST, min(p.usual + 4 * p.spread, max(BESIDE_UNSURE, 2 * p.usual))) };
+}
+
+// the steps that have said nothing for that long, and are still asked only once
+fn slow_to_speak(d: i64, pace: Pace) -> List[i64] uses Db(read), Alloc {
+    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.beside') IS NULL AND json_extract(body, '$.whole') AND {now_ms()} - json_extract(body, '$.job') > {slow_at(pace)}", list(str));
     var out = list(i64);
     for i in 0..json_len(rows, "") { out.push(json_i64(rows, f"{i}.n", 0)); }
     return out;
 }
-pub fn ask_beside(d: i64, pace: i64) uses Model, Db, Alloc {
+pub fn ask_beside(d: i64, pace: Pace) uses Model, Db, Alloc {
     for id in slow_to_speak(d, pace) {
         let run = chat_stream(json_str(chat_kept(d, id), "chat", ""));
         db_exec(d, "UPDATE docs SET body = json_set(body, '$.beside', CAST(? AS INTEGER)) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{run}", f"{id}"]));
@@ -254,13 +267,13 @@ example "a step slow to speak is asked beside, and goes on with whichever speaks
     let d = store_open(":memory:");
     let id = put_stream(d, 3, "step", "");
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.whole', json('true')) WHERE kind = 'job'", list(str));
-    check slow_to_speak(d, 0).len == 0;
+    check slow_to_speak(d, pace_unknown()).len == 0;
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') - 9000) WHERE kind = 'job'", list(str));
     let late = id - 9000;
-    check slow_to_speak(d, 0) == list_of([late]);
-    check slow_to_speak(d, 10000).len == 0;            // from a model that mostly takes so long, that is not slow
+    check slow_to_speak(d, pace_unknown()) == list_of([late]);
+    check slow_to_speak(d, Pace { usual: 10000, spread: 9000, }).len == 0;            // from a model that mostly takes so long, that is not slow
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.beside', 5) WHERE kind = 'job'", list(str));
-    check slow_to_speak(d, 0).len == 0;
+    check slow_to_speak(d, pace_unknown()).len == 0;
     check stream_job(d, 3) == late and stream_job(d, 5) == late;
     check goes_on(d, late, 3);
     check stream_job(d, 5) == late and stream_job(d, 3) == 0;

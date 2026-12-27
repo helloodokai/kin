@@ -20,6 +20,9 @@ places with two shapes.
   people, each Reminders list becomes a list, and a reminder with a time also becomes an event. Each carries the
   Mac's id in `mac` (`cal:`, `con:`, `rem:`, `list:`), so a later read changes it in place, or drops it when it
   has gone from the Mac. kin's own things are never touched by this.
+- **An empty one is not believed.** The Mac can open Contacts or Calendar and give nothing at all, as it did to a copy of
+  kin it did not know, and kin let go of everyone it had kept from there. With more than a handful kept, none at all is
+  taken as not read. Turning the store off still lets go of every copy.
 - **Kept up** when kin opens and every quarter of an hour while it is open, and at once when a store is turned on.
 - **The Mac keeps telling its own reminders.** Mirrored things never have `remind`, so the keeper never tells
   the same thing twice.

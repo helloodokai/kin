@@ -20,5 +20,5 @@ answer waited for all of them, every time, though nearly always each says the sa
 
 ## What it costs
 
-A request that did turn out to be something else is paid for twice, up to the moment that is known: what was sent, and
-little or nothing of a reply.
+A request that did turn out to be something else is paid for twice: what was sent, and the reply too, as a line let go is no
+longer listened to but is not hung up, so the model writes on unheard. About one in eight of the recorded cases does.

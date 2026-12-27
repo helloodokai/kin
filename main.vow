@@ -8862,7 +8862,7 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
         var held = f"{t.held}";   // a copy: t is passed on mut
         t.jobs = list(i64);
         t.held = "";
-        if held == "" { return act(d, t, step_action(d, jobs[0])); }
+        if held == "" { return act(d, t, gist_apart(step_action(d, jobs[0]))); }
         if json_str(held, "action", "") == "make" { return made(d, t, held, jobs[0]); }
         if json_str(held, "action", "") == "paint" { return painted(d, t, held, jobs[0]); }
         if json_str(held, "action", "") != "fetch" { return worked(d, t, held, finish_search(d, held, jobs)); }
@@ -9383,6 +9383,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else if missing != "" { missing }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
+        else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and json_str(a, "text", "").trim() == "" and wants_it_explained(t.outcome) { "they asked to understand something, and a page takes a while to make: give the same make again with text, before the brief: the whole explanation in one or two short paragraphs, which they read meanwhile" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
         else if act == "put" and not was_told(t.talk, its_way()) and unseen_way(d, a) != "" { f"{its_way()}, or what you put is lost on it. {unseen_way(d, a)}" }
         else { refusal(d, a, known, t.read, said, day_of(t.now, now_local())) };
@@ -10293,6 +10294,18 @@ fn only_figures(asked: str, brief: str) -> bool uses Model, Alloc
 {
     return decide("Is all they want a still chart of lines or bars, or a table, of figures: nothing they would change, type into, play with or explore, nothing that moves, and no map or other drawing? Plain rows and columns of words and numbers are a table; tiles, squares or cells whose colour, size or place carries the meaning are a drawing. Seeing a value by pointing at it is still only a chart.",
         f"They asked: {asked}\n\nWhat would be built: {brief}") >= 0.8;
+}
+
+// whether what they asked is to understand something, so words answer it whatever else is made for it
+fn wants_it_explained(said: str) -> bool uses Model, Alloc
+  example wants_it_explained("explain how tides work to a seven year old")
+  example wants_it_explained("Show me how a sine wave is made from a circle")
+  example wants_it_explained("why is the sky blue?")
+  example not wants_it_explained("make me a little app to split a bill")
+  example not wants_it_explained("I want to track my weight every day")
+  example not wants_it_explained("a game where I dodge falling rocks")
+{
+    return decide("Do they want to know or understand something: how or why it works, what it is, how it happened? Yes even when they ask to be shown it. No when they want a thing to use: an app, a tool, a tracker, a game, a page of their own.", f"They say: {clip(said, 600)}") >= 0.5;
 }
 
 // whether a page needs figures or records of the real world that kin must fetch first, so none are made up

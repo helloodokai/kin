@@ -755,6 +755,22 @@ pub fn action_after_words(text: str) -> str uses Alloc
     return "";
 }
 
+// an action whose words ran on into the gist written after them ("Ci vediamo alle sei., gist: into Italian"): its words
+// are theirs to read, and the gist is the gist
+pub fn gist_apart(a: str) -> str uses Alloc
+  example json_str(gist_apart("{\"action\": \"say\", \"text\": \"Ci vediamo alle sei., gist: into Italian\"}"), "text", "") == "Ci vediamo alle sei."
+  example json_str(gist_apart("{\"action\": \"say\", \"text\": \"Ci vediamo alle sei., gist: into Italian\"}"), "gist", "") == "into Italian"
+  example gist_apart("{\"action\": \"say\", \"text\": \"The gist: it rains.\"}") == "{\"action\": \"say\", \"text\": \"The gist: it rains.\"}"
+  example gist_apart("") == ""
+{
+    let text = json_str(a, "text", "");
+    let at = text.find(", gist: ");
+    if at < 0 { return a; }
+    let gist = text[at + 8..text.len].trim();
+    if gist.contains("\n") { return a; }
+    return set_field(set_field(a, "text", json_quote(text[0..at].trim())), "gist", json_quote(json_str(a, "gist", gist)));
+}
+
 // an action written as a loose object, in brackets or braces, its keys and some words left bare and its text in
 // single or double quotes, as JSON; "" when it is not one
 pub fn loose_object(text: str) -> str uses Alloc

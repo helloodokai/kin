@@ -7494,16 +7494,20 @@ fn still_about(kind: str, was: str, body: str) -> str uses Model, Alloc
     return set_field(body, "about", json_quote(f"{old}{if old.ends_with(".") { "" } else { "." }} {new}"));
 }
 
-// how sure it is that they said when something is, or that what they are talking about does
-fn day_given(before: str, said: str, what: str) -> f64 uses Model, Alloc
-  example day_given("", "remind me to renew my passport sometime", "Renew passport") < 0.4
-  example day_given("", "I should really book the boiler service at some point", "Book boiler service") < 0.4
-  example day_given("The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
-  example day_given("", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
-  example day_given("", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
+// how sure it is that something may go in their diary: they said when it is, or what they are talking about does, or it is a
+// chore or a habit to be reminded of, whose time is kin's to pick
+fn may_have_a_day(before: str, said: str, what: str) -> f64 uses Model, Alloc
+  example may_have_a_day("", "remind me to renew my passport sometime", "Renew passport") < 0.4
+  example may_have_a_day("", "I should really book the boiler service at some point", "Book boiler service") < 0.4
+  example may_have_a_day("The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
+  example may_have_a_day("", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
+  example may_have_a_day("", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
+  example may_have_a_day("", "remind me to water the plants", "Water the plants") > 0.6
+  example may_have_a_day("", "I keep forgetting to stretch, can you nag me?", "Stretch") > 0.6
+  example may_have_a_day("", "remind me about Sam's party", "Sam's party") < 0.4
 {
     let last = if before == "" { "" } else { f"kin had just said: {clip(before, 500)}\n" };
-    return decide("Did they say when this is, or is it plain from what kin had just said? Yes for a day, a date, a time, or how long from now, in any words. No when they gave no day at all, or only sometime, one day, at some point, when they get round to it.", f"{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
+    return decide("Did they say when this is, or is it plain from what kin had just said, or is it a small chore or a habit they ask to be reminded of or kept at, which any day would suit? Yes for a day, a date, a time, or how long from now, in any words; and for watering, stretching, practising or posting something when they ask for a reminder. No for something that happens on a day of its own which they have not told (a party, a visit, an appointment), or when they say only sometime, one day, at some point, when they get round to it.", f"{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
 }
 
 fn other_day() -> str { return "that is not a day they named"; }
@@ -9312,7 +9316,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let doubled = if twin > 0 and not was_told(t.talk, have_this(twin)) { f"{have_this(twin)}{clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change, move or correct it, put it with doc {twin}, all of it as it should be, and so with any other of theirs you change now, each by its doc; if this is truly another one, put it again as you did" } else { refused };
     let astray = if doubled == "" and act == "put" and not yes and put_kind(d, a) == "event" and not was_told(t.talk, other_day()) { off_their_day(json_str(a, "body", ""), t.outcome, day_of(t.now, now_local())) } else { "" };
     let undated = doubled == "" and astray == "" and act == "put" and not yes and not t.unasked and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and t.read == "" and t.docs == "" and t.image == 0
-        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and day_given(said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
+        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and may_have_a_day(said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
     let wrong_so_far = if undated { f"{no_day()}, so never make one up: hold on to it with cue, or as a note or on a list of theirs, and say it waits there for a day" } else if astray != "" { f"{other_day()}: {astray}. Put it on the day they named, and say that day; if it truly is another day, put it again as you did" } else { doubled };
     let left_wrong = if wrong_so_far == "" and act == "say" { not_put_right(d, t) } else { "" };
     let forgotten = if act == "say" and t.misses < 2 and not came_of(t.talk).contains("removed #") { forgotten_said(d, t.outcome, json_str(a, "text", "")) } else { "" };

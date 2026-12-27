@@ -1616,7 +1616,26 @@ async function draw(b) {
   else if (b.mark) setTimeout(() => underline(b.mark), 1300);
   else if (b.gesture) setTimeout(() => gesture(b.gesture), 700);
   if (b.swatches && b.swatches.length) { const said = Blocks.say(b); said.append(swatchesOf(b.swatches)); return said; }
-  return Blocks.say(b);
+  return b.list ? ticks(Blocks.say(b), b.list) : Blocks.say(b);
+}
+// a list they keep, in front of them: a click or a press on a thing ticks it, and another takes the tick off. It is ticked
+// at once and kept meanwhile; one that could not be kept goes back. The last one done, the flock is glad with them
+function ticks(said, list) {
+  said.classList.add("ticks");
+  const all = [...said.querySelectorAll("ul > li")], isDone = (li) => li.classList.contains("done");
+  const mark = (li, done) => { li.classList.toggle("done", done); li.setAttribute("aria-checked", String(done)); };
+  const turn = async (li) => {
+    const done = !isDone(li);
+    mark(li, done);
+    if (done) kin.beat(all.every(isDone) ? 1 : 0.3);
+    if (!await vow.list_tick(list, li.dataset.item, done).catch(() => false)) mark(li, !done);
+  };
+  for (const li of all) {
+    li.tabIndex = 0; li.setAttribute("role", "checkbox"); mark(li, isDone(li));
+    li.addEventListener("click", (ev) => { if (!ev.target.closest("a") && getSelection().isCollapsed) turn(li); });
+    li.addEventListener("keydown", (ev) => { if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); turn(li); } });
+  }
+  return said;
 }
 // colours kin offers to pick from (ADR 0035): a row of soft round swatches under its words, forming one after another;
 // a click is the choice, the whole room gliding to it at once, with no turn in between

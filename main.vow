@@ -12113,9 +12113,12 @@ fn nearest_said(d: i64, q: []f64, said: str, when: str, n: i64) -> List[str] use
     }
     var scores = list(f64);
     for id in ids {
-        // only what is weighed is taken out, by the store: read whole, each line's long row of numbers was gone over for every word
-        let b = db_query(d, "SELECT coalesce(json_extract(body, '$.asked'), '') || ' ' || coalesce(json_extract(body, '$.gist'), '') || ' ' || coalesce(json_extract(body, '$.said'), '') AS words, json_extract(body, '$.vec') AS vec FROM docs WHERE id = ? AND json_valid(body)", list_of([f"{id}"]));
-        scores.push(nearness(q, json_vec(json_str(b, "0.vec", "[]"), ""), overlap(json_str(b, "0.words", ""), said)));
+        // by meaning when it has one; its words are taken out only when it has not
+        let b = db_query(d, "SELECT substr(body, instr(body, '\"vec\":')) AS vec FROM docs WHERE id = ? AND instr(body, '\"vec\":') > 0", list_of([f"{id}"]));
+        let alike = if q.len == 0 { -2.0 } else { alike_kept(q, json_str(b, "0.vec", "")) };
+        if alike >= -1.5 { scores.push(near_enough(alike, q.len)); continue; }
+        let words = db_query(d, "SELECT coalesce(json_extract(body, '$.asked'), '') || ' ' || coalesce(json_extract(body, '$.gist'), '') || ' ' || coalesce(json_extract(body, '$.said'), '') AS words FROM docs WHERE id = ? AND json_valid(body)", list_of([f"{id}"]));
+        scores.push(nearness(q, json_vec("[]", ""), overlap(json_str(words, "0.words", ""), said)));
     }
     var out = list(str);
     while out.len < n {

@@ -38,10 +38,11 @@ const Blocks = (() => {
       rows = [];
     };
     let code = null, quoted = null;
-    const endQuote = () => { if (quoted) { const q = el("blockquote"); q.append(...rich("", quoted.join("\n")).children); box.append(q); quoted = null; } };
+    const endQuote = () => { if (quoted) { const q = el("blockquote"); q.append(...rich("", quoted.join("\n").trimEnd()).children); box.append(q); quoted = null; } };
     for (const line of s.split("\n")) {
       const apart = !code && line.match(/^\s*>\s?(.*)$/);
       if (apart) { endPara(); if (rows.length) endTable(); list = null; gallery = null; (quoted ||= []).push(apart[1]); continue; }
+      if (quoted && !line.trim()) { quoted.push(""); continue; }   // its paragraphs written apart are still one piece of writing
       endQuote();
       if (/^\s*```/.test(line)) {
         if (code) { code = null; continue; }

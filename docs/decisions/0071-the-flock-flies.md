@@ -32,3 +32,7 @@ prescribed. It repeated, felt nothing, and every mote cost the page time, so the
 A flock whose frames came late drew fewer, larger motes, and went on so until kin was opened again: one busy moment on the
 Mac and its detail was gone. Now it has them back a step at a time once it has drawn easily, or rested, for ten seconds, and
 waits twice as long each time that was too soon (`Presence.keeping()`).
+- 27 December 2026: at rest its canvas is only as large as the room it moves in, and it flies slower at 20 frames a second
+  while the window is not in front. Idle, kin takes 17% of one core where it took 28% (2566 by 1413, on the Mac it was
+  made on).
+- 27 December 2026: it is out of the whole column an answer will take from the first word, not only off the words so far.

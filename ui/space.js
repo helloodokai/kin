@@ -815,6 +815,8 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (quiet) return true;
     room.inert = true; document.body.classList.remove("space", "formed"); if (!Made.front() && !Easel.on()) document.body.classList.remove("app");
     dispatchEvent(new Event("front"));
+    // faded away, it holds on to no window of pixels: a hundred megabytes and more, for as long as kin is open
+    setTimeout(() => { if (!id) canvas.width = canvas.height = 1; }, 1000);
     return true;
   }
   addEventListener("front", () => { if (id && (Made.front() || Easel.on())) close(); });

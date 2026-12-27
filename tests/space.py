@@ -285,6 +285,8 @@ try:
     says["down"] = False
     check("the flock is asked for as something else, and this is let go", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " present([{ type: 'say', text: 'A key.', thing: 'key', formation: '🔑', held: true }]); await after(600); const on = Space.on(); stage.replaceChildren(); return JSON.stringify(on);", 0)
     check("kin puts it away", up(clock, "A clock", kept(clock)["lines"]) + " await after(300); present([{ type: 'close' }]); await after(400); return JSON.stringify([Space.on(), body.contains('space')]);", [0, False])
+    check("gone, it holds on to no window of pixels", "await after(1100); const c = document.querySelector('#space canvas'); return JSON.stringify([c.width, c.height]);", [1, 1])
+    check("and has them all again when it is next opened", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify([document.querySelector('#space canvas').width >= innerWidth, is().parts.length > 0]);", [True, True])
 finally:
     page.close()
     kin.close()

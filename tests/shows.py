@@ -211,6 +211,14 @@ try:
         print(f"{'ok  ' if good else 'FAIL'} a gesture stands clear of {name}" + ("" if good else f": room {room}, {words} words, {on} under it"))
         if not good:
             failed.append(f"a gesture clear of {name}")
+    # an answer grows down its column as it is said, and the flock is out of all of it from the first word
+    over = page.js("""await present([]); document.body.classList.add("busy"); const [cx] = [innerWidth / 2]; kin.dash(cx, innerHeight * 0.55); await new Promise((r) => setTimeout(r, 900));
+        speakLive("The harbour was quiet.", ""); await new Promise((r) => setTimeout(r, 1500));
+        const [x, y] = kin.at(), [wide, tall] = kin.reach(); let words = "The harbour was quiet."; const on = [];
+        for (let n = 0; n < 9; n++) { words += "\\n\\nThe harbour was quiet that morning, and the boats lay still."; speakLive(words, ""); await new Promise((r) => setTimeout(r, 60)); const b = stage.firstElementChild.getBoundingClientRect(); on.push(clearOf(x, y, wide, tall, b) < 1); }
+        const stays = Math.hypot(kin.at()[0] - x, kin.at()[1] - y) < 80; clearLive(); document.body.classList.remove("busy"); return JSON.stringify([on.filter(Boolean).length, stays])""")
+    print(f"{'ok  ' if over == '[0,true]' else 'FAIL'} the flock is out of a growing answer from its first word" + ("" if over == "[0,true]" else f": {over}"))
+    if over != "[0,true]": failed.append("clear of a growing answer")
     # a busy moment costs the flock its fine motes only while it lasts: frames at so many ms each, and the share drawn after
     KEEPS = {
         "all of itself, drawing easily": ([(17, 600, False)], [1]),
@@ -329,6 +337,22 @@ try:
     print(f"{'ok  ' if got[0] else 'FAIL'} the flock is the size it is asked to be" + ("" if got[0] else f": {got}"))
     if not got[0]:
         failed.append("the flock's size")
+    # at rest its canvas covers only the room it is in, and what is drawn there is where the flock is; the moment it stirs it
+    # has the whole window again
+    got = json.loads(page.js("""const c = document.getElementById("kin"), wait = (ms) => new Promise((r) => setTimeout(r, ms)), all = () => c.getBoundingClientRect().width >= innerWidth && c.width >= innerWidth;
+        for (let i = 0; i < 300 && all(); i++) await wait(100);
+        const least = c.width * c.height < innerWidth * innerHeight * devicePixelRatio ** 2 / 2, look = document.createElement("canvas"), pen = look.getContext("2d", { willReadFrequently: true });
+        let x = 0, y = 0, of = 0, box = null;   // read in the frame it was drawn in: after that there is nothing in it to read
+        const asks = window.requestAnimationFrame, read = () => { box = c.getBoundingClientRect(); look.width = Math.ceil(box.width / 4); look.height = Math.ceil(box.height / 4); pen.drawImage(c, 0, 0, look.width, look.height);
+            const d = pen.getImageData(0, 0, look.width, look.height).data; for (let k = 3; k < d.length; k += 4) if (d[k] > 8) { const n = (k - 3) / 4; x += d[k] * (n % look.width); y += d[k] * Math.floor(n / look.width); of += d[k]; } };
+        window.requestAnimationFrame = (f) => asks.call(window, (n) => { f(n); if (f.name === "draw" && !of) read(); });
+        for (let i = 0; i < 40 && !of; i++) await wait(50);
+        window.requestAnimationFrame = asks;
+        const is = kin.body(), off = Math.hypot(x / of * 4 + box.left - is.x, y / of * 4 + box.top - is.y); kin.stir(9, 9); await wait(120);
+        return JSON.stringify([least, off < 60, all(), Math.round(off)]);"""))
+    print(f"{'ok  ' if got[:3] == [True] * 3 else 'FAIL'} at rest the flock's canvas is only the room it is in" + ("" if got[:3] == [True] * 3 else f": {got}"))
+    if got[:3] != [True] * 3:
+        failed.append("the flock's room")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
     # This kin's own colour is the theme's, and it is kept from putting that back meanwhile
     got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame), to = Paint.to;
@@ -361,7 +385,7 @@ try:
     if not all(got):
         failed.append("long answer opens")
     # a message for them to send stands apart, without its marks, and is copied as it reads; a line of someone's words is not
-    got = json.loads(page.js("""await present([{ type: "say", text: "Here it is:\\n\\n> Hi Sam,\\n>\\n> The boiler has been **out for a week**, so could you send someone round this week please? Mornings are best.\\n>\\n> Thanks\\n\\nWant it firmer?\\n\\n> Short words." }]);
+    got = json.loads(page.js("""await present([{ type: "say", text: "Here it is:\\n\\n> Hi Sam,\\n>\\n> The boiler has been **out for a week**, so could you send someone round this week please? Mornings are best.\\n\\n> Thanks\\n\\nWant it firmer?\\n\\n> Short words." }]);
         const quotes = [...stage.querySelectorAll("blockquote")]; let copied = "";
         addEventListener("copy", (ev) => { copied = ev.clipboardData.getData("text/plain"); ev.stopImmediatePropagation(); }, { once: true });
         quotes[0].querySelector(".way").click();

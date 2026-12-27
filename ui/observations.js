@@ -209,6 +209,7 @@ const Observed = (() => {
     pen.globalAlpha = 1;
     if (!open) { for (const g of groups) g.y = undefined; groups = groups.filter((g) => g.motes.length); }
     if (open || alive || loose.length) flying = requestAnimationFrame(step);
+    else canvas.width = canvas.height = 1;   // all home: no window of pixels is held on to for nothing
   }
 
   // the footprints take a step

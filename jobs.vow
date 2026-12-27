@@ -503,6 +503,65 @@ pub fn lost_in_thought(d: i64) -> List[i64] uses Db(read), Alloc {
     return out;
 }
 
+// ---- a step with no word yet: its model is thinking, or nobody is there (ADR 0102) ----
+
+// the steps their model has said no word to yet
+pub fn unheard_steps(d: i64) -> List[i64] uses Db(read), Alloc {
+    let rows = db_query(d, "SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = 'stream' AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL", list(str));
+    var out = list(i64);
+    for i in 0..json_len(rows, "") { out.push(json_i64(rows, f"{i}.n", 0)); }
+    return out;
+}
+
+// the lines a step is asked on: one, or two when it was slow to speak
+pub fn lines_of(j: str) -> List[i64]
+  example lines_of("{\"run\": 3}") == list_of([3])
+  example lines_of("{\"run\": 3, \"beside\": 5}") == list_of([3, 5])
+{
+    return if json_has(j, "beside") { list_of([json_i64(j, "run", 0), json_i64(j, "beside", 0)]) } else { list_of([json_i64(j, "run", 0)]) };
+}
+
+const THINKS_LONG: i64 = 3000;   // sooner than this the first word is on its way, and there is nothing to tell
+const QUIET_LONG: i64 = 8000;    // a model that is there has begun to think, or to answer, by now
+
+// what the page is told of a step it waits on, once for each: that its model is thinking, or has not been heard from
+pub fn still_waits(d: i64, id: i64, thinks: bool) -> str uses Db, Alloc {
+    let j = job_body(d, id);
+    let what = if thinks { "thinking" } else { "quiet" };
+    // a line that was thinking is thinking still, though the one beside it is not heard from
+    if json_str(j, "waits", "") == what or age_of(d, id) < (if thinks { THINKS_LONG } else { QUIET_LONG }) { return ""; }
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.waits', ?) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([what, f"{id}"]));
+    return f"{{\"job\": {id}, \"waits\": {json_quote(what)}}}";
+}
+
+example "a model that thinks is told from one that is not there, once for each" {
+    let d = store_open(":memory:");
+    let step = put_stream(d, 1, "step", "");
+    check unheard_steps(d) == list_of([step]) and still_waits(d, step, true) == "";
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') - 5000) WHERE kind = 'job'", list(str));
+    let late = step - 5000;
+    check still_waits(d, late, false) == "";
+    check still_waits(d, late, true) == f"{{\"job\": {late}, \"waits\": \"thinking\"}}";
+    check still_waits(d, late, true) == "";
+    job_piece(d, late, "Lima");
+    check unheard_steps(d).len == 0;
+    db_close(d);
+}
+
+// Vow's lines go when kin does: what an earlier kin was still waiting for did not come
+pub fn let_go_of_earlier(d: i64) uses Db {
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.done', json('true'), '$.ok', json('false'), '$.text', '') WHERE kind = 'job' AND NOT json_extract(body, '$.done')", list(str));
+}
+
+example "what an earlier kin waited for did not come" {
+    let d = store_open(":memory:");
+    let page = put_stream(d, 7, "make", "");
+    let_go_of_earlier(d);
+    check gone_quiet(d, 0 - 1000, 0 - 1000).len == 0;
+    check json_bool(job_body(d, page), "done", false) and not json_bool(job_body(d, page), "ok", true);
+    db_close(d);
+}
+
 // how many times this last hour this model answered only once it did not think; -1 when it has not been let go from
 fn overthought(d: i64, model: str) -> i64 uses Db(read) {
     let rows = db_query(d, "SELECT body FROM docs WHERE kind = 'overthought' AND at > datetime('now', '-1 hour') AND json_extract(body, '$.model') = ?", list_of([model]));

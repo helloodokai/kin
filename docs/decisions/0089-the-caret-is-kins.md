@@ -15,7 +15,8 @@ and stood off its edge, with a dozen motes beside it that said nothing.
   row of a long message.
 - **It rests while the line is theirs.** Looked away from, it draws out into a faint line along the
   foot of the composer, which breathes and now and then plays, and shows where to come back to. It is the point again
-  within a third of a second. While kin works it is half its
+  within a third of a second. It is drawn only while it changes, and what it plays comes more rarely the longer they are
+  away: from every six seconds to once a minute. While kin works it is half its
   size and faint, and it springs back as kin finishes or they type.
 - **It knocks what they send on its way**, and is back at the start of the line. The words go under the old answer and up
   its side, never across it.

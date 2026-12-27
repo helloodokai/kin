@@ -67,6 +67,11 @@ const READ_MAX: i64 = 200000;
 const FOLDER_WAITS: i64 = 400;
 const READ_KEEP: i64 = 60000;
 const FETCHED_MAX: i64 = 4000;
+// a page facts are wanted off, with no more words than this, kin reads whole for itself: a service's browser and reader take
+// ten to twenty seconds over the same
+const READ_WHOLE: i64 = 20000;
+fn taken_off() -> str { return "the facts taken off it by a browser"; }
+fn own_words() -> str { return "the page's own words, whole. Only when what they want is not in them, fetch it with pull again, and a browser looks"; }
 const ABOUT_MAX: i64 = 16;
 // how many things of a kind an app is given
 const APP_THINGS_MAX: i64 = 500;
@@ -107,6 +112,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     }
     ready_to_ask();
     timer_every(1000);
+    let_go_of_earlier(d);
     var ticks = 0;
     var pace = 0;       // how long the model mostly takes to its first word, in ms; 0 until it has been heard
     // Escape stops what kin is doing, never kin (Vow would end the program otherwise)
@@ -122,6 +128,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 ticks += 1;
                 // a model on this Mac asked twice at once would only answer both later
                 if not up_on(d) { ask_beside(d, pace); }
+                pace = listen_in(d, pace);
                 for j in settled_after(d) { take_settling(d, j); }
                 if ticks % 5 != 0 { continue; }
                 let_go_of_lost(d);
@@ -134,18 +141,13 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 if mull and not asleep { begin_thought(d); }
             }
             else if e.kind == "model" {
-                let j = stream_job(d, e.id);
-                pace = pace_after(pace, speaks_first(d, j, e.id));
-                tell(job_piece(d, j, e.text));
+                pace = word_came(d, e.id, e.text, pace);
             }
             else if e.kind == "model_end" or e.kind == "http" or e.kind == "answer" {
                 let j = if e.kind == "model_end" { stream_job(d, e.id) } else { request_job(d, e.id) };
-                // a stream's end says why when it failed, and nothing else tells it from one that came with no words
-                let came = e.ok and (e.kind != "model_end" or e.text == "");
-                if e.kind == "model_end" and goes_on(d, j, e.id) { continue; }
-                tell(job_end(d, j, came, e.code, e.text));
+                if e.kind == "model_end" { if not line_ended(d, j, e.id, e.text) { continue; } }
+                else { tell(job_end(d, j, e.ok, e.code, e.text)); }
                 let what = json_str(job_body(d, j), "for", "");
-                if came and json_bool(job_body(d, j), "plain", false) and json_str(job_body(d, j), "text", "") != "" { think_no_more(d); }
                 // working out what they told kin asks several quick questions in turn, and nothing is heard meanwhile: while an
                 // answer is on its way it waits (settled_after), so the answer's words never do
                 if (what == "settle" or what == "settled") and not answering(d) { for s in settled_after(d) { take_settling(d, s); } }
@@ -166,6 +168,40 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     }
 }
 
+// a piece of a reply is here: how long this model mostly takes to its first word, now
+fn word_came(d: i64, run: i64, text: str, pace: i64) -> i64 uses Db, Model, Ui, Alloc {
+    let j = stream_job(d, run);
+    let now = pace_after(pace, speaks_first(d, j, run));
+    tell(job_piece(d, j, text));
+    return now;
+}
+
+// a reply's line has ended: why says so when it failed, and nothing else tells that from one that came with no words.
+// False when the job goes on with the other line it was asked on
+fn line_ended(d: i64, j: i64, run: i64, why: str) -> bool uses Db, Env, Model, Secret, Ui, Alloc {
+    if goes_on(d, j, run) { return false; }
+    tell(job_end(d, j, why == "", 0, why));
+    if why == "" and json_bool(job_body(d, j), "plain", false) and json_str(job_body(d, j), "text", "") != "" { think_no_more(d); }
+    return true;
+}
+
+// a step with no word yet is looked in on: a model at its thoughts sends none of them, only that it is thinking, and one
+// that is not there sends nothing. The page tells them which it is waiting for (ADR 0102)
+fn listen_in(d: i64, pace: i64) -> i64 uses Db, Env, Model, Secret, Ui, Alloc {
+    for j in unheard_steps(d) {
+        var thinks = false;
+        for run in lines_of(job_body(d, j)) {
+            let p = chat_stream_poll(run);
+            // the first word, or the end, came just now: it is taken as it would have been a moment later
+            if p.text != "" { return word_came(d, run, p.text, pace); }
+            if p.done { let over = line_ended(d, j, run, p.error); return pace; }
+            thinks = thinks or p.thinking;
+        }
+        tell(still_waits(d, j, thinks));
+    }
+    return pace;
+}
+
 // a page that will never be done (the model's service gone quiet, or the model writing in circles) is given up, and what
 // waits on it is told it did not come. A model on this
 // Mac reads the whole ask before its first word, which takes it longer
@@ -184,13 +220,16 @@ fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
         chat_stream_stop(run);
         tell(job_end(d, j, false, 0, "the model went quiet, or round in circles"));
     }
-    // a step its model is still only thinking about is let go too, and asked again without (carry_out)
+    // a step with no word for that long is let go too. Its model is asked again without thinking, when it can be; one that
+    // always thinks is left to while it says it is, and asked afresh when it is not there at all
     let name = model_setting("model");
-    if unthinking(name, model_setting("extra"), levels_of(d, name).has) == "" { return; }
+    let can_stop = unthinking(name, model_setting("extra"), levels_of(d, name).has) != "";
     for j in lost_in_thought(d) {
-        stop_lines(job_body(d, j));
-        tell(job_end(d, j, false, 0, "the model thought for too long"));
-        let_go_thinking(d, name);
+        let was = job_body(d, j);
+        if not can_stop and (reads_first(name) or (json_str(was, "waits", "") == "thinking" and age_of(d, j) < THINKING)) { continue; }
+        stop_lines(was);
+        tell(job_end(d, j, false, 0, "the model said nothing for too long"));
+        if can_stop { let_go_thinking(d, name); }
     }
 }
 
@@ -2281,7 +2320,8 @@ fn services_of(d: i64) -> str uses Model, Secret, Db(read), Alloc {
     let m = model_now();
     let label = search_label(search_choice(d), m.provider, holds(d, "OLLAMA_API_KEY"), holds(d, "FIRECRAWL_API_KEY"));
     let quick = decide_choice(d);
-    return services_told(m.model, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), holds(d, "FIRECRAWL_API_KEY"));
+    let hard = thinking_level(model_setting("extra"), levels_of(d, model_setting("model")).has);
+    return services_told(m.model, hard, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), holds(d, "FIRECRAWL_API_KEY"));
 }
 
 fn thinks_json(some: List[str]) -> str uses Alloc {
@@ -2498,6 +2538,14 @@ fn look_for_meaning(d: i64, opening: bool) uses Net, Env, Model, Secret, Db time
 const UP_WAITS: i64 = 200;   // of 25 ms: up reads its list from the network for a plan
 
 // whether kin runs on the model up keeps on this Mac
+// a model on this Mac reads the whole ask before it says or thinks anything
+fn reads_first(model: str) -> bool
+  example reads_first("ollama:gemma4:12b")
+  example not reads_first("ollama-cloud:glm-5.4")
+{
+    return model_provider(model) == "up" or model_provider(model) == "ollama";
+}
+
 fn up_on(d: i64) -> bool uses Db(read), Alloc { return model_provider(json_str(latest_doc(d, "model"), "body", "")) == "up"; }
 
 // what up last said of it
@@ -5597,6 +5645,13 @@ fn said_before(t: Thread) -> str uses Alloc {
     return if said == "" { "" } else { f"{clip(said, 250)} (They had asked: {clip(json_str(t.turns[t.turns.len - 1], "asked", ""), 200)})" };
 }
 
+// what they said a while ago in this conversation that says when something is: "remind me an hour before" is of one of those
+fn days_said(t: Thread) -> str uses Alloc {
+    var out = list(str);
+    for turn in t.turns { let asked = json_str(turn, "asked", ""); if says_when(asked) { out.push(clip(asked, 160)); } }
+    return last_lines(join(out, "\n"), 3);
+}
+
 // whether an action's cue is the thing it is making, which has no #id to name it by yet
 fn cues_made(a: str) -> bool uses Alloc
   example cues_made("{\"action\": \"put\", \"cue\": [{\"why\": \"w\"}]}")
@@ -6929,7 +6984,7 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
         moved: if keeps and may_move(t, typed) { decide_start(subject_question(), subject_asked(typed, t.gist, f"{last_said(t)}{given_said(d, t.focus)}")) } else { 0 },
         follow: if may_follow(t, typed) { classify_start(Follow, follow_asked(typed, t.outcome)) } else { 0 },
         meant: if known or embed_choice(d) == "off" { 0 } else { embed_start(typed) },
-        drawing: if not clear or plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, pins_up(d))) },
+        drawing: if not clear or plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, left_asking(t), pins_up(d))) },
         trail: if embed_choice(d) == "off" or last == "{}" or json_has(last, "vec") { 0 } else { embed_start(trail_words(last)) },
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
         place: place,
@@ -6975,37 +7030,48 @@ fn way_of(w: Way) -> str
 // left to a step, a model takes it for a painting, a search or something to make
 const DRAW_WORDS: i64 = 16;
 const DRAW_BAR: f64 = 0.6;
-fn wants_drawn(said: str, before: str, up: str) -> f64 uses Model, Alloc
-  example wants_drawn("show me a banana with your flock", "", "") > 0.6
-  example wants_drawn("now a Nike swoosh", "", "") > 0.6
-  example wants_drawn("show me a spotify logo", "", "") > 0.6
-  example wants_drawn("draw Vincent van Gogh", "", "") > 0.6
-  example wants_drawn("draw a fox reading a newspaper", "", "") > 0.6
-  example wants_drawn("a dark green frog", "", "") > 0.6
-  example wants_drawn("dark green", "", "") < 0.4
-  example wants_drawn("OK now light grey", "", "") < 0.4
-  example wants_drawn("show me my shopping list", "", "") < 0.4
-  example wants_drawn("show me how a lock works", "", "") < 0.4
-  example wants_drawn("make a logo for my bakery", "", "") < 0.4
-  example wants_drawn("show me photos of Lisbon", "", "") < 0.4
-  example wants_drawn("paint me a yellow armchair", "", "") < 0.4
-  example wants_drawn("an illustration of a heron for my wall", "", "") < 0.4
-  example wants_drawn("take Tokyo down", "", "tokyo time, new york time") < 0.4
-  example wants_drawn("move the fox up", "", "fox photo, weather") < 0.4
-  example wants_drawn("put me in a grand old library", "", "") < 0.5
-  example wants_drawn("draw the Tokyo tower", "", "tokyo time") > 0.6
-  example wants_drawn("and New York", "pin the time in Tokyo", "tokyo time") < 0.4
-  example wants_drawn("and a frog", "show me a fox with your flock", "") > 0.6
-  example wants_drawn("Lisbon", "what's the weather in Porto?", "") < 0.4
+fn wants_drawn(said: str, before: str, put: str, up: str) -> f64 uses Model, Alloc
+  example wants_drawn("show me a banana with your flock", "", "", "") > 0.6
+  example wants_drawn("now a Nike swoosh", "", "", "") > 0.6
+  example wants_drawn("show me a spotify logo", "", "", "") > 0.6
+  example wants_drawn("draw Vincent van Gogh", "", "", "") > 0.6
+  example wants_drawn("draw a fox reading a newspaper", "", "", "") > 0.6
+  example wants_drawn("a dark green frog", "", "", "") > 0.6
+  example wants_drawn("dark green", "", "", "") < 0.4
+  example wants_drawn("OK now light grey", "", "", "") < 0.4
+  example wants_drawn("show me my shopping list", "", "", "") < 0.4
+  example wants_drawn("show me how a lock works", "", "", "") < 0.4
+  example wants_drawn("make a logo for my bakery", "", "", "") < 0.4
+  example wants_drawn("show me photos of Lisbon", "", "", "") < 0.4
+  example wants_drawn("paint me a yellow armchair", "", "", "") < 0.4
+  example wants_drawn("an illustration of a heron for my wall", "", "", "") < 0.4
+  example wants_drawn("take Tokyo down", "", "", "tokyo time, new york time") < 0.4
+  example wants_drawn("move the fox up", "", "", "fox photo, weather") < 0.4
+  example wants_drawn("put me in a grand old library", "", "", "") < 0.5
+  example wants_drawn("draw the Tokyo tower", "", "", "tokyo time") > 0.6
+  example wants_drawn("and New York", "pin the time in Tokyo", "", "tokyo time") < 0.4
+  example wants_drawn("and a frog", "show me a fox with your flock", "", "") > 0.6
+  example wants_drawn("Lisbon", "what's the weather in Porto?", "", "") < 0.4
+  example wants_drawn("Astana", "Reykjavik", "Not this time, that's Iceland's. It's Canberra. Next: what's the capital of Canada?", "") < 0.4
+  example wants_drawn("a heron?", "test me on birds", "It stands still in shallow water and eats fish. What is it?", "") < 0.4
+  example wants_drawn("a pelican", "draw me a bird", "Any one in mind?", "") > 0.6
 {
-    return decide(drawing_question(), drawing_asked(said, before, up));
+    return decide(drawing_question(), drawing_asked(said, before, put, up));
 }
 fn drawing_question() -> str { return "A person is talking to kin, an assistant whose flock of dots can form a picture. Do they ask only to see one thing itself, there and then, drawn, shown or formed: an animal, an object, a plant, a building, a famous person, a logo, a sign or a word, on its own or doing something, real or made up? No when they only name a colour, a light or a mood, or want this assistant's own colour, ink or look changed. No when they want something said or told, information, their own things, an app or a site opened, a photo of it, it painted, illustrated or made as an image, something explained, designed, planned or made to use, or anything else done as well. No when they ask to be put, taken or stood somewhere themselves, or to go round it in three dimensions."; }
-fn drawing_asked(said: str, before: str, up: str) -> str uses Alloc {
+// put: the question kin's own last words ended on, which a few words are most likely the answer to
+fn drawing_asked(said: str, before: str, put: str, up: str) -> str uses Alloc {
     let edges = if up == "" { "" } else { f"Kept on the edges of their screen, which they may be speaking of, to take down, move or change: {clip(up, 400)}\n" };
     // a few words may only go on with the ask before: "and New York"
     let last = if before == "" or plain_words(said).len > 4 { "" } else { f"Just before, they asked: {clip(before, 200)}\n" };
-    return f"{edges}{last}They said: {said}";
+    let answers = if put == "" { "" } else { f"kin then asked them: {tail_of(put, 200)}\nSo what they say now may only be their answer to that, which asks to see nothing.\n" };
+    return f"{edges}{last}{answers}They said: {said}";
+}
+
+// the question kin's own last words end on, "" when they end on none
+fn left_asking(t: Thread) -> str uses Alloc {
+    let said = if t.turns.len == 0 { "" } else { json_str(t.turns[t.turns.len - 1], "said", "").replace("\n", " ").trim() };
+    return if said.ends_with("?") { said } else { "" };
 }
 
 // the pins on their screen, by their words
@@ -7497,18 +7563,21 @@ fn still_about(kind: str, was: str, body: str) -> str uses Model, Alloc
 
 // how sure it is that something may go in their diary: they said when it is, or what they are talking about does, or it is a
 // chore or a habit to be reminded of, whose time is kin's to pick
-fn may_have_a_day(before: str, said: str, what: str) -> f64 uses Model, Alloc
-  example may_have_a_day("", "remind me to renew my passport sometime", "Renew passport") < 0.4
-  example may_have_a_day("", "I should really book the boiler service at some point", "Book boiler service") < 0.4
-  example may_have_a_day("The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
-  example may_have_a_day("", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
-  example may_have_a_day("", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
-  example may_have_a_day("", "remind me to water the plants", "Water the plants") > 0.6
-  example may_have_a_day("", "I keep forgetting to stretch, can you nag me?", "Stretch") > 0.6
-  example may_have_a_day("", "remind me about Sam's party", "Sam's party") < 0.4
+fn may_have_a_day(earlier: str, before: str, said: str, what: str) -> f64 uses Model, Alloc
+  example may_have_a_day("", "", "remind me to renew my passport sometime", "Renew passport") < 0.4
+  example may_have_a_day("", "", "I should really book the boiler service at some point", "Book boiler service") < 0.4
+  example may_have_a_day("", "The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
+  example may_have_a_day("", "", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
+  example may_have_a_day("", "", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
+  example may_have_a_day("", "", "remind me to water the plants", "Water the plants") > 0.6
+  example may_have_a_day("", "", "I keep forgetting to stretch, can you nag me?", "Stretch") > 0.6
+  example may_have_a_day("", "", "remind me about Sam's party", "Sam's party") < 0.4
+  example may_have_a_day("I've got my driving test on Thursday at 2", "You've practised, and that is most of it.", "remind me an hour before", "Driving test") > 0.6
+  example may_have_a_day("what's the weather tomorrow?", "Grey, with a little rain.", "remind me about Sam's party", "Sam's party") < 0.4
 {
     let last = if before == "" { "" } else { f"kin had just said: {clip(before, 500)}\n" };
-    return decide("Did they say when this is, or is it plain from what kin had just said, or is it a small chore or a habit they ask to be reminded of or kept at, which any day would suit? Yes for a day, a date, a time, or how long from now, in any words; and for watering, stretching, practising or posting something when they ask for a reminder. No for something that happens on a day of its own which they have not told (a party, a visit, an appointment), or when they say only sometime, one day, at some point, when they get round to it.", f"{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
+    let told = if earlier == "" { "" } else { f"Earlier they had said: {clip(earlier, 500)}\n" };
+    return decide("Did they say when this very thing is, now or earlier, or is it plain from what kin had just said, or is it a small chore or a habit they ask to be reminded of or kept at, which any day would suit? Yes for a day, a date, a time, or how long from now, in any words; and for watering, stretching, practising or posting something when they ask for a reminder. No for something that happens on a day of its own which they have not told (a party, a visit, an appointment), or when they say only sometime, one day, at some point, when they get round to it.", f"{told}{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
 }
 
 fn other_day() -> str { return "that is not a day they named"; }
@@ -8830,6 +8899,11 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
         if json_str(held, "action", "") == "paint" { return painted(d, t, held, jobs[0]); }
         if json_str(held, "action", "") != "fetch" { return worked(d, t, held, finish_search(d, held, jobs)); }
         let s = fetch_sent(d, held, jobs[0]);
+        if by_web(d, held) != "" and looks_first(held) {
+            held = set_field(held, "looked", "true");
+            if s.problem == "" and reads_whole(s, json_str(held, "url", "")) { held = set_field(set_field(held, "pull", json_quote("")), "whole", "true"); }
+            else { t.jobs = start_work(d, held, known_keys(d), false).jobs; t.held = held; return waiting_on("", "fetch", t.jobs); }
+        }
         // a page a plain fetch could not read is read again with Firecrawl's browser, in the background
         if may_scrape(held, s) {
             t.jobs = scrape_start(d, json_str(held, "url", "")).jobs;
@@ -9319,7 +9393,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if json_str(a, "action", "") == "quiet" and not t.unasked { "they spoke to you, so answer: say, show or ask" }
         else if json_str(a, "action", "") == "close" and t.front == 0 { "nothing is open in front of them, so there is nothing to close" }
         else if act == "fetch" and json_str(a, "method", "GET").to_upper() != "GET" and t.sent.contains(send_key(a)) { "you tried that send already: tell them in plain words whether it went, and if not why; never send it again unasked" }
-        else if t.pin == "" and act == "fetch" and json_str(a, "method", "GET").to_upper() == "GET" and just_read(d, t.recent, json_str(a, "url", "")) > 0 { f"you read that page a moment ago and it has not changed: it is #{just_read(d, t.recent, json_str(a, "url", ""))}. Answer from it, read more of it by that id, or take a page you have not read" }
+        else if t.pin == "" and act == "fetch" and json_str(a, "method", "GET").to_upper() == "GET" and just_read(d, t.recent, json_str(a, "url", "")) > 0 and not looks_deeper(t.recent, a) { f"you read that page a moment ago and it has not changed: it is #{just_read(d, t.recent, json_str(a, "url", ""))}. Answer from it, read more of it by that id, or take a page you have not read" }
         else if t.pin != "" and act == "fetch" and t.recent.contains(f"fetched {json_str(a, "url", "")}:") { "you fetched that already for this pin: say it now, in a few words, with pin [{what, value, line}]" }
         else if json_str(a, "action", "") == "say" and not t.unasked and not t.did and swatches_of(a, "swatches").len == 0 and not recoloured(a) and named_colour(json_str(a, "text", "")) != "" { f"you name {named_colour(json_str(a, "text", ""))} but did not set it: to change kin's colour put it in colour (its words, icons and flock: ink), or offer swatches to pick from; then say so" }
         else if recoloured(a) and t.misses == 0 and not_its_look(t.outcome, said_last(t)) >= NOT_LOOK_BAR { "they seem to mean something else, not how you look: do that, and leave colour and ink out, unless you are sure it is your own look they want changed" }
@@ -9348,7 +9422,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let doubled = if twin > 0 and not was_told(t.talk, have_this(twin)) { f"{have_this(twin)}{clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change, move or correct it, put it with doc {twin}, all of it as it should be, and so with any other of theirs you change now, each by its doc; if this is truly another one, put it again as you did" } else { refused };
     let astray = if doubled == "" and act == "put" and not yes and put_kind(d, a) == "event" and not was_told(t.talk, other_day()) { off_their_day(json_str(a, "body", ""), t.outcome, day_of(t.now, now_local())) } else { "" };
     let undated = doubled == "" and astray == "" and act == "put" and not yes and not t.unasked and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and t.read == "" and t.docs == "" and t.image == 0
-        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and may_have_a_day(said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
+        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and may_have_a_day(days_said(t), said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
     let wrong_so_far = if undated { f"{no_day()}, so never make one up: hold on to it with cue, or as a note or on a list of theirs, and say it waits there for a day" } else if astray != "" { f"{other_day()}: {astray}. Put it on the day they named, and say that day; if it truly is another day, put it again as you did" } else { doubled };
     let left_wrong = if wrong_so_far == "" and act == "say" { not_put_right(d, t) } else { "" };
     let forgotten = if act == "say" and t.misses < 2 and not came_of(t.talk).contains("removed #") { forgotten_said(d, t.outcome, json_str(a, "text", "")) } else { "" };
@@ -9514,10 +9588,11 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     if (asks_first(d, t.recent, a) or (k == "mac" and handle_waits(a, t.outcome))) and yes { record(d, f"With your yes: {send_words(a)}", 0); }
     // a fetch or a search runs in the background: the step waits on it, and worked() goes on when it is back
     if k == "fetch" or k == "search" {
-        let out = start_work(d, a, keys, t.pin == "" and wants_pictures(t.outcome));
+        let goes = if looks_deeper(t.recent, a) and last_read(t.recent, json_str(a, "url", "")).contains(own_words()) { set_field(a, "looked", "true") } else { a };
+        let out = start_work(d, goes, keys, t.pin == "" and wants_pictures(t.outcome));
         if out.problem == "" {
             t.jobs = out.jobs;
-            t.held = a;
+            t.held = goes;
             return waiting_on(doing(a), k, out.jobs);
         }
         return worked(d, t, a, Done { line: f"{k} failed: {out.problem}", doc: "", ok: false, full: "", });
@@ -9921,7 +9996,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     if w.ok and (did_keep(w.line) or (k == "fetch" and json_str(a, "method", "GET").to_upper() != "GET") or k == "save" or k == "use" or k == "launch" or k == "go" or k == "fill" or k == "keys" or k == "press") { t.did = true; }
     // reading the app they named is working there: what it shows then says whether the ask is done
     if w.ok and json_str(a, "app", "").trim() != "" and (has_any(k, "launch,go,fill,keys,press,scroll") or (k == "look" and t.place != "")) { t.app = json_str(a, "app", "").trim(); }
-    if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
+    if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, page_room(a))); }
     // this fetch's own page, never the newest one: a pin looked up meanwhile fetches too
     if k == "fetch" and w.ok {
         t.data = stored_id(w.line);
@@ -11294,7 +11369,7 @@ fn search_queries(a: str) -> List[str] uses Alloc {
 // start an action's web work in the background: a job per page or query; pictures: the request asks for them
 fn start_work(d: i64, a: str, keys: Map[str, str], pictures: bool) -> Out uses Net, Secret, Model, Db {
     if json_str(a, "action", "") == "fetch" {
-        if by_web(d, a) != "" { return Out { problem: "", jobs: list_of([put_request(d, http_start("POST", web_address(by_web(d, a)), firecrawl_headers(), web_body(a)), "fetch", json_str(a, "url", ""))]), }; }
+        if by_web(d, a) != "" and not looks_first(a) { return Out { problem: "", jobs: list_of([put_request(d, http_start("POST", web_address(by_web(d, a)), firecrawl_headers(), web_body(a)), "fetch", json_str(a, "url", ""))]), }; }
         return send_start(d, json_str(a, "method", "GET"), json_str(a, "url", ""), fetch_headers(a), json_str(a, "body", ""), keys);
     }
     var jobs = list(i64);
@@ -11313,6 +11388,48 @@ fn start_work(d: i64, a: str, keys: Map[str, str], pictures: bool) -> Out uses N
 // which of Firecrawl's ways a fetch goes, "" for a plain one: so it is with no Firecrawl key, and kin reads the page itself
 fn by_web(d: i64, a: str) -> str uses Secret, Db(read), Alloc { return if holds(d, "FIRECRAWL_API_KEY") { web_way(a) } else { "" }; }
 
+// facts to be taken off a page: kin looks at the address itself first, as a feed or JSON is there in a moment and needs
+// nobody to read it, where Firecrawl takes a quarter of a minute
+fn looks_first(a: str) -> bool uses Alloc
+  example looks_first("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_first("{\"looked\": true, \"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_first("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"site\": true}")
+{
+    return web_way(a) == "pull" and not json_bool(a, "looked", false);
+}
+
+// whether what is at an address can be read as it came: data, or a page with its words there and not too many of them
+fn reads_whole(s: Sent, url: str) -> bool uses Alloc
+  example reads_whole(Sent { problem: "", status: 200, body: "{\"rate\": 1.19}", }, "https://a.example")
+  example reads_whole(Sent { problem: "", status: 200, body: f"<html><body><p>{repeat("Tea £3. ", 200)}</p></body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 200, body: f"<html><body><p>{repeat("Tea £3. ", 9000)}</p></body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 200, body: "<html><body><div id=\"root\"></div><script src=\"/app.js\"></script></body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 403, body: "<html><body>No</body></html>", }, "https://a.example")
+  example not reads_whole(Sent { problem: "", status: 200, body: "%PDF-1.7", }, "https://a.example/menu.pdf")
+{
+    if came_as_data(s.status, s.body) { return true; }
+    let page = s.status == 200 and s.body.to_lower().contains("<body") and not thin_page(s.status, s.body, url);
+    return page and content_of(page_text(s.body, url)).len <= READ_WHOLE;
+}
+
+// whether facts are wanted off a page that was read a moment ago as it came, which did not give them
+fn looks_deeper(recent: str, a: str) -> bool uses Alloc
+  example looks_deeper(f"fetched https://a.example: status 200, stored as #4; {own_words()}", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_deeper(f"fetched https://a.example: status 200, stored as #4; {own_words()}", "{\"action\": \"fetch\", \"url\": \"https://a.example\"}")
+  example looks_deeper("fetched https://a.example: status 200, stored as #4", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_deeper("", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+  example not looks_deeper(f"fetched https://a.example: status 200, stored as #4; {own_words()}\nfetched https://a.example: status 200, stored as #5; {taken_off()}", "{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}")
+{
+    let last = last_read(recent, json_str(a, "url", ""));
+    return web_way(a) == "pull" and last != "" and not last.contains(taken_off());
+}
+// what came of the last read of an address this ask, "" when there was none
+fn last_read(recent: str, url: str) -> str uses Alloc {
+    var last = "";
+    for l in recent.split("\n") { if l.starts_with(f"fetched {url}: status 2") { last = l; } }
+    return last;
+}
+
 // what Firecrawl came back with, or why it did not
 fn web_sent(way: str, j: str) -> Sent uses Alloc
   example web_sent("pull", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{\\\"data\\\": {\\\"json\\\": {\\\"things\\\": [{\\\"name\\\": \\\"a\\\"}]}}}\"}").body.contains("\"a\"")
@@ -11328,7 +11445,7 @@ fn web_sent(way: str, j: str) -> Sent uses Alloc
 
 // what a fetch job brought back: the site's own answer, or Firecrawl's reading of it when it was scraped
 fn fetch_sent(d: i64, a: str, job: i64) -> Sent uses Model, Secret, Db, Alloc {
-    if by_web(d, a) != "" { return web_sent(by_web(d, a), take_job(d, job)); }
+    if by_web(d, a) != "" and not looks_first(a) { return web_sent(by_web(d, a), take_job(d, job)); }
     return answer_sent(take_job(d, job), json_str(a, "url", ""), json_bool(a, "scraped", false));
 }
 
@@ -11399,6 +11516,9 @@ fn searched(d: i64, qs: List[str], found: List[str]) -> Done uses Db {
         return Done { line: f"searched '{said}', stored as #{id}{miss}", doc: doc_line(id, "search", join(shown, "\n\n"), SEARCH_SHOWN + 400), ok: true, full: body, };
 }
 
+// how much of a page the model is given: one read whole, all of it
+fn page_room(a: str) -> i64 uses Alloc { return if json_bool(a, "whole", false) { READ_WHOLE } else { FETCHED_MAX }; }
+
 // what a fetch brought back, kept as a document
 fn fetched(d: i64, a: str, url: str, first: Sent, keys: Map[str, str]) -> Done uses Net, Secret, Db {
     var s = first;
@@ -11412,8 +11532,8 @@ fn fetched(d: i64, a: str, url: str, first: Sent, keys: Map[str, str]) -> Done u
     if s.problem != "" { return Done { line: f"fetch {url} failed: {s.problem}; if that address was a guess, search for the service's own docs for the right one", doc: "", ok: false, full: "", }; }
     let body = page_text(s.body, url);
     let id = put_doc(d, "fetched", body);
-    let hint = if s.status >= 400 { "; if that address was a guess, search for the service's own docs for the right one" } else { "" };
-    return Done { line: f"fetched {url}: status {s.status}, stored as #{id}{hint}", doc: doc_line(id, "fetched", content_of(body), FETCHED_MAX), ok: s.status < 400, full: if s.status < 400 { body } else { "" }, };
+    let hint = if s.status >= 400 { "; if that address was a guess, search for the service's own docs for the right one" } else if json_bool(a, "whole", false) { f"; {own_words()}" } else if web_way(a) == "pull" { f"; {taken_off()}" } else { "" };
+    return Done { line: f"fetched {url}: status {s.status}, stored as #{id}{hint}", doc: doc_line(id, "fetched", content_of(body), page_room(a)), ok: s.status < 400, full: if s.status < 400 { body } else { "" }, };
 }
 
 // whether this action sends or changes something outside kin, so it waits for their yes: a fetch that is not a

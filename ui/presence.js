@@ -121,7 +121,26 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
 
   // the window's size, and its points to a pixel
   let W = innerWidth, H = innerHeight, dpr = 1;
-  function fit() { W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  function fit() { W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1); cover(null); }
+  // the part of the window its canvas covers, [left, top, wide, high], or all of it (null): at rest only the room it is in, so
+  // a window as big as a screen is not put together again for a flock in one part of it. Where it is drawn is the same
+  let view = null;
+  function cover(part) {
+    view = part;
+    const [l, t, w, h] = view || [0, 0, W, H], by = (v) => Math.round(v * dpr);
+    if (canvas.width !== by(w)) canvas.width = by(w);
+    if (canvas.height !== by(h)) canvas.height = by(h);
+    for (const [k, v] of Object.entries({ left: l, top: t, width: w, height: h })) canvas.style[k] = view ? `${v}px` : "";
+  }
+  // the room it is in and some way round it, to the edges of the window; and whether it is still well inside what is covered.
+  // By eights, so what is drawn at a quarter of the size falls on the same pixels
+  const AROUND = 120, WITHIN = 40, EIGHT = 8;
+  const reaches = (by) => [0, 1].map((k) => [Math.max(0, mid[k] - half[k] - by), Math.min(k ? H : W, mid[k] + half[k] + by)]);
+  const room = () => {
+    const [[l, r], [t, b]] = reaches(AROUND), left = Math.floor(l / EIGHT) * EIGHT, under = Math.floor((H - b) / EIGHT) * EIGHT;
+    return [left, H - under - Math.ceil((H - under - t) / EIGHT) * EIGHT, Math.min(W - left, Math.ceil((r - left) / EIGHT) * EIGHT), Math.ceil((H - under - t) / EIGHT) * EIGHT];
+  };
+  const roomed = () => { const [[l, r], [t, b]] = reaches(WITHIN); return l >= view[0] && t >= view[1] && r <= view[0] + view[2] && b <= view[1] + view[3]; };
   fit(); addEventListener("resize", refit);
   // it never leaves the window: where it goes is on screen, the way there too, and it comes in as the window closes on it
   const EDGE = 36;
@@ -129,7 +148,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   const roomy = () => (want.shape || ring || fields || figure || seam ? [EDGE, EDGE] : [widest, tallest].map((v) => Math.max(EDGE, v * sizeWant + 14)));
   const within = (x, y, [a, b] = [EDGE, EDGE]) => [Math.min(a, W / 2), Math.min(b, H / 2)].map((m, k) => clamp(k ? y : x, m, (k ? H : W) - m));
   const seen = (b) => b.top + b.height / 2 > 0 && b.top + b.height / 2 < H && b.left + b.width / 2 > 0 && b.left + b.width / 2 < W;
-  function refit() { fit(); if (!wing) to(homeX, homeY); }
+  function refit() { fit(); busyAt = performance.now(); if (!wing) to(homeX, homeY); }
 
   // the ink and kin's own colour, read now and then and at once when the theme changes, with a little of the mood's colour in the ink. They are read from the
   // page's root: WebKit does not always restyle a canvas when the Mac turns dark
@@ -281,6 +300,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
 
   // ---- as much as this Mac draws easily ----
   const keepUp = Presence.keeping();
+  const CALM = 0.62;      // its pace, of what it was, once they are somewhere else and it is at rest
 
   const start = [homeX, homeY];
   if (flock) flock.begin((i) => mark ? (([x, y]) => [start[0] + x * 0.35, start[1] + y * 0.35, gauss() * 4])(bank(i)) : [start[0] + gauss() * 34 * scale, start[1] + gauss() * 22 * scale, gauss() * 22 * scale]);
@@ -293,10 +313,13 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     const lively = wantName !== "resting" && wantName !== "idle" && wantName !== "watching" || figure || wing || ring || fields || signal || thought || timer || waves.length || quick > 0 || flight || (gl.hand || 0) > 0.02 || now - born < 9000;
     if (lively) busyAt = now;
     const spare = now - busyAt > 12000;
-    if (spare) setTimeout(() => requestAnimationFrame(draw), 22); else requestAnimationFrame(draw);
+    // and while they are in another app it settles: it goes slower, so fewer still look as smooth
+    const settles = spare && !document.hasFocus(), calm = glide("calm", settles ? CALM : 1, settles ? 6 : 0.5, clamp((now - (then ?? now)) / 1000, 0.004, 1 / 15));
+    if (spare) setTimeout(() => requestAnimationFrame(draw), settles && calm < CALM + 0.05 ? 38 : 22); else requestAnimationFrame(draw);
+    if (spare ? !view || !roomed() : view) cover(spare ? room() : null);
     const ms = then === null ? 16.7 : now - then; then = now;
     const share = keepUp(ms, spare);
-    const dt = clamp(ms / 1000, 0.004, 1 / 30);
+    const dt = clamp(ms / 1000 * calm, 0.004, 1 / 30);
     if (tick % 60 === 0) inked();
 
     sizeNow = glide("size", sizeWant, 1.4, dt);
@@ -367,7 +390,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
       uMid: mid, uHalf: half, uEven: wants.uEven, uR: R, uWindow: [W, H], uDpr: dpr, uSpeed: wants.uSpeed, uMist: now_.mist, uClear: Math.max(clear, 0.6 * edge, 0.5 * round), uLeads: hint, uOwn: glide("own", WORKS.has(wantName) ? 1 : 0, 0.7, dt), uStretch: stretch, uHush: 1.12, uFew: glide("few", S && (S.key === "gear" || S.key === "mic" || S.few) ? 1 : 0, 0.5, dt), uBirds: 1 - 0.13 * fine * fine,
       uSize: 1.35 * fine * (0.7 + 0.3 * small) * (1 + 0.35 * clear), uLight: [0.94, 0.34, sweep * R * 1.4, lit],
       uInk: ink.map((v) => v / 255), uColour: own.map((v) => v / 255), uSoft: (38 + 20 * now_.mist) * small * dpr * (1 - 0.45 * clear), uBody: 0.13 * (1 - 0.6 * clear) * (1 - 0.35 * now_.mist), uThick: 0.012 * (5760 / n) * clamp(scale * sizeNow, 0.3, 1.2) ** 2,
-    });
+    }, view && [view[0], H - view[1] - view[3], W, H].map((v) => v * dpr));
   }
   if (flock) requestAnimationFrame(draw);
 

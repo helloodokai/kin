@@ -11102,7 +11102,7 @@ fn by_web(d: i64, a: str) -> str uses Secret, Db(read), Alloc { return if holds(
 
 // what Firecrawl came back with, or why it did not
 fn web_sent(way: str, j: str) -> Sent uses Alloc
-  example web_sent("pull", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{\\\"data\\\": {\\\"json\\\": {\\\"a\\\": 1}}}\"}").body == "{\"a\": 1}"
+  example web_sent("pull", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{\\\"data\\\": {\\\"json\\\": {\\\"things\\\": [{\\\"name\\\": \\\"a\\\"}]}}}\"}").body.contains("\"a\"")
   example web_sent("pull", "{\"done\": true, \"ok\": false, \"code\": 402, \"text\": \"\"}").problem.contains("out of credits")
   example web_sent("site", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{}\"}").problem.contains("nothing")
 {

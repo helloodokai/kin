@@ -9077,6 +9077,11 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
         noted(t, f"not said: there is no picture of theirs at {lost[0]}. Show one by its address as a folder lists it, ![what it shows](file://FOLDER/NAME), or answer without it");
         return working("", "think");
     }
+    if stops_short(shown) and t.misses < 2 {
+        t.misses += 1;
+        noted(t, "not said: it stops at its colon, with nothing after it. Say it again whole, with what it leads to in the same text");
+        return working("", "think");
+    }
     let misses = t.misses;
     let out = carry_out(d, t, shown, false);
     // the step that finishes the job in an app can carry the words for it: said now, with no second model call, once the app
@@ -9122,6 +9127,16 @@ fn whole_say(a: str) -> str uses Alloc
     let rest = json_str(a, "body", "").trim();
     if json_str(a, "action", "") != "say" or rest == "" or rest.starts_with("{") or rest.starts_with("[") or text.contains(rest) { return a; }
     return set_field(a, "text", json_quote(if text == "" or rest.contains(text) { rest } else { f"{text}\n\n{rest}" }));
+}
+
+// words that lead to something and stop there ("These are enough:"): what they were to be given never came
+fn stops_short(a: str) -> bool uses Alloc
+  example stops_short("{\"action\": \"say\", \"text\": \"Send her this:\"}")
+  example not stops_short("{\"action\": \"say\", \"text\": \"Send her this:\\n\\n> Home by six.\"}")
+  example not stops_short("{\"action\": \"say\", \"text\": \"With me:\", \"rhythm\": [{\"word\": \"in\", \"seconds\": 4}]}")
+  example not stops_short("{\"action\": \"put\", \"text\": \"Your list:\", \"kind\": \"list\"}")
+{
+    return json_str(a, "action", "") == "say" and json_len(a, "rhythm") == 0 and json_str(a, "text", "").trim().ends_with(":");
 }
 
 // a picture kin shows by where it is on their Mac is got from there and kept, so it can be drawn (ADR 0063)

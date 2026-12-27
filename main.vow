@@ -9052,6 +9052,15 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     if k == "space" { return spaced(d, t, a); }
     if puts_up(a) { return easel_shown(d, t, a); }
     if easel_put(d, a) { return easel_edited(d, t, a); }
+    // a list made for them on the way comes with the words it ends in, never "here it is" over an empty screen
+    let made = if k == "say" and not t.unasked { made_list(came_of(t.talk)) } else { 0 };
+    let shows_list = made > 0 and json_str(get_doc(d, made), "kind", "") == "list" and not json_str(a, "text", "").contains("\n- ");
+    if shows_list or (k == "show" and json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "") == "list") {
+        let b = list_block(d, if shows_list { made } else { json_i64(a, "doc", 0) }, json_str(a, "text", "").trim(), t.at);
+        t.screen = block_line(b);
+        t.active = false;
+        return f"[{b}]";
+    }
     if k == "show" and thing_kind(json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "")) {
         let line = json_str(a, "text", "").trim();
         let thing = thing_words(d, json_i64(a, "doc", 0), t.at);
@@ -9074,6 +9083,8 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         let b = with_seeing(with_rhythm(with_flock(with_swatches(with_scene(with_formation(to_block(if part { part_drawn(a) } else { a }), json_str(a, "formation", ""), thing, json_bool(a, "held", false), json_str(a, "size", "")), if unmade { "" } else { scene }), a), a), a), a);
         t.screen = block_line(b);
         t.active = false;
+        let off = if k == "say" { list_read_off(d, json_str(a, "text", "")) } else { 0 };
+        if off > 0 { return f"[{set_field(b, "list", f"{off}")}]"; }
         return f"[{if space_body(d, t.front) == "" { b } else { with_part(b, json_str(a, "part", "")) }}]";
     }
     if k == "signin" {
@@ -9378,6 +9389,66 @@ fn thing_words(d: i64, id: i64, at: str) -> str uses Db(read), Alloc {
     return if linked == "" { text } else { f"{text}\n\n{linked}" };
 }
 
+// a list they keep, drawn under a line of kin's words, each thing on it theirs to tick there (list_tick)
+fn list_block(d: i64, id: i64, words: str, at: str) -> str uses Db(read), Alloc {
+    let list = thing_words(d, id, at);
+    return set_field(say_block(if words == "" { list } else { f"{words}\n\n{list}" }), "list", f"{id}");
+}
+
+// the list of theirs kin's words are read off, among the newest, or 0
+const LISTS_NEAR: i64 = 12;
+fn list_read_off(d: i64, said: str) -> i64 uses Db(read), Alloc {
+    if not f"\n{said}".contains("\n- ") { return 0; }
+    let lists = docs_of_kind(d, "list", LISTS_NEAR);
+    for i in 0..json_len(lists, "") {
+        let id = json_i64(lists, f"{i}.id", 0);
+        if read_off(json_str(get_doc(d, id), "body", "{}"), said) { return id; }
+    }
+    return 0;
+}
+
+// they ticked something on a list in front of them, or took the tick off: kept as any change to it is. False when the
+// list has no such thing left to change
+pub fn list_tick(id: i64, item: str, done: bool) -> bool uses Db {
+    let d = open();
+    let ok = list_tick_in(d, id, item, done);
+    db_close(d);
+    return ok;
+}
+fn list_tick_in(d: i64, id: i64, item: str, done: bool) -> bool uses Db {
+    let doc = get_doc(d, id);
+    let now = if json_str(doc, "kind", "") == "list" { list_ticked(json_str(doc, "body", "{}"), item, done) } else { "" };
+    if now == "" or not replace_doc(d, id, now) { return false; }
+    record(d, f"{if done { "Ticked" } else { "Unticked" }} {clip(item, 80)} on {clip(json_str(now, "title", "a list"), 60)}", id);
+    return true;
+}
+example "a tick by hand is kept, can be taken off, and is only ever on a list" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "list", "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\"}]}");
+    let note = put_doc(d, "note", "{\"title\": \"eggs\"}");
+    check list_tick_in(d, id, "milk", true);
+    check json_bool(json_str(get_doc(d, id), "body", ""), "items.1.done", false);
+    check not list_tick_in(d, id, "tea", true) and not list_tick_in(d, note, "eggs", true);
+    check json_i64(list_block(d, id, "Here:", "2026-12-27T09:00"), "list", 0) == id;
+    check json_str(list_block(d, id, "Here:", "2026-12-27T09:00"), "text", "").contains("- milk (done)");
+    check list_tick_in(d, id, "milk", false);
+    check list_read_off(d, "Still to get:\n- eggs\n- milk") == id and list_read_off(d, "- eggs\n- flour") == 0;
+}
+
+// the list newly made in this ask, by what came of its steps, or 0
+fn made_list(came: str) -> i64 uses Alloc
+  example made_list("keeps: list {}\nstored #9 list") == 9
+  example made_list("stored #4 event") == 0
+  example made_list("stored #9 list\nstored #12 list") == 12
+{
+    var id = 0;
+    for l in came.split("\n") {
+        let w = l.trim().split(" ");
+        if w.len >= 3 and w[0] == "stored" and w[1].starts_with("#") and w[2] == "list" { id = parse_i64(w[1][1..w[1].len], 0); }
+    }
+    return id;
+}
+
 // the app a reply sends them to that is not on their screen, or 0: they can only press what they can see
 fn pointed_app(d: i64, t: Thread, reply: str) -> i64 uses Db(read), Model, Alloc {
     let app = filled_app(came_of(t.talk));
@@ -9502,7 +9573,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         // (one changed too, when the words lead into it: "ready for snow:")
         let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if to_see or words_with.ends_with(":") { changed } else { 0 };
         answered(d, t, 0, words_with);
-        let b = say_block(if made > 0 { f"{words_with}\n\n{thing_words(d, made, t.at)}" } else { words_with });
+        let b = if made > 0 { list_block(d, made, words_with, t.at) } else { say_block(words_with) };
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";

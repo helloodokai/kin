@@ -72,7 +72,7 @@ const Blocks = (() => {
         if (!list) { list = el(/^\s*\d/.test(line) ? "ol" : "ul"); box.append(list); }
         // a ticked item ("Eggs (done)", "[x] Eggs") looks ticked, struck through and faded, not written so
         const ticked = item[1].match(/^\[[xX]\]\s+(.*)$/) || item[1].match(/^(.*?)\s*\((?:done|ticked)\)$/i);
-        const li = el("li", ticked ? "done" : null); inline(li, ticked ? ticked[1] : item[1].replace(/^\[ \]\s+/, "")); list.append(li);
+        const li = el("li", ticked ? "done" : null), words = ticked ? ticked[1] : item[1].replace(/^\[ \]\s+/, ""); li.dataset.item = words; inline(li, words); list.append(li);
         continue;
       }
       list = null;

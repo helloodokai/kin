@@ -58,10 +58,14 @@ try:
         "a scene that is all there in the thing": ("""note(""); await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle in flight" }); await wait(900); return JSON.stringify(newest);""", ""),
         "a scene with more in it than the thing": ("""await drawnFrom({ formation: "🦅", thing: "eagle", scene: "an eagle reading" }); await wait(900); return JSON.stringify(newest);""",
             "Only the eagle: the rest could not be drawn just now"),
+        # a list of theirs, ticked where it is: struck through at once, kept, and back as it was when it cannot be
+        "a list ticked by hand": ("""window.kept = []; stage.replaceChildren(ticks(Blocks.say({ text: "Here:\\n\\n# Shop\\n\\n- eggs\\n- milk (done)\\n- gone" }), 9)); const li = [...stage.querySelectorAll("li")], on = () => li.map((l) => l.classList.contains("done"));
+            const was = on(); li[0].click(); li[1].dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })); const at = on(); li[2].click(); const hoped = on()[2]; await wait(500); return JSON.stringify([was, at, hoped, on(), li[0].getAttribute("aria-checked")]);""",
+            [[False, True, False], [True, False, False], True, [True, False, False], "true"]),
         "a thing nobody has a picture of": ("""const d = await drawnFrom({ formation: "", thing: "Acme Brewery logo" }); return JSON.stringify([d.what, d.missing]);""", ["", "Acme Brewery logo"]),
     }
     page.js("window.laid = []; window.lines = []; const tend = kin.tend; kin.tend = (b, f = -1) => { if (b) { laid.push([b.length, f]); lines.push(b); } tend(b, f); }; return ''")
-    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": lambda a: '{"draw": "", "photos": []}' if "Acme" in a["thing"] else '{"draw": "🦅"}', "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
+    real, told = kin.call, {"sketch": lambda a: "0", "picture_of": lambda a: '{"draw": "", "photos": []}' if "Acme" in a["thing"] else '{"draw": "🦅"}', "list_tick": lambda a: "false" if a["item"] == "gone" else "true", "thing_leaves_out": lambda a: "true" if "reading" in a["scene"] else "false"}
     kin.call = lambda door, **a: told[door](a) if door in told else real(door, **a)
     for name, (js, want) in FLOCK.items():
         got = json.loads(page.js(js))

@@ -6993,18 +6993,19 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 // what is asked about their words, all of it at once, so nothing waits its turn: whether they have moved on, how they
 // follow what is on screen, what they mean as numbers, whether they only want a thing drawn (never while something is
 // open: "show me the left side" is then of what is in front of them);
-// what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
-struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64, place: str, there: i64 }
+// what the last thing said means as numbers, for the trail; whether they only want what is in front of them moved; and
+// whether it has to be looked up. 0 is one not asked
+struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64, place: str, there: i64, lookup: i64 }
 
 // answers no longer wanted, taken so none is left waiting
 fn let_ahead_go(a: Ahead) uses Model {
-    for q in [a.moved, a.drawing, a.there] { if q > 0 { let _p = decide_take(q); } }
+    for q in [a.moved, a.drawing, a.there, a.lookup] { if q > 0 { let _p = decide_take(q); } }
     if a.follow > 0 { let _f = classify_take(Follow, a.follow, Follow.NewAsk); }
     if a.way > 0 { let _w = classify_take(Way, a.way, Way.Another); }
 }
 
 // whether a quick question is out that the answer waits for
-fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way + a.there > 0; }
+fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way + a.there + a.lookup > 0; }
 
 // what their words mean, and while a quick question is out (waits), what was said before that bears on them: moved on, it is
 // looked for again
@@ -7015,7 +7016,7 @@ fn look_ahead(d: i64, t: Thread, typed: str, now: str, a: Ahead, waits: bool) us
 }
 
 fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Screen, Alloc {
-    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, place: "", there: 0, }; }
+    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, place: "", there: 0, lookup: 0, }; }
     // told to go on, it is what they asked before that is gone on with, and its meaning is still kept
     let known = carry_on(typed) or json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
     let last = json_str(latest_doc(d, "trail"), "body", "{}");
@@ -7030,7 +7031,33 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
         place: place,
         there: if place == "" { 0 } else { decide_start(there_question(), there_asked(typed, place)) },
+        lookup: if clear and place == "" and not carry_on(typed) and plain_words(typed).len <= LOOKUP_WORDS and may_search(d) { decide_start(lookup_question(), lookup_asked(typed)) } else { 0 },
     };
+}
+
+// what has to be looked up is looked for at once, in their own words, while a model would still be writing that it wants to
+// search: the same steps, with none of the waiting (ADR 0106)
+const LOOKUP_WORDS: i64 = 24;
+const LOOKUP_BAR: f64 = 0.6;
+fn to_look_up(said: str) -> f64 uses Model, Alloc
+  example to_look_up("who won the last men's football world cup?") > 0.6
+  example to_look_up("what's on at the British Museum this month?") > 0.6
+  example to_look_up("find me a good veggie restaurant in Bristol") > 0.6
+  example to_look_up("which of those is free?") < 0.5
+  example to_look_up("my ex has a new girlfriend called Jo Harker, who is she?") < 0.5
+  example to_look_up("find me a good veggie restaurant near me") < 0.5
+  example to_look_up("when is Ruth's birthday?") < 0.5
+  example to_look_up("why is the sky blue?") < 0.5
+{
+    return decide(lookup_question(), lookup_asked(said));
+}
+fn lookup_question() -> str { return "Typed just as it is into a web search, would these words find the answer, and is a search the way to answer them: something public that changes with time or has to be looked up (results, prices, opening times, what is on, the latest of something, who holds a post, a place or product to pick)? No when they lean on what was said before (it, those, the first) or on where they are (near me), when it is about the person's own things, life, plans or people they know, when it is well known and never changes, when it asks for something to be made, written or done, and for the weather or exchange rates."; }
+fn lookup_asked(said: str) -> str uses Alloc { return f"They said to kin, a helper on their Mac: {said}"; }
+
+// whether kin has somewhere of its own to search, with no model in between
+fn may_search(d: i64) -> bool uses Secret, Db(read), Alloc {
+    let choice = search_choice(d);
+    return choice != "off" and choice != "model" and (holds(d, "OLLAMA_API_KEY") or holds(d, "FIRECRAWL_API_KEY"));
 }
 
 // asked only to see what is in front of them another way, it moves there and then, as it would under their own hand: nothing
@@ -8634,6 +8661,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
+        let look = ahead.lookup > 0 and decide_take(ahead.lookup) >= LOOKUP_BAR;
         let simply = early.out != "" and plain and not about_it and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
         if simply { t = early.t; }
         else {
@@ -8657,6 +8685,11 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             return working("Thinking back", "remember");
         }
         if simply { begun = early.out; }
+        if simply and look {
+            let_early_go(d, early);
+            t.jobs = list(i64);
+            begun = act(d, t, f"{{\"action\": \"search\", \"query\": {json_quote(typed)}}}");
+        }
         if t.outcome == "" { return f"[{say_block("What would you like to do?")}]"; }
         if t.ready > 0 {
             remember(d, t.outcome, t.steps, "", t.at, json_str(get_doc(d, t.ready), "body", ""));

@@ -103,6 +103,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
         watch_begin(d);
         watching = true;
     }
+    ready_to_ask();
     timer_every(1000);
     var ticks = 0;
     var pace = 0;       // how long the model mostly takes to its first word, in ms; 0 until it has been heard
@@ -119,6 +120,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 ticks += 1;
                 // a model on this Mac asked twice at once would only answer both later
                 if not up_on(d) { ask_beside(d, pace); }
+                for j in settled_after(d) { take_settling(d, j); }
                 if ticks % 5 != 0 { continue; }
                 let_go_of_lost(d);
                 if not minded { minded = has_mind(d); }
@@ -142,7 +144,9 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 tell(job_end(d, j, came, e.code, e.text));
                 let what = json_str(job_body(d, j), "for", "");
                 if came and json_bool(job_body(d, j), "plain", false) and json_str(job_body(d, j), "text", "") != "" { think_no_more(d); }
-                if what == "settle" { take_settling(d, j); }
+                // working out what they told kin asks several quick questions in turn, and nothing is heard meanwhile: while an
+                // answer is on its way it waits (settled_after), so the answer's words never do
+                if what == "settle" and not answering(d) { take_settling(d, j); }
                 if what == "stir" { let let_go = take_job(d, j); }
                 if what == "glance" { let came = take_job(d, j); came_of_look(d, end_glance(d, json_str(came, "about", ""), json_str(came, "text", ""))); }
                 if what == "thought" { end_thought(d, take_job(d, j)); }
@@ -2154,7 +2158,7 @@ fn services_of(d: i64) -> str uses Model, Secret, Db(read), Alloc {
     let m = model_now();
     let label = search_label(search_choice(d), m.provider, holds(d, "OLLAMA_API_KEY"), holds(d, "FIRECRAWL_API_KEY"));
     let quick = decide_choice(d);
-    return services_told(m.model, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), has_secret("FIRECRAWL_API_KEY"));
+    return services_told(m.model, if quick == "main" or lack_of(d, "quick").text != "" { "" } else { quick }, if label == "off" or label.starts_with("none") { "" } else { label }, paints_by(d), openai_own(d), holds(d, "FIRECRAWL_API_KEY"));
 }
 
 fn thinks_json(some: List[str]) -> str uses Alloc {
@@ -2470,6 +2474,12 @@ fn warm_embeddings() uses Net, Model, Alloc {
     let host = if model_setting("ollama_host") != "" { model_setting("ollama_host") } else { "http://127.0.0.1:11434" };
     let id = http_start("POST", f"{host}/api/embed", list_of(["Content-Type: application/json"]), f"{{\"model\": {json_quote(m[7..m.len])}, \"input\": \"\", \"keep_alive\": \"30m\"}}");
 }
+
+// Vow asks quick questions side by side on up to eight threads, but starts one more only when none it has is idle: four
+// asked together of the three it had, the last waited for another's whole answer, and the person with it. So all eight are
+// started as kin opens, by eight requests to a port of this Mac's own where nothing answers
+const ASKED_AT_ONCE: i64 = 8;
+fn ready_to_ask() uses Net { for i in 0..ASKED_AT_ONCE { let _id = http_start("GET", "http://127.0.0.1:9/", list(str), ""); } }
 
 // one model setting, unless the environment already has it
 fn give(setting: str, env_name: str, value: str) uses Env, Model {
@@ -4743,7 +4753,11 @@ fn asks(said: str) -> Ask uses Model, Alloc
 {
     // most requests are plainly things to do: only words that could be about kin itself are worth a model call
     if not about_kin(said) { return Ask.Task; }
-    let a = classify(Ask, said, Ask.Task);
+    return ask_meant(said, classify(Ask, said, Ask.Task));
+}
+// the same, asked while other questions are (the examples above go with it); 0 when it is not worth a model call
+fn asks_start(said: str) -> i64 uses Model, Alloc { return if about_kin(said) { classify_start(Ask, said) } else { 0 }; }
+fn ask_meant(said: str, a: Ask) -> Ask uses Alloc {
     // a change names what to undo; telling kin something new is a task, however a model reads it
     match a {
         Change => { if not has_any(said.to_lower(), "forget,stop,drop,remove,delete,wrong,not ,n't,no longer,correct,instead,actually,never,change,update") { return Ask.Task; } }
@@ -6672,9 +6686,19 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 // what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
 struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64 }
 
+// answers no longer wanted, taken so none is left waiting; what their words mean stays so
+fn let_ahead_go(d: i64, typed: str, a: Ahead) uses Db, Model, Alloc {
+    if a.meant > 0 { keep_asked_vec(d, typed, embed_take(a.meant)); }
+    if a.trail > 0 { trail_means(d, embed_take(a.trail)); }
+    for q in [a.moved, a.drawing] { if q > 0 { let _p = decide_take(q); } }
+    if a.follow > 0 { let _f = classify_take(Follow, a.follow, Follow.NewAsk); }
+    if a.way > 0 { let _w = classify_take(Way, a.way, Way.Another); }
+}
+
 fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
     if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, }; }
-    let known = json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
+    // told to go on, it is what they asked before that is gone on with, and its meaning is still kept
+    let known = carry_on(typed) or json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
     let last = json_str(latest_doc(d, "trail"), "body", "{}");
     return Ahead {
         moved: if keeps and may_move(t, typed) { decide_start(subject_question(), subject_asked(typed, t.gist, f"{last_said(t)}{given_said(d, t.focus)}")) } else { 0 },
@@ -8114,7 +8138,18 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         if not has_mind(d) and not up_on(d) { return f"[{mind_ask(d, "")}]"; }
         let typed = json_str(input, "text", "").trim();
         warm_embeddings();
-        let heard_as = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks(typed) } else { Ask.Task };
+        // what they have open, by name: a picture looked at closer stands in front of whatever it was opened from
+        let picture = json_str(input, "looking.name", "");
+        let looking = json_has(input, "looking");
+        let opened = if looking { f"a picture{if picture == "" { "" } else { f": {picture}" }}" } else { json_str(space_body(d, json_i64(input, "front", 0)), "name", "") };
+        let moves = json_i64(input, "front", 0) == 0 and not looking and not json_has(input, "form") and json_len(input, "given") == 0;
+        // words that may be about kin itself mostly are not: the rest is asked beside that, as for something to do, and asked
+        // again only when they are
+        let doubt = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
+        var ahead = asked_ahead(d, t, typed, moves, opened, not looking);
+        let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
+        let about_it = not keeps_up(heard_as);
+        if about_it { let_ahead_go(d, typed, ahead); }
         // "update that: it has to be spicy" changes the answer they are looking at, not something kin keeps
         let ask = if changes(heard_as) and t.outcome != "" and t.screen != "" and not has_any(typed.to_lower(), "forget,stop,drop,remove,delete,no longer") and changes_work(typed, t.outcome, "") >= JOIN_BAR { Ask.Task } else { heard_as };
         var told = "";
@@ -8125,7 +8160,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
                 // "what did you just say?" is answered at once, with kin's own words, no model
                 if back_when(typed, json_str(input, "now", "")) == "just" {
                     let last = last_words(d);
-                    if last != "" { return f"[{back_block(last)}]"; }
+                    if last != "" { let_ahead_go(d, typed, ahead); return f"[{back_block(last)}]"; }
                 }
                 told = "They ask you to remember something from before. Say it as someone who was there would: in your own words, a sentence or two (three or four short ones for a whole day), with what mattered, what was decided and when (yesterday, on Friday). Never a list, headings, or an account of each thing said, however they ask for it, and never clock times. It is your own memory: never speak of records, notes, looking through them, or conversations you have or lack. Answer from Documents alone. When what they name is not there, say in one plain line that you don't remember talking about it with them, and then the nearest thing there really is, only if it is close (not the car, but on Friday you had me draw its badge); never guess why. When they ask to see again something you made or kept then (listed with its #id), show it, with a line saying so.";
             }
@@ -8142,13 +8177,11 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         }
         // they never say they are starting or ending anything: kin hears that they have moved on, and moves with them
         let before = t;
-        // what they have open, by name: a picture looked at closer stands in front of whatever it was opened from
-        let picture = json_str(input, "looking.name", "");
-        let looking = json_has(input, "looking");
-        let opened = if looking { f"a picture{if picture == "" { "" } else { f": {picture}" }}" } else { json_str(space_body(d, json_i64(input, "front", 0)), "name", "") };
-        let ahead = asked_ahead(d, t, typed, keeps_up(ask) and json_i64(input, "front", 0) == 0 and not looking and not json_has(input, "form") and json_len(input, "given") == 0, opened, not looking);
+        if about_it { ahead = asked_ahead(d, t, typed, keeps_up(ask) and moves, opened, not looking); }
         if ahead.meant > 0 { keep_asked_vec(d, typed, embed_take(ahead.meant)); }
         if ahead.trail > 0 { trail_means(d, embed_take(ahead.trail)); }
+        // what was said before that bears on this is looked for while the quick questions are out: moved on, it is looked for again
+        if ahead.moved + ahead.follow + ahead.drawing + ahead.way > 0 and not carry_on(typed) { trail_ahead(d, t, typed, json_str(input, "now", "")); }
         if ahead.moved > 0 { t = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved)); }
         let meant = if ahead.way > 0 { way_of(classify_take(Way, ahead.way, Way.Another)) } else { "" };
         // a picture has no other side to go round to: asked for one, kin says so
@@ -11044,7 +11077,10 @@ fn mark_rule(d: i64, id: i64) uses Db {
 // their rules or the rest of what kin knows of them, of these facts, as facts_now gives them
 fn only_rules(facts: str, rules: bool) -> str uses Alloc {
     var out = list(str);
-    for i in 0..json_len(facts, "") { if is_rule(json_str(facts, f"{i}.body", "{}")) == rules { out.push(json_raw(facts, f"{i}")); } }
+    for i in 0..json_len(facts, "") {
+        let f = json_raw(facts, f"{i}");
+        if is_rule(json_str(f, "body", "{}")) == rules { out.push(f); }
+    }
     return f"[{join(out, ", ")}]";
 }
 
@@ -11340,22 +11376,29 @@ fn about_lines(d: i64) -> str uses Db(read) {
 
 // the facts that are so today, newest first, as [{id, body}]: one whose last day is past is not known any more
 fn facts_now(d: i64, limit: i64) -> str uses Db(read) {
-    let rows = bodies_of_kind(d, "about", 1000);
     let today = their_day(d);
     var out = list(str);
-    for i in 0..json_len(rows, "") {
-        if out.len < limit and not fact_over(json_str(rows, f"{i}.body", "{}"), today) { out.push(json_raw(rows, f"{i}")); }
-    }
-    return f"[{join(out, ", ")}]";
+    for f in facts_ending(d) { if fact_over(json_str(f, "body", "{}"), today) { out.push(f"{json_i64(f, "id", 0)}"); } }
+    // put in one text by the store: each holds a long row of numbers, and picked out one at a time every one was gone over
+    // for each of the others
+    let rows = db_query(d, "SELECT json_group_array(json_object('id', id, 'body', body)) AS facts FROM (SELECT id, body FROM docs WHERE kind = 'about' AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT ?)", list_of([f"[{join(out, ", ")}]", f"{min(limit, 1000)}"]));
+    return json_str(rows, "0.facts", "[]");
+}
+
+// the few facts with a last day, past or to come, newest first, without their meaning: {id, body} each
+fn facts_ending(d: i64) -> List[str] uses Db(read) {
+    let rows = db_query(d, "SELECT id, json_remove(body, '$.vec') AS body FROM docs WHERE kind = 'about' AND json_valid(body) AND coalesce(json_extract(body, '$.until'), '') != '' ORDER BY id DESC LIMIT 1000", list(str));
+    var out = list(str);
+    for i in 0..json_len(rows, "") { out.push(json_raw(rows, f"{i}")); }
+    return out;
 }
 
 // what ended in the last month, said as over: the talk so far can still speak of it as now
 fn ended_lines(d: i64) -> str uses Db(read) {
-    let rows = bodies_of_kind(d, "about", 1000);
     let today = their_day(d);
     var out = "";
-    for i in 0..json_len(rows, "") {
-        let b = json_str(rows, f"{i}.body", "{}");
+    for f in facts_ending(d) {
+        let b = json_str(f, "body", "{}");
         if fact_over(b, today) and not fact_over(b, days_after(today, -ENDED_DAYS)) { out = f"{out}\nOver since {json_str(b, "until", "")}, no longer so: {json_str(b, "fact", "")}"; }
     }
     return out;
@@ -11444,14 +11487,8 @@ fn seen_whole(kind: str, body: str) -> str uses Alloc
 
 // the same with up to `n` facts, and, with a floor above 0, those that share nothing with the words too
 fn known_about(d: i64, facts: str, outcome: str, n: i64, floor: f64) -> str uses Db, Model {
-    var who = list(str);
-    for kind in ["person", "place"] {
-        let rows = bodies_of_kind(d, kind, 5000);
-        for i in 0..json_len(rows, "") {
-            who.push(f"{{\"id\": {json_i64(rows, f"{i}.id", 0)}, \"kind\": {json_quote(kind)}, \"body\": {json_quote(json_str(rows, f"{i}.body", "{}"))}}}");
-        }
-    }
-    return about_text(facts, f"[{join(who, ", ")}]", asked_vec(d, outcome), outcome, n, floor) + ended_lines(d);
+    let who = db_query(d, "SELECT id, kind, body FROM docs WHERE kind IN ('person', 'place') ORDER BY kind, id DESC LIMIT 10000", list(str));
+    return about_text(facts, if who == "" { "[]" } else { who }, asked_vec(d, outcome), outcome, n, floor) + ended_lines(d);
 }
 
 // the apps kin has made, newest first, so one can be opened again without making it anew
@@ -11680,10 +11717,10 @@ fn learn_shape(d: i64, data_id: i64, table_id: i64) -> str uses Db(read), Model 
 
 // a recipe for this same outcome (kept only after it worked), or ""; its fetches run again without a model
 fn proven_recipe(d: i64, outcome: str) -> str uses Db(read) {
-    let rows = recipes_kept(d);
+    let rows = recipes_asked(d);
     for i in 0..json_len(rows, "") {
-        let r = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
-        if same_outcome(json_str(r, "outcome", ""), outcome) { return r; }
+        let r = json_raw(rows, f"{i}");
+        if same_outcome(json_str(r, "outcome", ""), outcome) { return json_str(get_doc(d, json_i64(r, "id", 0)), "body", "{}"); }
     }
     return "";
 }
@@ -11868,12 +11905,19 @@ fn keep_asked_vec(d: i64, outcome: str, v: []f64) uses Db, Alloc {
 }
 
 // the few things said before that come nearest this request, best first; none from this conversation as kin has it
-// already. Looked up once a request, which takes several steps
+// already. Looked up once a request, which takes several steps, and again only when the conversation it is in is another
+fn trail_from(t: Thread) -> str uses Alloc { return f"{t.at} {t.began} {t.turns.len}"; }
+fn trail_ahead(d: i64, t: Thread, typed: str, now: str) uses Db, Model, Alloc {
+    var next = t;
+    next.outcome = typed;
+    if now != "" { next.at = now; }
+    let _found = trail_for(d, next);
+}
 fn trail_for(d: i64, t: Thread) -> str uses Db, Model, Alloc {
     let q = asked_vec(d, t.outcome);
     let kept = latest_doc(d, "asked_vec");
     let k = json_str(kept, "body", "{}");
-    if kept != "" and json_has(k, "before") and json_str(k, "at", "") == t.at { return json_str(k, "before", ""); }
+    if kept != "" and json_has(k, "before") and json_str(k, "at", "") == trail_from(t) { return json_str(k, "before", ""); }
     trail_meant(d);
     var out = list(str);
     for b in nearest_said(d, q, t.outcome, "", TRAIL_SHOWN + t.turns.len) {
@@ -11886,23 +11930,25 @@ fn trail_for(d: i64, t: Thread) -> str uses Db, Model, Alloc {
         else { out.push(said_line(b, t.at, TRAIL_SAID)); }
     }
     let before = join(out, "\n");
-    if kept != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.at', ?, '$.before', ?) WHERE id = CAST(? AS INTEGER)", list_of([t.at, before, f"{json_i64(kept, "id", 0)}"])); }
+    if kept != "" { db_exec(d, "UPDATE docs SET body = json_set(body, '$.at', ?, '$.before', ?) WHERE id = CAST(? AS INTEGER)", list_of([trail_from(t), before, f"{json_i64(kept, "id", 0)}"])); }
     return before;
 }
 
 // what kin has learned that bears on this outcome: the best recipe and a few notes
 fn known_for(d: i64, outcome: str) -> str uses Db(read) {
-    var best = "";
+    var nearest = 0;
     var best_score = 0;
-    let recipes = recipes_kept(d);
+    let recipes = recipes_asked(d);
     for i in 0..json_len(recipes, "") {
-        let r = json_str(get_doc(d, json_i64(recipes, f"{i}.id", 0)), "body", "{}");
-        let score = overlap(json_str(r, "outcome", ""), outcome) * 10 + json_i64(r, "uses", 1);
-        if overlap(json_str(r, "outcome", ""), outcome) > 0 and score > best_score {
-            best = r;
+        let r = json_raw(recipes, f"{i}");
+        let shared = overlap(json_str(r, "outcome", ""), outcome);
+        let score = shared * 10 + json_i64(r, "uses", 1);
+        if shared > 0 and score > best_score {
+            nearest = json_i64(r, "id", 0);
             best_score = score;
         }
     }
+    let best = if nearest == 0 { "" } else { json_str(get_doc(d, nearest), "body", "{}") };
     var lines = if best == "" { "" } else { f"{recipe_line(best)}\n" };
     // asked again, it is shown the way they last saw it (and changed it to), unless they ask otherwise
     let saw = json_str(best, "seen", "");

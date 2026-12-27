@@ -4774,6 +4774,23 @@ fn untrue(how: Told, did: str, restyled: bool, misses: i64) -> str uses Alloc
     }
 }
 
+// words by themselves, a space either side of each, so one is never found inside another
+fn in_spaces(said: str) -> str uses Alloc { return f" {join(plain_words(said.to_lower().replace("’", "'")), " ")} "; }
+
+// words that mostly are about kin itself (asks), of those that may be (about_kin): their answer is not begun before that is
+// known, as it would mostly be let go
+fn likely_kin(said: str) -> bool uses Alloc
+  example likely_kin("what were we talking about yesterday?")
+  example likely_kin("what do you know about me?")
+  example likely_kin("forget that I live in Bath")
+  example likely_kin("what did we decide about Porto?")
+  example not likely_kin("tell me about the tides")
+  example not likely_kin("who won the match last night")
+  example not likely_kin("what do you know about the Manchester Compact?")
+{
+    return has_any(in_spaces(said), " remember, forget, forgot, delete, remove, erase, wipe, undo, said, saying, talk, discuss, recall, conversation, chat, mention, yesterday, earlier, about me, you do, have you, did you, you usually, we ");
+}
+
 // words that could make a request about kin itself (what it keeps, what was said, a change to undo): without any,
 // it is a task, and no model is asked
 fn about_kin(said: str) -> bool uses Alloc
@@ -4786,8 +4803,7 @@ fn about_kin(said: str) -> bool uses Alloc
   example not about_kin("Give me a table comparing the 3 biggest UK supermarkets")
   example not about_kin("Start a 25 minute focus timer")
 {
-    let w = f" {join(plain_words(said.to_lower().replace("’", "'")), " ")} ";
-    return has_any(w, " know, knew, remember, forget, forgot, delete, remove, erase, wipe, clear, stop, change, wrong, correct, update, instead, actually, never, longer, don't, dont, drop, undo, said, say, saying, told, tell, talk, talked, talking, discuss, back, earlier, yesterday, before, ago, last, again, done, did, usually, always, habit, about me, kept, keep, mean, meant, gone, other, not , recall, conversation, chat, decide, mention");
+    return has_any(in_spaces(said), " know, knew, remember, forget, forgot, delete, remove, erase, wipe, clear, stop, change, wrong, correct, update, instead, actually, never, longer, don't, dont, drop, undo, said, say, saying, told, tell, talk, talked, talking, discuss, back, earlier, yesterday, before, ago, last, again, done, did, usually, always, habit, about me, kept, keep, mean, meant, gone, other, not , recall, conversation, chat, decide, mention");
 }
 
 // what a typed request is to kin itself: most are things to do; some are about what kin keeps
@@ -6753,13 +6769,22 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 // what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
 struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64 }
 
-// answers no longer wanted, taken so none is left waiting; what their words mean stays so
-fn let_ahead_go(d: i64, typed: str, a: Ahead) uses Db, Model, Alloc {
-    if a.meant > 0 { keep_asked_vec(d, typed, embed_take(a.meant)); }
-    if a.trail > 0 { trail_means(d, embed_take(a.trail)); }
+// answers no longer wanted, taken so none is left waiting
+fn let_ahead_go(a: Ahead) uses Model {
     for q in [a.moved, a.drawing] { if q > 0 { let _p = decide_take(q); } }
     if a.follow > 0 { let _f = classify_take(Follow, a.follow, Follow.NewAsk); }
     if a.way > 0 { let _w = classify_take(Way, a.way, Way.Another); }
+}
+
+// whether a quick question is out that the answer waits for
+fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way > 0; }
+
+// what their words mean, and while a quick question is out (waits), what was said before that bears on them: moved on, it is
+// looked for again
+fn look_ahead(d: i64, t: Thread, typed: str, now: str, a: Ahead, waits: bool) uses Db, Model, Alloc {
+    if a.meant > 0 { keep_asked_vec(d, typed, embed_take(a.meant)); }
+    if a.trail > 0 { trail_means(d, embed_take(a.trail)); }
+    if waits and not carry_on(typed) { trail_ahead(d, t, typed, now); }
 }
 
 fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
@@ -8218,12 +8243,17 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // again only when they are
         let doubt = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
         var ahead = asked_ahead(d, t, typed, moves, clear, opened, not looking);
+        look_ahead(d, t, typed, json_str(input, "now", ""), ahead, doubt > 0 or waits_on(ahead));
+        // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
+        // let go when one of them says it was something else (ADR 0099)
+        let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input) } else { Early { t: t, out: "", } };
         let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
         let about_it = not keeps_up(heard_as);
-        if about_it { let_ahead_go(d, typed, ahead); }
+        if about_it { let_ahead_go(ahead); }
         // "update that: it has to be spicy" changes the answer they are looking at, not something kin keeps
         let ask = if changes(heard_as) and t.outcome != "" and t.screen != "" and not has_any(typed.to_lower(), "forget,stop,drop,remove,delete,no longer") and changes_work(typed, t.outcome, "") >= JOIN_BAR { Ask.Task } else { heard_as };
         var told = "";
+        var plain = false;
         match ask {
             Recall => { told = ""; }
             Change => { told = "They asked you to forget, stop or change something you keep (listed in Documents with ids): a pin is taken down with its word in unpin; otherwise put the id of each thing to remove in forget, and when they name a person or place to forget, its own id as well as each fact about it; if only part of a line should go, also put the rest back in about. Then confirm in one short line. If nothing fits, say so."; }
@@ -8231,7 +8261,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
                 // "what did you just say?" is answered at once, with kin's own words, no model
                 if back_when(typed, json_str(input, "now", "")) == "just" {
                     let last = last_words(d);
-                    if last != "" { let_ahead_go(d, typed, ahead); return f"[{back_block(last)}]"; }
+                    if last != "" { let_ahead_go(ahead); let_early_go(d, early); return f"[{back_block(last)}]"; }
                 }
                 told = "They ask you to remember something from before. Say it as someone who was there would: in your own words, a sentence or two (three or four short ones for a whole day), with what mattered, what was decided and when (yesterday, on Friday). Never a list, headings, or an account of each thing said, however they ask for it, and never clock times. It is your own memory: never speak of records, notes, looking through them, or conversations you have or lack. Answer from Documents alone. When what they name is not there, say in one plain line that you don't remember talking about it with them, and then the nearest thing there really is, only if it is close (not the car, but on Friday you had me draw its badge); never guess why. When they ask to see again something you made or kept then (listed with its #id), show it, with a line saying so.";
             }
@@ -8244,18 +8274,14 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
                     told = "You are back in an earlier conversation with them: the conversation so far, above, is that one. Pick it up from where it was, carrying on with what they wanted then; never list what you have talked about.";
                 } else { told = "They want an earlier conversation back but none you kept fits, unless it is the one you are in now: carry that on, or say so in one line."; }
             }
-            Task => { told = ""; }
+            Task => { told = ""; plain = true; }
         }
         // they never say they are starting or ending anything: kin hears that they have moved on, and moves with them
         let before = t;
-        if about_it { ahead = asked_ahead(d, t, typed, keeps_up(ask) and moves, clear, opened, not looking); }
-        if ahead.meant > 0 { keep_asked_vec(d, typed, embed_take(ahead.meant)); }
-        if ahead.trail > 0 { trail_means(d, embed_take(ahead.trail)); }
-        // what was said before that bears on this is looked for while the quick questions are out: moved on, it is looked for again
-        if ahead.moved + ahead.follow + ahead.drawing + ahead.way > 0 and not carry_on(typed) { trail_ahead(d, t, typed, json_str(input, "now", "")); }
-        // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
-        // let go when one of them says it was something else (ADR 0099)
-        var early = if doubt == 0 and may_begin_early(d, t, typed, input) { begun_early(d, t, input) } else { Early { t: t, out: "", } };
+        if about_it {
+            ahead = asked_ahead(d, t, typed, keeps_up(ask) and moves, clear, opened, not looking);
+            look_ahead(d, t, typed, json_str(input, "now", ""), ahead, waits_on(ahead));
+        }
         if ahead.moved > 0 { t = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved)); }
         let meant = if ahead.way > 0 { way_of(classify_take(Way, ahead.way, Way.Another)) } else { "" };
         // a picture has no other side to go round to: asked for one, kin says so
@@ -8265,10 +8291,10 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR;
-        let simply = early.out != "" and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
+        let simply = early.out != "" and plain and not about_it and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
         if simply { t = early.t; }
         else {
-            for j in early.t.jobs { let _gone = take_job(d, j); }
+            let_early_go(d, early);
             begin(d, t, input, following);
         }
         t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form") and json_len(input, "given") == 0;
@@ -8347,6 +8373,8 @@ fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(re
     if not just_asks(typed, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
     return latest_doc(d, "growing") == "" and with_now(d) == "" and proven_recipe(d, typed) == "";
 }
+
+fn let_early_go(d: i64, early: Early) uses Db, Model { if early.out != "" { for j in early.t.jobs { let _gone = take_job(d, j); } } }
 
 fn begun_early(d: i64, t: Thread, input: str) -> Early uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var then = load_thread(thread_json(t));

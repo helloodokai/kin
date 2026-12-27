@@ -441,6 +441,13 @@ const Blocks = (() => {
   }
   const PLAY = '<span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 7.2v9.6l7.6-4.8z" fill="currentColor"/></svg></span>';
 
+  // a film's still, as a data: address, "" when it has none; it comes while kin does other things
+  async function stillOf(url) {
+    const film = JSON.parse(await vow.film_ask(url));
+    if (film.job) { await hear([film.job]); film.at = await vow.film_came(film.job); }
+    return film.at ? source(film.at) : "";
+  }
+
   // a film in an answer: its still (a file has none, so a quiet frame), a plain play mark, its caption; a click watches
   function film(alt, url) {
     const fig = el("figure", "pic film"), img = el("img");
@@ -454,7 +461,7 @@ const Blocks = (() => {
     img.addEventListener("load", () => fig.classList.add("in"));
     queueMicrotask(() => {
       if (fig.dataset.kept) return;
-      if (typeof vow !== "undefined") vow.film_poster(url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; else bare(); }).catch(bare);
+      if (typeof vow !== "undefined") stillOf(url).then((src) => { if (src) img.src = src; else bare(); }).catch(bare);
       else bare();
     });
     fig.addEventListener("click", () => watch(alt, url, img.src));
@@ -881,7 +888,7 @@ const Blocks = (() => {
       else if (it.photo) { const img = el("img"); img.alt = ""; source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; }); face.append(img); }
       else if (it.url) {
         const img = el("img"); img.alt = "";
-        if (typeof vow !== "undefined") vow.film_poster(it.url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; });
+        if (typeof vow !== "undefined") stillOf(it.url).then((src) => { if (src) img.src = src; });
         face.append(img);
         face.insertAdjacentHTML("beforeend", PLAY);
         face.querySelector("svg")?.addEventListener("click", (ev) => { ev.stopPropagation(); watch(it.label, it.url, img.src); });

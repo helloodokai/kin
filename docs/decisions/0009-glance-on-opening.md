@@ -18,6 +18,10 @@ quiet when it has nothing to say: a home screen that always talks is noise.
   follow-up like "will it clear up?" works.
 - It shows softly, as the screen's only content, and only if the person has not started typing.
 
+- **A new day is an opening** (added for 0.45.0). kin is left open for days, and what it does on opening came only when
+  it was started, so whoever keeps it nearby got the least of it. The first sign of them after four in the morning opens
+  it again, on a clear screen with nothing typed and nothing of theirs in front; otherwise it waits for the next sign.
+
 Fixes this needed, and that help every request:
 
 - Recipes are keyed on the request alone, not the request plus the one before. Every answer counts as a use,

@@ -1881,6 +1881,20 @@ async function tellBeside(text) {
   stage.append(Blocks.say({ type: "say", text }));
 }
 const free = () => !document.body.classList.contains("busy") && !composing.value;
+// kin opens: one thing worth saying at this hour, else what is on its mind
+const firstWords = () => unasked("opened").then(() => { if (!stage.childElementCount) { suggest(); setTimeout(tellMind, 6000); } });
+// kin is left open for days, so the first sign of them on a new day is an opening too (ADR 0009). A day ends when most are
+// asleep, not at midnight. With something of theirs in front it waits for the next sign
+const DAY_ENDS = 4 * 60 * 60 * 1000;
+const dayNow = () => new Date(Date.now() - DAY_ENDS).toDateString();
+let openedOn = dayNow();
+function newDay() {
+  if (openedOn === dayNow() || !document.hasFocus() || !free() || stage.childElementCount || settingsOpen() || Observed.open || inFront() || withApp) return;
+  openedOn = dayNow();
+  firstWords();
+}
+addEventListener("focus", newDay);
+for (const e of ["pointermove", "pointerdown"]) document.addEventListener(e, newDay, { passive: true });
 async function unasked(event) {
   let blocks = [];
   try {
@@ -2340,7 +2354,7 @@ if (typeof vow !== "undefined") {
   // the Mac's calendar, contacts and reminders the person turned on: read now and every quarter hour (ADR 0019)
   const keepUp = () => vow.mac_sync().catch(() => {});
   keepUp(); setInterval(keepUp, 15 * 60 * 1000);
-  unasked("opened").then(() => { if (!stage.childElementCount) { suggest(); setTimeout(tellMind, 6000); } });
+  firstWords();
   setInterval(() => { if (free()) unasked("tick"); keepCues(); }, 60000);
 }
 

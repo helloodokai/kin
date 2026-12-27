@@ -2422,8 +2422,8 @@ document.getElementById("amiss").addEventListener("click", () => Made.mend());
 // what is in front is left by the cross or Escape, and they are back with kin
 function backToKin() { const was = inFront(); if (!Look.close() && !Easel.close() && !Space.close()) Made.close(); if (was) WayBack.known(); }
 document.getElementById("shut").addEventListener("click", backToKin);
-// what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
-new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
+// what kin says while an app is in front stands over its foot, 54px clear of the line they type on, and the app is gone from beneath the words (--said)
+new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 80 : 0}px`)).observe(stage);
 // a letter typed at an app that has no use for keys is the start of something said to kin
 document.addEventListener("kin:typed", (e) => {
   composing.focus({ preventScroll: true });

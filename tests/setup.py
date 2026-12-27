@@ -4,7 +4,7 @@ real key: the model is a stand-in, and a HOME of its own with a keychain of its 
 
   python3 tests/setup.py [pictures DIR | 2/3]     # the scenarios run side by side, each with a kin and a stand-in of its own; 2/3: the second third
 """
-import json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time
+import hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,6 +27,7 @@ class StandIn:
         self.heard = heard = []   # what kin's steps asked it
         self.busy = busy = []     # one taken for each of kin's steps that finds the model too busy
         self.dead = dead = []     # one taken for each that is let in and never told anything
+        self.asked = asked = []   # everything a model was asked, small questions too: how each begins
         class Asked(BaseHTTPRequestHandler):
             def send(self, o):
                 self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(o).encode())
@@ -38,6 +39,7 @@ class StandIn:
             def do_POST(self):
                 q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
+                asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
                 if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
                 # a step asked for again whole, in the shape of an action
@@ -374,6 +376,30 @@ def a_silent_decision_model():
     kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
     began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
+
+
+def a_pin_looks():
+    """a pin looked up again is kin's own work: what it asks is not taken for something they said"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open()
+    now = kin.js("return clock().now")
+    there = json.dumps({"data": [{"id": "gpt-6.2-sol"}]})     # what the stand-in has at any address
+    source = {"action": "fetch", "method": "GET", "url": f"{kin.url}/now", "headers": [], "saw": hashlib.sha256(there.encode()).hexdigest()}
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    for pin in ({"what": "now playing", "ask": "what is playing on my Mac right now", "value": "Light", "every": 3600, "at": now, "worded": now, "source": source},
+                {"what": "tide", "ask": "when is high tide at Whitby today", "value": "4:10", "every": 3600, "at": now, "worded": now}):
+        db.execute("INSERT INTO docs (kind, body) VALUES ('pin', ?)", (json.dumps(pin),))
+    db.commit()
+    kin.says[:] = [json.dumps({"action": "say", "text": "High tide is at 4:10.", "pin": [{"what": "tide", "value": "4:10"}]})]
+    def looked(what):
+        kin.model.asked.clear()
+        kin.js(f"const p = JSON.parse(await vow.pins(clock().now)).find((p) => p.what === '{what}'); await freshen(p, true); await new Promise((r) => setTimeout(r, 1500)); return ''")
+        return list(kin.model.asked)
+    got = looked("now playing"); check("a pin with nothing new where it looks asks no model anything", got == [], got)
+    got = looked("tide"); check("one found afresh asks only for its reading", any("You are kin" in q for q in got) and all("You are kin" in q or "'input'" in q for q in got), got)
+    kept = [k for (k,) in db.execute("SELECT kind FROM docs WHERE kind IN ('settling', 'about', 'trail', 'recipe')")]
+    check("and nothing of it is kept as something they said", kept == [], kept)
 
 
 def a_long_list():
@@ -857,7 +883,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

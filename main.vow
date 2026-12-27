@@ -8562,6 +8562,11 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             put_state(d, thread_json(t));
             return out;
         }
+    } else if json_has(input, "pin") {
+        // a pin looked up again asks in the pin's words, but nobody said them: there is nothing to make out of what they
+        // meant, or to keep as told, and one with nothing new where it looks costs no model at all
+        if not has_mind(d) and not up_on(d) { return "[]"; }
+        begin(d, t, input, unheard(0));
     } else if not (json_has(input, "next") and t.active) {
         // with no model there is nothing to do it with: said at once, every time, before anything is asked of one
         if not has_mind(d) and not up_on(d) { return f"[{mind_ask(d, "")}]"; }

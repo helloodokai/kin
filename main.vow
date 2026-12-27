@@ -9306,6 +9306,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if missing != "" { missing }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
+        else if act == "put" and not was_told(t.talk, its_way()) and unseen_way(d, a) != "" { f"{its_way()}, or what you put is lost on it. {unseen_way(d, a)}" }
         else { refusal(d, a, known, t.read, said, day_of(t.now, now_local())) };
     let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local()), came_of(t.talk)) } else { 0 };
     let doubled = if twin > 0 and not was_told(t.talk, have_this(twin)) { f"{have_this(twin)}{clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change, move or correct it, put it with doc {twin}, all of it as it should be, and so with any other of theirs you change now, each by its doc; if this is truly another one, put it again as you did" } else { refused };
@@ -10389,6 +10390,47 @@ fn front_line(d: i64, id: i64) -> str uses Db(read), Alloc {
     return app_in_front(f"#{id} {json_str(json_str(doc, "body", "{}"), "title", "an app")}{if kept.len < 3 { "" } else { f". What they have put in it: {clip(kept, FRONT_KEPT)}" }}");
 }
 const FRONT_KEPT: i64 = 1500;
+
+fn its_way() -> str { return "see first how this app keeps things, and put it again just that way with the change made"; }
+
+// what must be read before kin puts anything in an app of theirs: with nothing in it yet, how its page keeps things, as
+// a guess at that is data it never shows; with more in it than comes with the ask, all of it, as a put replaces the whole.
+// "" when there is nothing to read first
+fn unseen_way(d: i64, a: str) -> str uses Db(read), Alloc {
+    let app = get_doc(d, json_i64(a, "doc", 0));
+    if json_str(app, "kind", "") != "app" or json_str(a, "kind", "") != "data" { return ""; }
+    let kept = json_str(doc_of(d, "data", json_i64(a, "doc", 0)), "body", "{}");
+    if kept.len > FRONT_KEPT { return f"All that is in it now:\n{clip(kept, FETCHED_MAX)}"; }
+    let page = json_str(json_str(app, "body", "{}"), "html", "");
+    return if kept.len >= 3 or not page.contains("<script") { "" } else { f"Its page, which reads and saves kin.data:\n{clip(page_script(page), SCRIPT_SHOWN)}" };
+}
+const SCRIPT_SHOWN: i64 = 14000;
+
+// the script of a made page, without the page around it: its last, as what comes before are libraries and shaders
+fn page_script(page: str) -> str uses Alloc
+  example page_script("<style>a{}</style><script>one</script><p>x</p><script type=\"module\">let d = kin.data;</script></html>") == "let d = kin.data;"
+  example page_script("<p>x</p>") == ""
+{
+    let parts = page.split("<script");
+    if parts.len < 2 { return ""; }
+    let last = parts[parts.len - 1];
+    let from = last.find(">") + 1;
+    let to = last.find("</script");
+    return last[from..if to > from { to } else { last.len }].trim();
+}
+
+example "nothing is put in an app before how it keeps things is read, nor over more than was seen" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "app", "{\"title\": \"Drinks\", \"html\": \"<p></p><script>const days = kin.data.days || {};</script>\"}");
+    let put = f"{{\"action\": \"put\", \"kind\": \"data\", \"doc\": {id}, \"body\": \"{{}}\"}}";
+    check unseen_way(d, put).contains("kin.data.days");
+    check unseen_way(d, put.replace("\"data\"", "\"app\"")) == "";
+    let few = app_save_in(d, id, "{\"days\": {\"2026-12-26\": 2}}");
+    check few and unseen_way(d, put) == "";
+    let many = app_save_in(d, id, f"{{\"days\": {json_quote("2 ".repeat(1000))}, \"last\": \"kept\"}}");
+    check many and unseen_way(d, put).contains("kept");
+    db_close(d);
+}
 
 // what kin fetched, for the page made from it: only what it was made with
 pub fn app_fetched(app: i64, id: i64) -> str uses Db {

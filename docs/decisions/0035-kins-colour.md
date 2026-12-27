@@ -15,7 +15,8 @@ changes, so colour should be the same: no picker, no settings page, any colour a
   (`colour_choice`) and keeps it as kind `colour`, kept across a forget like the theme.
 - The page draws everything from that one colour (`Paint` in ui/theme.js): an ink of the same hue that reads on it
   (light ink on a dark ground, dark on a light one), the soft grey and the line between the two, and an accent of
-  the same hue. The flock and the pins' icons read the ink, so they follow by themselves.
+  the same hue. The grey is as near the background as it can be and still be read (4.5 to 1), however light or strong that
+  background is (0.47.0: it was one fixed mix, clear on black and faint on every light colour). The flock and the pins' icons read the ink, so they follow by themselves.
 - `feeling` takes the hue of kin's feeling at the theme's own lightness, softly, so it is never muddy.
 - Asked to show some colours, kin says a few words with `swatches` (4 to 8). A click on one is the pick: the room
   changes at once and Vow keeps it (`set_colour`), with no turn in between.

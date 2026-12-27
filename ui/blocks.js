@@ -923,8 +923,8 @@ const Blocks = (() => {
       rows = data.map((r) => columns.map((c) => r[c]));
     }
     rows = (rows || []).map((r) => (Array.isArray(r) ? r : [r]));
-    // a column of numbers lines up on the right
-    const isNum = (v) => /^-?[\d,]+(\.\d+)?%?$/.test(String(v).trim());
+    // a column of numbers lines up on the right, and so does one of money, degrees or parts of a hundred
+    const isNum = (v) => /^[-−+]?\p{Sc}?\s?[\d,]+(\.\d+)?\s?(%|°[CF]?|\p{Sc})?$/u.test(String(v).trim());
     const numeric = (columns || []).map((_, i) => rows.length > 0 && rows.every((r) => r[i] === undefined || r[i] === null || r[i] === "" || isNum(r[i])));
     const t = el("table"), head = el("tr");
     (columns || []).forEach((c, i) => head.append(el("th", numeric[i] ? "num" : null, c)));

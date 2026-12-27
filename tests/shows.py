@@ -326,6 +326,23 @@ try:
     print(f"{'ok  ' if got == [True, 'rgb(248, 200, 220)'] else 'FAIL'} kin opens in its own colour" + ("" if got == [True, "rgb(248, 200, 220)"] else f": {got}"))
     if got != [True, "rgb(248, 200, 220)"]:
         failed.append("opens in its colour")
+    # the small grey words can be read on any background, and are never as strong as the ink
+    got = json.loads(page.js("""const root = document.documentElement, seen = []; root.style.transition = "none";
+        const lum = (c) => { const l = c.match(/[\\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+        const on = (v) => { const css = getComputedStyle(root), [x, y] = [v, "--bg"].map((n) => lum(css.getPropertyValue(n))).sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+        for (const c of ["#ffffff", "#000000", "#e8f9c3", "#c9a7e8", "#0b2a4a", "#7a1f3d"]) { Paint.to(c, "", "default"); if (on("--soft") < 4.4 || on("--soft") > on("--ink") * 0.7) seen.push([c, on("--soft"), on("--ink")]); }
+        root.style.transition = ""; return JSON.stringify(seen);"""))
+    print(f"{'ok  ' if not got else 'FAIL'} its small grey words can be read on any background" + ("" if not got else f": {got}"))
+    if got:
+        failed.append("grey words read")
+    # money lines up on the right as any number does, and the words after a number stand clear of it
+    got = json.loads(page.js("""const t = Blocks.table({ columns: ["Train", "Changes", "Price", "From"], rows: [["GWR", "0", "£34.50", "Bath"], ["Avanti", "2", "£119.90", "Bristol"]] });
+        document.body.append(t); const at = (n) => { const r = document.createRange(); r.selectNodeContents(t.rows[1].cells[n]); return r.getBoundingClientRect(); };
+        const seen = [[...t.rows[0].cells].map((c) => c.className === "num"), at(2).left - at(1).right >= 16, at(3).left - at(2).right >= 24]; t.remove(); return JSON.stringify(seen);"""))
+    want = [[False, True, True, False], True, True]
+    print(f"{'ok  ' if got == want else 'FAIL'} money lines up in a table" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("money lines up")
 finally:
     page.close()
     kin.close()

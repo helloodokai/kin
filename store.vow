@@ -409,13 +409,22 @@ pub fn find_content(db: i64, words: List[str], limit: i64) -> str
     var hits = "0";
     var said = list_of([f"{PREVIEW}"]);
     for w in words {
-        hits = f"{hits} + (instr(lower(kind || ' ' || body), ?) > 0)";
-        said.push(singular(w));
+        hits = f"{hits} + ((kind || ' ' || body) LIKE ? ESCAPE '\\')";
+        said.push(f"%{as_written(singular(w))}%");
     }
     said.push(f"{words.len}");
     said.push(f"{limit}");
     let rows = db_query(db, f"SELECT id, kind, preview FROM (SELECT id, kind, substr(body, 1, ?) AS preview, {hits} AS hits FROM docs WHERE kind NOT IN ({internal_kinds()})) WHERE hits > 0 OR CAST(? AS INTEGER) = 0 ORDER BY hits DESC, id DESC LIMIT ?", said);
     return if rows == "" { "[]" } else { rows };
+}
+
+// a word for LIKE, which takes no notice of capitals and is twice as quick as lowering all of it for every word; its own %
+// and _ mean only themselves
+fn as_written(word: str) -> str uses Alloc
+  example as_written("100%") == "100\\%"
+  example as_written("a_b\\c") == "a\\_b\\\\c"
+{
+    return word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 }
 
 // a word as one of the thing it names: "jobs" finds a job, "glass" stays as it is
@@ -595,6 +604,9 @@ example "a thing is found by any of its words, the one with most of them first" 
     check json_i64(find_content(db, list_of(["jobs", "list"]), 10), "0.id", 0) == jobs;
     check json_i64(find_content(db, list_of(["Shopping"]), 10), "0.id", 0) == shop;
     check json_len(find_content(db, list_of(["yacht"]), 10), "") == 0;
+    let photo = put_doc(db, "note", "seen at https://a.example/SEA_view%201.jpg");
+    check json_i64(find_content(db, list_of(["https://a.example/sea_view%201.jpg"]), 10), "0.id", 0) == photo;
+    check json_len(find_content(db, list_of(["sea_vie_"]), 10), "") == 0 and json_len(find_content(db, list_of(["sea%jpg"]), 10), "") == 0;
 }
 
 example "a thing dropped 30 days ago goes for good, one dropped since can still come back" {

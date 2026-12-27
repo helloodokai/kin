@@ -455,6 +455,7 @@ fn kind_guessed(a: str) -> str uses Alloc
   example json_str(kind_guessed("{\"action\": \"put\", \"kind\": \"note\", \"body\": \"{\\\"at\\\": \\\"x\\\"}\"}"), "kind", "") == "note"
   example json_str(kind_guessed("{\"action\": \"put\", \"text\": \"Pinned.\", \"pin\": [{\"what\": \"tea\"}]}"), "action", "") == "say"
   example json_str(kind_guessed("{\"action\": \"put\", \"text\": \"\"}"), "action", "") == "put"
+  example json_str(kind_guessed("{\"action\": \"put\", \"unpin\": [\"tea\"]}"), "action", "") == "say"
   example json_str(json_str(kind_guessed("{\"action\": \"put\", \"kind\": \"event\", \"title\": \"Lunch\", \"at\": \"2026-12-26T13:00\", \"text\": \"Kept.\"}"), "body", ""), "at", "") == "2026-12-26T13:00"
   example json_str(kind_guessed("{\"action\": \"put\", \"title\": \"Lunch\", \"at\": \"2026-12-26T13:00\", \"text\": \"Kept.\"}"), "kind", "") == "event"
 {
@@ -464,7 +465,7 @@ fn kind_guessed(a: str) -> str uses Alloc
     if json_str(a, "kind", "") != "" { return a; }
     let body = json_str(a, "body", "");
     // a put with nothing to put, only its side fields (a pin, a fact, a forget), is an answer that carries them
-    if body == "" and json_str(a, "text", "") != "" and (json_len(a, "pin") > 0 or json_len(a, "unpin") > 0 or json_len(a, "refresh") > 0 or json_len(a, "about") > 0 or json_len(a, "forget") > 0 or json_len(a, "undo") > 0 or json_len(a, "cue") > 0) {
+    if body == "" and (json_len(a, "pin") > 0 or json_len(a, "unpin") > 0 or json_len(a, "refresh") > 0 or json_len(a, "about") > 0 or json_len(a, "forget") > 0 or json_len(a, "undo") > 0 or json_len(a, "cue") > 0) {
         return set_field(a, "action", "\"say\"");
     }
     if not body.trim().starts_with("{") or not json_valid(body) { return a; }

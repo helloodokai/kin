@@ -78,6 +78,7 @@ def main():
         mailserver.STORE.arrive()
         if "only do 12:30" not in ask("show me my latest emails", 1): problems.append("asked again, the new message was not read")
         if "only do 12:30" not in ask("what time is lunch on Saturday now?", 1): problems.append("asked about a message, the model was not given it")
+        if f"SAM_MAIL last worked at {mailserver.BASE}/jmap/api" not in model.given[-1]: problems.append("where their mail server is was not told")
         if "taken by direct debit" not in ask("anything in there I need to do something about?", 1): problems.append("two questions on, the mail had gone")
     finally:
         d.close(); mail.shutdown()

@@ -35,11 +35,15 @@ pub fn asked_words(b: str) -> str
 // what a block shows, in a few words, for "On screen"
 pub fn block_line(b: str) -> str
   example block_line("{\"type\": \"say\", \"text\": \"Sunny all week\"}") == "said: Sunny all week"
+  example block_line("{\"type\": \"say\", \"text\": \"Ready:\", \"list\": \"7\"}") == "said: Ready:\n(over their list #7)"
   example block_line("{\"type\": \"ask\", \"title\": \"Your books\"}") == "a form: Your books"
   example block_line("{\"type\": \"show\", \"kind\": \"table\", \"doc\": 7}") == "showing #7 as a table"
 {
     let t = json_str(b, "type", "");
-    if t == "say" { return f"said: {json_str(b, "text", "")}"; }
+    if t == "say" {
+        let list = json_str(b, "list", "");
+        return f"said: {json_str(b, "text", "")}{if list == "" { "" } else { f"\n(over their list #{list})" }}";
+    }
     if t == "ask" { return f"a form: {asked_words(b)}"; }
     return f"showing #{json_i64(b, "doc", 0)} as a {json_str(b, "kind", "")}";
 }
@@ -54,6 +58,20 @@ pub fn shown_doc(screen: str) -> i64
     let rest = screen[9..screen.len];
     let end = rest.find(" ");
     let n = if end < 0 { rest } else { rest[0..end] };
+    return if is_i64(n) { parse_i64(n, 0) } else { 0 };
+}
+
+// the list of theirs standing under kin's words, from the screen line block_line wrote, or 0
+pub fn shown_list(screen: str) -> i64
+  example shown_list("said: Ready:\n(over their list #7)") == 7
+  example shown_list("said: #7 is great") == 0
+  example shown_list("showing #7 as a table") == 0
+{
+    let lines = screen.split("\n");
+    let last = lines[lines.len - 1];
+    let mark = "(over their list #";
+    if not last.starts_with(mark) or not last.ends_with(")") { return 0; }
+    let n = last[mark.len..last.len - 1];
     return if is_i64(n) { parse_i64(n, 0) } else { 0 };
 }
 

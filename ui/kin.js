@@ -2815,8 +2815,8 @@ function offshootTells(s, began, atWork) {
     off: began,
   }), { about(words) { about = words; } });
 }
-// a thing being made is named above already
-const plainly = (l) => (l.doing === "make" ? { ...l, text: "Making it" } : l.text ? l : { ...l, text: "Thinking it through" });
+// a thing being made is named above already, and until a part of it comes the model is only thinking
+const plainly = (l) => (l.text && l.doing !== "make" ? l : { ...l, text: "Thinking it through" });
 async function away(id, last, asked = "") {
   const s = sprout(id, "Thinking it through", moving(last.doing)), atWork = () => offshoots.get(id) === s && !s.blocks;
   const tells = offshootTells(s, Doing.began, atWork);

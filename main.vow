@@ -1734,7 +1734,7 @@ pub fn save_words(name: str, markdown: str) -> str uses Fs(read, "Downloads"), F
 fn words_to_save(d: i64, a: str, screen: str, year: str) -> str uses Db(read), Alloc {
     let written = json_str(a, "body", "").trim();
     if written != "" { return written; }
-    let doc = if json_i64(a, "doc", 0) > 0 { json_i64(a, "doc", 0) } else { shown_doc(screen) };
+    let doc = if json_i64(a, "doc", 0) > 0 { json_i64(a, "doc", 0) } else { max(shown_doc(screen), shown_list(screen)) };
     let thing = get_doc(d, doc);
     if doc > 0 and thing_kind(json_str(thing, "kind", "")) { return thing_text(json_str(thing, "kind", ""), json_str(thing, "body", ""), year); }
     if json_i64(a, "doc", 0) <= 0 and screen.starts_with("said: ") { return screen[6..screen.len]; }
@@ -9258,7 +9258,8 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     if puts_up(a) { return easel_shown(d, t, a); }
     if easel_put(d, a) { return easel_edited(d, t, a); }
     // a list made for them on the way comes with the words it ends in, never "here it is" over an empty screen
-    let made = if k == "say" and not t.unasked { made_list(came_of(t.talk)) } else { 0 };
+    // and so does the one in front of them, changed on the way
+    let made = if k == "say" and not t.unasked { list_worked_on(came_of(t.talk), shown_list(t.screen)) } else { 0 };
     let shows_list = made > 0 and json_str(get_doc(d, made), "kind", "") == "list" and not json_str(a, "text", "").contains("\n- ");
     if shows_list or (k == "show" and json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "") == "list") {
         let b = list_block(d, if shows_list { made } else { json_i64(a, "doc", 0) }, json_str(a, "text", "").trim(), t.at);
@@ -9673,6 +9674,19 @@ fn made_list(came: str) -> i64 uses Alloc
     return id;
 }
 
+// the list an ask's words come with: the one it made, else the one in front of them (`shown`) when it changed that
+fn list_worked_on(came: str, shown: i64) -> i64 uses Alloc
+  example list_worked_on("stored #9 list", 7) == 9
+  example list_worked_on("changed #7: took off soup", 7) == 7
+  example list_worked_on("changed #7 list Dinners", 7) == 7
+  example list_worked_on("changed #71: took off soup", 7) == 0
+  example list_worked_on("changed #7: took off soup", 0) == 0
+{
+    let made = made_list(came);
+    if made > 0 or shown <= 0 { return made; }
+    return if came.contains(f"changed #{shown}:") or came.contains(f"changed #{shown} ") { shown } else { 0 };
+}
+
 // the app a reply sends them to that is not on their screen, or 0: they can only press what they can see
 fn pointed_app(d: i64, t: Thread, reply: str) -> i64 uses Db(read), Model, Alloc {
     let app = filled_app(came_of(t.talk));
@@ -9779,7 +9793,9 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         if left_wrong != "" { noted(t, left_wrong); return working(doing(a), k); }
         let kept_so_far = came_of(t.talk);
         let asked = asked_after(t.outcome, said_last(t));
-        let changed_list = if put_kind == "list" and changed > 0 { changed } else { 0 };
+        // a list in front of them stays there with the change on it; for one that is not, whether they want to see it is asked
+        let in_front = changed > 0 and shown_list(t.screen) == changed;
+        let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
         let has = kept_now(d, t);
         let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, "", words_with), false, true, false);
@@ -9795,7 +9811,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         if app > 0 { return show_app(d, t, app, words_with); }
         // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
         // (one changed too, when the words lead into it: "ready for snow:")
-        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if to_see or words_with.ends_with(":") { changed } else { 0 };
+        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if in_front or to_see or words_with.ends_with(":") { changed } else { 0 };
         answered(d, t, 0, words_with);
         let b = if made > 0 { list_block(d, made, words_with, t.at) } else { say_block(words_with) };
         t.screen = block_line(b);

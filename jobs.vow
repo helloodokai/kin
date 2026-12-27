@@ -714,6 +714,8 @@ pub fn step_action(d: i64, id: i64) -> CameTo uses Model, Db, Alloc {
 fn written_action(raw: str) -> str uses Alloc
   example json_str(written_action("{\"action\": \"say\", \"text\": \"Quito.\"}"), "text", "") == "Quito."
   example json_str(written_action("Quito."), "action", "") == "say"
+  example json_bool(written_action("Quito."), "bare", false)
+  example not json_bool(written_action("{\"action\": \"say\", \"text\": \"Quito.\"}"), "bare", false)
   example written_action("{\"action\": \"say\", \"text\": \"Qui") == ""
   example written_action("") == ""
 {
@@ -733,7 +735,9 @@ fn written_action(raw: str) -> str uses Alloc
     // a sentence on what it is about to do, then the action written under it: the action is what it meant
     let led = action_of(action_after_words(text));
     if led != "" { return led; }
-    return plain_say(text);
+    // bare words are taken for the answer, and now and then they are only the model's note to itself on one (ADR 0103)
+    let bare = plain_say(text);
+    return if bare == "" { "" } else { set_field(bare, "bare", "true") };
 }
 
 // a step whose reply came with nothing in it, asked again whole: some models call an action as a tool though they are
@@ -1178,6 +1182,7 @@ fn trailing_fields(t: str) -> str uses Alloc
   example json_str(trailing_fields("It's 36.\n\nfeel: bright\n\ngist: Ruth's visit"), "text", "") == "It's 36."
   example json_str(trailing_fields("It's 36.\n\nfeel: bright\n\ngist: Ruth's visit"), "gist", "") == "Ruth's visit"
   example json_str(trailing_fields("It's 36.\n\nfeel: bright"), "feel", "") == "bright"
+  example json_str(trailing_fields("See you soon!\n\nYour gist: a note to Priya"), "text", "") == "See you soon!"
   example json_str(trailing_fields("Two things:\nfirst: the bread"), "text", "") == "Two things:\nfirst: the bread"
 {
     let keys = json_keys(json_schema(action_shape()), "properties");
@@ -1189,7 +1194,8 @@ fn trailing_fields(t: str) -> str uses Alloc
         if l == "" { end = end - 1; continue; }
         let colon = l.find(": ");
         if colon < 1 { break; }
-        let k = l[0..colon].to_lower();
+        let named = l[0..colon].to_lower();
+        let k = if named.starts_with("your ") { named[5..named.len] } else { named };
         var known = false;
         for key in keys { if key == k and key != "text" and key != "action" { known = true; } }
         if not known { break; }

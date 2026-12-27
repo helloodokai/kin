@@ -8036,6 +8036,7 @@ fn own_turn(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "makin
 // the turn, but for settling what they said: that begins once the answer is asked for, as some models take one call at a time
 fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
+    var begun = "";   // the step, when it was begun early
     // they kept an ability kin grew for this work: it can use it now, and carry on
     if json_has(input, "keep") {
         let name = json_str(input, "keep", "");
@@ -8084,7 +8085,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         if due == "" { return due_reminder(d, json_str(input, "now", ""), 10); }
         let ask = json_str(json_str(due, "body", "{}"), "ask", "");
         move_on(d, due, json_str(input, "now", ""));
-        begin(d, t, f"{{\"text\": {json_quote(f"(asked earlier, due now) {ask}")}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}", 0);
+        begin(d, t, f"{{\"text\": {json_quote(f"(asked earlier, due now) {ask}")}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}", unheard(0));
     } else if json_str(input, "event", "") == "opened" {
         if up_on(d) {
             let now = up_look(d);
@@ -8106,7 +8107,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // what they keep asking for at this hour is offered as a pin, once; their yes pins it
         let offer = pin_offer(d, json_str(input, "now", ""));
         if offer != "" {
-            begin(d, t, f"{{\"text\": {json_quote(offer)}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}", 0);
+            begin(d, t, f"{{\"text\": {json_quote(offer)}, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}", unheard(0));
             let line = pin_offer_line(offer);
             heard(t, f"(kin offered, unasked) {line}");
             t.screen = f"said: {line}";
@@ -8116,7 +8117,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         }
         let habit = json_str(glance_habit(d, json_str(input, "now", "")), "outcome", "");
         if habit == "" { return "[]"; }
-        begin(d, t, f"{{\"text\": {json_quote(habit)}, \"blank\": true, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}", 0);
+        begin(d, t, f"{{\"text\": {json_quote(habit)}, \"blank\": true, \"now\": {json_quote(json_str(input, "now", ""))}, \"day\": {json_quote(json_str(input, "day", ""))}}}", unheard(0));
         t.unasked = true;
         t.unmet = list(str);
         // what they usually want at this hour, made again from fresh data with no model, is simply there,
@@ -8182,14 +8183,24 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         if ahead.trail > 0 { trail_means(d, embed_take(ahead.trail)); }
         // what was said before that bears on this is looked for while the quick questions are out: moved on, it is looked for again
         if ahead.moved + ahead.follow + ahead.drawing + ahead.way > 0 and not carry_on(typed) { trail_ahead(d, t, typed, json_str(input, "now", "")); }
+        // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
+        // let go when one of them says it was something else (ADR 0099)
+        var early = if doubt == 0 and may_begin_early(d, t, typed, input) { begun_early(d, t, input) } else { Early { t: t, out: "", } };
         if ahead.moved > 0 { t = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved)); }
         let meant = if ahead.way > 0 { way_of(classify_take(Way, ahead.way, Way.Another)) } else { "" };
         // a picture has no other side to go round to: asked for one, kin says so
         let way = if looking and (meant == "around" or meant == "above" or meant == "below") { "here" } else { meant };
-        begin(d, t, input, if t.began == before.began { ahead.follow } else { 0 });
+        var following = unheard(if t.began == before.began { ahead.follow } else { 0 });
+        if early.out != "" and following.asked > 0 { following = Following { asked: 0, heard: true, how: classify_take(Follow, following.asked, Follow.NewAsk), }; }
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR;
+        let simply = early.out != "" and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
+        if simply { t = early.t; }
+        else {
+            for j in early.t.jobs { let _gone = take_job(d, j); }
+            begin(d, t, input, following);
+        }
         t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form") and json_len(input, "given") == 0;
         if way == "here" { t.about = opened; }
         // nothing is said, thought about or kept: they are where they were, seeing it another way
@@ -8206,6 +8217,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             put_state(d, thread_json(t));
             return working("Thinking back", "remember");
         }
+        if simply { begun = early.out; }
         if t.outcome == "" { return f"[{say_block("What would you like to do?")}]"; }
         if t.ready > 0 {
             remember(d, t.outcome, t.steps, "", t.at, json_str(get_doc(d, t.ready), "body", ""));
@@ -8214,7 +8226,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             return out;
         }
     }
-    let out = step(d, t);
+    let out = if begun != "" { begun } else { step(d, t) };
     if not t.active { let_hand_go(d, t.outcome); }
     put_state(d, thread_json(t));
     return out;
@@ -8235,7 +8247,46 @@ fn needed(mut t: Thread, need: str) uses Alloc {
 }
 
 // a new message or form starts work: the conversation and the screen carry over
-fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
+// how what they say follows on, when it was asked about: heard already, or still to be taken
+struct Following { asked: i64, heard: bool, how: Follow }
+fn unheard(asked: i64) -> Following { return Following { asked: asked, heard: false, how: Follow.NewAsk, }; }
+
+// a step begun before kin knows they want only what it takes them to want: the thread as it then is, and what the step
+// said; "" when none was
+struct Early { t: Thread, out: str }
+
+// whether all they gave is words that ask something of their own
+fn just_asks(typed: str, input: str) -> bool uses Alloc
+  example just_asks("why is the sky blue?", "{\"text\": \"why is the sky blue?\"}")
+  example just_asks("why is the sky blue?", "{\"in_call\": true, \"sees\": false}")
+  example not just_asks("who is this?", "{\"given\": [{\"id\": 4}]}")
+  example not just_asks("what is this part?", "{\"looking\": {\"name\": \"a lock\"}}")
+  example not just_asks("make the bars blue", "{\"front\": 12}")
+  example not just_asks("is that it?", "{\"seen\": \"a table\"}")
+  example not just_asks("", "{}")
+{
+    if typed == "" or carry_on(typed) or typed.starts_with("(") { return false; }
+    for k in ["form", "looking", "offered", "pin", "blank", "seen"] { if json_has(input, k) { return false; } }
+    return json_len(input, "given") == 0 and json_i64(input, "front", 0) == 0;
+}
+
+// only for plain words in a conversation at rest, with nothing given, open or being kept fresh, that no recipe answers: then
+// beginning changes nothing that has to be put back. Never with a model on this Mac, which would answer the quick
+// questions only after
+fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
+    if not just_asks(typed, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
+    return latest_doc(d, "growing") == "" and with_now(d) == "" and proven_recipe(d, typed) == "";
+}
+
+fn begun_early(d: i64, t: Thread, input: str) -> Early uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+    var then = load_thread(thread_json(t));
+    begin(d, then, input, Following { asked: 0, heard: true, how: Follow.NewAsk, });
+    then.drawing = false;
+    let out = step(d, then);
+    return Early { t: then, out: if then.jobs.len > 0 { out } else { "" }, };
+}
+
+fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
     var typed = json_str(input, "text", "").trim();
     let given = handed(input);
     let was_unasked = t.unasked;
@@ -8263,7 +8314,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: i64) uses Net, Secret, Db
     // what they hand kin is what the conversation is about (ADR 0026)
     for h in given { if cue_real(d, f"#{h.id}") { t.focus = focused(t.focus, f"#{h.id}", "You handed it to me."); } }
     if typed != "" and not carry_on(typed) {
-        let f = if not may_follow(t, typed) { Follow.NewAsk } else if following > 0 { classify_take(Follow, following, Follow.NewAsk) } else { follow(typed, t.outcome) };
+        let f = if not may_follow(t, typed) { Follow.NewAsk } else if following.heard { following.how } else if following.asked > 0 { classify_take(Follow, following.asked, Follow.NewAsk) } else { follow(typed, t.outcome) };
         t.restyle = restyles(f);
         // what kin got wrong is doubted; what it said unasked and they moved past counts against saying it again
         if corrects(f) { doubt(d, t.outcome); }

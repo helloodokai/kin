@@ -25,6 +25,11 @@ one, and wrote an ability of its own to do it. Firecrawl was only ever a search 
 - **With no Firecrawl key** the same actions still work: a plain fetch of the page, a plain search.
 - **"Paint me..." is a painting.** The flock only takes a thing they ask to see.
 
+**Facts off a page hang on names** (added for 0.47.0). Asked to compare two phones, kin gave one the price of a third that
+the shop had put beside them, and said it had read it there. The reader had been left to give the facts in any shape, and gave
+two phones with no names. Now each fact belongs to a thing the page names and is copied as the page writes it, a number the page
+does not have is dropped, and the page's own words come with the facts, in their order: where the two differ, the page is right.
+
 ## Left out
 
 Firecrawl's crawl and agent (slow, and cost more than one ask should). Its laws are mostly American. Nano Banana's layers,

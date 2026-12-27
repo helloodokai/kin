@@ -63,6 +63,10 @@ try:
         "pictures that are the answer": ("""const p = (n, way) => Array.from({ length: n }, (_, i) => `![a](https://a.example/${i}.jpg "${way}")`).join("\\n"), at = (t) => { const b = Blocks.say({ text: t }), m = b.querySelector(".media"); return `${m.dataset.placement} ${m.querySelectorAll(".row").length}`; };
             return JSON.stringify([at(`Three.\\n${p(3, "moment")}`), at(p(6, "strip")), at(`One.\\n${p(1, "strip")}`), at(`${"word ".repeat(60)}\\n${p(3, "strip")}`), at(`- eggs\\n- milk\\n\\n${p(3, "strip")}`), at(`Look.\\n${p(2, "margin")}`)]);""",
             ["wall 1", "wall 2", "strip 0", "strip 0", "strip 0", "margin 0"]),
+        # an address is said by its site, never written out, and the stop after it is the sentence's
+        "an address in the words": ("""const b = Blocks.say({ text: "See [https://a.example/a/very/long/way?to=it](https://a.example/a/very/long/way?to=it), [the page](https://b.example/x) or https://www.c.example/y." });
+            return JSON.stringify([b.textContent.trim(), [...b.querySelectorAll("a")].map((a) => a.getAttribute("href"))]);""",
+            ["See a.example, the page or c.example.", ["https://a.example/a/very/long/way?to=it", "https://b.example/x", "https://www.c.example/y"]]),
         # a list of theirs, ticked where it is: struck through at once, kept, and back as it was when it cannot be
         "a list ticked by hand": ("""window.kept = []; stage.replaceChildren(ticks(Blocks.say({ text: "Here:\\n\\n# Shop\\n\\n- eggs\\n- milk (done)\\n- gone" }), 9)); const li = [...stage.querySelectorAll("li")], on = () => li.map((l) => l.classList.contains("done"));
             const was = on(); li[0].click(); li[1].dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })); const at = on(); li[2].click(); const hoped = on()[2]; await wait(500); return JSON.stringify([was, at, hoped, on(), li[0].getAttribute("aria-checked")]);""",
@@ -247,6 +251,15 @@ try:
     print(f"{'ok  ' if got == ['Breathe in', 0, False, False] else 'FAIL'} a rhythm ends with the next answer" + ("" if got == ["Breathe in", 0, False, False] else f": {got}"))
     if got != ["Breathe in", 0, False, False]:
         failed.append("rhythm")
+    # what kin said stays while something is still being made to go with it, and recedes once that waits or is stopped
+    got = json.loads(page.js("""const after = (ms) => new Promise((r) => setTimeout(r, ms)), left = async () => { untouched(); clearTimeout(idle); await after(900); return stage.textContent; };
+        await present([{ type: "say", text: "It grows on itself." }]); const s = sprout(-77, "Thinking it through", "composing");
+        const during = await left(); s.blocks = []; const waits = await left(); leaves(-77);
+        return JSON.stringify([during, waits]);"""))
+    want = ["It grows on itself.", ""]
+    print(f"{'ok  ' if got == want else 'FAIL'} an answer stays while what goes with it is made" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("stays while making")
     # a timer runs down on the edge, and what kin said stays while it does
     db = sqlite3.connect(kin.dir / "kin.db")
     db.execute("INSERT INTO docs(kind, body) VALUES ('pin', ?)", (json.dumps({"what": "tea", "value": "", "until": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() + 1500))}),))
@@ -290,6 +303,18 @@ try:
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=site.serve_forever, daemon=True).start()
     at = f"http://127.0.0.1:{site.server_address[1]}"
+    # words come many to a frame: the first shows at once, the rest are drawn once a frame, and none is missed
+    got = json.loads(page.js("""stage.replaceChildren(); const frame = () => new Promise(requestAnimationFrame), text = "one two three four five six seven eight nine ten", words = text.split(" ");
+        let drawn = 0; const forming = Blocks.forming; Blocks.forming = (...a) => { drawn++; return forming(...a); };
+        const at = [], shows = () => at.push(stage.textContent.trim());
+        words.forEach((_, i) => { speakLive(words.slice(0, i + 1).join(" "), ""); if (!i) shows(); });
+        await frame(); await frame(); shows(); const times = drawn;
+        speakLive(text + " eleven", ""); clearLive(); await frame(); await frame(); shows();
+        Blocks.forming = forming; return JSON.stringify([at, times]);"""))
+    want = [["one", "one two three four five six seven eight nine ten", ""], 2]
+    print(f"{'ok  ' if got == want else 'FAIL'} words that come many to a frame are drawn once in it" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("words many to a frame")
     got = json.loads(page.js(f"""const began = performance.now(), slow = Blocks.source("{at}/slow.png"); await vow.image_ask("not an address", false);
         await vow.read_doc(1); const meanwhile = performance.now() - began; const src = await slow;
         return JSON.stringify([meanwhile < 1000, performance.now() - began > 1100, src.slice(0, 22), await Blocks.source("{at}/gone.png"), await Blocks.source("{at}/page.html"), await Blocks.source("nothing")]);"""))
@@ -298,23 +323,82 @@ try:
     print(f"{'ok  ' if got == want else 'FAIL'} a picture comes while kin does other things" + ("" if got == want else f": {got}"))
     if got != want:
         failed.append("a picture beside")
+    # left open overnight, kin opens again at the first sign of them on a new day: once, and never over what is in front of them
+    got = json.loads(page.js("""const real = [unasked, openedOn, document.hasFocus], calls = []; unasked = async (e) => { calls.push(e); }; document.hasFocus = () => true;
+        const sign = () => { document.dispatchEvent(new PointerEvent("pointermove")); return calls.length; }; await present([]); const seen = [sign()];
+        openedOn = "yesterday"; await present([{ type: "say", text: "Soup." }]); seen.push(sign()); await present([]);
+        composing.value = "wha"; seen.push(sign()); composing.value = ""; document.hasFocus = () => false; seen.push(sign()); document.hasFocus = () => true;
+        seen.push(sign(), sign()); [unasked, openedOn, document.hasFocus] = real; return JSON.stringify([seen, calls]);"""))
+    want = [[0, 0, 0, 0, 1, 1], ["opened"]]
+    print(f"{'ok  ' if got == want else 'FAIL'} a new day is an opening" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("a new day")
+    # words kin takes back stay, faint, and the right ones take their place: never a blank where an answer was
+    got = json.loads(page.js("""await present([]); speakLive("Madrid is in Portugal, and has been the capital for years.");
+        speakLive("Madrid is in Portugal, and has been the capital for years. A piece still waiting for its frame"); takeBack();
+        await new Promise((r) => setTimeout(r, 900)); const back = [stage.textContent.includes("Portugal"), getComputedStyle(liveEl).opacity];
+        speakLive("Madrid is"); const now = [stage.textContent, unsure()]; await present([{ type: "say", text: "Madrid is in Spain." }]);
+        return JSON.stringify([...back, ...now, stage.textContent, stage.querySelectorAll(".unsure").length]);"""))
+    want = [True, "0.3", "Madrid is", False, "Madrid is in Spain.", 0]
+    print(f"{'ok  ' if got == want else 'FAIL'} words taken back stay until the right ones come" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("words taken back")
+    # the flock is the size it is asked to be, whatever its temper: asked to be small, its body is
+    got = json.loads(page.js("""const size = kin.size, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const seen = async (s) => { size(s); await wait(2500); let all = 0; for (let i = 0; i < 12; i++) { await wait(150); const b = kin.body(); all += Math.sqrt(b.wide * b.tall); } return all / 12; };
+        kin.size = () => {}; const whole = await seen(1), small = await seen(0.2); kin.size = size; sized();
+        return JSON.stringify([small < whole / 2, Math.round(whole), Math.round(small)]);"""))
+    print(f"{'ok  ' if got[0] else 'FAIL'} the flock is the size it is asked to be" + ("" if got[0] else f": {got}"))
+    if not got[0]:
+        failed.append("the flock's size")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
-    # theme.js is got before the colour is set, so nothing is waited for between keeping it and opening in it but one
-    # frame; should this kin put its own colour back in that frame, nothing was kept to open in, and it is asked again
-    for _ in range(4):
-        got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame);
-        const theme = await (await fetch("theme.js")).text();
-        Paint.to("#f8c8dc", "", "default"); root.style.transition = "none"; root.removeAttribute("data-paint");
+    # This kin's own colour is the theme's, and it is kept from putting that back meanwhile
+    got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame), to = Paint.to;
+        to("#f8c8dc", "", "default"); Paint.to = () => {}; root.style.transition = "none"; root.removeAttribute("data-paint");
         for (const v of ["--bg", "--ink", "--soft", "--line", "--accent"]) root.style.removeProperty(v);
         const themes = bg(); root.style.transition = ""; bg(); await frame();
-        const kept = localStorage.getItem("kin-paint").includes("#f8c8dc");
-        const again = document.createElement("script"); again.textContent = "{" + theme + "}"; document.head.append(again); again.remove();
-        return JSON.stringify([themes !== "rgb(248, 200, 220)", bg(), kept]);"""))
-        kept = got.pop()
-        if kept: break
+        const again = document.createElement("script"); again.textContent = "{" + await (await fetch("theme.js")).text() + "}"; document.head.append(again); again.remove(); await frame(); await frame();
+        const opened = bg(); Paint.to = to; return JSON.stringify([themes !== "rgb(248, 200, 220)", opened]);"""))
     print(f"{'ok  ' if got == [True, 'rgb(248, 200, 220)'] else 'FAIL'} kin opens in its own colour" + ("" if got == [True, "rgb(248, 200, 220)"] else f": {got}"))
     if got != [True, "rgb(248, 200, 220)"]:
         failed.append("opens in its colour")
+    # the small grey words can be read on any background, and are never as strong as the ink
+    got = json.loads(page.js("""const root = document.documentElement, seen = []; root.style.transition = "none";
+        const lum = (c) => { const l = c.match(/[\\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+        const on = (v) => { const css = getComputedStyle(root), [x, y] = [v, "--bg"].map((n) => lum(css.getPropertyValue(n))).sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+        for (const c of ["#ffffff", "#000000", "#e8f9c3", "#c9a7e8", "#0b2a4a", "#7a1f3d"]) { Paint.to(c, "", "default"); if (on("--soft") < 4.4 || on("--soft") > on("--ink") * 0.62) seen.push([c, on("--soft"), on("--ink")]); }
+        root.style.transition = ""; return JSON.stringify(seen);"""))
+    print(f"{'ok  ' if not got else 'FAIL'} its small grey words can be read on any background" + ("" if not got else f": {got}"))
+    if got:
+        failed.append("grey words read")
+    # a long answer ends in …, which opens the rest where it stops; and what the flock makes beside it is on its own side of the words
+    got = json.loads(page.js("""const wait = (ms) => new Promise((r) => setTimeout(r, ms)), parts = Array.from({ length: 14 }, (_, i) => `Part ${i + 1}. ` + "The tide is the sea following the moon. ".repeat(6));
+        await present([{ type: "say", text: parts.join("\\n\\n") }]); await wait(2500);
+        const box = stage.querySelector(".long"), has = () => [...box.querySelectorAll("p")].map((p) => p.textContent.split(".")[0]), before = has(), first = box.querySelector("p");
+        const r = first.getBoundingClientRect(), side = (x) => (x < r.left ? "left" : x > r.right ? "right" : "on the words"), at = kin.at()[0], place = openPlace();
+        const sides = innerWidth > 1300 ? side(place.x) === side(at) : true;
+        box.querySelector(".more").click(); const after = has();
+        return JSON.stringify([before.length < 14, after.length === 14 && after.at(-1) === "Part 14" && after[0] === "Part 1", box.querySelector("p") === first, !box.querySelector(".more"), box.lastElementChild.className === "ways", sides]);"""))
+    print(f"{'ok  ' if all(got) else 'FAIL'} a long answer opens to its end" + ("" if all(got) else f": {got}"))
+    if not all(got):
+        failed.append("long answer opens")
+    # a message for them to send stands apart, without its marks, and is copied as it reads; a line of someone's words is not
+    got = json.loads(page.js("""await present([{ type: "say", text: "Here it is:\\n\\n> Hi Sam,\\n>\\n> The boiler has been **out for a week**, so could you send someone round this week please? Mornings are best.\\n>\\n> Thanks\\n\\nWant it firmer?\\n\\n> Short words." }]);
+        const quotes = [...stage.querySelectorAll("blockquote")]; let copied = "";
+        addEventListener("copy", (ev) => { copied = ev.clipboardData.getData("text/plain"); ev.stopImmediatePropagation(); }, { once: true });
+        quotes[0].querySelector(".way").click();
+        return JSON.stringify([quotes.length === 2, quotes[0].querySelectorAll("p").length === 3, !stage.innerText.includes(">"), !quotes[1].querySelector(".way"), quotes[0].getBoundingClientRect().left === stage.querySelector("p").getBoundingClientRect().left, quotes[0].querySelector("p").getBoundingClientRect().left > stage.querySelector("p").getBoundingClientRect().left]);"""))
+    print(f"{'ok  ' if all(got) else 'FAIL'} a message to send stands apart" + ("" if all(got) else f": {got}"))
+    if not all(got):
+        failed.append("a message to send stands apart")
+    # money lines up on the right as any number does, and the words after a number stand clear of it
+    got = json.loads(page.js("""const t = Blocks.table({ columns: ["Train", "Changes", "Price", "From"], rows: [["GWR", "0", "£34.50", "Bath"], ["Avanti", "2", "£119.90", "Bristol"], ["Lumo", "—", "", "York"]] });
+        document.body.append(t); const at = (n) => { const r = document.createRange(); r.selectNodeContents(t.rows[1].cells[n]); return r.getBoundingClientRect(); };
+        const seen = [[...t.rows[0].cells].map((c) => c.className === "num"), at(2).left - at(1).right >= 16, at(3).left - at(2).right >= 24]; t.remove(); return JSON.stringify(seen);"""))
+    want = [[False, True, True, False], True, True]
+    print(f"{'ok  ' if got == want else 'FAIL'} money lines up in a table" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("money lines up")
 finally:
     page.close()
     kin.close()

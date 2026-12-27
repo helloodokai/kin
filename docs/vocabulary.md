@@ -52,7 +52,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **guesses** | what you might say next, faint above the composer beside a few motes, gone as you type; Up and Down go round them, Tab takes one |
 | **the edge** | the left side, where cues sit |
 | **form / dissolve** | how words arrive and leave |
-| **recede** | an answer fading by itself after a few quiet minutes |
+| **recede** | an answer fading by itself after a few quiet minutes, never while something is still being made |
 | **clear** | you sending the answer away: the cross, or Esc |
 | **widen / narrow** | the screen growing only as far as it needs, and going back |
 | **spread** | a few things side by side for one task |

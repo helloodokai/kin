@@ -31,6 +31,7 @@ class StandIn:
                 self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(o).encode())
 
             def do_GET(self):
+                time.sleep(it.lists_after)
                 self.send({"models": list(models)} if self.path == "/api/tags" else {"data": [{"id": "gpt-6.2-sol"}]})
 
             def do_POST(self):
@@ -48,7 +49,7 @@ class StandIn:
                 self.wfile.write(b"data: [DONE]\n\n")
 
             def log_message(self, *a): pass
-        it, self.slow = self, 0
+        it, self.slow, self.lists_after = self, 0, 0       # lists_after: how long it takes to say what it has
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{server.server_port}"
@@ -318,6 +319,10 @@ def a_long_list():
     kin = Kin(models=[{"name": n, "size": 8_100_000_000, "capabilities": ["completion"]} for n in ["gemma4:12b", *[f"model-{i}:{i}b" for i in range(10, 60)], "glm-5.3-flash:20b"]]).open()
     kin.js("Settings.open('models'); return ''")
     kin.wait("return document.getElementById('s-main').value", "glm-5.3-flash:20b")
+    kin.model.lists_after = 3
+    held = float(kin.js("Settings.load(); await new Promise((r) => setTimeout(r, 300)); const at = performance.now(); await vow.gist(0); return String(performance.now() - at)"))
+    check("a provider slow to say what it has holds nothing else up", held < 1000, held)
+    kin.model.lists_after = 0
     def keys(*all): return json.loads(kin.js("const i = document.getElementById('s-main'); i.focus(); if (i.getAttribute('aria-expanded') !== 'true') i.click(); " + " ".join(
         f"i.dispatchEvent(new KeyboardEvent('keydown', {{ key: {json.dumps(k[1:])}, bubbles: true }}));" if k[0] == "^" else f"i.value = {json.dumps(k)}; i.dispatchEvent(new Event('input', {{ bubbles: true }}));" for k in all)
         + " const l = document.getElementById('s-main-list'); return JSON.stringify({ open: !l.hidden, value: i.value, settings: document.getElementById('settings').classList.contains('on'), some: [...l.querySelectorAll('[role=option]')].map((o) => o.textContent), at: (l.querySelector('.at') || {}).textContent || '', says: l.textContent })"))
@@ -619,7 +624,7 @@ def an_offshoot_tells():
     news(part="Laying it out", like="put"); time.sleep(1); [(news(so_far=f"about {n} lines"), time.sleep(.5)) for n in range(40, 340, 20)]; time.sleep(8)
     kin.shot("12-offshoot-tells")
     lines = json.loads(kin.js("return JSON.stringify(lines)"))
-    check("an offshoot says its step, not its name again, then the part it is at, how much, and how long in all", [l for l in ["Making it", "Laying it out"] if l in lines] == ["Making it", "Laying it out"] and any(l.startswith("About ") for l in lines) and any(l.startswith("1 min") and l.endswith("so far") for l in lines) and not any("ettle" in l for l in lines), lines)
+    check("an offshoot says its step, not its name again, then the part it is at, how much, and how long in all", [l for l in ["Thinking it through", "Laying it out"] if l in lines] == ["Thinking it through", "Laying it out"] and any(l.startswith("About ") for l in lines) and any(l.startswith("1 min") and l.endswith("so far") for l in lines) and not any("ettle" in l for l in lines), lines)
     check("and keeps each long enough to be read, however fast the work goes", len(lines) <= 8 and not any(a.startswith("About ") and b.startswith("About ") for a, b in zip(lines, lines[1:])), lines)
     kin.js(f"stopAway({out}); await new Promise((r) => setTimeout(r, 2500)); return ''")
     after = json.loads(kin.js("const n = lines.length; await new Promise((r) => setTimeout(r, 6000)); return JSON.stringify([n, lines.length, document.querySelectorAll('.offshoot-word, .offshoot').length])"))
@@ -768,6 +773,9 @@ def what_kin_knows():
     kin.shot("20-memory-forgotten")
     kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
     r = lists(); check("and it comes back", left() == 1 and r["rules"][0][2] == "Forget", [left(), r])
+    kin.js("Settings.load(); document.querySelector('#s-rules .row button').click(); await new Promise((r) => setTimeout(r, 1500)); return ''")
+    r = lists(); check("forgotten as the list is read again, it keeps its way back", left() == 0 and r["rules"][0][1:] == ["Forgotten", "Undo"], [left(), r])
+    kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
     kin.instead["forget_fact"] = "false"
     kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
     r = lists(); check("one that could not be forgotten is put back, and said", "couldn" in r["rules"][0][1] and r["rules"][0][2] == "Forget", r)

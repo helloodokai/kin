@@ -208,6 +208,7 @@ pub fn pin_icon(name: str) -> str uses Alloc
   example pin_icon(" Cloud-Sun ") == "cloud-sun"
   example pin_icon("rain") == "cloud-rain"
   example pin_icon("sunny spells") == "cloud-sun"
+  example pin_icon("cloud-rain-heavy") == "cloud-rain"
   example pin_icon("unicorn") == ""
   example pin_icon("") == ""
 {
@@ -215,8 +216,13 @@ pub fn pin_icon(name: str) -> str uses Alloc
     if n == "" { return ""; }
     let was = ["sunny spells=cloud-sun", "rain=cloud-rain", "drizzle=cloud-drizzle", "snow=snowflake", "storm=cloud-lightning", "fog=cloud-fog", "match=volleyball", "news=newspaper", "person=user", "place=map-pin", "train=train-front", "rising=trending-up", "falling=trending-down", "money=banknote", "home=house", "bin=trash", "cart=shopping-cart"];
     for w in was { if w.starts_with(f"{n}=") { return w[n.len + 1..w.len]; } }
-    for i in pin_icons().split(", ") { if i == n { return n; } }
-    return "";
+    // a name that is not in the set is taken for the one that says most of it (chart-line-up: chart-line)
+    var nearest = "";
+    for i in pin_icons().split(", ") {
+        if i == n { return n; }
+        if f"-{n}-".contains(f"-{i}-") and i.len > nearest.len { nearest = i; }
+    }
+    return nearest;
 }
 
 // a pin body with one more field at its end; value is raw JSON

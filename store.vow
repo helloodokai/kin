@@ -9,7 +9,7 @@ pub const GRACE_DAYS: i64 = 30;
 // The store knows its version (SQLite's user_version) and moves itself forward when it is opened, one step per
 // version, all in one transaction (ADR 0017). A store that already holds documents is first copied whole beside
 // it, as kin-before-vN.db, so a move can never lose what was kept.
-pub const STORE_VERSION: i64 = 11;
+pub const STORE_VERSION: i64 = 12;
 
 pub fn store_open(path: str) -> i64 uses Db {
     let db = db_open(path);
@@ -119,6 +119,11 @@ fn store_step(db: i64, v: i64) -> bool uses Db {
         // a meaning is kept as whole numbers (person.vow, meaning_json): all of the trail's are read for every request
         return db_exec(db, "UPDATE docs SET body = json_set(body, '$.vec', (SELECT json_group_array(CAST(round(value * 10000) AS INTEGER)) FROM json_each(docs.body, '$.vec'))) WHERE kind IN ('trail', 'about') AND CASE WHEN json_valid(body) THEN json_type(body, '$.vec') = 'array' END", list(str));
     }
+    if v == 12 {
+        // who and what a thing went with, kept with how it was before each change, so an undo brings them back too ('' for
+        // one kept before this: what it went with then is not known)
+        return has_column(db, "versions", "links") or db_exec(db, "ALTER TABLE versions ADD COLUMN links TEXT NOT NULL DEFAULT ''", list(str));
+    }
     return false;
 }
 
@@ -206,8 +211,38 @@ pub const EARLIER_KEPT: i64 = 20;
 fn keep_earlier(db: i64, id: i64) uses Db(read), Db(write) {
     let doc = get_doc(db, id);
     if doc == "" or internal_kind(json_str(doc, "kind", "")) { return; }
-    db_exec(db, "INSERT INTO versions(doc, kind, body, of) SELECT id, kind, body, of FROM docs WHERE id = ?", list_of([f"{id}"]));
+    db_exec(db, f"INSERT INTO versions(doc, kind, body, of, links) SELECT id, kind, body, of, {links_kept("docs.id")} FROM docs WHERE id = ?", list_of([f"{id}"]));
     db_exec(db, "DELETE FROM versions WHERE doc = ? AND id NOT IN (SELECT id FROM versions WHERE doc = ? ORDER BY id DESC LIMIT ?)", list_of([f"{id}", f"{id}", f"{EARLIER_KEPT}"]));
+}
+
+// SQL for what a thing goes with now, as set_links takes it
+fn links_kept(id: str) -> str uses Alloc { return f"(SELECT json_group_array(json_object('to', to_id, 'how', how)) FROM (SELECT to_id, how FROM links WHERE from_id = {id} ORDER BY to_id, how))"; }
+
+// whether nothing came of a thing's last change: it is, and goes with, just what it was. The copy of it as it was is then let
+// go, or an undo would take back nothing
+pub fn nothing_changed(db: i64, id: i64) -> bool uses Db(write) {
+    return db_exec(db, f"DELETE FROM versions WHERE id = (SELECT max(id) FROM versions WHERE doc = ?) AND body = (SELECT body FROM docs WHERE id = doc) AND links = {links_kept("doc")}", list_of([f"{id}"])) and db_changes(db) == 1;
+}
+
+example "an undo takes back who and where with the rest, and never a change that was none" {
+    let d = store_open(":memory:");
+    let place = put_doc(d, "place", "{\"name\": \"Lorenzo's\"}");
+    let ruth = put_doc(d, "person", "{\"name\": \"Ruth\"}");
+    let dinner = put_doc(d, "event", "{\"title\": \"Dinner\", \"at\": \"2027-01-01T19:00\"}");
+    set_links(d, dinner, f"[{{\"to\": {ruth}, \"how\": \"with\"}}]");
+    let both = f"[{{\"to\": {ruth}, \"how\": \"with\"}}, {{\"to\": {place}, \"how\": \"at\"}}]";
+    for i in 0..2 {
+        replace_doc(d, dinner, "{\"title\": \"Dinner\", \"at\": \"2027-01-01T20:00\"}");
+        set_links(d, dinner, both);
+        check nothing_changed(d, dinner) == (i == 1);     // put again just the same
+    }
+    check links_words(d, dinner) == "at Lorenzo's, with Ruth" or links_words(d, dinner) == "with Ruth, at Lorenzo's";
+    check undo_doc(d, dinner);
+    check json_str(json_str(get_doc(d, dinner), "body", ""), "at", "") == "2027-01-01T19:00" and links_words(d, dinner) == "with Ruth";
+    check not undo_doc(d, dinner);
+    check drop_doc(d, dinner) and links_words(d, dinner) == "" and undo_doc(d, dinner) and links_words(d, dinner) == "with Ruth";
+    check drop_doc(d, dinner) and drop_doc(d, ruth) and undo_doc(d, dinner) and json_len(db_query(d, "SELECT * FROM links", list(str)), "") == 0;      // she has gone meanwhile
+    db_close(d);
 }
 
 // what changed in the last while and how each was before, newest first: [{"id", "was", "kind", "now"}], now "" when it went
@@ -229,16 +264,17 @@ example "what changed is told as it was" {
     db_close(d);
 }
 
-// a document back as it was before its last change, or back at all after it was dropped (its links stay gone);
+// a document back as it was before its last change, or back at all after it was dropped, with what it went with;
 // false when there is nothing to go back to
 pub fn undo_doc(db: i64, id: i64) -> bool uses Db(read), Db(write) {
-    let v = first_row(db_query(db, "SELECT id, kind, body, of FROM versions WHERE doc = ? ORDER BY id DESC LIMIT 1", list_of([f"{id}"])));
+    let v = first_row(db_query(db, "SELECT id, kind, body, of, links FROM versions WHERE doc = ? ORDER BY id DESC LIMIT 1", list_of([f"{id}"])));
     if v == "" { return false; }
     let back = if get_doc(db, id) == "" {
         db_exec(db, "INSERT INTO docs(id, kind, body, of) VALUES (?, ?, ?, ?)", list_of([f"{id}", json_str(v, "kind", ""), json_str(v, "body", ""), f"{json_i64(v, "of", 0)}"]))
     } else {
         db_exec(db, "UPDATE docs SET body = ? WHERE id = ?", list_of([json_str(v, "body", ""), f"{id}"]))
     };
+    if back and json_str(v, "links", "") != "" { set_links(db, id, json_str(v, "links", "")); }
     return back and db_exec(db, "DELETE FROM versions WHERE id = ?", list_of([f"{json_i64(v, "id", 0)}"]));
 }
 
@@ -409,13 +445,22 @@ pub fn find_content(db: i64, words: List[str], limit: i64) -> str
     var hits = "0";
     var said = list_of([f"{PREVIEW}"]);
     for w in words {
-        hits = f"{hits} + (instr(lower(kind || ' ' || body), ?) > 0)";
-        said.push(singular(w));
+        hits = f"{hits} + ((kind || ' ' || body) LIKE ? ESCAPE '\\')";
+        said.push(f"%{as_written(singular(w))}%");
     }
     said.push(f"{words.len}");
     said.push(f"{limit}");
     let rows = db_query(db, f"SELECT id, kind, preview FROM (SELECT id, kind, substr(body, 1, ?) AS preview, {hits} AS hits FROM docs WHERE kind NOT IN ({internal_kinds()})) WHERE hits > 0 OR CAST(? AS INTEGER) = 0 ORDER BY hits DESC, id DESC LIMIT ?", said);
     return if rows == "" { "[]" } else { rows };
+}
+
+// a word for LIKE, which takes no notice of capitals and is twice as quick as lowering all of it for every word; its own %
+// and _ mean only themselves
+fn as_written(word: str) -> str uses Alloc
+  example as_written("100%") == "100\\%"
+  example as_written("a_b\\c") == "a\\_b\\\\c"
+{
+    return word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 }
 
 // a word as one of the thing it names: "jobs" finds a job, "glass" stays as it is
@@ -466,7 +511,7 @@ pub fn set_links(db: i64, from: i64, links: str) uses Db(write) {
     for i in 0..json_len(links, "") {
         let to = json_i64(links, f"{i}.to", 0);
         if to == from { continue; }   // nothing goes with itself
-        db_exec(db, "INSERT OR IGNORE INTO links(from_id, to_id, how) VALUES (?, ?, ?)", list_of([f"{from}", f"{to}", json_str(links, f"{i}.how", "")]));
+        db_exec(db, "INSERT OR IGNORE INTO links(from_id, to_id, how) SELECT ?, id, ? FROM docs WHERE id = ?", list_of([f"{from}", json_str(links, f"{i}.how", ""), f"{to}"]));
     }
 }
 
@@ -595,6 +640,9 @@ example "a thing is found by any of its words, the one with most of them first" 
     check json_i64(find_content(db, list_of(["jobs", "list"]), 10), "0.id", 0) == jobs;
     check json_i64(find_content(db, list_of(["Shopping"]), 10), "0.id", 0) == shop;
     check json_len(find_content(db, list_of(["yacht"]), 10), "") == 0;
+    let photo = put_doc(db, "note", "seen at https://a.example/SEA_view%201.jpg");
+    check json_i64(find_content(db, list_of(["https://a.example/sea_view%201.jpg"]), 10), "0.id", 0) == photo;
+    check json_len(find_content(db, list_of(["sea_vie_"]), 10), "") == 0 and json_len(find_content(db, list_of(["sea%jpg"]), 10), "") == 0;
 }
 
 example "a thing dropped 30 days ago goes for good, one dropped since can still come back" {

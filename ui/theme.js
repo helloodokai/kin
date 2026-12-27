@@ -36,6 +36,13 @@ const Paint = (() => {
     for (let at = l; at >= 0 && at <= 1; at += dark ? 0.02 : -0.02) { const c = fromHsl(h, s, at); if (between(c, bg) >= READS) return c; }
     return dark ? [255, 255, 255] : [0, 0, 0];
   }
+  // the quiet grey: as near the background as it can be and still be read, while the ink stands clear of it
+  const APART = 1.7;
+  function quiet(bg, ink) {
+    let at = 0.5;
+    while (between(mix(bg, ink, at), bg) < READS && between(ink, mix(bg, ink, at + 0.01)) >= APART) at += 0.01;
+    return mix(bg, ink, at);
+  }
   // ---- kin's own colour (ADR 0096): lime where the background has none of its own, else whichever of these sits best with it.
   // Worked out in OKLab, where colours are as far apart as they look: how light, and a place on the wheel
   const OWN = ["#9edb2e", "#ffb224", "#ff6f4f", "#ff86bd", "#a98bff", "#4c7dff", "#5fcbff", "#35d9a8"].map(rgbOf);
@@ -73,7 +80,7 @@ const Paint = (() => {
     const dark = lum(bg) < 0.22, [h, s] = hsl(bg), grey = s < 0.08;
     const ink = readable(chosen || fromHsl(h, Math.min(s, 0.16), dark ? 0.92 : 0.12), bg);
     const accent = readable(grey ? (dark ? [143, 193, 173] : [61, 107, 90]) : fromHsl(h, Math.max(0.32, Math.min(0.6, s + 0.12)), dark ? 0.74 : 0.3), bg);
-    return { dark, "--bg": hex(bg), "--ink": hex(ink), "--soft": hex(mix(bg, ink, 0.52)), "--line": hex(mix(bg, ink, 0.12)), "--accent": hex(accent), "--kin": hex(owned(bg, ink)) };
+    return { dark, "--bg": hex(bg), "--ink": hex(ink), "--soft": hex(quiet(bg, ink)), "--line": hex(mix(bg, ink, 0.12)), "--accent": hex(accent), "--kin": hex(owned(bg, ink)) };
   }
   // an ink on the theme's own background leaves the rest to the theme
   const inked = (ink) => { const { "--ink": i, "--soft": s, "--line": l } = palette(themeBg(), ink); return { "--ink": i, "--soft": s, "--line": l }; };

@@ -53,7 +53,7 @@ pub fn action_fit(given: str) -> str uses Alloc
     let said = pins_named(links_beside(times_plain(kind_guessed(unwrapped(fitted(o5, json_schema(action_shape())))))));
     let a = if drawing { set_field(said, "held", "true") } else { said };
     let text = json_str(a, "text", "");
-    let clean = unsigned(without_workings(text));
+    let clean = undashed(unsigned(without_workings(text)));
     let gesture = gesture_first(text.trim());
     let moved = if gesture != "" and json_str(a, "gesture", "") == "" { set_field(a, "gesture", json_quote(gesture)) } else { a };
     return if clean == text { moved } else { set_field(moved, "text", json_quote(clean)) };
@@ -87,6 +87,43 @@ fn fields_apart(o: str) -> str uses Alloc
         let whole = v.starts_with("[") or v.starts_with("{");
         if whole and not json_valid(v) { return o; }
         out = set_field(out, keys[i], if whole or re_test(v, "^(-?[0-9]+|true|false|null)$") { v } else { json_quote(v) });
+    }
+    return out;
+}
+
+// words as people say them, without the dash many models put between clauses however they are asked: a full stop before a
+// sentence of its own, a colon after a name in bold or in a heading, a comma otherwise. A range, a name under a quotation, a table,
+// code and writing in which a dash is the grammar (Москва — столица) stay as they are
+pub fn undashed(text: str) -> str uses Alloc
+  example undashed("Ruth — I've kept her as your mum.") == "Ruth. I've kept her as your mum."
+  example undashed("It is quick — and free.") == "It is quick, and free."
+  example undashed("The bus—the 14—leaves at nine.") == "The bus, the 14, leaves at nine."
+  example undashed("- **Home from day one** — a soft throw") == "- **Home from day one**: a soft throw"
+  example undashed("Open 9 – 5, or 10–4") == "Open 9 – 5, or 10–4"
+  example undashed("Москва — столица") == "Москва — столица"
+  example undashed("> The boiler is broken — it's freezing.") == "> The boiler is broken. It's freezing."
+  example undashed("> — Rumi") == "> — Rumi"
+  example undashed("— Rumi") == "— Rumi"
+  example undashed("Hello") == "Hello"
+{
+    if not text.contains("—") and not text.contains(" – ") or text.contains("```") { return text; }
+    var lines = list(str);
+    for line in text.split("\n") { lines.push(if line.trim().starts_with("|") { line } else { line_undashed(line) }); }
+    return join(lines, "\n");
+}
+
+fn line_undashed(line: str) -> str uses Alloc {
+    let parts = line.replace("—", " — ").replace("  — ", " — ").replace(" —  ", " — ").replace(" – ", " — ").split(" — ");
+    var out = parts[0];
+    for i in 1..parts.len {
+        let next = parts[i];
+        let before = out.trim();
+        if before == "" or before == ">" or next == "" or next[0] >= 208u8 or re_test(before, "[0-9]$") and re_test(next, "^[0-9]") { return line; }
+        let owned = parts.len == 2 and re_test(next.to_lower(), "^(i|it|he|she|they|we|you|that's|there's|here's|let's)( |'|’)");
+        out = if re_test(before, "[.,:;!?]$") { f"{out} {next}" }
+            else if before.ends_with("**") or before.starts_with("#") { f"{out}: {next}" }
+            else if owned { f"{out}. {next[0..1].to_upper()}{next[1..next.len]}" }
+            else { f"{out}, {next}" };
     }
     return out;
 }
@@ -258,11 +295,31 @@ pub fn puts_in(a: str) -> List[str] uses Alloc
     for i in 0..n {
         let one = of_kind(json_raw(b, f"{i}"), kind);
         if not wrapped(one) { return list_of([a]); }
-        let bare = if i == n - 1 { set_field(a, "doc", "null") } else { "{\"action\": \"put\"}" };
+        let base = if i == n - 1 { set_field(a, "doc", "null") } else { "{\"action\": \"put\"}" };
+        let mine = links_of(a, b, i);
+        let bare = if json_len(a, "links") > 0 { set_field(base, "links", if mine == "" { "null" } else { mine }) } else { base };
         let doc = json_i64(one, "doc", 0);
         out.push(links_beside(times_plain(unwrapped(set_field(if doc > 0 { set_field(bare, "doc", f"{doc}") } else { bare }, "body", json_quote(one))))));
     }
     return if out.len == 0 { list_of([a]) } else { out };
+}
+
+// of the links given beside several things, those of the one at i: one to somebody (or somewhere) by name goes with the things
+// that name them ("Lunch with Sam", of a dentist, a lunch and yoga), and with the last when none does. "" when it has none
+fn links_of(a: str, things: str, i: i64) -> str uses Alloc
+  example links_of("{\"links\": [{\"to\": {\"kind\": \"person\", \"body\": {\"name\": \"Sam\"}}, \"how\": \"with\"}]}", "[{\"title\": \"Lunch with Sam\"}, {\"title\": \"Yoga\"}]", 0).contains("Sam")
+  example links_of("{\"links\": [{\"to\": {\"kind\": \"person\", \"body\": {\"name\": \"Sam\"}}, \"how\": \"with\"}]}", "[{\"title\": \"Lunch with Sam\"}, {\"title\": \"Yoga\"}]", 1) == ""
+  example links_of("{\"links\": [{\"to\": 4, \"how\": \"with\"}]}", "[{\"title\": \"Lunch\"}, {\"title\": \"Yoga\"}]", 0) == ""
+  example links_of("{\"links\": [{\"to\": 4, \"how\": \"with\"}]}", "[{\"title\": \"Lunch\"}, {\"title\": \"Yoga\"}]", 1) == "[{\"to\": 4, \"how\": \"with\"}]"
+{
+    let n = json_len(things, "");
+    var mine = list(str);
+    for k in 0..json_len(a, "links") {
+        let name = json_str(a, f"links.{k}.to.body.name", "").trim();
+        let named = if name == "" { false } else { things.contains(name) };
+        if (named and json_raw(things, f"{i}").contains(name)) or (not named and i == n - 1) { mine.push(json_raw(a, f"links.{k}")); }
+    }
+    return if mine.len == 0 { "" } else { f"[{join(mine, ", ")}]" };
 }
 
 // one thing at several times (a pill at 8, 2 and 10), as a put for each time

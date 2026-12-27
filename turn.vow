@@ -35,11 +35,15 @@ pub fn asked_words(b: str) -> str
 // what a block shows, in a few words, for "On screen"
 pub fn block_line(b: str) -> str
   example block_line("{\"type\": \"say\", \"text\": \"Sunny all week\"}") == "said: Sunny all week"
+  example block_line("{\"type\": \"say\", \"text\": \"Ready:\", \"list\": \"7\"}") == "said: Ready:\n(over their list #7)"
   example block_line("{\"type\": \"ask\", \"title\": \"Your books\"}") == "a form: Your books"
   example block_line("{\"type\": \"show\", \"kind\": \"table\", \"doc\": 7}") == "showing #7 as a table"
 {
     let t = json_str(b, "type", "");
-    if t == "say" { return f"said: {json_str(b, "text", "")}"; }
+    if t == "say" {
+        let list = json_str(b, "list", "");
+        return f"said: {json_str(b, "text", "")}{if list == "" { "" } else { f"\n(over their list #{list})" }}";
+    }
     if t == "ask" { return f"a form: {asked_words(b)}"; }
     return f"showing #{json_i64(b, "doc", 0)} as a {json_str(b, "kind", "")}";
 }
@@ -54,6 +58,20 @@ pub fn shown_doc(screen: str) -> i64
     let rest = screen[9..screen.len];
     let end = rest.find(" ");
     let n = if end < 0 { rest } else { rest[0..end] };
+    return if is_i64(n) { parse_i64(n, 0) } else { 0 };
+}
+
+// the list of theirs standing under kin's words, from the screen line block_line wrote, or 0
+pub fn shown_list(screen: str) -> i64
+  example shown_list("said: Ready:\n(over their list #7)") == 7
+  example shown_list("said: #7 is great") == 0
+  example shown_list("showing #7 as a table") == 0
+{
+    let lines = screen.split("\n");
+    let last = lines[lines.len - 1];
+    let mark = "(over their list #";
+    if not last.starts_with(mark) or not last.ends_with(")") { return 0; }
+    let n = last[mark.len..last.len - 1];
     return if is_i64(n) { parse_i64(n, 0) } else { 0 };
 }
 
@@ -528,25 +546,97 @@ pub fn web_way(a: str) -> str uses Alloc
 
 pub fn web_address(way: str) -> str uses Alloc { return f"https://api.firecrawl.dev/v2/{if way == "site" { "map" } else { "scrape" }}"; }
 
+// how facts are to be taken off a page: each hung on its own thing's name and copied as it stands. A reader left to its own
+// ways gives a phone the price of the one beside it
+fn pull_how() -> str {
+    return "\n\nGive every thing on the page this is about, each by its own name as the page writes it, also one beside them that was not asked for, so none is given another's facts. Copy each fact as the page writes it, with its currency or unit, and only when the page says it of that very thing. When the page says a thing is not sold, not open or not to be had, that is a fact of it. What it does not say of a thing is left out, never guessed.";
+}
+fn pull_shape() -> str {
+    return "{\"type\": \"object\", \"properties\": {\"things\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"properties\": {\"name\": {\"type\": \"string\"}, \"facts\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"properties\": {\"what\": {\"type\": \"string\"}, \"is\": {\"type\": \"string\"}}, \"required\": [\"what\", \"is\"]}}}, \"required\": [\"name\", \"facts\"]}}}, \"required\": [\"things\"]}";
+}
+
 // what Firecrawl is asked for it
 pub fn web_body(a: str) -> str uses Alloc
-  example json_str(web_body("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}"), "formats.0.prompt", "") == "each price"
+  example json_str(web_body("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"pull\": \"each price\"}"), "formats.0.prompt", "").starts_with("each price\n")
   example json_str(web_body("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"site\": true, \"query\": \"travel\"}"), "search", "") == "travel"
   example not json_has(web_body("{\"action\": \"fetch\", \"url\": \"https://a.example\", \"site\": true}"), "search")
 {
     let url = json_quote(json_str(a, "url", ""));
-    if web_way(a) == "pull" { return f"{{\"url\": {url}, \"formats\": [{{\"type\": \"json\", \"prompt\": {json_quote(json_str(a, "pull", ""))}}}], \"onlyMainContent\": true, \"timeout\": 60000}}"; }
+    if web_way(a) == "pull" { return f"{{\"url\": {url}, \"formats\": [{{\"type\": \"json\", \"prompt\": {json_quote(f"{json_str(a, "pull", "")}{pull_how()}")}, \"schema\": {pull_shape()}}}, \"markdown\"], \"onlyMainContent\": true, \"timeout\": 60000}}"; }
     let about = json_str(a, "query", "").trim();
     let words = if about == "" { "" } else { f", \"search\": {json_quote(about)}" };
     return f"{{\"url\": {url}, \"limit\": 200{words}}}";
 }
 
-// what it sent back: the facts as they are, or a line for each page
+// a page's words in its own order, from its markdown, without the addresses its links and pictures go to
+fn unaddressed(markdown: str) -> str uses Alloc
+  example unaddressed("From £9 [◊](https://a.example/x)\n\n\n[Buy](https://a.example/b) it") == "From £9 ◊\nBuy it"
+  example unaddressed("![a cup](https://a.example/c.jpg)") == "a cup"
+{
+    var words = "";
+    for part in markdown.split("](") {
+        let to = part.find(")");
+        words = if words == "" { part } else { f"{words}{if to < 0 { part } else { part[to + 1..part.len] }}" };
+    }
+    var out = list(str);
+    for l in words.replace("![", "").replace("[", "").split("\n") { if l.trim() != "" { out.push(l.trim()); } }
+    return join(out, "\n");
+}
+
+// whether every number in some words is one the page has; a page is given without its thousands marks
+fn numbers_on(page: str, words: str) -> bool uses Alloc
+  example numbers_on("From £1099, 6.5 inches", "£1,099")
+  example numbers_on("From £1099, 6.5 inches", "a 6.5-inch screen")
+  example not numbers_on("From £1099, 6.5 inches", "£1,999")
+  example numbers_on("Sold elsewhere", "not sold here")
+{
+    var n = "";
+    let all = f"{words.replace(",", "")} ";
+    for i in 0..all.len {
+        let digit = all[i] >= 48u8 and all[i] <= 57u8;
+        let point = n != "" and all[i] == 46u8 and i + 1 < all.len and all[i + 1] >= 48u8 and all[i + 1] <= 57u8;
+        if digit or point { n = f"{n}{all[i..i + 1]}"; continue; }
+        if n != "" and not page.contains(n) { return false; }
+        n = "";
+    }
+    return true;
+}
+
+// how much of the page goes along with the facts taken off it
+const PULL_SEEN: i64 = 1400;
+
+// the facts taken off a page: each thing by name with what the page says of it, less any number the page does not have, and
+// the page's own words from where the first is named, to hold them against. "" when there are none
+fn pulled(found: str, page: str) -> str uses Alloc
+  example json_str(pulled("{\"things\": [{\"name\": \"Tea\", \"facts\": [{\"what\": \"price\", \"is\": \"£3\"}, {\"what\": \"size\", \"is\": \"\"}]}]}", "Menu\nTea £3"), "things.0.price", "") == "£3"
+  example not json_has(pulled("{\"things\": [{\"name\": \"Tea\", \"facts\": [{\"what\": \"price\", \"is\": \"£4\"}]}]}", "Menu\nTea £3"), "things.0.price")
+  example json_str(pulled("{\"things\": [{\"name\": \"Tea\", \"facts\": []}]}", "Menu\nTea £3"), "page", "") == "Tea £3"
+  example pulled("{\"things\": []}", "Menu") == ""
+{
+    let bare = page.replace(",", "");
+    var things = list(str);
+    for i in 0..json_len(found, "things") {
+        let one = json_raw(found, f"things.{i}");
+        var thing = f"{{\"name\": {json_quote(json_str(one, "name", ""))}}}";
+        for n in 0..json_len(one, "facts") {
+            let what = json_str(one, f"facts.{n}.what", "").trim().to_lower().replace(".", " ");
+            let is = json_str(one, f"facts.{n}.is", "").trim();
+            if what != "" and what != "name" and is != "" and numbers_on(bare, is) { thing = set_field(thing, what, json_quote(is)); }
+        }
+        things.push(thing);
+    }
+    if things.len == 0 { return ""; }
+    let at = page.to_lower().find(json_str(found, "things.0.name", "").to_lower());
+    let seen = clip(page[start_at(page, if at > 0 and at < page.len { at } else { 0 })..page.len], PULL_SEEN);
+    return f"{{\"page\": {json_quote(seen)}, \"things\": [{join(things, ", ")}]}}";
+}
+
+// what it sent back: the facts, or a line for each page
 pub fn web_answer(way: str, text: str) -> str uses Alloc
-  example web_answer("pull", "{\"data\": {\"json\": {\"prices\": [4]}}}") == "{\"prices\": [4]}"
+  example web_answer("pull", "{\"data\": {\"markdown\": \"Tea £3\", \"json\": {\"things\": [{\"name\": \"Tea\", \"facts\": []}]}}}") == "{\"page\": \"Tea £3\", \"things\": [{\"name\": \"Tea\"}]}"
   example web_answer("site", "{\"links\": [{\"url\": \"https://a.example/x\", \"title\": \"X\"}]}") == "- X https://a.example/x"
 {
-    if way == "pull" { return json_raw(text, "data.json"); }
+    if way == "pull" { return pulled(json_raw(text, "data.json"), unaddressed(json_str(text, "data.markdown", ""))); }
     var out = list(str);
     for i in 0..json_len(text, "links") { out.push(f"- {json_str(text, f"links.{i}.title", "")} {json_str(text, f"links.{i}.url", "")}"); }
     return join(out, "\n");
@@ -710,10 +800,41 @@ pub fn first_words(s: str, n: i64) -> str
     return join(out, " ");
 }
 
+// what is looked up, as much as reads in one line: cut after a whole word, and never left hanging on a small one
+const LINE_OF_SEARCH: i64 = 46;
+fn in_a_line(q: str) -> str uses Alloc
+  example in_a_line("Bath weather") == "Bath weather"
+  example in_a_line("how much does it cost to install an air source heat pump in the UK 2026") == "how much does it cost to install an air source…"
+  example in_a_line("London museums for kids open bank holiday on a Monday 28 December") == "London museums for kids open bank holiday…"
+{
+    if q.trim().len <= LINE_OF_SEARCH { return q.trim(); }
+    var kept = list(str);
+    var long = 0;
+    for w in q.words() {
+        long += w.len + 1;
+        if long > LINE_OF_SEARCH + 1 { break; }
+        kept.push(w);
+    }
+    while kept.len > 1 and kept[kept.len - 1].len <= 3 { kept.pop(); }
+    return if kept.len == 0 { clip(q, LINE_OF_SEARCH) } else { f"{join(kept, " ")}…" };
+}
+
+// the site a page is read from, by its own address so they can see whose word it is; a service's own door by its name
+fn site_read(host: str) -> str uses Alloc
+  example site_read("www.bbc.co.uk") == "bbc.co.uk"
+  example site_read("theparentedit.co.uk") == "theparentedit.co.uk"
+  example site_read("api.open-meteo.com") == "Open-meteo"
+  example site_read("localhost") == "a server on this Mac"
+{
+    let named = service_name(host);
+    if host.starts_with("api.") or named.contains(" ") or named == "" { return named; }
+    return if host.starts_with("www.") { host[4..host.len] } else { host };
+}
+
 pub fn doing(a: str) -> str
   example doing("{\"action\": \"search\", \"query\": \"Bath weather\"}") == "Looking up Bath weather"
-  example doing("{\"action\": \"search\", \"query\": \"Lisbon Portugal weather forecast December 19\"}") == "Looking up Lisbon Portugal weather forecast"
-  example doing("{\"action\": \"fetch\", \"url\": \"https://www.bbc.co.uk/weather\"}") == "Reading BBC"
+  example doing("{\"action\": \"search\", \"query\": \"Lisbon Portugal weather forecast December 19\"}") == "Looking up Lisbon Portugal weather forecast December 19"
+  example doing("{\"action\": \"fetch\", \"url\": \"https://www.bbc.co.uk/weather\"}") == "Reading bbc.co.uk"
   example doing("{\"action\": \"put\", \"kind\": \"table\"}") == "Writing it down"
   example doing("{\"action\": \"use\", \"name\": \"day_events\"}") == "Using day events"
   example doing("{\"action\": \"save\", \"name\": \"plan.md\"}") == "Saving it"
@@ -727,12 +848,10 @@ pub fn doing(a: str) -> str
 {
     let k = json_str(a, "action", "");
     if k == "search" {
-        let more = json_len(a, "also");
-        let q = first_words(json_str(a, "query", ""), 4);
-        return if more > 0 { f"Looking up {q} and {more} more" } else { f"Looking up {q}" };
+        return f"Looking up {in_a_line(json_str(a, "query", ""))}";
     }
     if k == "fetch" {
-        return f"Reading {service_name(url_host(json_str(a, "url", "")))}";
+        return f"Reading {site_read(url_host(json_str(a, "url", "")))}";
     }
     if k == "read" { return "Reading closely"; }
     if k == "look" { return "Looking at your screen"; }

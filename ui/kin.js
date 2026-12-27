@@ -11,6 +11,8 @@ const composing = document.getElementById("compose");
 const noteEl = document.getElementById("note");
 const threadEl = document.getElementById("thread");
 const FADE = 420;
+// they have asked their Mac for less motion
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 const SPEAKS = 160;     // the flock's breath before an answer's words: seen, never waited for
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // kin's presence: one cloud on the whole screen that comes to where it is working and steps aside after
@@ -82,6 +84,7 @@ function settle() {
   const before = centreEl.getBoundingClientRect().top;
   centreEl.style.marginTop = ""; thinking.style.minHeight = "";
   const shift = before - centreEl.getBoundingClientRect().top;
+  if (stillness.matches) return centre();
   if (Math.abs(shift) < 2) return;
   centreEl.style.transition = "none";
   centreEl.style.translate = `0 ${shift}px`;
@@ -144,7 +147,7 @@ async function go(input, pictures = [], before = []) {
       if (wrong) blocks = [{ type: "say", text: wrong }];
       else if (w.then && !upNext) upNext = { input: { text: w.then } };
     }
-    const began = performance.now();
+    let began = performance.now();
     for (let n = 0; !over() && blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < TURNS_MOST; n++) {
       const last = blocks[blocks.length - 1];
       // work that takes time (learning something new, or anything past half a minute) goes off as an offshoot,
@@ -168,7 +171,7 @@ async function go(input, pictures = [], before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
+        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || ((!liveEl || unsure()) && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
@@ -180,8 +183,12 @@ async function go(input, pictures = [], before = []) {
       blocks = JSON.parse(await vow.turn(JSON.stringify(last.type === "signin" ? { signin: true } : { next: true })));
       signing = false; document.body.classList.remove("signing");
       keepGist();
-      // what it began to say was not the answer after all (refused, or more work): it goes
-      if (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && !blocks[blocks.length - 1].words) clearLive();
+      // what it began to say was not the answer after all (refused, or more work): it stays, faint, until the right
+      // words take its place, and kin has as long again to find them before the work goes off
+      if (liveEl && !unsure() && blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && !blocks[blocks.length - 1].words) {
+        takeBack();
+        began = performance.now();
+      }
     }
   } catch (e) {
     blocks = broke(e);
@@ -305,7 +312,7 @@ async function present(blocks, pictures = []) {
   // kin's own words said again: it is seen to think back a moment before they form
   if (blocks.some((b) => b.back)) { kin.set("remembering"); await wait(1600); }
   const live = liveEl;
-  liveEl = null;
+  liveEl = toDraw = null;
   if (stage.childElementCount && !live) { stage.classList.add("out"); await wait(FADE); }
   letDrawingGo();
   const nodes = [];
@@ -844,7 +851,6 @@ async function pinShows(el, address) {
   if (recalling === el) pinToMind(el);
 }
 // at rest a picture is still; one that moves does so only while you are near it, or keep it open
-const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 function pinMoves(el, near) {
   if (!el.shows) return;
   const src = (near || el.p.held) && !stillness.matches ? el.shows.src : el.shows.still;
@@ -877,7 +883,7 @@ function clockReads(zone) {
 // a pin's or a cue's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
 // drawn on its own 24 grid, as Lucide made it, so every icon sits the same size
 function inked(svg) {
-  const ink = getComputedStyle(document.body).getPropertyValue("--soft").trim() || "#8a8984";
+  const ink = getComputedStyle(document.body).getPropertyValue("--soft").trim() || "#6f6f6d";
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/currentColor/gi, ink));
 }
 function pinInk(el) {
@@ -1049,7 +1055,7 @@ async function tellMind() {
 // makes of them is said where they met. A key or a press goes straight to it
 const APART = 420, MEET = { part: 1500, hold: 1500, join: 1300 };
 async function meet([one, other]) {
-  if (!one || !other || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!one || !other || stillness.matches) return;
   const x = innerWidth / 2, y = innerHeight * 0.4, wide = Math.min(APART, innerWidth * 0.5);
   const over = new AbortController();
   for (const e of ["keydown", "pointerdown"]) addEventListener(e, () => over.abort(), { capture: true, signal: over.signal });
@@ -1119,7 +1125,7 @@ async function iconOf(app) {
   try { const i = JSON.parse((await vow.app_icon(app)) || "null"); return i && i.n ? i : null; } catch (_) { return null; }
 }
 function formMark(icon) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (stillness.matches) return;
   marked = icon;
   stage.classList.add("behind");
   kin.form(Formations.bigMark(icon, innerWidth / 2, innerHeight * 0.42, Math.min(290, innerWidth * 0.5)));
@@ -1471,16 +1477,23 @@ function settleParts(were) {
   stage.querySelectorAll(".laid .part").forEach((e, i) => {
     if (!were[i]) return;
     const now = e.getBoundingClientRect(), x = were[i].left - now.left, y = were[i].top - now.top;
-    if (Math.abs(x) + Math.abs(y) > 1) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, .7, .2, 1)" });
+    if (Math.abs(x) + Math.abs(y) > 1 && !stillness.matches) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, .7, .2, 1)" });
   });
 }
 
 // an answer forming in the middle as kin says it, drawn as it will be when done; the finished one takes its place
-// without a fade
-let liveEl = null;
+// without a fade. Pieces can come many to a frame: the first is drawn at once, then all that has come, once a frame
+let liveEl = null, toDraw = null;
+const unsure = () => !!liveEl && liveEl.classList.contains("unsure");   // kin took these words back, and is putting them right
+const takeBack = () => { toDraw = null; liveEl.classList.add("unsure"); };
 function speakLive(text, layout) {
   Voice.stream(text);
-  if (!liveEl) {
+  if (!liveEl || unsure()) return drawLive(text, layout);
+  if (!toDraw) requestAnimationFrame(() => { const last = toDraw; toDraw = null; if (last && liveEl) drawLive(last.text, last.layout); });
+  toDraw = { text, layout };
+}
+function drawLive(text, layout) {
+  if (!liveEl || unsure()) {
     thinking.classList.remove("on");
     stage.classList.remove("out", "in");
     kin.set("speaking");
@@ -1488,7 +1501,7 @@ function speakLive(text, layout) {
   // past the length a finished answer is cut at, the words stop where the cut will be and wait with …
   const short = Blocks.cut(text, layout);
   const shown = Blocks.settled(short === null ? text : short);
-  if (liveEl && liveEl.dataset.shown === shown) return;
+  if (liveEl && !unsure() && liveEl.dataset.shown === shown) return;
   const next = Blocks.forming(shown, layout);
   next.classList.add("live");
   next.dataset.shown = shown;
@@ -1511,6 +1524,7 @@ function handOver(text, said = text) {
   echo(said, from);
 }
 function clearLive() {
+  toDraw = null;
   if (liveEl) { liveEl.remove(); liveEl = null; }
 }
 
@@ -1674,7 +1688,7 @@ function swatchesOf(colours) {
 let flockSize = 1;
 const inFront = () => document.body.classList.contains("app");
 const onItsWay = () => document.body.classList.contains("coming");
-const sized = () => kin.size(inFront() && !onItsWay() ? Math.min(flockSize, 1) * 0.16 : flockSize);
+const sized = () => kin.size(inFront() && !onItsWay() ? Math.min(flockSize, 1) * 0.28 : flockSize);
 const SIZES = { small: 0.55, medium: 0.78, standard: 1, large: 1.35 };
 const kinCanvas = document.getElementById("kin");
 let flockNow = {}, flockKnown = false, feltNow = null;
@@ -1791,9 +1805,12 @@ const FACE = { calm: "calm", warm: "happy", bright: "happy", playful: "playful",
 async function feelNow() {
   let f = null;
   try { f = JSON.parse(await vow.feeling()); } catch (_) { return; }
-  // a feeling that changed with this answer shows for a moment as a face of dots, where kin is; never as kin opens,
+  // a feeling that changed with this answer shows for a moment as a face of dots, in the open beside the words; never as kin opens,
   // when the feeling it opens with is only noted (it opens as its mark, the bank)
-  if (felt !== null && f.now && f.now !== felt && FACE[f.now] && !drewSubject) { const [x, y] = kin.at(); formation(Formations.face(FACE[f.now], x, y), 2400); }
+  if (felt !== null && f.now && f.now !== felt && FACE[f.now] && !drewSubject) {
+    const [x, y] = kin.at(), place = stage.childElementCount ? openPlace() : { x, y };
+    if (place) formation(Formations.face(FACE[f.now], place.x, place.y), 2400);
+  }
   felt = f.now || felt || "";
   const word = f.now || f.often, m = FEELS[word] || FEELS.calm;
   mood = FEELS[word] ? word : "calm";
@@ -1876,6 +1893,20 @@ async function tellBeside(text) {
   stage.append(Blocks.say({ type: "say", text }));
 }
 const free = () => !document.body.classList.contains("busy") && !composing.value;
+// kin opens: one thing worth saying at this hour, else what is on its mind
+const firstWords = () => unasked("opened").then(() => { if (!stage.childElementCount) { suggest(); setTimeout(tellMind, 6000); } });
+// kin is left open for days, so the first sign of them on a new day is an opening too (ADR 0009). A day ends when most are
+// asleep, not at midnight. With something of theirs in front it waits for the next sign
+const DAY_ENDS = 4 * 60 * 60 * 1000;
+const dayNow = () => new Date(Date.now() - DAY_ENDS).toDateString();
+let openedOn = dayNow();
+function newDay() {
+  if (openedOn === dayNow() || !document.hasFocus() || !free() || stage.childElementCount || settingsOpen() || Observed.open || inFront() || withApp) return;
+  openedOn = dayNow();
+  firstWords();
+}
+addEventListener("focus", newDay);
+for (const e of ["pointermove", "pointerdown"]) document.addEventListener(e, newDay, { passive: true });
 async function unasked(event) {
   let blocks = [];
   try {
@@ -1965,7 +1996,7 @@ function echo(text, from = null) {
     old.classList.add("old");
     Object.assign(old.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px` });
     document.body.append(old);
-    old.animate([{ opacity: 0, filter: "blur(8px)", transform: "translateY(-8px)" }], { duration: 450, easing: "ease-in", fill: "forwards" }).finished.then(() => old.remove());
+    old.animate([{ opacity: 0, ...(!stillness.matches && { filter: "blur(8px)", transform: "translateY(-8px)" }) }], { duration: 450, easing: "ease-in", fill: "forwards" }).finished.then(() => old.remove());
   }
   for (const a of echoEl.getAnimations()) a.cancel();
   threadMoves(() => { echoed = text; echoEl.textContent = text; echoEl.hidden = !text; echoEl.classList.remove("open"); });
@@ -2032,6 +2063,17 @@ function letters(text) {
     return s;
   });
 }
+// forming letters kept together a word at a time, so a title too long for its margin breaks between words
+function inWords(some) {
+  const out = [];
+  let word = null;
+  for (const l of some) {
+    if (l.textContent === "\u00a0") { word = null; out.push(" "); continue; }
+    if (!word) { word = Blocks.el("span", "word"); out.push(word); }
+    word.append(l);
+  }
+  return out;
+}
 async function keepGist() {
   let g = "";
   try { g = Look.name() || sentence(((await vow.gist(Made.front() || Easel.on() || Space.on())) || "").trim()); } catch (_) { g = ""; }
@@ -2047,7 +2089,7 @@ async function showGist(g) {
   if (had) { gistEl.classList.add("go"); await wait(700); }
   if (g !== gistNow) return;   // it changed again while the old words left
   // the new words go in before the old ones lose their dissolve, so the old never flash back
-  threadMoves(() => gistEl.replaceChildren(...letters(g)));
+  threadMoves(() => gistEl.replaceChildren(...inWords(letters(g))));
   gistEl.classList.remove("go");
 }
 // a guess is kin's suggestion, not their words: beside it in the margin stands the Tab key's own mark, thin as kin's other
@@ -2260,10 +2302,10 @@ function aside(drift = false) {
   const [nx, ny] = kin.at(), m = 60;
   // the largest it can be and still have a place, all of it off the words; as the window's edge holds it in, its middle
   // is never nearer the edge than it is wide
-  const [most, tallest] = kin.reach(), inside = (v, half, all) => all < 2 * half ? all / 2 : Math.min(Math.max(v, half), all - half);
+  const [most, tallest] = kin.reach(), inside = (v, half, all) => all < 2 * (half + 12) ? all / 2 : Math.min(Math.max(v, half + 12), all - half - 12);
   let best = null, bestScore = -1e9;
   // room to move in first: squeezed between the words and the edge, it swings over them
-  for (const [small, clear] of [[1, 28], [1, 6], [0.75, 6], [0.55, 6]]) {
+  for (const [small, clear] of [[1, 28], [1, 6], [0.75, 6], [0.55, 6], [0.4, 6]]) {
     const wide = most * flockSize * small + 8, tall = tallest * flockSize * small + 8;
     for (let i = 0; i <= 14; i++) for (let j = 0; j <= 10; j++) {
       const x = inside(m + (innerWidth - 2 * m) * i / 14, wide, innerWidth), y = inside(m + (innerHeight - 2 * m) * j / 10, tall, innerHeight);
@@ -2324,7 +2366,7 @@ if (typeof vow !== "undefined") {
   // the Mac's calendar, contacts and reminders the person turned on: read now and every quarter hour (ADR 0019)
   const keepUp = () => vow.mac_sync().catch(() => {});
   keepUp(); setInterval(keepUp, 15 * 60 * 1000);
-  unasked("opened").then(() => { if (!stage.childElementCount) { suggest(); setTimeout(tellMind, 6000); } });
+  firstWords();
   setInterval(() => { if (free()) unasked("tick"); keepCues(); }, 60000);
 }
 
@@ -2338,8 +2380,8 @@ if (typeof vow === "undefined") {
 // lost; what was made stays in the store and can be asked for again.
 const RECEDE = 4 * 60 * 1000;
 let idle = 0;
-// a thing kin is still making stays, and has its few minutes from when it is done
-function untouched() { if (Made.busy()) idle = setTimeout(untouched, RECEDE); else recede(); }
+// while kin is still making something, in front or along the top, what it said stays: what comes of it opens over those words
+function untouched() { if (Made.busy() || underWay()) idle = setTimeout(untouched, RECEDE); else recede(); }
 async function recede() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
   echo("");
@@ -2365,7 +2407,7 @@ const SWEEP = 1000;
 let clearing = false;
 async function clearAnswer() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
-  if (settingsOpen() || matchMedia("(prefers-reduced-motion: reduce)").matches) return recede();
+  if (settingsOpen() || stillness.matches) return recede();
   clearing = true;
   echo("");
   outOfMind();
@@ -2389,8 +2431,8 @@ document.getElementById("amiss").addEventListener("click", () => Made.mend());
 // what is in front is left by the cross or Escape, and they are back with kin
 function backToKin() { const was = inFront(); if (!Look.close() && !Easel.close() && !Space.close()) Made.close(); if (was) WayBack.known(); }
 document.getElementById("shut").addEventListener("click", backToKin);
-// what kin says while an app is in front stands over its foot, and the app fades out beneath the words (--said)
-new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 26 : 0}px`)).observe(stage);
+// what kin says while an app is in front stands over its foot, 54px clear of the line they type on, and the app is gone from beneath the words (--said)
+new ResizeObserver(() => document.documentElement.style.setProperty("--said", `${stage.childElementCount ? stage.offsetHeight + 80 : 0}px`)).observe(stage);
 // a letter typed at an app that has no use for keys is the start of something said to kin
 document.addEventListener("kin:typed", (e) => {
   composing.focus({ preventScroll: true });
@@ -2736,6 +2778,8 @@ function alongTop() {
     if (s.p) s.p.to(...s.at);
   });
 }
+// how far down the thread's words come: an answer that reaches under them starts below
+new ResizeObserver(() => document.documentElement.style.setProperty("--thread", `${Math.round(threadEl.getBoundingClientRect().bottom)}px`)).observe(threadEl);
 const alongAgain = new ResizeObserver(() => alongTop());   // the thread's words changed, and the room beside them
 for (const e of [gistEl, echoEl, noteEl]) alongAgain.observe(e);
 // one leaves the row: it flies back into kin and the rest close up
@@ -2797,8 +2841,8 @@ function offshootTells(s, began, atWork) {
     off: began,
   }), { about(words) { about = words; } });
 }
-// a thing being made is named above already
-const plainly = (l) => (l.doing === "make" ? { ...l, text: "Making it" } : l.text ? l : { ...l, text: "Thinking it through" });
+// a thing being made is named above already, and until a part of it comes the model is only thinking
+const plainly = (l) => (l.text && l.doing !== "make" ? l : { ...l, text: "Thinking it through" });
 async function away(id, last, asked = "") {
   const s = sprout(id, "Thinking it through", moving(last.doing)), atWork = () => offshoots.get(id) === s && !s.blocks;
   const tells = offshootTells(s, Doing.began, atWork);
@@ -3078,8 +3122,9 @@ async function stillWords() {
   }
 }
 // the largest open square beside, over or under the words, clear of the thread, the cues, the pins and the composer:
-// its middle and how wide it is, or null when none would show a picture well
-const OPEN_ENOUGH = 180;
+// its middle and how wide it is, or null when none would show a picture well. Of those near enough as roomy the one the flock is
+// nearest, so it never crosses the words to get to another just like it
+const OPEN_ENOUGH = 180, AS_ROOMY = 0.75;
 function openPlace() {
   const seen = (all) => [...document.querySelectorAll(all)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
   // the words themselves, not the column they stand in: a few of them leave most of it open
@@ -3094,9 +3139,9 @@ function openPlace() {
   const from = Math.max(m, ...seen("#cues .at, #gist").map((r) => r.right + m)), to = Math.min(innerWidth - m, ...seen("#pins .pin").map((r) => r.left - m));
   const floor = Math.min(innerHeight - 90, ...seen("#composer").map((r) => r.top - m)), ceiling = 70;
   const open = [[right + m, to, ceiling, floor], [from, left - m, ceiling, floor], [left, right, ceiling, top - m], [left, right, foot + m, floor]];
-  const [best] = open.map(([a, b, c, d]) => ({ x: (a + b) / 2, y: Math.min(Math.max((top + foot) / 2, (c + Math.min(b - a, d - c) / 2)), d - Math.min(b - a, d - c) / 2), room: Math.min(b - a, d - c) }))
-    .sort((a, b) => b.room - a.room);
-  return best.room >= OPEN_ENOUGH ? best : null;
+  const [x, y] = kin.at(), all = open.map(([a, b, c, d]) => ({ x: (a + b) / 2, y: Math.min(Math.max((top + foot) / 2, (c + Math.min(b - a, d - c) / 2)), d - Math.min(b - a, d - c) / 2), room: Math.min(b - a, d - c) }));
+  const most = Math.max(...all.map((o) => o.room)), far = (o) => Math.hypot(o.x - x, o.y - y);
+  return most >= OPEN_ENOUGH ? all.filter((o) => o.room >= most * AS_ROOMY).reduce((a, b) => far(b) < far(a) ? b : a) : null;
 }
 // a formation they asked to see stays until they move on: a key, a click or a touch, after it has had a few seconds
 // to form and be seen, and never longer than LOOKED_MAX

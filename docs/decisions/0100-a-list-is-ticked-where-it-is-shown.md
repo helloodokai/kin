@@ -18,6 +18,9 @@ the next, it stayed in the store, and the words stood over an empty screen.
 - **Lines read off a list are that list.** "What's left?" is answered in kin's words, but when every line of them is a
   thing on one of their lists, word for word, they can be ticked there too.
 - **A list made in an ask is shown with the words the ask ends in**, however many steps it took.
+- **A list in front of them stays when it is changed.** Asked to swap Thursday in a week of dinners, kin said it had, and
+  the week was gone from the screen. What is changed while it stands there is shown again with the change on it. One that
+  is not on the screen is changed in a word, as before.
 - The last one ticked, the flock beats once, as it does when it is glad. Nothing is said.
 
 ## Consequences

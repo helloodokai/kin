@@ -152,6 +152,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 if what == "stir" { let let_go = take_job(d, j); }
                 if what == "glance" { let came = take_job(d, j); came_of_look(d, end_glance(d, json_str(came, "about", ""), json_str(came, "text", ""))); }
                 if what == "thought" { end_thought(d, take_job(d, j)); }
+                if what == "second look" { end_second_look(d, take_job(d, j)); }
             }
             // pressed anywhere on the Mac: it stops kin's work if kin has an app in hand, else it was not meant for kin
             else if e.kind == "stop" { if acting(d) { tell("{\"stopped\": true}"); } else { control_resume(); } }
@@ -792,8 +793,13 @@ fn wants_it_there(outcome: str, place: str) -> bool uses Model, Alloc
   example not wants_it_there("Make a page that shows my calendar for the next seven days as a gentle timeline", "calendar")
   example wants_it_there("Put lunch with Sam in Google Calendar for Friday at 1", "google calendar")
 {
-    return place != "" and decide("Does this person ask for it to be done in, or found on, the app or site named? No when they only mention it, such as where they saw or did something before, or when the word only says which thing of theirs in kin they mean (my photos cue, the mail pin). No too when they ask about my calendar, my diary, my notes or my reminders (to put something in it, or what is on it) with no app of that name given: the assistant keeps those itself. Nor when they ask the assistant to make or build something of its own.", f"They asked: {outcome}\nThe app or site: {place}") >= 0.5;
+    return place != "" and decide(there_question(), there_asked(outcome, place)) >= THERE_BAR;
 }
+const THERE_BAR: f64 = 0.5;
+fn there_question() -> str {
+    return "Does this person ask for it to be done in, or found on, the app or site named? No when they only mention it, such as where they saw or did something before, or when the word only says which thing of theirs in kin they mean (my photos cue, the mail pin). No too when they ask about my calendar, my diary, my notes or my reminders (to put something in it, or what is on it) with no app of that name given: the assistant keeps those itself. Nor when they ask the assistant to make or build something of its own.";
+}
+fn there_asked(outcome: str, place: str) -> str uses Alloc { return f"They asked: {outcome}\nThe app or site: {place}"; }
 
 // side by side with an app (ADR 0054), whether what they ask is for something to be done in it, not only said about it
 fn wants_it_beside(outcome: str, app: str) -> bool uses Model, Alloc
@@ -1566,25 +1572,48 @@ fn begin_thought(d: i64) uses Db, Clock, Model, Alloc {
     let now = now_local();
     let st = watch_state(d);
     let lines = noticed_lines(d);
-    // that a thing has no reminder is not one to think about: they know what they asked for
-    let diary = diary_lines(d, now[0..10]).replace(f" ({reminded("{}")})", "");
+    let diary = plans_lines(d, now);
     let holding = cue_lines(d);
     save_watch(d, set_field(set_field(set_field(set_field(set_field(st, "thought_at", f"{clock_secs(now)}"), "unthought", "0"), "back", "0"), "life", json_quote(life_mark(d))), "life_day", json_quote(now[0..10])));
     if lines == "" and diary == "" and holding == "" { return; }
-    let known = f"{about_lines(d)}\n{people_lines(d)}";
-    let p = think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", json_i64(st, "back", 0), known, lines, diary, holding, thought_lines(d, 8));
+    let p = thinks_with(d, now, json_i64(st, "back", 0), lines, diary, holding);
     // nobody is waiting for it, so it is thought through as the person has their model think, never lightly
     let job = put_stream(d, chat_stream(chat_add(chat_new(think_system()), "user", p)), "thought", noticed_ids(d));
 }
 
-// what came of it: thoughts that no longer hold are let go, and one worth telling is kept. One that cannot wait is told
-// as Kin there and then, except in quiet hours; any other waits until they come to kin
-fn end_thought(d: i64, came: str) uses Db, Clock, Notify, Ui, Alloc {
+// their diary as it is thought over. That a thing has no reminder is not one to think about: they know what they asked for
+fn plans_lines(d: i64, now: str) -> str uses Db(read), Clock, Alloc {
+    return diary_lines(d, now[0..10]).replace(f" ({reminded("{}")})", "");
+}
+
+fn thinks_with(d: i64, now: str, back: i64, lines: str, diary: str, holding: str) -> str uses Db(read), Clock, Alloc {
+    let known = f"{about_lines(d)}\n{people_lines(d)}";
+    return think_prompt(f"{when_words(f"{now[0..10]}T{now[11..16]}", "")}", back, known, lines, diary, holding, thought_lines(d, 8));
+}
+
+// what came of it: thoughts that no longer hold are let go, and one worth telling is kept. One about their plans alone is
+// looked at again first: it is said to someone who asked nothing, and one wrong sum there costs their trust
+fn end_thought(d: i64, came: str) uses Db, Clock, Model, Notify, Ui, Alloc {
     let o = object_in(json_str(came, "text", ""));
     for i in 0..json_len(o, "settled") { mark_thought(d, json_i64(o, f"settled.{i}", 0), "settled"); }
     let now = now_local();
-    let thought = thought_of(o, now[0..16]);
-    let id = keep_thought(d, if thought == "" { "" } else { set_field(thought, "from", json_str(came, "about", "[]")) }, now);
+    let from = json_str(came, "about", "[]");
+    let bare = thought_of(o, now[0..16]);
+    let thought = if bare == "" { "" } else { set_field(bare, "from", from) };
+    if thought == "" or json_len(from, "") > 0 { tell_thought(d, thought, now); return; }
+    let p = thinks_with(d, now, 0, "", plans_lines(d, now), cue_lines(d));
+    let job = put_stream(d, chat_stream(chat_add(chat_new(second_look_system()), "user", f"{p}\n\nThe thought: {json_str(thought, "say", "")}")), "second look", thought);
+}
+
+// the second look is done: the thought is told if it stands, and otherwise let go without a word
+fn end_second_look(d: i64, came: str) uses Db, Clock, Notify, Ui, Alloc {
+    tell_thought(d, if stands(json_str(came, "text", "")) { json_str(came, "about", "") } else { "" }, now_local());
+}
+
+// a thought is kept to be told, "" for none. One that cannot wait is told as Kin there and then, except in quiet hours;
+// any other waits until they come to kin
+fn tell_thought(d: i64, thought: str, now: str) uses Db, Clock, Notify, Ui, Alloc {
+    let id = keep_thought(d, thought, now);
     thoughts_hold(d, json_str(watch_state(d), "life", ""));
     if id == 0 { return; }
     if json_str(thought, "when", "") == "now" and not quiet_now(d) { notify("kin", json_str(thought, "say", "")); }
@@ -1710,7 +1739,7 @@ pub fn save_words(name: str, markdown: str) -> str uses Fs(read, "Downloads"), F
 fn words_to_save(d: i64, a: str, screen: str, year: str) -> str uses Db(read), Alloc {
     let written = json_str(a, "body", "").trim();
     if written != "" { return written; }
-    let doc = if json_i64(a, "doc", 0) > 0 { json_i64(a, "doc", 0) } else { shown_doc(screen) };
+    let doc = if json_i64(a, "doc", 0) > 0 { json_i64(a, "doc", 0) } else { max(shown_doc(screen), shown_list(screen)) };
     let thing = get_doc(d, doc);
     if doc > 0 and thing_kind(json_str(thing, "kind", "")) { return thing_text(json_str(thing, "kind", ""), json_str(thing, "body", ""), year); }
     if json_i64(a, "doc", 0) <= 0 and screen.starts_with("said: ") { return screen[6..screen.len]; }
@@ -2089,14 +2118,24 @@ fn image(url: str) -> str uses Net {
 
 // ---- films ----
 
-// a film's still for the answer, as a data: address: YouTube's own, Vimeo's from its oEmbed; "" for a file or none
-pub fn film_poster(url: str) -> str uses Net {
+// where a film's still is, for the answer: YouTube's own at once, Vimeo's asked for beside everything else (film_came), as
+// {at} or {job}; {} for a file or none
+pub fn film_ask(url: str) -> str uses Net, Db {
     let f = film_of(url);
-    if f.kind == "youtube" { return image(f"https://i.ytimg.com/vi/{f.id}/hqdefault.jpg"); }
-    if f.kind != "vimeo" { return ""; }
-    let r = http_request("GET", f"https://vimeo.com/api/oembed.json?url=https://vimeo.com/{f.id}&width=1280", list(str), "");
-    if r.status != 200 { return ""; }
-    return image(json_str(r.body, "thumbnail_url", ""));
+    if f.kind == "youtube" { return f"{{\"at\": {json_quote(f"https://i.ytimg.com/vi/{f.id}/hqdefault.jpg")}}}"; }
+    if f.kind != "vimeo" { return "{}"; }
+    let d = open();
+    let job = looked_up(d, get_from(f"https://vimeo.com/api/oembed.json?url=https://vimeo.com/{f.id}&width=1280", list(str)), "vimeo.com");
+    db_close(d);
+    return f"{{\"job\": {job}}}";
+}
+
+// the address Vimeo gave for it, "" when it gave none
+pub fn film_came(job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    return if json_i64(j, "code", 0) == 200 { json_str(json_str(j, "text", ""), "thumbnail_url", "") } else { "" };
 }
 
 // watch a film: kin leaves the wish in film/ and grow.sh starts the player (kin-film, in Kin.app), which shows it
@@ -2145,12 +2184,30 @@ fn without_timing(error: str) -> str uses Alloc
     return f"{error[0..at]}{tail}";
 }
 
-// the latest release on GitHub, and whether it is newer than this kin: {"current", "latest", "newer", "error"}
-pub fn check_update() -> str uses Net("github.com"), Alloc timeout 15 {
-    let r = http_request("GET", releases_url(), list_of([f"User-Agent: kin/{version()} (https://github.com/helloodokai/kin)"]), "");
-    let tag = release_tag(r.body);
-    let newer = if r.ok and tag != "" and is_newer(version(), tag) { "true" } else { "false" };
-    let error = if r.ok and tag != "" { "" } else if r.status > 0 { "GitHub isn't answering just now" } else { "I couldn't reach GitHub" };
+// the latest release on GitHub asked for, beside everything else: the job
+pub fn update_ask() -> i64 uses Net, Db {
+    let d = open();
+    let job = looked_up(d, get_from(releases_url(), list_of([f"User-Agent: kin/{version()} (https://github.com/helloodokai/kin)"])), "github.com");
+    db_close(d);
+    return job;
+}
+
+// what it is, and whether it is newer than this kin: {"current", "latest", "newer", "error"}
+pub fn update_came(job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    return newer_kin(json_i64(j, "code", 0), json_str(j, "text", ""));
+}
+
+fn newer_kin(status: i64, body: str) -> str uses Alloc
+  example json_str(newer_kin(0, ""), "error", "") == "I couldn't reach GitHub"
+  example json_str(newer_kin(503, "busy"), "error", "") == "GitHub isn't answering just now"
+  example json_bool(newer_kin(200, "<link href=\"https://github.com/o/k/releases/tag/v999.0.0\"/>"), "newer", false)
+{
+    let tag = if status == 200 { release_tag(body) } else { "" };
+    let newer = if tag != "" and is_newer(version(), tag) { "true" } else { "false" };
+    let error = if tag != "" { "" } else if status > 0 { "GitHub isn't answering just now" } else { "I couldn't reach GitHub" };
     return f"{{\"current\": {json_quote(version())}, \"latest\": {json_quote(tag)}, \"newer\": {newer}, \"error\": {json_quote(error)}}}";
 }
 
@@ -2233,27 +2290,44 @@ fn thinks_json(some: List[str]) -> str uses Alloc {
     return f"[{join(out, ", ")}]";
 }
 
-// a provider asked what levels one of its models has; "" where it never says, or at an address of their own
-fn asked_levels(d: i64, p: str, model: str) -> str uses Net, Model, Secret, Db(read), Alloc timeout 8 {
-    if p == "ollama" { return shown_model(ollama_host(d), model); }
-    if address_of(d, p) != "" { return ""; }
-    if p == "ollama-cloud" { return shown_model("https://ollama.com", model); }
+// a request to a service, whole: made while a step waits on it, or sent off beside everything else (looked_up). url "" is none
+struct Call { method: str, url: str, headers: List[str], body: str, }
+
+fn no_call() -> Call uses Alloc { return Call { method: "", url: "", headers: list(str), body: "", }; }
+fn get_from(url: str, headers: List[str]) -> Call { return Call { method: "GET", url: url, headers: headers, body: "", }; }
+
+// sent off, and the job to hear of it by; 0 when there is nothing to ask
+fn looked_up(d: i64, c: Call, about: str) -> i64 uses Net, Db, Alloc {
+    return if c.url == "" { 0 } else { put_request(d, http_start(c.method, c.url, c.headers, c.body), "looked", about) };
+}
+
+// what asks a provider for the levels one of its models has; none where it never says, or at an address of their own
+fn levels_call(d: i64, p: str, model: str) -> Call uses Model, Secret, Db(read), Alloc {
+    if p == "ollama" { return shown_call(ollama_host(d), model); }
+    if address_of(d, p) != "" { return no_call(); }
+    if p == "ollama-cloud" { return shown_call("https://ollama.com", model); }
     if p == "anthropic" and has_secret("ANTHROPIC_API_KEY") {
-        return http_request("GET", f"https://api.anthropic.com/v1/models/{model}", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01"]), "").body;
+        return get_from(f"https://api.anthropic.com/v1/models/{model}", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01"]));
     }
     // OpenAI's list does not say, but a level no model has is refused, unbilled, naming the ones this one does
     if p == "openai" and openai_own(d) {
-        return http_request("POST", "https://api.openai.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]),
-            f"{{\"model\": {json_quote(model)}, \"messages\": [{{\"role\": \"user\", \"content\": \"hi\"}}], \"max_completion_tokens\": 1, \"reasoning_effort\": \"which\"}}").body;
+        return Call { method: "POST", url: "https://api.openai.com/v1/chat/completions", headers: list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}", "Content-Type: application/json"]),
+            body: f"{{\"model\": {json_quote(model)}, \"messages\": [{{\"role\": \"user\", \"content\": \"hi\"}}], \"max_completion_tokens\": 1, \"reasoning_effort\": \"which\"}}", };
     }
-    return "";
+    return no_call();
 }
+
+fn made_levels(c: Call) -> str uses Net, Alloc timeout 8 { return if c.url == "" { "" } else { http_request(c.method, c.url, c.headers, c.body).body }; }
 
 // what a model's provider says of its levels now, kept when it is new; whether it was
 fn learn_levels_in(d: i64, name: str) -> bool uses Net, Model, Secret, Db, Alloc {
     let p = model_provider(name);
     if p == "" or name.len <= p.len { return false; }
-    let told = levels_told(p, asked_levels(d, p, name[p.len + 1..name.len]));
+    return kept_levels(d, name, made_levels(levels_call(d, p, name[p.len + 1..name.len])));
+}
+
+fn kept_levels(d: i64, name: str, said: str) -> bool uses Db, Alloc {
+    let told = levels_told(model_provider(name), said);
     if not told.known { return false; }
     let was = levels_of(d, name);
     if was.known and join(was.has, ",") == join(told.has, ",") { return false; }
@@ -2261,10 +2335,21 @@ fn learn_levels_in(d: i64, name: str) -> bool uses Net, Model, Secret, Db, Alloc
     return true;
 }
 
-// the levels of the model kin is on, asked for again: models change. True when they had, and kin then keeps to them
-pub fn learn_levels() -> bool uses Net, Db, Env, Model, Secret {
+// the levels of the model kin is on, asked for again beside everything else: models change. The job, 0 for none
+pub fn levels_ask() -> i64 uses Net, Db, Model, Secret {
     let d = open();
-    let new = learn_levels_in(d, model_setting("model"));
+    let name = model_setting("model");
+    let p = model_provider(name);
+    let job = if p == "" or name.len <= p.len { 0 } else { looked_up(d, levels_call(d, p, name[p.len + 1..name.len]), name) };
+    db_close(d);
+    return job;
+}
+
+// what came of it. True when they had changed, and kin then keeps to them
+pub fn levels_came(job: i64) -> bool uses Db, Env, Model, Secret {
+    let d = open();
+    let j = take_job(d, job);
+    let new = kept_levels(d, json_str(j, "about", ""), json_str(j, "text", ""));
     if new { use_settings(d); }
     db_close(d);
     return new;
@@ -2640,19 +2725,24 @@ fn up_size(status: str) -> i64 uses Net, Alloc {
 
 // a key just typed in, tried under a name of its own (n) before it takes the place of the one that works: the smallest
 // question there is of a model, which also shows whether its account can pay, and an empty one of the others, which
-// only look at the key. Gives what is wrong, or ""
-fn tried(p: str, n: str) -> Standing uses Net, Secret, Alloc timeout 15 {
+// only look at the key
+fn trial(p: str, n: str) -> Call uses Secret, Alloc {
     let model = first_model(p);
     let name = json_quote(model[model.find(":") + 1..model.len]);
     let ask = "\"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]";
     let form = "Content-Type: application/json";
-    let r = if p == "anthropic" { http_request("POST", "https://api.anthropic.com/v1/messages", list_of([f"x-api-key: {secret(n, "api.anthropic.com")}", "anthropic-version: 2023-06-01", form]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}") }
-        else if p == "openai" { http_request("POST", "https://api.openai.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret(n, "api.openai.com")}", form]), f"{{\"model\": {name}, \"max_completion_tokens\": 16, {ask}}}") }
-        else if p == "google" { http_request("GET", f"{own_address(p)}/models", list_of([f"Authorization: Bearer {secret(n, "generativelanguage.googleapis.com")}"]), "") }    // its list: its models are often busy, and that says nothing of the key
-        else if p == "ollama-cloud" { http_request("POST", "https://ollama.com/v1/chat/completions", list_of([f"Authorization: Bearer {secret(n, "ollama.com")}", form]), f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}") }
-        else if p == "subq" { http_request("POST", "https://api.subq.ai/v1/systemone", list_of([f"Authorization: Bearer {secret(n, "api.subq.ai")}", form]), "{}") }
-        else if p == "typesafe" { http_request("POST", "https://api.typesafe.ai/v1/systemone", list_of([f"Authorization: Bearer {secret(n, "api.typesafe.ai")}", form]), "{}") }
-        else { http_request("GET", "https://api.firecrawl.dev/v1/team/credit-usage", list_of([f"Authorization: Bearer {secret(n, "api.firecrawl.dev")}"]), "") };
+    return if p == "anthropic" { Call { method: "POST", url: "https://api.anthropic.com/v1/messages", headers: list_of([f"x-api-key: {secret(n, "api.anthropic.com")}", "anthropic-version: 2023-06-01", form]), body: f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}", } }
+        else if p == "openai" { Call { method: "POST", url: "https://api.openai.com/v1/chat/completions", headers: list_of([f"Authorization: Bearer {secret(n, "api.openai.com")}", form]), body: f"{{\"model\": {name}, \"max_completion_tokens\": 16, {ask}}}", } }
+        else if p == "google" { get_from(f"{own_address(p)}/models", list_of([f"Authorization: Bearer {secret(n, "generativelanguage.googleapis.com")}"])) }    // its list: its models are often busy, and that says nothing of the key
+        else if p == "ollama-cloud" { Call { method: "POST", url: "https://ollama.com/v1/chat/completions", headers: list_of([f"Authorization: Bearer {secret(n, "ollama.com")}", form]), body: f"{{\"model\": {name}, \"max_tokens\": 1, {ask}}}", } }
+        else if p == "subq" { Call { method: "POST", url: "https://api.subq.ai/v1/systemone", headers: list_of([f"Authorization: Bearer {secret(n, "api.subq.ai")}", form]), body: "{}", } }
+        else if p == "typesafe" { Call { method: "POST", url: "https://api.typesafe.ai/v1/systemone", headers: list_of([f"Authorization: Bearer {secret(n, "api.typesafe.ai")}", form]), body: "{}", } }
+        else { get_from("https://api.firecrawl.dev/v1/team/credit-usage", list_of([f"Authorization: Bearer {secret(n, "api.firecrawl.dev")}"])) };
+}
+
+fn tried(p: str, n: str) -> Standing uses Net, Secret, Alloc timeout 15 {
+    let c = trial(p, n);
+    let r = http_request(c.method, c.url, c.headers, c.body);
     return standing(p, r.status, r.body);
 }
 
@@ -2663,15 +2753,24 @@ fn standing_json(kept: bool, s: Standing) -> str uses Alloc {
 // a provider's key at an address of their own is that service's, and only its own calls can tell
 fn untried() -> Standing { return Standing { word: "Key saved", trouble: "", refused: false, }; }
 
-// whether a provider whose key is kept answers with it now, for the settings: asked as they open
-pub fn check_key(provider: str) -> str uses Net, Secret, Db {
+// whether a provider whose key is kept answers with it now, for the settings: asked as they open, beside everything else.
+// {job} when there is something to hear, else what is known already, as key_came gives it
+pub fn key_ask(provider: str) -> str uses Net, Secret, Db {
     let n = key_name(provider);
     if n == "" or not has_secret(n) { return standing_json(false, Standing { word: "", trouble: "", refused: false, }); }
     let p = if provider == "ollama" { "ollama-cloud" } else { provider };
     let d = open();
-    let elsewhere = address_of(d, p) != "";
+    let said = if address_of(d, p) != "" { standing_json(true, untried()) } else { f"{{\"job\": {looked_up(d, trial(p, n), p)}}}" };
     db_close(d);
-    return standing_json(true, if elsewhere { untried() } else { tried(p, n) });
+    return said;
+}
+
+// {kept, short, said}: how its key stands, by what it answered
+pub fn key_came(job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    return standing_json(true, standing(json_str(j, "about", ""), json_i64(j, "code", 0), json_str(j, "text", "")));
 }
 
 // why its model gave no answer, found by trying its key; nothing to say of one with no key or at an address of their own
@@ -2747,36 +2846,52 @@ fn ollama_host(d: i64) -> str uses Model, Db(read), Alloc {
     return if at != "" { at } else if model_setting("ollama_host") != "" { model_setting("ollama_host") } else { own_address("ollama") };
 }
 
-// the models each provider that is there offers: Ollama's from this Mac, its cloud's, OpenAI's, Anthropic's,
-// Google's and SubQ's when their key is kept (each key goes only to its own host)
-pub fn models() -> str uses Net, Model, Secret, Db {
-    let cloud = if has_secret("OLLAMA_API_KEY") { http_get("https://ollama.com/api/tags") } else { "" };
-    var oa = list(str);
+// the models each provider that is there offers, asked for beside everything else: Ollama's from this Mac, its cloud's,
+// OpenAI's, Anthropic's, Google's and SubQ's when their key is kept (each key goes only to its own host). The jobs, each
+// about its provider
+pub fn models_ask() -> str uses Net, Model, Secret, Db {
     let d = open();
-    let own = openai_own(d);
-    let host = ollama_host(d);
-    db_close(d);
-    let tags = http_get(f"{host}/api/tags");
-    if own {
-        let r = http_request("GET", "https://api.openai.com/v1/models", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}"]), "");
-        oa = openai_models(r.body);
-    }
-    var an = list(str);
+    var jobs = list_of([looked_up(d, get_from(f"{ollama_host(d)}/api/tags", list(str)), "ollama")]);
+    if has_secret("OLLAMA_API_KEY") { jobs.push(looked_up(d, get_from("https://ollama.com/api/tags", list(str)), "ollama-cloud")); }
+    if openai_own(d) { jobs.push(looked_up(d, get_from("https://api.openai.com/v1/models", list_of([f"Authorization: Bearer {secret("OPENAI_API_KEY", "api.openai.com")}"])), "openai")); }
     if has_secret("ANTHROPIC_API_KEY") {
-        let r = http_request("GET", "https://api.anthropic.com/v1/models?limit=100", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01"]), "");
-        an = anthropic_models(r.body);
+        jobs.push(looked_up(d, get_from("https://api.anthropic.com/v1/models?limit=100", list_of([f"x-api-key: {secret("ANTHROPIC_API_KEY", "api.anthropic.com")}", "anthropic-version: 2023-06-01"])), "anthropic"));
     }
-    var go = list(str);
     if has_secret("GEMINI_API_KEY") {
-        let r = http_request("GET", "https://generativelanguage.googleapis.com/v1beta/openai/models", list_of([f"Authorization: Bearer {secret("GEMINI_API_KEY", "generativelanguage.googleapis.com")}"]), "");
-        go = google_models(r.body);
+        jobs.push(looked_up(d, get_from("https://generativelanguage.googleapis.com/v1beta/openai/models", list_of([f"Authorization: Bearer {secret("GEMINI_API_KEY", "generativelanguage.googleapis.com")}"])), "google"));
     }
-    var sq = list(str);
-    if has_secret("SUBQ_API_KEY") {
-        let r = http_request("GET", "https://api.subq.ai/v1/models", list_of([f"Authorization: Bearer {secret("SUBQ_API_KEY", "api.subq.ai")}"]), "");
-        sq = subq_models(r.body);
+    if has_secret("SUBQ_API_KEY") { jobs.push(looked_up(d, get_from("https://api.subq.ai/v1/models", list_of([f"Authorization: Bearer {secret("SUBQ_API_KEY", "api.subq.ai")}"])), "subq")); }
+    db_close(d);
+    return f"[{ids_json(jobs)}]";
+}
+
+// what they offer, once those jobs (their numbers, as models_ask gave them) are back
+pub fn models_came(jobs: str) -> str uses Model, Db {
+    let d = open();
+    var by = map(str, str);
+    for i in 0..json_len(jobs, "") {
+        let j = take_job(d, json_i64(jobs, f"{i}", 0));
+        by.set(json_str(j, "about", ""), json_str(j, "text", ""));
     }
-    return f"{{\"google\": [{join(go, ", ")}], \"subq\": [{join(sq, ", ")}], \"ollama\": [{join(ollama_models(tags, "completion"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "completion"), ", ")}], \"openai\": [{join(oa, ", ")}], \"anthropic\": [{join(an, ", ")}], \"decide\": {{\"ollama\": [{join(ollama_models(tags, "decision"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "decision"), ", ")}]}}}}";
+    db_close(d);
+    return offered_models(by);
+}
+
+// {provider: its models' names, decide: those that answer quick questions}, from what each said of what it has
+fn offered_models(by: Map[str, str]) -> str uses Alloc {
+    let tags = said_by_provider(by, "ollama");
+    let cloud = said_by_provider(by, "ollama-cloud");
+    return f"{{\"google\": [{join(google_models(said_by_provider(by, "google")), ", ")}], \"subq\": [{join(subq_models(said_by_provider(by, "subq")), ", ")}], \"ollama\": [{join(ollama_models(tags, "completion"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "completion"), ", ")}], \"openai\": [{join(openai_models(said_by_provider(by, "openai")), ", ")}], \"anthropic\": [{join(anthropic_models(said_by_provider(by, "anthropic")), ", ")}], \"decide\": {{\"ollama\": [{join(ollama_models(tags, "decision"), ", ")}], \"ollama-cloud\": [{join(ollama_models(cloud, "decision"), ", ")}]}}}}";
+}
+fn said_by_provider(by: Map[str, str], p: str) -> str uses Alloc { return if by.has(p) { by.get(p) } else { "" }; }
+
+example "a provider that was not asked, or did not answer, offers no models" {
+    var by = map(str, str);
+    by.set("openai", "{\"data\": [{\"id\": \"gpt-6.2-sol\"}]}");
+    by.set("anthropic", "");
+    let offered = offered_models(by);
+    check json_str(offered, "openai.0", "") == "gpt-6.2-sol";
+    check json_len(offered, "anthropic") == 0 and json_len(offered, "google") == 0 and json_has(offered, "decide.ollama");
 }
 
 // the model and how much it thinks, used from the next call on; false if it is not one the settings offer
@@ -2892,7 +3007,7 @@ fn mac_sync_in(d: i64) -> str uses Db, Clock, Calendar(read), Contacts(read), Re
             for i in 0..json_len(evs, "") {
                 bodies.push(calendar_thing(json_raw(evs, f"{i}"), as_local(json_str(evs, f"{i}.start", "")), as_local(json_str(evs, f"{i}.end", ""))));
             }
-            changed += mirror(d, "event", bodies, "cal:", from, to);
+            changed += mirror_read(d, "event", bodies, "cal:", from, to);
         }
     }
     if parts[1] {
@@ -2901,7 +3016,7 @@ fn mac_sync_in(d: i64) -> str uses Db, Clock, Calendar(read), Contacts(read), Re
         else {
             var bodies = list(str);
             for i in 0..json_len(people, "") { bodies.push(contact_thing(json_raw(people, f"{i}"))); }
-            changed += mirror(d, "person", bodies, "con:", "", "");
+            changed += mirror_read(d, "person", bodies, "con:", "", "");
         }
     }
     if parts[2] {
@@ -3804,9 +3919,14 @@ fn easel_body(d: i64, id: i64) -> str uses Db(read), Alloc {
     return if id > 0 and json_str(doc, "kind", "") == "easel" { json_str(doc, "body", "") } else { "" };
 }
 
+// the name the file came with, "" when it had none
+fn file_called(d: i64, given: i64) -> str uses Db(read), Alloc {
+    return json_str(db_query(d, "SELECT json_extract(body, '$.name') AS name FROM docs WHERE kind = 'called' AND json_extract(body, '$.photo') = CAST(? AS INTEGER) ORDER BY id DESC LIMIT 1", list_of([f"{given}"])), "0.name", "");
+}
+
 // what a photo is called: its file's own name when it came as one, else what this conversation is about
 fn photo_called(d: i64, t: Thread, photo: i64) -> str uses Db(read), Alloc {
-    let own = json_str(db_query(d, "SELECT json_extract(body, '$.name') AS name FROM docs WHERE kind = 'called' AND json_extract(body, '$.photo') = CAST(? AS INTEGER) ORDER BY id DESC LIMIT 1", list_of([f"{photo}"])), "0.name", "");
+    let own = file_called(d, photo);
     return if own != "" { own } else if t.gist == "" { "Photo" } else { t.gist };
 }
 
@@ -5009,6 +5129,12 @@ fn hold_cue(d: i64, what: str, why: str, icon: str) -> bool uses Db {
         return true;
     }
     return put_doc(d, "cue", cue_body(key, why, icon)) > 0;
+}
+
+// what keeping a pin fresh is told of its icon: one that was given none, or none kin has, is a bare dot until it gets one
+fn icon_to_give(d: i64, word: str) -> str uses Db(read), Alloc {
+    let has = json_str(json_str(get_doc(d, pin_id(d, word)), "body", "{}"), "icon", "") != "";
+    return if has { "and a new icon only when how it looks has changed (sun to rain, a new score)" } else { "and an icon, as it has none yet" };
 }
 
 // a cue as it is kept, with its icon when kin named one from the set
@@ -6685,7 +6811,11 @@ fn forget_ids(d: i64, mut t: Thread, a: str) uses Db, Model {
     }
     for i in 0..json_len(a, "undo") {
         let id = json_i64(a, f"undo.{i}", 0);
-        if undo_in(d, id) { noted(t, f"put #{id} back{how_many(json_str(get_doc(d, id), "body", ""))}"); t.did = true; }
+        if undo_in(d, id) {
+            let doc = get_doc(d, id);
+            noted(t, f"put #{id} back{how_many(json_str(doc, "body", ""))}, and so it is now: {with_links(d, id, doc_line(id, json_str(doc, "kind", ""), json_str(doc, "body", ""), 300))}");
+            t.did = true;
+        }
     }
 }
 
@@ -6770,17 +6900,17 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 // follow what is on screen, what they mean as numbers, whether they only want a thing drawn (never while something is
 // open: "show me the left side" is then of what is in front of them);
 // what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
-struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64 }
+struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64, place: str, there: i64 }
 
 // answers no longer wanted, taken so none is left waiting
 fn let_ahead_go(a: Ahead) uses Model {
-    for q in [a.moved, a.drawing] { if q > 0 { let _p = decide_take(q); } }
+    for q in [a.moved, a.drawing, a.there] { if q > 0 { let _p = decide_take(q); } }
     if a.follow > 0 { let _f = classify_take(Follow, a.follow, Follow.NewAsk); }
     if a.way > 0 { let _w = classify_take(Way, a.way, Way.Another); }
 }
 
 // whether a quick question is out that the answer waits for
-fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way > 0; }
+fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way + a.there > 0; }
 
 // what their words mean, and while a quick question is out (waits), what was said before that bears on them: moved on, it is
 // looked for again
@@ -6790,11 +6920,13 @@ fn look_ahead(d: i64, t: Thread, typed: str, now: str, a: Ahead, waits: bool) us
     if waits and not carry_on(typed) { trail_ahead(d, t, typed, now); }
 }
 
-fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Alloc {
-    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, }; }
+fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Screen, Alloc {
+    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, place: "", there: 0, }; }
     // told to go on, it is what they asked before that is gone on with, and its meaning is still kept
     let known = carry_on(typed) or json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
     let last = json_str(latest_doc(d, "trail"), "body", "{}");
+    // the app they name, when they name one: whether it is to be done there
+    let place = if carry_on(typed) { "" } else { in_app(typed, apps_on_screen()) };
     return Ahead {
         moved: if keeps and may_move(t, typed) { decide_start(subject_question(), subject_asked(typed, t.gist, f"{last_said(t)}{given_said(d, t.focus)}")) } else { 0 },
         follow: if may_follow(t, typed) { classify_start(Follow, follow_asked(typed, t.outcome)) } else { 0 },
@@ -6802,6 +6934,8 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
         drawing: if not clear or plain_words(typed).len > DRAW_WORDS or carry_on(typed) { 0 } else { decide_start(drawing_question(), drawing_asked(typed, t.outcome, pins_up(d))) },
         trail: if embed_choice(d) == "off" or last == "{}" or json_has(last, "vec") { 0 } else { embed_start(trail_words(last)) },
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
+        place: place,
+        there: if place == "" { 0 } else { decide_start(there_question(), there_asked(typed, place)) },
     };
 }
 
@@ -7080,8 +7214,23 @@ fn names_denied(said: str) -> List[str] uses Alloc
     return out;
 }
 
-// the things of theirs that still hold a name they said is wrong, each with its id; "" when none does
-fn still_named(d: i64, said: str) -> str uses Db(read), Alloc { return holding(d, names_denied(said), list(i64)); }
+// the things of theirs that still hold a name they said is wrong, each with its id, but for those being put right; "" when
+// none does
+fn still_named(d: i64, said: str, righted: List[i64]) -> str uses Db(read), Alloc { return holding(d, names_denied(said), righted); }
+
+// the facts this ask's steps put right: the right one is held until the settling of the same words is over, and only then is
+// the wrong one gone
+fn facts_righted(talk: List[str]) -> List[i64] uses Alloc
+  example facts_righted(list_of([f"{{\"role\": \"assistant\", \"text\": {json_quote("{\"about\": [{\"fact\": \"Moving to York\", \"replaces\": 13}, \"Runs\"]}")}}}"])) == list_of([13])
+  example facts_righted(list_of(["{\"role\": \"user\", \"text\": \"changed #8\"}"])).len == 0
+{
+    var out = list(i64);
+    for m in talk {
+        let a = json_str(m, "text", "");
+        for i in 0..json_len(a, "about") { let id = json_i64(a, f"about.{i}.replaces", 0); if id > 0 { out.push(id); } }
+    }
+    return out;
+}
 
 // the things of theirs that hold one of these names, but for some of them, each with its id
 fn holding(d: i64, names: List[str], but: List[i64]) -> str uses Db(read), Alloc {
@@ -7123,16 +7272,17 @@ example "what still holds a name they said is wrong is known, until it is put ri
     let d = store_open(":memory:");
     let mum = put_doc(d, "person", "{\"name\": \"Rose\", \"relation\": \"mum\"}");
     let lunch = put_doc(d, "event", "{\"title\": \"Lunch with Mum\", \"at\": \"2026-12-26T13:00\", \"about\": \"Rose is vegetarian.\"}");
-    let still = still_named(d, "Actually Mum's name is Ruth, not Rose");
+    let still = still_named(d, "Actually Mum's name is Ruth, not Rose", list(i64));
     check still.contains(f"#{mum}, person") and still.contains(f"#{lunch}, event");
     // the words a fact came from say the old name as they always will: the fact itself does not
     put_doc(d, "about", "{\"fact\": \"Their mum is called Ruth\", \"source\": \"it's Ruth, not Rose\"}");
     let tea = put_doc(d, "about", "{\"fact\": \"Rose likes tea\"}");
-    check still_named(d, "Mum's name is Ruth, not Rose").contains(f"#{tea}, a fact in about: Rose likes tea");
+    check still_named(d, "Mum's name is Ruth, not Rose", list(i64)).contains(f"#{tea}, a fact in about: Rose likes tea");
+    check not still_named(d, "Mum's name is Ruth, not Rose", list_of([tea])).contains(f"#{tea}, ");
     drop_doc(d, tea);
     replace_doc(d, mum, "{\"name\": \"Ruth\", \"relation\": \"mum\"}");
     replace_doc(d, lunch, "{\"title\": \"Lunch with Mum\", \"at\": \"2026-12-26T13:00\", \"about\": \"Ruth is vegetarian.\"}");
-    check still_named(d, "Actually Mum's name is Ruth, not Rose") == "";
+    check still_named(d, "Actually Mum's name is Ruth, not Rose", list(i64)) == "";
     db_close(d);
 }
 
@@ -7274,28 +7424,93 @@ example "forgetting the dog is forgetting it wherever it is kept" {
 
 fn not_yet_right() -> str { return "not all of it is put right"; }
 
-// what a model about to say it corrected a name is told, once, while things of theirs still hold the wrong one; "" when
-// none does, or it has been told
+// what a model about to say it is done is told, once, while a thing it was stopped at stands as it was, or things of
+// theirs still hold a name they corrected; "" when none does, or it has been told
 fn not_put_right(d: i64, t: Thread) -> str uses Db(read), Alloc {
+    let standing = if was_told(t.talk, still_as_was()) { list(str) } else { left_standing(t.talk) };
+    if standing.len > 0 { return f"{still_as_was()}: {join(standing, ", ")}. If they want it changed or moved, put it now by its doc, whole; a second one is only for something they have twice. Say it is done once it is"; }
     if t.unasked or t.pin != "" or was_told(t.talk, not_yet_right()) { return ""; }
-    let still = still_named(d, t.outcome);
+    let still = still_named(d, t.outcome, facts_righted(t.talk));
     if still == "" { return ""; }
     return f"{not_yet_right()}: {still}. Where that is what they corrected, put each one right, all of them in the one answer: a thing by its doc, a fact with about's replaces, then say so; leave any that is about someone else";
 }
 
-// what asks a model putting a second one whether it is another, said once: put again, it is
+// what asks a model putting a second one whether it is another, said once of each: put again, it is
 fn have_one() -> str { return "they have one by that name already"; }
+fn have_this(id: i64) -> str uses Alloc { return f"{have_one()}, document #{id}: "; }
+
+// the things a model was asked that about and then left as they were: neither changed by their doc, nor put as another.
+// Asked to move a whole day, it says all of it is moved when the one it was stopped at still stands where it was
+fn left_standing(talk: List[str]) -> List[str] uses Alloc
+  example join(left_standing(moving("")), " ") == "Dentist"
+  example left_standing(moving("changed #8: at 2026-12-30T10:00")).len == 0
+  example left_standing(moving("stored #31 event / #31 event: {\"title\":\"Dentist\"}")).len == 0
+  example join(left_standing(moving("stored #31 event / #31 event: {\"title\":\"Yoga\"}")), " ") == "Dentist"
+{
+    var out = list(str);
+    for i in 1..talk.len {
+        let told = json_str(talk[i], "text", "");
+        let from = told.find(f"{have_one()}, document #");
+        if from < 0 or not told.starts_with("refused") { continue; }
+        let id = plain_words(told[from + f"{have_one()}, document #".len..told.len])[0];
+        let body = json_str(json_str(talk[i - 1], "text", ""), "body", "");
+        let name = json_str(body, "title", json_str(body, "name", "")).trim();
+        var settled = false;
+        for j in i + 1..talk.len {
+            let after = f"{json_str(talk[j], "text", "")} ";
+            if json_str(talk[j], "role", "") != "user" { continue; }
+            if after.contains(f"changed #{id}:") or after.contains(f"changed #{id} ") or after.contains(f"removed #{id} ") or (after.starts_with("stored #") and after.contains(json_quote(name))) { settled = true; }
+        }
+        if name != "" and not settled { out.push(name); }
+    }
+    return out;
+}
+
+// a talk in which the dentist was put a second time, and what came after
+fn moving(after: str) -> List[str] uses Alloc {
+    let put = "{\"action\": \"put\", \"kind\": \"event\", \"body\": \"{\\\"title\\\":\\\"Dentist\\\",\\\"at\\\":\\\"2026-12-30T10:00\\\"}\"}";
+    let then = if after == "" { "stored #30 event" } else { after };
+    return list_of([f"{{\"role\": \"assistant\", \"text\": {json_quote(put)}}}", f"{{\"role\": \"user\", \"text\": {json_quote(f"refused ({have_this(8)}{{}})")}}}", f"{{\"role\": \"user\", \"text\": {json_quote(then)}}}"]);
+}
+fn still_as_was() -> str { return "left as it was, though you were stopped at it"; }
 fn no_day() -> str { return "they gave no day for it"; }
-// how sure it is that they said when something is, or that what they are talking about does
-fn day_given(before: str, said: str, what: str) -> f64 uses Model, Alloc
-  example day_given("", "remind me to renew my passport sometime", "Renew passport") < 0.4
-  example day_given("", "I should really book the boiler service at some point", "Book boiler service") < 0.4
-  example day_given("The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
-  example day_given("", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
-  example day_given("", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
+// how sure it is that something learned of a person puts what was kept of them right, and is not one more thing about them
+fn takes_its_place(kept: str, learned: str) -> f64 uses Model, Alloc
+  example takes_its_place("Moving to Leeds in March", "Hates candles.") < 0.4
+  example takes_its_place("A nurse at the Royal.", "Has just had a baby boy") < 0.4
+  example takes_its_place("A nurse.", "Works as a doctor") > 0.6
+  example takes_its_place("Lives in Bath", "Has moved to York") > 0.6
+{
+    return decide("Two lines about one person: the one kept, and a newer one. Can the kept line no longer be true now that the newer one is? Yes when they are about the same matter and only one can hold (where they live, what they do, who they are with). No when the newer one is about something else, and both can be true at once.", f"Kept: {clip(kept, 400)}\nNewer: {clip(learned, 400)}");
+}
+
+// a person put again with only the new thing in their about keeps what was there, unless the new takes its place
+fn still_about(kind: str, was: str, body: str) -> str uses Model, Alloc
+  example still_about("person", "{\"name\": \"Nell\", \"about\": \"Moving to Leeds in March\"}", "{\"name\": \"Nell\", \"about\": \"Hates candles.\"}") == "{\"name\": \"Nell\", \"about\": \"Moving to Leeds in March. Hates candles.\"}"
+  example still_about("person", "{\"name\": \"Nell\", \"about\": \"Moving to Leeds in March\"}", "{\"name\": \"Nell\", \"about\": \"Not moving to Leeds.\"}") == "{\"name\": \"Nell\", \"about\": \"Not moving to Leeds.\"}"
+  example still_about("event", "{\"about\": \"Bring a mat\"}", "{\"about\": \"Half six\"}") == "{\"about\": \"Half six\"}"
+  example still_about("person", "{\"about\": \"Bring a mat\"}", "{\"name\": \"Nell\"}") == "{\"name\": \"Nell\"}"
+{
+    let old = json_str(was, "about", "").trim();
+    let new = json_str(body, "about", "").trim();
+    if kind != "person" or old == "" or new == "" or overlap(old, new) > 0 or takes_its_place(old, new) >= 0.5 { return body; }
+    return set_field(body, "about", json_quote(f"{old}{if old.ends_with(".") { "" } else { "." }} {new}"));
+}
+
+// how sure it is that something may go in their diary: they said when it is, or what they are talking about does, or it is a
+// chore or a habit to be reminded of, whose time is kin's to pick
+fn may_have_a_day(before: str, said: str, what: str) -> f64 uses Model, Alloc
+  example may_have_a_day("", "remind me to renew my passport sometime", "Renew passport") < 0.4
+  example may_have_a_day("", "I should really book the boiler service at some point", "Book boiler service") < 0.4
+  example may_have_a_day("The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
+  example may_have_a_day("", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
+  example may_have_a_day("", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
+  example may_have_a_day("", "remind me to water the plants", "Water the plants") > 0.6
+  example may_have_a_day("", "I keep forgetting to stretch, can you nag me?", "Stretch") > 0.6
+  example may_have_a_day("", "remind me about Sam's party", "Sam's party") < 0.4
 {
     let last = if before == "" { "" } else { f"kin had just said: {clip(before, 500)}\n" };
-    return decide("Did they say when this is, or is it plain from what kin had just said? Yes for a day, a date, a time, or how long from now, in any words. No when they gave no day at all, or only sometime, one day, at some point, when they get round to it.", f"{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
+    return decide("Did they say when this is, or is it plain from what kin had just said, or is it a small chore or a habit they ask to be reminded of or kept at, which any day would suit? Yes for a day, a date, a time, or how long from now, in any words; and for watering, stretching, practising or posting something when they ask for a reminder. No for something that happens on a day of its own which they have not told (a party, a visit, an appointment), or when they say only sometime, one day, at some point, when they get round to it.", f"{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
 }
 
 fn other_day() -> str { return "that is not a day they named"; }
@@ -7379,12 +7594,9 @@ fn marks_in(d: i64, now: str) -> str uses Db {
 }
 
 fn next_system() -> str {
-    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. Short, plain, specific to what is on screen, in British spelling. Each asks kin for something, so taking it gets them something they do not have yet: never a reply to kin, an agreement or a remark (okay, good, doing that now), never what they just asked, a goodbye or a thanks. One is enough, or none, when little is likely. Reply with only one JSON object: {\"next\": [things they might say next, at most three, each under 8 words, in their own voice]}";    // what the person last saw for a habit, kept to tell what is ne;
+    return "You guess what a person will say next to kin, their assistant, right after seeing its answer. Offer two or three likely next things, as they would type them: a follow-up on this answer, an action it invites, or a natural next step. See from all they have asked what they are really up to, and offer what comes after this in it, not more of the same: never the last change made again or taken further (firmer, then firmer still), nor something the answer already has or already is (a veggie dish for a week that is all veggie). Never a name, a day or a fact of theirs that you were not given: a guess at it is not theirs. Short, plain, specific to what is on screen, in British spelling. Each asks kin for something, so taking it gets them something they do not have yet: never a reply to kin, an agreement or a remark (okay, good, doing that now), never what they just asked, a goodbye or a thanks. One is enough, or none, when little is likely. Reply with only one JSON object: {\"next\": [things they might say next, at most three, each under 8 words, in their own voice]}";
 }
 
-// what the person might say next, as a JSON list of short lines in their own words, formed faintly in the composer
-// for them to take. With nothing on screen: their habits for this hour, with no model. With an answer on
-// screen: a quick guess at the follow-ups, from what they asked, what they see and what kin knows of them.
 // usage: model calls and tokens this run of kin has used, {"calls": n, "in": n, "out": n}
 pub fn usage() -> str uses Model {
     let u = model_usage();
@@ -7490,7 +7702,12 @@ fn guess_ok(line: str) -> bool uses Alloc
     return not has_any(l, "talk later, bye, thanks, thank you, cheers, see you");
 }
 
-// next, with the store already open
+// how many of the asks before this one a guess at the next sees
+const ASKS_BEFORE: i64 = 4;
+
+// what the person might say next, as a JSON list of short lines in their own words, formed faintly in the composer
+// for them to take. With nothing on screen: their habits for this hour, with no model. With an answer on
+// screen: a quick guess at the follow-ups, from what they asked, what they see and what kin knows of them.
 fn next_in(d: i64, now: str, clear: bool) -> str uses Db, Model {
     let st = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
     var habit = list(str);
@@ -7510,7 +7727,10 @@ fn next_in(d: i64, now: str, clear: bool) -> str uses Db, Model {
     }
     let on = shown_doc(st.screen);
     let seen = if on > 0 { clip(json_str(get_doc(d, on), "body", ""), NEXT_SEEN) } else { st.screen };
-    let p = f"They asked: {st.outcome}\nOn their screen now: {seen}\nWhat kin knows about them:\n{about_lines(d)}\nThings they often ask: {join(habit, ", ")}";
+    let asks = turn_asks(st.turns);
+    var before = "";
+    for i in 0..asks.len { if i + ASKS_BEFORE >= asks.len and asks[i] != st.outcome { before = f"{before}- {clip(asks[i], 160)}\n"; } }
+    let p = f"{if before == "" { "" } else { f"They had asked, oldest first:\n{before}" }}Now they asked: {st.outcome}\nOn their screen now: {seen}\nWhat kin knows about them:\n{about_lines(d)}\nThings they often ask: {join(habit, ", ")}";
     // the same screen, the same person: the same guesses, kept rather than asked for again
     let key = sha256(p);
     var a = "";
@@ -7798,9 +8018,12 @@ fn changes_work(said: str, working_on: str, on_screen: str) -> f64 uses Model, A
   example changes_work("make it shorter", "find me noise cancelling headphones in stock near Reigate", "said: Dear Ruth, thank you so much for having us on Saturday") < 0.5
   example changes_work("Why are there two a day?", "Show me how tides work", "said: The Moon pulls the sea into two bulges, one facing it and one opposite. As Earth turns beneath them, each coast passes two highs and two lows a day.") < 0.5
   example changes_work("Is it the same everywhere?", "Show me how tides work", "said: Because there are two bulges, not one, so every coast meets a high tide as each one passes.") < 0.5
+  example changes_work("I had two glasses of wine last night", "I'm trying to drink less. can you help me keep track?", "") < 0.5
+  example changes_work("spent 40 quid on petrol", "make me something to see where my money goes", "") < 0.5
+  example changes_work("count units, not glasses", "I'm trying to drink less. can you help me keep track?", "") > 0.7
   example changes_work("show the Sun in it too", "Show me how tides work", "said: The Moon pulls the sea into two bulges, one facing it and one opposite.") > 0.7
 {
-    return decide("kin is still working on something this person asked for. Does what they say now change that same work: add to it, correct it, narrow it, or ask again for the same thing? No when it is a new request, is about what is on their screen instead, or is a question they want answered (why, is it, how come) about the same subject: the work goes on as it was.", f"Still working on: {working_on}\nOn their screen: {if on_screen == "" { "nothing" } else { clip(on_screen, 600) }}\nThey say now: {said}");
+    return decide("kin is still working on something this person asked for. Does what they say now change that same work: add to it, correct it, narrow it, or ask again for the same thing? No when it is a new request, is about what is on their screen instead, is a question they want answered (why, is it, how come) about the same subject, or tells of something to go into what is being made (what they had, did or spent) rather than how it is to be: the work goes on as it was.", f"Still working on: {working_on}\nOn their screen: {if on_screen == "" { "nothing" } else { clip(on_screen, 600) }}\nThey say now: {said}");
 }
 
 // the offshoots still working, of those the page says are out (one left behind by a kin that was closed is not)
@@ -8249,9 +8472,11 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         look_ahead(d, t, typed, json_str(input, "now", ""), ahead, doubt > 0 or waits_on(ahead));
         // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
         // let go when one of them says it was something else (ADR 0099)
-        let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input) } else { Early { t: t, out: "", } };
+        let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input, ahead) } else { Early { t: t, out: "", asked: false, } };
         let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
         let about_it = not keeps_up(heard_as);
+        // what the early beginning took is not there to take again
+        if early.asked { ahead.there = 0; }
         if about_it { let_ahead_go(ahead); }
         // "update that: it has to be spicy" changes the answer they are looking at, not something kin keeps
         let ask = if changes(heard_as) and t.outcome != "" and t.screen != "" and not has_any(typed.to_lower(), "forget,stop,drop,remove,delete,no longer") and changes_work(typed, t.outcome, "") >= JOIN_BAR { Ask.Task } else { heard_as };
@@ -8290,17 +8515,19 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // a picture has no other side to go round to: asked for one, kin says so
         let way = if looking and (meant == "around" or meant == "above" or meant == "below") { "here" } else { meant };
         var following = unheard(if t.began == before.began { ahead.follow } else { 0 });
-        if early.out != "" and following.asked > 0 { following = Following { asked: 0, heard: true, how: classify_take(Follow, following.asked, Follow.NewAsk), }; }
+        if early.out != "" and following.asked > 0 { following = Following { asked: 0, heard: true, how: classify_take(Follow, following.asked, Follow.NewAsk), place: "", there: 0, }; }
+        following.place = ahead.place;
+        following.there = ahead.there;
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
-        let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR;
+        let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
         let simply = early.out != "" and plain and not about_it and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
         if simply { t = early.t; }
         else {
             let_early_go(d, early);
             begin(d, t, input, following);
         }
-        t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form") and json_len(input, "given") == 0;
+        t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form");
         if way == "here" { t.about = opened; }
         // nothing is said, thought about or kept: they are where they were, seeing it another way
         if way != "" and way != "here" { put_state(d, thread_json(before)); return f"[{{\"type\": \"say\", \"text\": \"\", \"move\": {json_quote(way)}}}]"; }
@@ -8346,45 +8573,68 @@ fn needed(mut t: Thread, need: str) uses Alloc {
 }
 
 // a new message or form starts work: the conversation and the screen carry over
-// how what they say follows on, when it was asked about: heard already, or still to be taken
-struct Following { asked: i64, heard: bool, how: Follow }
-fn unheard(asked: i64) -> Following { return Following { asked: asked, heard: false, how: Follow.NewAsk, }; }
+// how what they say follows on, when it was asked about: heard already, or still to be taken; and the app they name, with
+// whether it is to be done there on its way (there, 0 when it was not asked)
+struct Following { asked: i64, heard: bool, how: Follow, place: str, there: i64 }
+fn unheard(asked: i64) -> Following { return Following { asked: asked, heard: false, how: Follow.NewAsk, place: "", there: 0, }; }
 
 // a step begun before kin knows they want only what it takes them to want: the thread as it then is, and what the step
 // said; "" when none was
-struct Early { t: Thread, out: str }
+struct Early { t: Thread, out: str, asked: bool }
 
 // whether all they gave is words that ask something of their own
 fn just_asks(typed: str, input: str) -> bool uses Alloc
   example just_asks("why is the sky blue?", "{\"text\": \"why is the sky blue?\"}")
   example just_asks("why is the sky blue?", "{\"in_call\": true, \"sees\": false}")
-  example not just_asks("who is this?", "{\"given\": [{\"id\": 4}]}")
+  example just_asks("who is this?", "{\"given\": [{\"id\": 4}]}")
+  example just_asks("why is the sky blue?", "{\"blank\": true}")
   example not just_asks("what is this part?", "{\"looking\": {\"name\": \"a lock\"}}")
   example not just_asks("make the bars blue", "{\"front\": 12}")
   example not just_asks("is that it?", "{\"seen\": \"a table\"}")
   example not just_asks("", "{}")
 {
     if typed == "" or carry_on(typed) or typed.starts_with("(") { return false; }
-    for k in ["form", "looking", "offered", "pin", "blank", "seen"] { if json_has(input, k) { return false; } }
-    return json_len(input, "given") == 0 and json_i64(input, "front", 0) == 0;
+    for k in ["form", "looking", "offered", "pin", "seen"] { if json_has(input, k) { return false; } }
+    return json_i64(input, "front", 0) == 0;
 }
 
-// only for plain words in a conversation at rest, with nothing given, open or being kept fresh, that no recipe answers: then
-// beginning changes nothing that has to be put back. Never with a model on this Mac, which would answer the quick
+// whether what is kept of how something was done has steps to run again; most of it is only that it was asked and answered
+fn runs_again(recipe: str) -> bool uses Alloc
+  example runs_again("{\"steps\": [{\"action\": \"put\", \"kind\": \"table\"}, {\"action\": \"fetch\", \"url\": \"https://a.example\"}]}")
+  example not runs_again("{\"steps\": [{\"action\": \"put\", \"kind\": \"table\"}]}")
+  example not runs_again("{\"steps\": []}")
+  example not runs_again("")
+{
+    for i in 0..json_len(recipe, "steps") { if json_str(recipe, f"steps.{i}.action", "") != "put" { return true; } }
+    return false;
+}
+
+// whether the screen has been cleared since something was said
+fn was_cleared(turns: i64, input: str) -> bool
+  example was_cleared(1, "{\"blank\": true}")
+  example not was_cleared(0, "{\"blank\": true}")
+  example not was_cleared(2, "{}")
+{
+    return turns > 0 and json_bool(input, "blank", false);
+}
+
+// only for plain words in a conversation at rest, with nothing open or being kept fresh, that no recipe answers: then
+// beginning changes nothing that has to be put back. With the screen cleared since they last spoke it may well be something
+// new, so that waits to be sure; the first thing they say does not. Never with a model on this Mac, which would answer the quick
 // questions only after
 fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
-    if not just_asks(typed, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
-    return latest_doc(d, "growing") == "" and with_now(d) == "" and proven_recipe(d, typed) == "";
+    if not just_asks(typed, input) or was_cleared(t.turns.len, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
+    return latest_doc(d, "growing") == "" and with_now(d) == "" and not runs_again(proven_recipe(d, typed));
 }
 
 fn let_early_go(d: i64, early: Early) uses Db, Model { if early.out != "" { for j in early.t.jobs { let _gone = take_job(d, j); } } }
 
-fn begun_early(d: i64, t: Thread, input: str) -> Early uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+fn begun_early(d: i64, t: Thread, input: str, a: Ahead) -> Early uses Fs(read, "making"), Fs(write, "making"), Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Env, Control, Model, Net, Secret, Db, Clock, Rand, Fs(read, "abilities"), Fs(write, "abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     var then = load_thread(thread_json(t));
-    begin(d, then, input, Following { asked: 0, heard: true, how: Follow.NewAsk, });
+    begin(d, then, input, Following { asked: 0, heard: true, how: Follow.NewAsk, place: a.place, there: a.there, });
     then.drawing = false;
     let out = step(d, then);
-    return Early { t: then, out: if then.jobs.len > 0 { out } else { "" }, };
+    return Early { t: then, out: if then.jobs.len > 0 { out } else { "" }, asked: true, };
 }
 
 fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secret, Db, Model, Clock, Fs(read,"abilities"), Fs(write,"abilities"), Screen {
@@ -8406,7 +8656,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
     // the person's own time, from the page; without it, the date in UTC
     if json_str(input, "now", "") != "" {
         let place = json_str(input, "where", "");
-        t.now = f"{json_str(input, "day", "")} {json_str(input, "now", "")} (their time){if place == "" { "" } else { f", in {place}" }}".trim();
+        t.now = f"{json_str(input, "day", "")} {json_str(input, "now", "")} (their time){if place == "" { "" } else { f", their clock on {place} (a time zone, never the town they are in)" }}".trim();
         t.at = json_str(input, "now", "");
         if json_str(input, "now", "").len >= 16 { set_clock(d, json_str(input, "now", "")); }
     }
@@ -8462,7 +8712,9 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
         t.image = first_photo(d, given);
         for i in 0..json_len(input, "given") {
             let name = clip(json_str(input, f"given.{i}.name", ""), 120);
-            if name != "" { put_doc(d, "called", f"{{\"photo\": {json_i64(input, f"given.{i}.id", 0)}, \"name\": {json_quote(name)}}}"); }
+            let id = json_i64(input, f"given.{i}.id", 0);
+            // an ask begun early and let go has kept it already
+            if name != "" and file_called(d, id) != name { put_doc(d, "called", f"{{\"photo\": {id}, \"name\": {json_quote(name)}}}"); }
         }
         t.docs = given_lines(d, given, t.image);
     }
@@ -8481,8 +8733,9 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
     if t.front > 0 and t.image == 0 { t.image = json_i64(easel_now(easel_body(d, t.front)), "photo", 0); }
     // asked to do something in an app (ADR 0037): kin hears which apps are open, so it works the Mac app when it is
     // there and its website only when it is not
-    let named = in_app(t.outcome, apps_on_screen());
-    t.place = if wants_it_there(t.outcome, named) { named } else { "" };
+    let named = if following.there > 0 { following.place } else { in_app(t.outcome, apps_on_screen()) };
+    let wanted = if following.there > 0 { decide_take(following.there) >= THERE_BAR } else { wants_it_there(t.outcome, named) };
+    t.place = if wanted { named } else { "" };
     let place = f"{t.place}";
     if place != "" { noted(t, f"they want this done in {place}. The apps on their screen now: {apps_named(windows())}. If {place} is one of them, work that app itself (look with app, then fill, keys, press); only if it is not, go to its website in their browser"); }
     // its window is read there and then when it is open, so the first step is the work, not a look
@@ -8588,7 +8841,7 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
     // unasked, the request is what they often ask, and the bar for speaking is high
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
-    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, and a new icon only when how it looks has changed (sun to rain, a new score); never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
+    let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, {icon_to_give(d, t.pin)}; never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
     let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), rules: rule_lines(d, asked_vec(d, t.outcome), t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local()), now_local()), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: f"{called_by_name(d, t.outcome)}\n{files_saying(d, t.outcome)}".trim(), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{services_of(d)}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
     var m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     let extra = if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra"), levels_of(d, model_setting("model")).has) } else { "" };
@@ -8648,7 +8901,8 @@ fn seeing_model(d: i64, model: str) -> str uses Net, Db, Model, Alloc {
     return with;
 }
 
-fn shown_model(host: str, name: str) -> str uses Net, Alloc { return http_post(f"{host}/api/show", "application/json", f"{{\"model\": {json_quote(name)}}}"); }
+fn shown_model(host: str, name: str) -> str uses Net, Alloc { let c = shown_call(host, name); return http_request(c.method, c.url, c.headers, c.body).body; }
+fn shown_call(host: str, name: str) -> Call uses Alloc { return Call { method: "POST", url: f"{host}/api/show", headers: list_of(["Content-Type: application/json"]), body: f"{{\"model\": {json_quote(name)}}}", }; }
 
 // a question that only asks what is there (what's on the list? when is she coming?), never one that suggests a
 // change (what if we add lemons?)
@@ -8833,6 +9087,11 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
         noted(t, f"not said: there is no picture of theirs at {lost[0]}. Show one by its address as a folder lists it, ![what it shows](file://FOLDER/NAME), or answer without it");
         return working("", "think");
     }
+    if stops_short(shown) and t.misses < 2 {
+        t.misses += 1;
+        noted(t, "not said: it stops at its colon, with nothing after it. Say it again whole, with what it leads to in the same text");
+        return working("", "think");
+    }
     let misses = t.misses;
     let out = carry_out(d, t, shown, false);
     // the step that finishes the job in an app can carry the words for it: said now, with no second model call, once the app
@@ -8878,6 +9137,16 @@ fn whole_say(a: str) -> str uses Alloc
     let rest = json_str(a, "body", "").trim();
     if json_str(a, "action", "") != "say" or rest == "" or rest.starts_with("{") or rest.starts_with("[") or text.contains(rest) { return a; }
     return set_field(a, "text", json_quote(if text == "" or rest.contains(text) { rest } else { f"{text}\n\n{rest}" }));
+}
+
+// words that lead to something and stop there ("These are enough:"): what they were to be given never came
+fn stops_short(a: str) -> bool uses Alloc
+  example stops_short("{\"action\": \"say\", \"text\": \"Send her this:\"}")
+  example not stops_short("{\"action\": \"say\", \"text\": \"Send her this:\\n\\n> Home by six.\"}")
+  example not stops_short("{\"action\": \"say\", \"text\": \"With me:\", \"rhythm\": [{\"word\": \"in\", \"seconds\": 4}]}")
+  example not stops_short("{\"action\": \"put\", \"text\": \"Your list:\", \"kind\": \"list\"}")
+{
+    return json_str(a, "action", "") == "say" and json_len(a, "rhythm") == 0 and json_str(a, "text", "").trim().ends_with(":");
 }
 
 // a picture kin shows by where it is on their Mac is got from there and kept, so it can be drawn (ADR 0063)
@@ -9044,12 +9313,13 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if missing != "" { missing }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
+        else if act == "put" and not was_told(t.talk, its_way()) and unseen_way(d, a) != "" { f"{its_way()}, or what you put is lost on it. {unseen_way(d, a)}" }
         else { refusal(d, a, known, t.read, said, day_of(t.now, now_local())) };
-    let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 and not was_told(t.talk, have_one()) { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local()), came_of(t.talk)) } else { 0 };
-    let doubled = if twin > 0 { f"{have_one()}, document #{twin}: {clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change or correct it, put it with doc {twin}, all of it as it should be; if this is truly another one, put it again as you did" } else { refused };
+    let twin = if refused == "" and act == "put" and not yes and json_i64(a, "doc", 0) == 0 { has_one(d, put_kind(d, a), json_str(a, "body", ""), day_of(t.now, now_local()), came_of(t.talk)) } else { 0 };
+    let doubled = if twin > 0 and not was_told(t.talk, have_this(twin)) { f"{have_this(twin)}{clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change, move or correct it, put it with doc {twin}, all of it as it should be, and so with any other of theirs you change now, each by its doc; if this is truly another one, put it again as you did" } else { refused };
     let astray = if doubled == "" and act == "put" and not yes and put_kind(d, a) == "event" and not was_told(t.talk, other_day()) { off_their_day(json_str(a, "body", ""), t.outcome, day_of(t.now, now_local())) } else { "" };
     let undated = doubled == "" and astray == "" and act == "put" and not yes and not t.unasked and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and t.read == "" and t.docs == "" and t.image == 0
-        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and day_given(said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
+        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and may_have_a_day(said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
     let wrong_so_far = if undated { f"{no_day()}, so never make one up: hold on to it with cue, or as a note or on a list of theirs, and say it waits there for a day" } else if astray != "" { f"{other_day()}: {astray}. Put it on the day they named, and say that day; if it truly is another day, put it again as you did" } else { doubled };
     let left_wrong = if wrong_so_far == "" and act == "say" { not_put_right(d, t) } else { "" };
     let forgotten = if act == "say" and t.misses < 2 and not came_of(t.talk).contains("removed #") { forgotten_said(d, t.outcome, json_str(a, "text", "")) } else { "" };
@@ -9150,7 +9420,8 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     if puts_up(a) { return easel_shown(d, t, a); }
     if easel_put(d, a) { return easel_edited(d, t, a); }
     // a list made for them on the way comes with the words it ends in, never "here it is" over an empty screen
-    let made = if k == "say" and not t.unasked { made_list(came_of(t.talk)) } else { 0 };
+    // and so does the one in front of them, changed on the way
+    let made = if k == "say" and not t.unasked { list_worked_on(came_of(t.talk), shown_list(t.screen)) } else { 0 };
     let shows_list = made > 0 and json_str(get_doc(d, made), "kind", "") == "list" and not json_str(a, "text", "").contains("\n- ");
     if shows_list or (k == "show" and json_str(get_doc(d, json_i64(a, "doc", 0)), "kind", "") == "list") {
         let b = list_block(d, if shows_list { made } else { json_i64(a, "doc", 0) }, json_str(a, "text", "").trim(), t.at);
@@ -9578,6 +9849,21 @@ fn made_list(came: str) -> i64 uses Alloc
     return id;
 }
 
+// the list an ask's words come with: the one it made or put back, else the one in front of them (`shown`) when it changed that
+fn list_worked_on(came: str, shown: i64) -> i64 uses Alloc
+  example list_worked_on("stored #9 list", 7) == 9
+  example list_worked_on("changed #7: took off soup", 7) == 7
+  example list_worked_on("changed #7 list Dinners", 7) == 7
+  example list_worked_on("changed #71: took off soup", 7) == 0
+  example list_worked_on("changed #7: took off soup", 0) == 0
+  example list_worked_on("put #7 back, 4 things, and so it is now: #7 list: {}", 0) == 7
+{
+    for l in came.split("\n") { if l.starts_with("put #") and l.contains(" back") { return parse_i64(l[5..l.len].split(" ")[0], 0); } }
+    let made = made_list(came);
+    if made > 0 or shown <= 0 { return made; }
+    return if came.contains(f"changed #{shown}:") or came.contains(f"changed #{shown} ") { shown } else { 0 };
+}
+
 // the app a reply sends them to that is not on their screen, or 0: they can only press what they can see
 fn pointed_app(d: i64, t: Thread, reply: str) -> i64 uses Db(read), Model, Alloc {
     let app = filled_app(came_of(t.talk));
@@ -9684,7 +9970,9 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         if left_wrong != "" { noted(t, left_wrong); return working(doing(a), k); }
         let kept_so_far = came_of(t.talk);
         let asked = asked_after(t.outcome, said_last(t));
-        let changed_list = if put_kind == "list" and changed > 0 { changed } else { 0 };
+        // a list in front of them stays there with the change on it; for one that is not, whether they want to see it is asked
+        let in_front = changed > 0 and shown_list(t.screen) == changed;
+        let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
         let has = kept_now(d, t);
         let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, "", words_with), false, true, false);
@@ -9700,7 +9988,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         if app > 0 { return show_app(d, t, app, words_with); }
         // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
         // (one changed too, when the words lead into it: "ready for snow:")
-        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if to_see or words_with.ends_with(":") { changed } else { 0 };
+        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if in_front or to_see or words_with.ends_with(":") { changed } else { 0 };
         answered(d, t, 0, words_with);
         let b = if made > 0 { list_block(d, made, words_with, t.at) } else { say_block(words_with) };
         t.screen = block_line(b);
@@ -9716,7 +10004,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
 // a kept thing linked as its put says: only the person's own things have links, and links that all go nowhere leave the
 // ones it had
 fn link_up(d: i64, id: i64, a: str) uses Db {
-    if not json_has(a, "links") or not thing_kind(json_str(get_doc(d, id), "kind", "")) { return; }
+    if json_raw(a, "links") == "" or json_raw(a, "links") == "null" or not thing_kind(json_str(get_doc(d, id), "kind", "")) { return; }
     let links = kept_links(d, json_raw(a, "links"));
     if json_len(links, "") > 0 or json_len(a, "links") == 0 { set_links(d, id, links); }
 }
@@ -9729,6 +10017,10 @@ example "a link to nothing never holds up what is kept" {
     check links_words(d, lunch) == "with Ruth";
     link_up(d, lunch, "{\"links\": [{\"to\": 0, \"how\": \"at\"}]}");
     check links_words(d, lunch) == "with Ruth";
+    link_up(d, lunch, "{\"links\": null}");
+    check links_words(d, lunch) == "with Ruth";
+    link_up(d, lunch, "{\"links\": []}");
+    check links_words(d, lunch) == "";
     db_close(d);
 }
 
@@ -9924,7 +10216,7 @@ fn words_alone(text: str) -> str uses Alloc
 }
 
 fn out_of_steps() -> str {
-    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as what you found allows, in at most 120 words: the plan, the pick, the figure. Never fill a gap with figures from memory for anything that changes (a forecast, a price, a score, the news): those come only from what you found. Write to them in plain sentences, with no headings or labels such as Plan:. A picture you found is written ![what it shows](its address) on its own line, never its address in a sentence. Never describe your own steps or quote your own refusals. Only if what you found holds nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
+    return "You are kin, helping someone. Your steps on their task ran out. Give them the answer itself as well as what you found allows, in at most 120 words: the plan, the pick, the figure. Never fill a gap with figures from memory for anything that changes (a forecast, a price, a score, the news): those come only from what you found. Write to them in plain sentences, with no headings or labels such as Plan:. But several things with the same few facts of each (a price for every size, the times of trains) are a markdown table under one sentence, its cells short, never read out one after another. A picture you found is written ![what it shows](its address) on its own line, never its address in a sentence. Never describe your own steps or quote your own refusals. Only if what you found holds nothing they can use, say in one plain sentence what stood in the way (an error from a service, quoted) and the one thing to do next. No apology.";
 }
 
 // ---- making (ADR 0056): the maker writes a page from kin's brief; it is run, seen, and made better ----
@@ -10118,6 +10410,47 @@ fn front_line(d: i64, id: i64) -> str uses Db(read), Alloc {
     return app_in_front(f"#{id} {json_str(json_str(doc, "body", "{}"), "title", "an app")}{if kept.len < 3 { "" } else { f". What they have put in it: {clip(kept, FRONT_KEPT)}" }}");
 }
 const FRONT_KEPT: i64 = 1500;
+
+fn its_way() -> str { return "see first how this app keeps things, and put it again just that way with the change made"; }
+
+// what must be read before kin puts anything in an app of theirs: with nothing in it yet, how its page keeps things, as
+// a guess at that is data it never shows; with more in it than comes with the ask, all of it, as a put replaces the whole.
+// "" when there is nothing to read first
+fn unseen_way(d: i64, a: str) -> str uses Db(read), Alloc {
+    let app = get_doc(d, json_i64(a, "doc", 0));
+    if json_str(app, "kind", "") != "app" or json_str(a, "kind", "") != "data" { return ""; }
+    let kept = json_str(doc_of(d, "data", json_i64(a, "doc", 0)), "body", "{}");
+    if kept.len > FRONT_KEPT { return f"All that is in it now:\n{clip(kept, FETCHED_MAX)}"; }
+    let page = json_str(json_str(app, "body", "{}"), "html", "");
+    return if kept.len >= 3 or not page.contains("<script") { "" } else { f"Its page, which reads and saves kin.data:\n{clip(page_script(page), SCRIPT_SHOWN)}" };
+}
+const SCRIPT_SHOWN: i64 = 14000;
+
+// the script of a made page, without the page around it: its last, as what comes before are libraries and shaders
+fn page_script(page: str) -> str uses Alloc
+  example page_script("<style>a{}</style><script>one</script><p>x</p><script type=\"module\">let d = kin.data;</script></html>") == "let d = kin.data;"
+  example page_script("<p>x</p>") == ""
+{
+    let parts = page.split("<script");
+    if parts.len < 2 { return ""; }
+    let last = parts[parts.len - 1];
+    let from = last.find(">") + 1;
+    let to = last.find("</script");
+    return last[from..if to > from { to } else { last.len }].trim();
+}
+
+example "nothing is put in an app before how it keeps things is read, nor over more than was seen" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "app", "{\"title\": \"Drinks\", \"html\": \"<p></p><script>const days = kin.data.days || {};</script>\"}");
+    let put = f"{{\"action\": \"put\", \"kind\": \"data\", \"doc\": {id}, \"body\": \"{{}}\"}}";
+    check unseen_way(d, put).contains("kin.data.days");
+    check unseen_way(d, put.replace("\"data\"", "\"app\"")) == "";
+    let few = app_save_in(d, id, "{\"days\": {\"2026-12-26\": 2}}");
+    check few and unseen_way(d, put) == "";
+    let many = app_save_in(d, id, f"{{\"days\": {json_quote("2 ".repeat(1000))}, \"last\": \"kept\"}}");
+    check many and unseen_way(d, put).contains("kept");
+    db_close(d);
+}
 
 // what kin fetched, for the page made from it: only what it was made with
 pub fn app_fetched(app: i64, id: i64) -> str uses Db {
@@ -10963,7 +11296,7 @@ fn by_web(d: i64, a: str) -> str uses Secret, Db(read), Alloc { return if holds(
 
 // what Firecrawl came back with, or why it did not
 fn web_sent(way: str, j: str) -> Sent uses Alloc
-  example web_sent("pull", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{\\\"data\\\": {\\\"json\\\": {\\\"a\\\": 1}}}\"}").body == "{\"a\": 1}"
+  example web_sent("pull", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{\\\"data\\\": {\\\"json\\\": {\\\"things\\\": [{\\\"name\\\": \\\"a\\\"}]}}}\"}").body.contains("\"a\"")
   example web_sent("pull", "{\"done\": true, \"ok\": false, \"code\": 402, \"text\": \"\"}").problem.contains("out of credits")
   example web_sent("site", "{\"done\": true, \"ok\": true, \"code\": 200, \"text\": \"{}\"}").problem.contains("nothing")
 {
@@ -11269,15 +11602,16 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
         }
         if target > 0 {
             // edits to a thing's text (a note's) change that text and keep the rest of it
-            let body = if body == "" and json_len(a, "edits") > 0 { edited_text(json_str(get_doc(d, target), "body", ""), json_raw(a, "edits")) } else { body };
+            let body = if body == "" and json_len(a, "edits") > 0 { edited_text(json_str(get_doc(d, target), "body", ""), json_raw(a, "edits")) } else { still_about(was, json_str(get_doc(d, target), "body", ""), body) };
             let change = thing_change(was, json_str(get_doc(d, target), "body", ""), body);
-            // put again just as it is, nothing changed, and a model told so stops
-            let same = body == json_str(get_doc(d, target), "body", "") and not json_has(a, "links");
-            if same { return Done { line: f"changed #{target}: {already_so()}", doc: "", ok: true, full: "", }; }
             replace_doc(d, target, body);
-            record(d, f"{record_words("Changed", was, body)}{if change == "" { "" } else { f": {clip(change, 160)}" }}", target);
             link_up(d, target, a);
-            return Done { line: if change == "" { f"changed #{target}" } else { f"changed #{target}: {change}{how_many(json_str(get_doc(d, target), "body", ""))}" }, doc: with_links(d, target, doc_line(target, json_str(get_doc(d, target), "kind", ""), body, 300)), ok: true, full: "", };
+            // put again just as it is, nothing changed, and a model told so stops
+            if nothing_changed(d, target) { return Done { line: f"changed #{target}: {already_so()}", doc: "", ok: true, full: "", }; }
+            record(d, f"{record_words("Changed", was, body)}{if change == "" { "" } else { f": {clip(change, 160)}" }}", target);
+            // who and where are said in the line itself, or what checks it takes "at Lorenzo's" for left undone
+            let line = if change == "" { f"changed #{target}" } else { f"changed #{target}: {change}{how_many(json_str(get_doc(d, target), "body", ""))}" };
+            return Done { line: if json_has(a, "links") { with_links(d, target, line) } else { line }, doc: with_links(d, target, doc_line(target, json_str(get_doc(d, target), "kind", ""), body, 300)), ok: true, full: "", };
         }
         // an ability set to run on its own: it starts at once, then every so often, kin open or closed
         if kind == "run" {
@@ -11294,7 +11628,7 @@ fn worked_here(d: i64, a: str, k: str) -> Done uses Db, Model, Net, Secret, Cloc
         let id = put_doc(d, kind, body);
         if not internal_kind(kind) { record(d, record_words("Kept", kind, body), id); }
         link_up(d, id, a);
-        return Done { line: f"stored #{id} {kind}", doc: with_links(d, id, doc_line(id, kind, body, 300)), ok: true, full: "", };
+        return Done { line: with_links(d, id, f"stored #{id} {kind}"), doc: with_links(d, id, doc_line(id, kind, body, 300)), ok: true, full: "", };
     }
     let q = json_str(a, "query", "");
     let rows = find_content(d, words_of(q), 10);
@@ -12158,7 +12492,7 @@ fn looked_back_docs(d: i64, typed: str, when: str, now: str) -> str uses Db, Mod
     if when == "just" { return f"What you talked about lately, newest first:\n{talks_told(d, "", now)}"; }
     let subject = subject_of(typed);
     var parts = list(str);
-    if subject == "" { parts.push(f"What you talked about then, newest first:\n{talks_told(d, when, now)}"); }
+    if subject == "" { parts.push(f"What you talked about then, newest first:\n{talks_told(d, when, now)}\n\n{first_asked(d, when, now)}".trim()); }
     else {
         let past = past_thread(d, typed, when);
         if past != "" {
@@ -12247,6 +12581,26 @@ fn talks_told(d: i64, when: str, now: str) -> str uses Db(read), Alloc {
         out.push(f"{if gist == "" { "" } else { f"{gist}. " }}{said_line(b, now, TRAIL_SAID)}");
     }
     return if out.len == 0 { "(nothing)" } else { join(out, "\n") };
+}
+
+// the first thing they asked in a time, or today when none is named: a day told by its subjects leaves out how it began
+fn first_asked(d: i64, when: str, now: str) -> str uses Db(read), Alloc {
+    let w = if when == "" and now.len >= 10 { list_of([f"{now[0..10]}T00:00", f"{now[0..10]}T23:59"]) } else { when.words() };
+    if w.len != 2 { return ""; }
+    let rows = db_query(d, "SELECT id FROM docs WHERE kind = 'trail' AND substr(json_extract(body, '$.at'), 1, 16) BETWEEN ? AND ? ORDER BY id LIMIT 1", list_of([w[0], w[1]]));
+    let id = json_i64(rows, "0.id", 0);
+    return if id == 0 { "" } else { f"The first of it:\n{said_line(json_str(get_doc(d, id), "body", "{}"), now, TRAIL_SAID)}" };
+}
+
+example "how a day began is told with it, today's when they name no time" {
+    let d = store_open(":memory:");
+    put_doc(d, "trail", "{\"at\": \"2026-12-16T10:00\", \"talk\": \"plan Porto\", \"asked\": \"plan Porto\", \"said\": \"In March.\"}");
+    put_doc(d, "trail", "{\"at\": \"2026-12-17T10:00\", \"talk\": \"eggs\", \"asked\": \"what goes with eggs\", \"said\": \"Shakshuka.\"}");
+    put_doc(d, "trail", "{\"at\": \"2026-12-17T10:05\", \"talk\": \"tea\", \"asked\": \"and tea\", \"said\": \"Milk last.\"}");
+    check first_asked(d, "", "2026-12-17T12:00").contains("eggs");
+    check first_asked(d, "2026-12-16T00:00 2026-12-16T23:59", "2026-12-17T12:00").contains("Porto");
+    check first_asked(d, "", "2026-12-18T12:00") == "";
+    db_close(d);
 }
 
 example "a day is remembered by its subjects, one line each" {

@@ -16,7 +16,7 @@ const Blocks = (() => {
   }
 
   // model text, with the little markdown models write anyway: paragraphs, "- " lists, "#" headings (drawn as a
-  // quiet bold line), [text](url), bare addresses, **bold** (which may hold a link), *a title*, `code` and ``` blocks
+  // quiet bold line), "> " writing set apart (a message for them to send, someone's words), [text](url), bare addresses, **bold** (which may hold a link), *a title*, `code` and ``` blocks
   // (set quietly in a monospace, never with their fences). Everything still goes in
   // as text nodes; links show their words (or just the site) and open outside.
   // with a layout (ADR 0053) its parts, each under its own heading, are laid out side by side, their pictures in them
@@ -37,8 +37,12 @@ const Blocks = (() => {
       } else para.push(...rows);
       rows = [];
     };
-    let code = null;
+    let code = null, quoted = null;
+    const endQuote = () => { if (quoted) { const q = el("blockquote"); q.append(...rich("", quoted.join("\n")).children); box.append(q); quoted = null; } };
     for (const line of s.split("\n")) {
+      const apart = !code && line.match(/^\s*>\s?(.*)$/);
+      if (apart) { endPara(); if (rows.length) endTable(); list = null; gallery = null; (quoted ||= []).push(apart[1]); continue; }
+      endQuote();
       if (/^\s*```/.test(line)) {
         if (code) { code = null; continue; }
         endPara(); if (rows.length) endTable(); list = null;
@@ -82,6 +86,7 @@ const Blocks = (() => {
     }
     if (rows.length) endTable();
     endPara();
+    endQuote();
     if (s.replace(PIC, "").trim().length > 160 || s.replace(PIC, "").trim().includes("\n")) box.classList.add("long");
     if (layout) lay(box, layout); else if (askedToSee(box)) wall(box.querySelector(".media"));
     return box;
@@ -156,7 +161,7 @@ const Blocks = (() => {
     return done.join("\n") + tail(s.slice(nl + 1));
   }
   function tail(line) {
-    if (/^\s*\|/.test(line) || /^\s*(#+|[-*•]|\d+[.)])?\s*$/.test(line)) return "";
+    if (/^\s*\|/.test(line) || /^\s*(#+|[-*•>]|\d+[.)])?\s*$/.test(line)) return "";
     let t = line;
     // a * at the very end may be the first half of a ** still coming
     if (/\*$/.test(t) && !/(^|[^*])\*\*$/.test(t)) t = t.replace(/\*+$/, "");
@@ -310,7 +315,11 @@ const Blocks = (() => {
         if (m[3]) parent.append(m[3]);
         parent.append(picture(m[3] || "", url), after);
       }
-      else parent.append(link(m[3] || site(m[5]), m[4] || m[5]));
+      else {
+        // an address written out, as a link's own words or bare, is said by its site; the sentence's stop after it is not part of it
+        const [, url, after] = m[4] ? [, m[4], ""] : /^(.*?)([.,;:!?]*)$/.exec(m[5]);
+        parent.append(link(m[3] && !/^https?:\/\//.test(m[3]) ? m[3] : site(url), url), after);
+      }
       at = re.lastIndex;
     }
     parent.append(s.slice(at));
@@ -437,6 +446,13 @@ const Blocks = (() => {
   }
   const PLAY = '<span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 7.2v9.6l7.6-4.8z" fill="currentColor"/></svg></span>';
 
+  // a film's still, as a data: address, "" when it has none; it comes while kin does other things
+  async function stillOf(url) {
+    const film = JSON.parse(await vow.film_ask(url));
+    if (film.job) { await hear([film.job]); film.at = await vow.film_came(film.job); }
+    return film.at ? source(film.at) : "";
+  }
+
   // a film in an answer: its still (a file has none, so a quiet frame), a plain play mark, its caption; a click watches
   function film(alt, url) {
     const fig = el("figure", "pic film"), img = el("img");
@@ -450,7 +466,7 @@ const Blocks = (() => {
     img.addEventListener("load", () => fig.classList.add("in"));
     queueMicrotask(() => {
       if (fig.dataset.kept) return;
-      if (typeof vow !== "undefined") vow.film_poster(url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; else bare(); }).catch(bare);
+      if (typeof vow !== "undefined") stillOf(url).then((src) => { if (src) img.src = src; else bare(); }).catch(bare);
       else bare();
     });
     fig.addEventListener("click", () => watch(alt, url, img.src));
@@ -508,18 +524,58 @@ const Blocks = (() => {
     if (watching && ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); unwatch(); }
   }, true);
 
-  // A long answer shows its start, cut at a paragraph, and ends in …; under it, and under a document (one that opens
+  // A long answer shows its start, cut at a paragraph, and ends in …, which opens the rest where it is; under it, and under a document (one that opens
   // with a # title), are the ways to keep the whole of it (ADR 0042).
   const LONG = 2400, LAID = 6000;   // laid out, there is room for more before it is cut
   function say(b) {
     const text = String(b.text || "").trim();
     const title = (text.match(/^#\s+(.+)$/m) || [])[1];
     const short = shortened(text, b.layout ? LAID : LONG);
-    if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return rich("say", text, b.layout);
-    const box = rich("say", short || text, b.layout);
+    const whole = () => toCopy(rich("say", text, b.layout));
+    if (!short && !b.save && !b.saved && !/^#\s/.test(text)) return whole();
+    const box = short ? rich("say", short, b.layout) : whole();
     box.classList.add("long");
-    if (short) box.append(el("span", "more", "…"));
+    if (short) box.append(theRest(box, whole));
     box.append(ways(title || "kin", text, b));
+    return box;
+  }
+  // the … a long answer ends in: a press, and the rest comes in under what they have read, which stays where it is
+  function theRest(box, whole) {
+    const more = el("button", "more", "…");
+    more.type = "button";
+    more.title = "Read the rest";
+    more.ariaLabel = "Read the rest";
+    more.addEventListener("click", () => {
+      const read = [...box.children].indexOf(more), all = [...whole().children], rest = all.slice(read), last = more.previousElementSibling;
+      // one it stopped in the middle of (a list, a message) is whole again
+      if (last && last.textContent !== all[read - 1].textContent) last.replaceWith(all[read - 1]);
+      for (const part of rest) part.classList.add("after");
+      more.replaceWith(...rest);
+    });
+    return more;
+  }
+  // writing set apart is mostly theirs to use elsewhere, a message to send: under it is a way to copy it as it reads, without
+  // its marks. A line or two of someone's words is only to read
+  const TO_USE = 100;
+  function toCopy(box) {
+    for (const quote of box.querySelectorAll("blockquote")) {
+      if (quote.textContent.length < TO_USE) continue;
+      const b = el("button", "way"), mark = el("i"), word = el("span", null, "Copy");
+      const now = (state) => { b.dataset.state = state; word.textContent = state ? "Copied" : "Copy"; mark.innerHTML = Icons.svg(state ? "check" : "copy"); };   // a fixed icon
+      b.type = "button";
+      b.append(mark, word);
+      now("");
+      b.addEventListener("click", () => {
+        const words = [...quote.children].filter((c) => c !== b).map((c) => c.innerText.trim()).join("\n\n"), put = (ev) => { ev.preventDefault(); ev.clipboardData.setData("text/plain", words); };
+        document.addEventListener("copy", put, { once: true });
+        const done = document.execCommand("copy");
+        document.removeEventListener("copy", put);
+        if (!done) return;
+        now("saved");
+        setTimeout(() => now(""), 4000);
+      });
+      quote.append(b);
+    }
     return box;
   }
   // the ways to keep an answer, each a picture and a word: a click saves the whole of it in their Downloads and opens
@@ -587,7 +643,7 @@ const Blocks = (() => {
     + "p,ul,ol,table{margin:0 0 .8em}.head{font-weight:600;font-size:12.5pt;margin:1.2em 0 .3em}.head[data-level='1']{font-size:22pt;line-height:1.2;margin:0 0 .6em}.head[data-level='2']{font-size:15pt;margin:1.4em 0 .4em}img{max-width:100%;height:auto}img.pic{display:block;margin:.6em 0}"
     + ".media{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 1em}figure{margin:0;flex:1 1 200px}figure img{width:100%;display:block;border-radius:4px}"
     + "figcaption{font-size:9pt;color:#6e6e73;margin-top:.3em}table{border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:.3em .6em;text-align:left}"
-    + "a{color:inherit}.head,figure,img,tr{break-inside:avoid}.head{break-after:avoid}button{display:none}";
+    + "blockquote{margin:0 0 .8em;padding-left:1.4em}a{color:inherit}.head,figure,img,tr{break-inside:avoid}.head{break-after:avoid}button{display:none}";
 
   // the text up to the last paragraph break before limit (a line break, then a sentence end, if none), or null
   // when it all fits
@@ -877,7 +933,7 @@ const Blocks = (() => {
       else if (it.photo) { const img = el("img"); img.alt = ""; source(`photo:${it.photo}`).then((src) => { if (src) img.src = src; }); face.append(img); }
       else if (it.url) {
         const img = el("img"); img.alt = "";
-        if (typeof vow !== "undefined") vow.film_poster(it.url).then((src) => { if (String(src).startsWith("data:image/")) img.src = src; });
+        if (typeof vow !== "undefined") stillOf(it.url).then((src) => { if (src) img.src = src; });
         face.append(img);
         face.insertAdjacentHTML("beforeend", PLAY);
         face.querySelector("svg")?.addEventListener("click", (ev) => { ev.stopPropagation(); watch(it.label, it.url, img.src); });
@@ -912,9 +968,10 @@ const Blocks = (() => {
       rows = data.map((r) => columns.map((c) => r[c]));
     }
     rows = (rows || []).map((r) => (Array.isArray(r) ? r : [r]));
-    // a column of numbers lines up on the right
-    const isNum = (v) => /^-?[\d,]+(\.\d+)?%?$/.test(String(v).trim());
-    const numeric = (columns || []).map((_, i) => rows.length > 0 && rows.every((r) => r[i] === undefined || r[i] === null || r[i] === "" || isNum(r[i])));
+    // a column of numbers lines up on the right, and so does one of money, degrees or parts of a hundred
+    const isNum = (v) => /^[-−+]?\p{Sc}?\s?[\d,]+(\.\d+)?\s?(%|°[CF]?|\p{Sc})?$/u.test(String(v).trim());
+    const gap = (v) => /^([-–—]|n\/?a)?$/i.test(String(v ?? "").trim());
+    const numeric = (columns || []).map((_, i) => rows.some((r) => !gap(r[i])) && rows.every((r) => gap(r[i]) || isNum(r[i])));
     const t = el("table"), head = el("tr");
     (columns || []).forEach((c, i) => head.append(el("th", numeric[i] ? "num" : null, c)));
     t.append(head);

@@ -32,8 +32,10 @@ const Settings = (() => {
   let now = null, lists = null, here = null, open = "", said = {};
   let needs = {};
 
+  let pressed = 0;   // how often a line of what kin knows was forgotten or brought back
   async function load() {
     if (!inApp) return;
+    const from = pressed;
     now = JSON.parse(await vow.settings());
     needs = now.needs;
     show();
@@ -43,15 +45,31 @@ const Settings = (() => {
     if (open || !now.thinks_known) levels();
     if (!open) return;
     reach();
-    known();
+    known(from);
     lookHere();
     if (performance.now() - looked > 3600000) lookNewer();
     checkKeys();
-    lists = JSON.parse(await vow.models());
+    lists = await offered();
     show();
   }
+  // what a service is asked is heard of while kin does everything else, and not waited for past this
+  const SERVICE_LIMIT = 15000;
+  const heard = (jobs) => hear(jobs, undefined, undefined, SERVICE_LIMIT);
+  // the models each provider that is there offers: {provider: names, decide}
+  async function offered() {
+    const jobs = JSON.parse(await vow.models_ask());
+    await heard(jobs);
+    return JSON.parse(await vow.models_came(JSON.stringify(jobs)));
+  }
+  async function standingOf(p) {
+    const r = JSON.parse(await vow.key_ask(p.key));
+    if (!r.job) return r;
+    await heard([r.job]);
+    return JSON.parse(await vow.key_came(r.job));
+  }
   async function levels() {
-    if (await vow.learn_levels().catch(() => false)) { now = JSON.parse(await vow.settings()); models(); }
+    const job = await vow.levels_ask().catch(() => 0);
+    if (job && await heard([job]).then(() => vow.levels_came(job)).catch(() => false)) { now = JSON.parse(await vow.settings()); models(); }
   }
   function show() {
     providers(); models(); looks();
@@ -90,12 +108,12 @@ const Settings = (() => {
   const STANDS_MS = 600000;
   const fails = (p) => !!(stood[p.id] && stood[p.id].said);
   async function checkKeys() {
-    for (const p of PROVIDERS.filter((x) => x.key && now.keys[x.key] && !(stood[x.id] && performance.now() - stood[x.id].at < STANDS_MS))) {
-      if (!panel.classList.contains("on")) return;
-      const r = JSON.parse(await vow.check_key(p.key).catch(() => "{}"));
+    const unsure = PROVIDERS.filter((x) => x.key && now.keys[x.key] && !(stood[x.id] && performance.now() - stood[x.id].at < STANDS_MS));
+    await Promise.all(unsure.map(async (p) => {
+      const r = await standingOf(p).catch(() => ({}));
       if (r.short) stood[p.id] = { ...r, at: performance.now() };
       show();
-    }
+    }));
   }
   function stands(p) {
     if (p.id === "up") return !here ? "" : here.going ? "On its way" : here.has ? "Connected" : here.no ? "Not for this Mac" : "Get a model";
@@ -379,8 +397,10 @@ const Settings = (() => {
   const all = new Set();   // the lists opened whole
   const HOW = { told: "You told me", seen: "I saw it in your things", guessed: "My guess" };
   const day = (on) => /^\d{4}-\d\d-\d\d$/.test(on) ? `, ${new Date(`${on}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(on.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: "numeric" }) })}` : "";
-  async function known() {
+  // `from`: how many lines had been pressed when this reading began. One pressed since keeps its way back
+  async function known(from) {
     const facts = JSON.parse(await vow.known_facts());
+    if (from !== pressed) return;
     list("s-rules", facts.filter((f) => f.rule), "Nothing yet. Say “from now on, when I ask for the time, give me the date too”, and I’ll keep to it.");
     list("s-facts", facts.filter((f) => !f.rule), "Nothing yet. Tell me something to remember, and it shows here.");
   }
@@ -401,6 +421,7 @@ const Settings = (() => {
       says.textContent = gone ? "Forgotten" : `${HOW[f.from] || HOW.told}${day(f.on)}`;
     };
     const turn = async (gone) => {
+      pressed++;
       shows(gone);
       button.disabled = true;
       const done = await (gone ? vow.forget_fact(f.id) : vow.undo(f.id)).catch(() => false);
@@ -443,7 +464,7 @@ const Settings = (() => {
   async function lookNewer() {
     let u;
     looked = performance.now();
-    try { u = JSON.parse(await vow.check_update()); } catch (_) { u = { error: "I couldn't reach GitHub" }; }
+    try { const job = await vow.update_ask(); await heard([job]); u = JSON.parse(await vow.update_came(job)); } catch (_) { u = { error: "I couldn't reach GitHub" }; }
     if (!u.newer) return u;
     const fresh = latest !== u.latest;
     latest = u.latest;
@@ -502,5 +523,6 @@ const Settings = (() => {
     update,
     get model() { return now && now.model; },
     providers: PROVIDERS,
+    offered,
   };
 })();

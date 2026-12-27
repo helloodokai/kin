@@ -189,7 +189,7 @@ const Lend = (() => {
       }
       if (what === "models") {
         if (!await may(app, what)) return refused(what);
-        const by = JSON.parse(await vow.models());
+        const by = await Settings.offered();
         return { value: Object.keys(by).flatMap((p) => (Array.isArray(by[p]) ? by[p].map((name) => `${p}:${name}`) : [])) };
       }
       if (what === "search") return await may(app, what) ? came(await vow.app_search(app.id, words), (job) => vow.app_found(job)) : refused(what);

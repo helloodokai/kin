@@ -1320,6 +1320,8 @@ pub fn saying(reply: str) -> str uses Alloc
   example saying("{\"action\": \"say\", \"text\": \"say**gist**: a let") == ""
   example saying("{\"action\": \"say\", \"text\": \"say**gist**: a letter\\n\\nDear Sam") == "Dear Sam"
   example saying("{\"action\": \"say\", \"text\": \"end\\") == "end"
+  example saying("{\"action\": \"say\", \"text\": \"Ruth — I") == "Ruth"
+  example saying("{\"action\": \"say\", \"text\": \"Ruth — I've kept") == "Ruth. I've kept"
   example saying("{\"action\": \"say\", \"text\": \"{\\\"action\\\": \\\"pin\\\"") == ""
   example saying("{\"action\": \"say\", \"text\": \"acti") == ""
   example saying("{\"action\": \"say\", \"text\": \"action: make\\ntitle: X") == ""
@@ -1350,5 +1352,6 @@ pub fn saying(reply: str) -> str uses Alloc
     if making and not explains(words) { return ""; }
     let lead = words.trim().to_lower();
     if lead.starts_with("{") or "action:".starts_with(lead) or says_action(words) { return ""; }
-    return words;
+    // what a dash becomes is known once the word after it is
+    return undashed(re_replace(words, " ?(—|–) ?[^ ]*$", ""));
 }

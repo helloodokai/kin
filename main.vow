@@ -9700,14 +9700,16 @@ fn made_list(came: str) -> i64 uses Alloc
     return id;
 }
 
-// the list an ask's words come with: the one it made, else the one in front of them (`shown`) when it changed that
+// the list an ask's words come with: the one it made or put back, else the one in front of them (`shown`) when it changed that
 fn list_worked_on(came: str, shown: i64) -> i64 uses Alloc
   example list_worked_on("stored #9 list", 7) == 9
   example list_worked_on("changed #7: took off soup", 7) == 7
   example list_worked_on("changed #7 list Dinners", 7) == 7
   example list_worked_on("changed #71: took off soup", 7) == 0
   example list_worked_on("changed #7: took off soup", 0) == 0
+  example list_worked_on("put #7 back, 4 things, and so it is now: #7 list: {}", 0) == 7
 {
+    for l in came.split("\n") { if l.starts_with("put #") and l.contains(" back") { return parse_i64(l[5..l.len].split(" ")[0], 0); } }
     let made = made_list(came);
     if made > 0 or shown <= 0 { return made; }
     return if came.contains(f"changed #{shown}:") or came.contains(f"changed #{shown} ") { shown } else { 0 };

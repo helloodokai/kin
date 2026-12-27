@@ -1402,6 +1402,19 @@ pub fn saying_layout(reply: str) -> str uses Alloc
 // whether the words that come with something to make are an explanation to read, not a line on what kin is doing
 pub fn explains(text: str) -> bool { return text.trim().len >= 120; }
 
+// a reply that is only words, as far as its whole words have come: "" until there are enough of them to tell that it is not
+// an action written out, and "" for one that may be. The last is left out, as it may be half written, and so are the fields
+// some write after their words
+fn saying_plainly(reply: str) -> str uses Alloc {
+    let fields = reply.find("{\"");
+    var end = if fields < 0 { reply.len } else { fields };
+    while end > 0 and reply[end - 1] != 32u8 and reply[end - 1] != 10u8 { end -= 1; }
+    let whole = reply[0..end].trim();
+    if plain_words(whole).len < PLAIN_LEAST or whole.split(" ")[0].ends_with(":") or action_after_words(reply) != "" { return ""; }
+    return json_str(plain_say(whole), "text", "");
+}
+const PLAIN_LEAST: i64 = 3;
+
 // the words of a say, as far as they have come: "" until the reply is known to be a say, and "" while they
 // are, or may yet be, an action written out as words (it is refused, so never formed)
 pub fn saying(reply: str) -> str uses Alloc
@@ -1419,11 +1432,18 @@ pub fn saying(reply: str) -> str uses Alloc
   example saying("{\"action\": \"say\", \"text\": \"acti") == ""
   example saying("{\"action\": \"say\", \"text\": \"action: make\\ntitle: X") == ""
   example saying("{\"action\": \"say\", \"text\": \"Act now") == "Act now"
+  example saying("Four to five min") == "Four to five"
+  example saying("Four to") == ""
+  example saying("fetch: url: https://a.b gist: lunch, then more") == ""
+  example saying("saygist: answering your egg question") == ""
+  example saying("I'll look that up now.\n\nfetch: url: https://a.b") == ""
+  example saying("## Lemon pasta\nParmesan and lemons are alr") == "## Lemon pasta\nParmesan and lemons are"
+  example saying("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", ") == "Ruth is visiting on Tuesday."
   example saying("{\"action\": \"make\", \"text\": \"Making your quiz") == ""
   example saying("{\"action\": \"make\", \"text\": \"A tide is the sea following the moon. The moon pulls hardest on the side of the Earth that faces it, and the water there").starts_with("A tide is")
 {
     let k = reply.find("\"action\"");
-    if k < 0 { return ""; }
+    if k < 0 { return saying_plainly(reply); }
     let rest = reply[k + 8..reply.len];
     let q = rest.find("\"");
     let making = q >= 0 and rest[q..rest.len].starts_with("\"make\"");

@@ -383,6 +383,13 @@ const Blocks = (() => {
     }
     return asked.get(url);
   }
+  // it comes while kin does other things
+  async function fetched(url, whole) {
+    const job = await vow.image_ask(url, whole);
+    if (!job) return "";
+    await hear([job]);
+    return vow.image_came(job);
+  }
   async function sourced(url) {
     const id = (String(url).match(/^photo:(\d+)$/) || [])[1];
     if (id) {
@@ -391,8 +398,9 @@ const Blocks = (() => {
     }
     // a site asked too much at once says so: asked again a little later each time, then let go
     for (const wait of [2, 5, 10, 0]) {
-      const src = await vow.image(url);
-      if (src !== "later") return src;
+      let src = await fetched(url, false);
+      if (src === "whole") src = await fetched(url, true);
+      if (src !== "later") return src === "whole" ? "" : src;
       if (wait) await new Promise((r) => setTimeout(r, wait * 1000));
     }
     return "";

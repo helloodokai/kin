@@ -2939,6 +2939,14 @@ async function showHeld(drawn, place = null) {
 // scene no photo shows is made as a print (ADR 0075). When nothing can be had there is nothing to form: its name in
 // letters is not it, and kin hears so, to find it another way
 let drawing = 0;
+async function pictureOf(thing, emoji) {
+  let got = JSON.parse(await vow.picture_of(thing, emoji));
+  while (got.jobs) {
+    await hear(got.jobs);
+    got = JSON.parse(await vow.picture_came(thing, got.emoji, [...got.came, ...got.jobs]));
+  }
+  return got;
+}
 async function drawnFrom({ formation: given, thing, scene }) {
   if (scene) {
     const what = await sketched(scene);
@@ -2949,7 +2957,7 @@ async function drawnFrom({ formation: given, thing, scene }) {
   }
   const own = /^photo:/.test(given || "");
   if (!own && (!thing || !/^\p{Extended_Pictographic}|^$/u.test(given || ""))) return { what: given };
-  const { draw, photos, whole: ready } = own ? { draw: "", photos: [given] } : JSON.parse(await vow.picture_of(thing, given || "").catch(() => "") || "{}");
+  const { draw, photos, whole: ready } = own ? { draw: "", photos: [given] } : await pictureOf(thing, given || "").catch(() => ({}));
   if (draw && !(photos || []).length) return { what: draw };
   let whole = "";
   for (const at of photos || []) {

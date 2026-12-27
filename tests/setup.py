@@ -397,7 +397,7 @@ def begun_once():
     def steps(words, **what):
         meant.update({"moved": 0.02, "follow": "NewAsk", **what}); kin.model.heard.clear()
         got = kin.ask(words)["text"]
-        return got, sum(json.loads(h)["messages"][-1]["content"].endswith(f"They say: {words}") for h in kin.model.heard)
+        return got, sum(f"They say: {words}" in json.loads(h)["messages"][-1]["content"] for h in kin.model.heard)
     steps("What is the capital of Peru?")
     got = steps("and how many live there?"); check("the next thing is asked for once", got[1] == 1, got)
     got = steps("just the number please", follow="Restyle"); check("so is the last answer another way", got[1] == 1, got)

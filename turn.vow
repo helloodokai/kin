@@ -687,6 +687,7 @@ pub fn page_text(body: str, url: str) -> str
   example page_text("<html><body><a href=\"item?id=7\">Story</a> | <a href='https://b.example/z'>B</a></body></html>", "https://news.example/news") == "Story <https://news.example/item?id=7> | B <https://b.example/z>"
   example page_text("<html><body><a href=\"/about\">About</a></body></html>", "https://x.example/a/b") == "About <https://x.example/about>"
   example page_text("<html><body><a href=\"vote?id=1\"><div class='arrow'></div></a>Story</body></html>", "https://n.example/") == "Story"
+  example page_text("<html><body><table><tr><th>Team</th><th>Points</th></tr><tr><td><div>1</div><a href=\"/teams/a\">Rovers</a></td><td><ul><li>37</li></ul></td></tr></table><p>Key</p></body></html>", "https://t.example/") == "Team | Points |\n1 Rovers <https://t.example/teams/a> | 37 |\nKey"
   example page_text("<html><body><p>Hi</p><img alt=\"Red car\" src=\"/i/car.jpg\"><img src=\"/logo.svg\"></body></html>", "https://c.example/p") == "Hi\n[picture: Red car <https://c.example/i/car.jpg>]"
 {
     let head = body[0..if body.len < 400 { body.len } else { 400 }].to_lower();
@@ -696,6 +697,7 @@ pub fn page_text(body: str, url: str) -> str
     var href = "";
     var opened = 0;
     var pictures = 0;
+    var in_row = false;   // a table's row is one line, whatever its cells are built of
     var i = 0;
     while i < body.len {
         if body[i] != 60u8 {
@@ -734,8 +736,11 @@ pub fn page_text(body: str, url: str) -> str
             for k in opened..out.len { if out[k].trim() != "" { words = true; } }
             if href != "" and words and not href.starts_with("javascript") { out.push(f" <{href}>"); }
             href = "";
+        } else if in_row and (tag == "/td" or tag == "/th") {
+            out.push(" | ");
         } else if block_tag(tag) {
-            out.push("\n");
+            if tag == "tr" or tag.starts_with("tr ") { in_row = true; } else if tag == "/tr" or tag == "/table" { in_row = false; }
+            out.push(if in_row and cell_tag(tag) { " " } else { "\n" });
         } else {
             out.push(" ");
         }
@@ -793,10 +798,20 @@ fn absolute(href: str, page: str) -> str
     return f"{origin}{path[0..last + 1]}{href}";
 }
 
+fn tag_name(tag: str) -> str uses Alloc
+  example tag_name("/td") == "td"
+  example tag_name("br/") == "br"
+  example tag_name("div class=\"a/b\"") == "div"
+{
+    let n = tag.words();
+    return if n.len > 0 { n[0].replace("/", "") } else { "" };
+}
+
+// what a cell is laid out with, which does not break its row
+fn cell_tag(tag: str) -> bool uses Alloc { return among(tag_name(tag), "td,div,br,ul,ol,li"); }
+
 fn block_tag(tag: str) -> bool {
-    let t = if tag.starts_with("/") { tag[1..tag.len] } else { tag };
-    let n = t.words();
-    let name = if n.len > 0 { n[0].replace("/", "") } else { "" };
+    let name = tag_name(tag);
     return name == "p" or name == "div" or name == "br" or name == "tr" or name == "li" or name == "h1" or name == "h2"
         or name == "h3" or name == "h4" or name == "title" or name == "table" or name == "section" or name == "article"
         or name == "header" or name == "footer" or name == "ul" or name == "ol" or name == "hr" or name == "td";

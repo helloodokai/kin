@@ -33,6 +33,11 @@ at 7 and it was still at 8. What was kept before each change was the thing's wor
 as a change. Now who and where it went with are kept too and come back with it, a change that changed nothing is not one, and
 kin is told how the thing stands after an undo, so it says that and nothing else.
 
+**"Undo that" is the newest change, whatever it was** (added for 0.54.0). Asked straight after a new colour, or a list just
+made, kin brought back a timer cancelled minutes before: it was only told of things changed or removed. What a step sees now
+holds what is new (taken back by forgetting it, or unpinning) and kin's own colour, ink and flock as they were (set back),
+newest first. A pin that fills itself in is no change of theirs, so it is left out.
+
 ## Consequences
 
 - One place says what each kind of thing is: the code, the prompt (generated from the same names) and

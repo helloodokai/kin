@@ -68,7 +68,7 @@ pub fn action_fit(given: str) -> str uses Alloc
     let said = pins_named(links_beside(times_plain(kind_guessed(unwrapped(fitted(o5, json_schema(action_shape())))))));
     let a = if drawing { set_field(said, "held", "true") } else { said };
     let text = json_str(a, "text", "");
-    let clean = undashed(unsigned(without_workings(text)));
+    let clean = undashed(unquoted(unsigned(without_workings(text))));
     let gesture = gesture_first(text.trim());
     let moved = if gesture != "" and json_str(a, "gesture", "") == "" { set_field(a, "gesture", json_quote(gesture)) } else { a };
     return if clean == text { moved } else { set_field(moved, "text", json_quote(clean)) };
@@ -106,6 +106,24 @@ fn fields_apart(o: str) -> str uses Alloc
     return out;
 }
 
+// what is said, out of the quote marks a model now and then puts round all of it. Marks round a part stay; one not closed
+// yet is let go of, so an answer still being written never opens on a mark that then goes
+pub fn unquoted(text: str) -> str uses Alloc
+  example unquoted("\"You're going to be alright.\"") == "You're going to be alright."
+  example unquoted("\"You're going to be") == "You're going to be"
+  example unquoted("\"Kind of Blue\" is the one.") == "\"Kind of Blue\" is the one."
+  example unquoted("\"Yes\" and \"no\"") == "\"Yes\" and \"no\""
+  example unquoted("Hello") == "Hello"
+  example unquoted("\"") == ""
+{
+    let t = text.trim();
+    if not t.starts_with("\"") { return text; }
+    let rest = t[1..t.len];
+    let close = rest.find("\"");
+    if close < 0 { return rest; }
+    return if close == rest.len - 1 { rest[0..close] } else { text };
+}
+
 // words as people say them, without the dash many models put between clauses however they are asked: a full stop before a
 // sentence of its own, a colon after a name in bold or in a heading, a comma otherwise. A range, a name under a quotation, a table,
 // code and writing in which a dash is the grammar (Москва — столица) stay as they are
@@ -119,6 +137,7 @@ pub fn undashed(text: str) -> str uses Alloc
   example undashed("> The boiler is broken — it's freezing.") == "> The boiler is broken. It's freezing."
   example undashed("> — Rumi") == "> — Rumi"
   example undashed("— Rumi") == "— Rumi"
+  example undashed("77 days — the wedding's on Sunday 14 March.") == "77 days, the wedding's on Sunday 14 March."
   example undashed("Hello") == "Hello"
 {
     if not text.contains("—") and not text.contains(" – ") or text.contains("```") { return text; }

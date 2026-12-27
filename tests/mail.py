@@ -60,7 +60,7 @@ def main():
             if len(model.given) - before != steps: problems.append(f"{text!r} took {len(model.given) - before} steps, not {steps}")
             return model.given[-1] if model.given else ""
 
-        if "Lunch is at 1" not in ask("show me my latest emails", 3): problems.append("the mail never reached the model")
+        if "is at 1 at the Bell" not in ask("show me my latest emails", 3): problems.append("the mail never reached the model")
         mailserver.STORE.arrive()
         if "only do 12:30" not in ask("show me my latest emails", 1): problems.append("asked again, the new message was not read")
         if "only do 12:30" not in ask("what time is lunch on Saturday now?", 1): problems.append("asked about a message, the model was not given it")

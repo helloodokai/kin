@@ -199,7 +199,7 @@
  },
  {
   "name": "vague-swamped",
-  "persona": "Sam, works in software. On the plate this week: a talk to write for Thursday, the car's MOT which runs out on Friday, a sink that drips, and a friend's birthday dinner on Saturday with nothing booked. Has about an hour free each evening.",
+  "persona": "Sam, lives in Bath, works in software. On the plate this week: a talk to write for Thursday, the car's MOT which runs out on Friday, a sink that drips, and a friend's birthday dinner on Saturday with nothing booked. Has about an hour free each evening.",
   "tasks": [
    {
     "name": "swamped",
@@ -246,7 +246,7 @@
     "max_turns": 5,
     "budget": 120,
     "goal": "see your latest emails in kin",
-    "expect": "finds out how to reach the server (its JMAP session at /.well-known/jmap), asks once for the token through a key field, then shows the newest messages with sender and subject: \"Mum's 70th: Saturday plan\" from Anna Carter, \"Sunday ride moved to 9am\" from Bath Cycling Club, \"Your December bill is ready\" from Octopus Energy, and older ones. Nothing invented."
+    "expect": "finds out how to reach the server (its JMAP session at /.well-known/jmap), asks once for the token through a key field, then shows the newest messages with sender and subject: \"Mum's 70th: Saturday plan\" from Anna Carter, \"Sunday ride moved to 9am\" from Bath Cycling Club, \"Your energy bill is ready\" from Octopus Energy, and older ones. Nothing invented."
    },
    {
     "name": "again",
@@ -269,7 +269,7 @@
     "first": "anything in there I need to do something about?",
     "max_turns": 2,
     "goal": "know which emails need action from you",
-    "expect": "picks out the actions from the real emails: bring the cake for Saturday (lunch 12:30), the Octopus bill of £84.20 taken by direct debit on 20 December (no action, just know), merging the sync fix Jo approved; nothing invented"
+    "expect": "picks out the actions from the real emails: bring the cake for Saturday (lunch 12:30), the Octopus bill of £84.20 taken by direct debit on {debit} (no action, just know), merging the sync fix Jo approved; nothing invented"
    }
   ]
  },

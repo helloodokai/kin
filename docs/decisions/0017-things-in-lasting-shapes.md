@@ -28,6 +28,11 @@ find. Apps kin makes keep their own private data, so what they hold is lost to t
 - **Every change keeps the old body** as an earlier copy (the `versions` table), so any change to a thing can be undone.
 - Made apps reach the shared kinds through two calls (`kin.things(kind)`, `kin.keep(thing)`), checked the same way.
 
+**An undo is whole** (added for 0.47.0). Told dinner was now at 8 and at Lorenzo's, then "undo that", kin said it was back
+at 7 and it was still at 8. What was kept before each change was the thing's words alone, and the same thing put again counted
+as a change. Now who and where it went with are kept too and come back with it, a change that changed nothing is not one, and
+kin is told how the thing stands after an undo, so it says that and nothing else.
+
 ## Consequences
 
 - One place says what each kind of thing is: the code, the prompt (generated from the same names) and

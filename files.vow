@@ -108,7 +108,7 @@ pub fn words_in(name: str, markdown: str) -> str uses Alloc
     return f"{join(out, "\n")}\n";
 }
 
-// one line of Markdown as plain words: no heading, bold or code marks; a list and a table's rows stay as they are
+// one line of Markdown as plain words: no heading, quotation, bold or code marks; a list and a table's rows stay as they are
 fn plain_line(line: str) -> str uses Alloc
   example plain_line("## What it costs") == "What it costs"
   example plain_line("- **Gitea**: a `git` service") == "- Gitea: a git service"
@@ -116,8 +116,11 @@ fn plain_line(line: str) -> str uses Alloc
   example plain_line("2 * 3 is 6, and a_b stays") == "2 * 3 is 6, and a_b stays"
   example plain_line("See [the docs](https://a.example/x).") == "See the docs (https://a.example/x)."
   example plain_line("#hashtag") == "#hashtag"
+  example plain_line("> Hi **Sam**,") == "Hi Sam,"
+  example plain_line(">") == ""
+  example plain_line("5 > 3") == "5 > 3"
 {
-    var s = line;
+    var s = if line.starts_with(">") { line[1..line.len].trim() } else { line };
     var marks = 0;
     while marks < s.len and s[marks] == 35u8 { marks += 1; }
     if marks > 0 and marks < s.len and s[marks] == 32u8 { s = s[marks..s.len].trim(); }

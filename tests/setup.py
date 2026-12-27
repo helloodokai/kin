@@ -40,8 +40,10 @@ class StandIn:
                 if not q.get("stream"): return self.send({"choices": [{"message": {"role": "assistant", "content": "Hello."}, "finish_reason": "stop"}]})
                 heard.append(json.dumps(q)); time.sleep(it.slow)      # how long it thinks
                 said = pages if pages and "You make one page" in str(q["messages"][0]) else says
+                # what kin asks for itself, beside its answer, may come before the answer does: it takes none of what is to be said
+                passing = str(q["messages"][0]["content"]).startswith(("You keep true what kin", "You guess what a person will say next"))
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
-                for o in ({"choices": [{"delta": {"content": (said.pop(0) if len(said) > 1 else said[0]) if said else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
+                for o in ({"choices": [{"delta": {"content": (said.pop(0) if len(said) > 1 and not passing else said[0]) if said else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
                     self.wfile.write(f"data: {json.dumps(o)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
@@ -284,8 +286,10 @@ def all_there():
     check("a key a provider won't take never says Connected", all(stands[p] in ("Key refused", "Not answering") for p in ("openai", "anthropic", "google", "subq")) and stands["typesafe"] == "Add a key", stands)
     kin.shot("7-refused")
     check("which kin this is stands above every tab, and who built it at the foot", kin.js("return document.getElementById('s-version').textContent.startsWith('kin ') + document.querySelector('#settings > .made').textContent") == "trueBuilt by Odokai")
-    kin.js("""document.getElementById("cog").click(); await new Promise((r) => setTimeout(r, 600)); stage.replaceChildren(); localStorage.removeItem("kin-told"); document.hasFocus = () => true;
-        dispatchEvent(new CustomEvent("kin:newer", { detail: "99.0.0" })); await new Promise((r) => setTimeout(r, 1200)); return ''""")
+    kin.js("""document.getElementById("cog").click(); await new Promise((r) => setTimeout(r, 600)); stage.replaceChildren(); localStorage.removeItem("kin-told"); document.hasFocus = () => true; window.up = Space.on; Space.on = () => 7;
+        dispatchEvent(new CustomEvent("kin:newer", { detail: "99.0.0" })); await new Promise((r) => setTimeout(r, 600)); return ''""")
+    check("a newer kin is not told over something they have open", kin.stage()["text"] == "", kin.stage())
+    kin.js("""Space.on = window.up; dispatchEvent(new CustomEvent("kin:newer", { detail: "99.0.0" })); await new Promise((r) => setTimeout(r, 1200)); return ''""")
     check("a newer kin is told on an empty screen, with a way to have it", kin.stage()["text"] == "kin 99.0.0 is out.Update", kin.stage())
     kin.shot("8-newer")
     kin.js("""stage.replaceChildren(); dispatchEvent(new CustomEvent("kin:newer", { detail: "99.0.0" })); await new Promise((r) => setTimeout(r, 600)); return ''""")

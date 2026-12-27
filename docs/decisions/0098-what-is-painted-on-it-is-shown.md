@@ -19,9 +19,18 @@ Drawn side by side, eighteen things people had painted all had it to some degree
 - **Motes are spread evenly**, not by chance. Chance leaves clumps and holes, and those hid fine marks.
 - **What can be seen through hides nothing.** Glass is there, faintly, and what is behind it shows. What is only cut out of a
   leaf's picture is not there at all. Colour given corner by corner, with no picture, counts as paint too.
-- **It is first seen from the side with the most drawn on it.** A clock had been shown from behind.
+- **What is thin and wrapped all round a thing is seen through**, whatever is drawn on it. Cloud round a world and varnish on
+  a box belong to it, but what is painted under them is what is looked at. The tones are spread over that alone, by how
+  wide each is: a pole is many small triangles and little of a world.
+- **It is first seen from the side with the most to see on it**: tones far apart, as land and sea are, and lines, as on a
+  clock's face. A clock had been shown from behind, and a world from over an ocean with wisps of cloud.
+- **A wide window has as many more motes as it is wider**, up to 2.4 times, and larger ones when that is too few. The same
+  number over four times the room had left the first real Earth too faint to know.
 - **A bare shape is a miss.** kin's look at what came (ADR 0097) knows rough from blank: a ball with no lands on it is not the Earth.
+- **kin looks at what they see.** It had been shown the plain grey model that parts are pointed at on, so it called a good
+  Earth dark and bare and took it away. It is given their screen as it is, dots and background and all.
 
 ## What it costs
 
-About a tenth of a second more to bring a large model in. Nothing while it is up.
+About a tenth of a second more to bring a large model in, and on a very wide window about as much again. A Mac that cannot keep up
+is given fewer motes, as before.

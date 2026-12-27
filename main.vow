@@ -4534,6 +4534,7 @@ fn misdated(text: str, day: str) -> str uses Model, Alloc
   example misdated("On Monday I'll remind you about 4 March.", "2026-12-23") == ""
   example misdated("Saturday, 2 January: this Saturday, tomorrow.", "2026-12-26") != ""
   example misdated("Tomorrow I'll look up trains for 2 January.", "2026-12-26") == ""
+  example misdated("It closed at the Phoenix on 23 December, two days ago.", "2026-12-27") == "23 December was 4 days ago"
   example misdated("The gym is on Saturday. Your dentist is on 5 January.", "2026-12-25") == ""
 {
     for s in text.replace("\n", ". ").split(". ") {
@@ -4541,6 +4542,8 @@ fn misdated(text: str, day: str) -> str uses Model, Alloc
         if off != "" and decide("Are the weekday and the date in this sentence given as the same day? No when each is the day of a different thing.", s) >= 0.7 { return off; }
         let far = not_tomorrow(s, day);
         if far != "" and decide("Does this sentence call the date in it tomorrow? No when tomorrow is the day of something else.", s) >= 0.7 { return far; }
+        let count = miscounted(s, day);
+        if count != "" and decide("Does this sentence say how many days ago, or how many days from now, the date in it is? No when the days are how long something takes, or are counted to something else.", s) >= 0.7 { return count; }
     }
     return "";
 }

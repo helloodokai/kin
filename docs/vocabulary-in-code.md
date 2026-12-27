@@ -101,7 +101,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **what is truly there** | the page's own account of its screen, in words, which goes with what they ask (ADR 0097) | `seen()` in space.js and look.js, `seen` in a turn's input, `seen_told()` in seen.vow |
 | **what came of it** | that account, held against what they asked for once it is up; a miss goes back in as work, twice at most | `seeCame()`, `picturesCame()` in kin.js, the doors `came` and `came_said`, `missed` in a turn's input, `again` in `Thread` |
 | **tone** | how light or dark a colour painted on a thing is told, so that it is told from the colours beside it (ADR 0098) | `toned()`, `evenly()`, `painted` in solids.js, `uPainted` in space.js |
-| **what can be seen through** | glass and the like: faintly there, and hides nothing | `parted()`, `hides` in solids.js |
+| **what can be seen through** | glass, and what is thin and wrapped all round a thing, as cloud is round a world: faintly there, and hides nothing | `parted()`, `veils()`, `hides` in solids.js |
 | **towns** (of a map) | the places marked on wide country, each a named part, with its name beside it while it is lit | `Solids.towns()`, `townsOf()`, `calls()` in space.js, `COUNTRY` |
 | **another way to see it** | closer, back, round, all of it, above, below: chosen as they press Return, and done with no model asked for words | `Way`, `way_of()`, `way_asked()`, `move` in a block, `moved()` in space.js and look.js |
 | **looking closer** | a picture opened large: kin sees it, and goes to what it says of it | `Look` in look.js, `picture_point`, `picture_told()`, `looking` in a turn |

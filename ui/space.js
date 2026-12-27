@@ -6,7 +6,7 @@
 
 const Space = (() => {
   const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip"), marks = room.querySelector(".marks"), whose_ = room.querySelector(".from");
-  const MOTES = 220000, MOTES_PLACE = 420000, LINE = 240, THICK = 0.72, SIGHT = 0.42;   // half of how wide it sees, in radians
+  const MOTES = 220000, MOTES_PLACE = 420000, LINE = 240, THICK = 0.72, SIGHT = 0.42, USUAL = 1280 * 800, MOST_ROOM = 2.4;   // half of how wide it sees, in radians
   const S = Solids, now = () => performance.now() / 1000;
   let gl = null, points = null, walls = null, tones = null;
 
@@ -40,7 +40,7 @@ void main() {
   vec3 sun = uRound.w > 0. ? normalize(vec3(-.72, .42, -.55)) : transpose(uSee) * normalize(vec3(-.55, .7, .45)); float lit = uRound.w > 0. ? clamp(dot(n, sun) * 1.15 + .12, 0., 1.) : clamp(dot(n, sun) * .55 + .45, 0., 1.), rim = pow(1. - abs(f), 3.), shade = lit * lit * (.05 + 1.1 * aOf.x * aOf.x);
   // what is solid is known by its light, on dark or on light ground; what is clear by its edges, so what is in it shows
   // what is painted is known by its paint: light only says which way it curves
-  float solid = uPainted > 0. ? (uDark > 0. ? (.04 + .96 * pow(aOf.x, 1.5)) * (.35 + .65 * lit) + .2 * rim : (.04 + .96 * pow(1. - aOf.x, 1.5)) * (1. - .45 * lit) + .3 * pow(1. - lit, 2.) + .1 * rim)
+  float solid = uPainted > 0. ? 1.35 * (uDark > 0. ? (.04 + .96 * pow(aOf.x, 1.5)) * (.35 + .65 * lit) + .2 * rim : (.04 + .96 * pow(1. - aOf.x, 1.5)) * (1. - .45 * lit) + .3 * pow(1. - lit, 2.) + .1 * rim)
     : uDark > 0. ? .13 + 1.3 * shade + .22 * rim : .1 + .95 * pow(1. - min(shade, 1.), 1.5) + .1 * rim;
   float see = f > -.05 ? .13 + .6 * pow(1. - abs(f), 2.2) + .22 * lit * lit : .05 + .16 * rim;
   float al = faces > 0. ? mix(aOf.y < -1.5 ? .16 * solid : solid, see, uClear) : .85;
@@ -104,6 +104,8 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     for (let k = 0; k < pos.length; k += 3) for (let h = 0; h < 3; h++) { const v = pos[k + h]; if (v < lo[h]) lo[h] = v; if (v > hi[h]) hi[h] = v; }
     return { mid: lo.map((v, h) => (v + hi[h]) / 2), half: lo.map((v, h) => (hi[h] - v) / 2), r: Math.hypot(...lo.map((v, h) => hi[h] - v)) / 2 };
   }
+  // a wide window has more to fill: as many motes as cover it like a small one, as far as a Mac can turn them
+  const amount = () => Math.round(motes * S.clamp(innerWidth * innerHeight / USUAL, 1, MOST_ROOM));
   // lies: where its motes go, when that is not simply all over it
   function add(b, lies = null) {
     const { mesh } = b, all = bodies.reduce((s, o) => s + (o.dies ? 0 : o.area), 0);
@@ -111,7 +113,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     b.area = Math.max(1e-12, S.lie(mesh, 1, false).area) * (b.faint ? 0.5 : 1) * (b.weight || 1);
     // the more of it there is beside the rest, the more it may need; what is first or alone may need it all. A plain thing
     // is known by its corners; the ground is not
-    const many = Math.round(Math.min(motes, Math.max(b.least || 3000, 1.6 * motes * Math.sqrt(b.area / (all + b.area))))), edged = !mesh.light && !mesh.wild;
+    const many = Math.round(Math.min(amount(), Math.max(b.least || 3000, 1.6 * amount() * Math.sqrt(b.area / (all + b.area))))), edged = !mesh.light && !mesh.wild;
     // what is solid has them where they are seen from outside; those in it are only drawn to someone who has gone in
     b.lies = lies || (b.clear || b.within || mesh.wild ? S.lie(mesh, many, edged) : S.outward(mesh, S.lie(mesh, Math.round(many * 1.6), edged), many));
     const { tri, a, b: c, seen = 1, out = tri.length } = b.lies;
@@ -356,13 +358,15 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (solid) return void gl.bindVertexArray(null);
     gl.colorMask(true, true, true, true); gl.depthMask(false);
     common(points); const u = points.at, about = bodies.find((b) => b.within && !b.dies), others = lit && bodies.some((b) => !b.dies && isLit(b));
-    gl.uniform1f(u.uNow, at % 1e4); gl.uniform1f(u.uDpr, dpr); gl.uniform1f(u.uR, goal.r); gl.uniform1f(u.uDark, tones.dark ? 1 : 0); gl.uniform1f(u.uDist, about ? Math.max(cam.d, about.r) : cam.d); gl.uniform1f(u.uOthers, others ? 1 : 0); gl.uniform3fv(u.uLitInk, tones.accent); gl.uniform1f(u.uSize, motes > MOTES ? 1.15 : 1.4);
+    gl.uniform1f(u.uNow, at % 1e4); gl.uniform1f(u.uDpr, dpr); gl.uniform1f(u.uR, goal.r); gl.uniform1f(u.uDark, tones.dark ? 1 : 0); gl.uniform1f(u.uDist, about ? Math.max(cam.d, about.r) : cam.d); gl.uniform1f(u.uOthers, others ? 1 : 0); gl.uniform3fv(u.uLitInk, tones.accent);
     gl.uniform4f(u.uSpot, ...spot.at, spot.r); gl.uniform4fv(u["uWords[0]"], plain ? [...NOTHING, ...NOTHING] : wordsAt()); gl.uniform1f(u.uFit, innerWidth / innerHeight);
     // as many motes as there is room to see: the nearer it is the more, so there is always more in it as they go in. What
     // they stand in is all round them, so most are its
     const px = l.y * innerHeight / 2; let total = 0;
     for (const b of bodies) { const near = Math.max(cam.d * 0.12, Math.hypot(...S.sub(b.mid, e)) - b.r * 0.5); b.wants = b.picture ? b.count * thin : Math.max(120, b.area * (px / near) ** 2 * (b.clear ? THICK * 0.21 : tones.dark ? THICK * 1.5 : THICK) * (others && isLit(b) && !b.within ? 5 : 1)); if (about && b !== about) b.wants = Math.min(b.wants, b.out * (Math.hypot(...S.sub(b.mid, about.mid)) + b.r < about.r * 1.1 ? 1 : 0.06)); total += Math.min(b.wants, b.out); }
-    const enough = Math.min(1, motes * thin / total);
+    const enough = Math.min(1, amount() * thin / total);
+    // where there are too few for all of it even so, each is larger: what is painted on it reads as well across a wide window
+    gl.uniform1f(u.uSize, (motes > MOTES ? 1.15 : 1.4) * S.clamp(Math.sqrt(0.5 / enough), 1, 1.5));
     for (const b of bodies) {
       gl.uniform1f(u.uBorn, b.born % 1e4); gl.uniform1f(u.uDies, b.dies ? b.dies % 1e4 : 0); gl.uniform3fv(u.uFrom, b.from); gl.uniform1f(u.uFromR, b.fromR); gl.uniform3fv(u.uMid, goal.p); gl.uniform1f(u.uPicture, b.picture ? 1 : 0); gl.uniform1f(u.uSpotOn, b.way ? 0 : spot.on);
       gl.uniform1f(u.uClear, b.clear ? 1 : 0); gl.uniform1f(u.uOpen, b.clear ? 0 : 1); gl.uniform1f(u.uPainted, b.mesh.painted ? 1 : 0); const mine = isLit(b); gl.uniform1f(u.uStrong, mine ? 1 : 0); const some = mine && !lit.some((x) => x.k < 0 && same(x.name, b.part)) ? lit.filter((x) => x.b === b).slice(0, 12).map((x) => x.k) : []; gl.uniform1i(u.uLitMany, some.length); if (some.length) gl.uniform1fv(u["uLitNames[0]"], some);
@@ -532,11 +536,11 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const all = [...new Set(up_().flatMap((b) => (b.mesh.names || []).map((n) => n[1]).concat(high ? [] : b.part)).filter(Boolean))], wide = round * 2;
     const what = high ? `a map in three dimensions of ${brought.place}${brought.called ? ` (${brought.called})` : ""}, ${wide < 2000 ? `${Math.round(wide)} metres` : `${Math.round(wide / 1000)} km`} from side to side and nothing beyond that`
       : stands ? `a photo opened up around them to stand in: ${brought.by || title}` : `a model in three dimensions: ${brought.by || title}`;
-    const on = lit ? lit.map((x) => x.name).join(", ") : spot.to ? "a place on it that has no name" : "nothing";
-    return [what, all.length > 1 ? `Named on it: ${all.slice(0, MOST_NAMED).join(", ")}${all.length > MOST_NAMED ? ` and ${all.length - MOST_NAMED} more` : ""}` : "", `Lit on it: ${on}`, lost.length ? `They were to be taken to ${lost.join(", ")}, which is not on it, so they were not` : ""].filter(Boolean).join(". ");
+    const on = lit ? lit.map((x) => x.name).join(", ") : spot.to ? "a place on it that has no name" : "";
+    return [what, all.length > 1 ? `Named on it: ${all.slice(0, MOST_NAMED).join(", ")}${all.length > MOST_NAMED ? ` and ${all.length - MOST_NAMED} more` : ""}` : "", on ? `Picked out on it for them: ${on}` : "No one part of it is picked out for them", lost.length ? `They were to be taken to ${lost.join(", ")}, which is not on it, so they were not` : ""].filter(Boolean).join(". ");
   }
   const MOST_NAMED = 60;
-  const looks = (mine, lost) => lands(seen(lost), stands ? stands.jpeg : shot([{ ...cam, p: [...cam.p] }]), () => id === mine);
+  const looks = (mine, lost) => lands(seen(lost), stands ? stands.jpeg : asShown(), () => id === mine);
   const NEARER = 0.6;
   // moved because they asked for that and no more: what was lit stays lit when they only go nearer to it or away
   function moved(how) {
@@ -791,14 +795,16 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   }
   // it as it is seen from where they are, on their own background
   const shot = ([view]) => { const k = Math.min(1, 1000 / canvas.width); return drawn([view], { x: 0, y: 0, w: innerWidth, h: innerHeight }, Math.round(canvas.width * k), Math.round(canvas.height * k), 1); };
+  // it as it is on their screen, dots and all: what kin judges is what they have
+  const asShown = () => { const k = Math.min(1, 1000 / canvas.width); return drawn([{ ...cam, p: [...cam.p] }], { x: 0, y: 0, w: innerWidth, h: innerHeight }, Math.round(canvas.width * k), Math.round(canvas.height * k), 1, false); };
   // it from four sides, two by two. As many dots across as a place in it is told by, so a model that counts either means the same
   const sheet = (views) => { const { x, y, side } = framed(); return drawn(views, { x, y, w: side, h: side }, 500, 500, 2); };
-  function drawn(views, { x, y, w, h }, wide, tall, across) {
+  function drawn(views, { x, y, w, h }, wide, tall, across, plain = true) {
     const c = document.createElement("canvas"), on = c.getContext("2d"), css = getComputedStyle(document.documentElement), k = canvas.width / innerWidth;
     c.width = wide * across; c.height = tall * Math.ceil(views.length / across);
-    const was = [{ ...cam, p: [...cam.p] }, lit, spot.on]; lit = null; spot.on = 0;
-    on.fillStyle = css.getPropertyValue("--bg"); on.fillRect(0, 0, c.width, c.height);
-    views.forEach((v, n) => { Object.assign(cam, v); draw(now(), true); on.drawImage(canvas, x * k, y * k, w * k, h * k, n % across * wide, Math.floor(n / across) * tall, wide, tall); });
+    const was = [{ ...cam, p: [...cam.p] }, lit, spot.on]; if (plain) { lit = null; spot.on = 0; }
+    on.imageSmoothingQuality = "high"; on.fillStyle = css.getPropertyValue("--bg"); on.fillRect(0, 0, c.width, c.height);
+    views.forEach((v, n) => { Object.assign(cam, v); draw(now(), plain); on.drawImage(canvas, x * k, y * k, w * k, h * k, n % across * wide, Math.floor(n / across) * tall, wide, tall); });
     Object.assign(cam, was[0]); lit = was[1]; spot.on = was[2]; draw(now());
     return c.toDataURL("image/jpeg", 0.88).split(",")[1];
   }

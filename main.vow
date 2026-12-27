@@ -8504,12 +8504,23 @@ fn just_asks(typed: str, input: str) -> bool uses Alloc
     return json_i64(input, "front", 0) == 0;
 }
 
+// whether what is kept of how something was done has steps to run again; most of it is only that it was asked and answered
+fn runs_again(recipe: str) -> bool uses Alloc
+  example runs_again("{\"steps\": [{\"action\": \"put\", \"kind\": \"table\"}, {\"action\": \"fetch\", \"url\": \"https://a.example\"}]}")
+  example not runs_again("{\"steps\": [{\"action\": \"put\", \"kind\": \"table\"}]}")
+  example not runs_again("{\"steps\": []}")
+  example not runs_again("")
+{
+    for i in 0..json_len(recipe, "steps") { if json_str(recipe, f"steps.{i}.action", "") != "put" { return true; } }
+    return false;
+}
+
 // only for plain words in a conversation at rest, with nothing open or being kept fresh, that no recipe answers: then
 // beginning changes nothing that has to be put back. Never with a model on this Mac, which would answer the quick
 // questions only after
 fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
     if not just_asks(typed, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
-    return latest_doc(d, "growing") == "" and with_now(d) == "" and proven_recipe(d, typed) == "";
+    return latest_doc(d, "growing") == "" and with_now(d) == "" and not runs_again(proven_recipe(d, typed));
 }
 
 fn let_early_go(d: i64, early: Early) uses Db, Model { if early.out != "" { for j in early.t.jobs { let _gone = take_job(d, j); } } }

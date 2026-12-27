@@ -1,7 +1,8 @@
-kin.odok.ai. `public/` is the site, plain files with no build of their own; `src/` is what they are made from.
+kin's site, at both kin.odok.ai and helloodokai.github.io/kin: the same files at each. `public/` is the site, plain files
+with no build of their own; `src/` is what they are made from.
 
-The original site (`site/`, at helloodokai.github.io/kin) stays, and the two say the same things: what both say is in
-`src/shared.html`, and the films are in `src/films.json`. After changing either, or kin's flock in `ui/`:
+The page that was at helloodokai.github.io/kin first (`site/`) is kept, at helloodokai.github.io/kin/original/. What it and
+the site both say is in `src/shared.html`, and the films are in `src/films.json`. After changing either, or kin's flock in `ui/`:
 
     python3 web/build.py           # fills in both sites
     python3 web/build.py --check   # says what is behind; run it by hand before a merge and before publishing
@@ -26,4 +27,11 @@ Odokai's AWS sign-in:
     aws s3 sync web/public s3://kin-odok-ai --delete --cache-control "public, max-age=0, must-revalidate"
     aws cloudfront create-invalidation --distribution-id E1LHDPJ8J2HE6N --paths "/*"
 
-Then publish the original too, as site/README.md says.
+Then the same at helloodokai.github.io/kin, from the gh-pages branch. Always publish both, so they never differ:
+
+    git worktree add /tmp/pages gh-pages
+    python3 web/build.py --pages /tmp/pages
+    git -C /tmp/pages add -A && git -C /tmp/pages commit -m "kin's site: WHAT CHANGED" && git -C /tmp/pages push
+
+Links in `public/` are relative so that it works under /kin/. To put the first page back there, copy `site/` over a gh-pages
+checkout instead, or revert the commit.

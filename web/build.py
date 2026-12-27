@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Keeps kin's two sites telling the same story: helloodokai.github.io/kin (site/) and kin.odok.ai (web/public/).
+"""Makes kin's site, web/public/, which is at both kin.odok.ai and helloodokai.github.io/kin, and keeps the page that was
+at the second before it (site/, now at helloodokai.github.io/kin/original/) saying the same.
 
     python3 web/build.py           # after a change in web/src or in kin's flock (ui/)
     python3 web/build.py --check   # say what is behind, and change nothing
+    python3 web/build.py --pages DIR   # lay out helloodokai.github.io/kin in DIR, a gh-pages checkout
 
-web/src/shared.html is what both sites say; each part goes between its "shared" marks in both pages.
+web/src/shared.html is what both pages say; each part goes between its "shared" marks in both pages.
 web/src/films.json is the kin playlist: it makes the films page, the films on kin.odok.ai's first page and the list of
 newest ones on the original. A new film is one entry there and its picture in web/public/posters/SLUG.webp, 960 by 540.
 """
-import html, json, re, sys
+import hashlib, html, json, re, shutil, sys
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent
@@ -88,6 +90,25 @@ def sitemap():
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{pages}</urlset>\n'
 
 
+def pages(out):
+    """The same files under /kin/. Only the 404 page names its files from the top, since it answers at any address."""
+    if not (out / ".git").exists(): sys.exit(f"{out} is not a gh-pages checkout")
+    for old in out.iterdir():
+        if old.name != ".git": shutil.rmtree(old) if old.is_dir() else old.unlink()
+    shutil.copytree(PUBLIC, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns("robots.txt", "sitemap.xml"))
+    lost = out / "404.html"
+    lost.write_text(re.sub(r'(href|src)="/', r'\1="/kin/', lost.read_text()))
+    shutil.copytree(KIN / "site", out / "original", ignore=shutil.ignore_patterns("README.md"))
+    first = out / "original/index.html"
+    first.write_text(first.read_text().replace("</title>\n", '</title>\n<meta name="robots" content="noindex">\n', 1))
+    # GitHub lets a browser keep a file ten minutes: a changed script gets a new address, so no page runs with an old one
+    stamp = lambda page: lambda m: f'{m[1]}?v={hashlib.sha1(((out if m[2].startswith("/kin/") else page.parent) / m[2].removeprefix("/kin/")).read_bytes()).hexdigest()[:8]}"'
+    for page in out.rglob("*.html"):
+        page.write_text(re.sub(r'((?:src|href)="((?!https?:)[^"?#]+\.(?:js|css)))"', stamp(page), page.read_text()))
+    (out / ".nojekyll").touch()
+    (out / "README.md").write_text("kin's site at helloodokai.github.io/kin, laid out by `python3 web/build.py --pages DIR` on main (web/README.md). Change it there, not here.\n")
+
+
 said = parts()
 made = {PUBLIC / "films/index.html": films_page(), PUBLIC / "sitemap.xml": sitemap()}
 made |= {page: filled(page, said) for page in (PUBLIC / "index.html", KIN / "site/index.html")}
@@ -99,3 +120,4 @@ if "--check" in sys.argv:
     for p in behind: print(f"behind: {p.relative_to(KIN)}")
     sys.exit("run python3 web/build.py" if behind else 0)
 for p in behind: p.write_text(made[p]); print(f"wrote {p.relative_to(KIN)}")
+if "--pages" in sys.argv: pages(Path(sys.argv[sys.argv.index("--pages") + 1]).resolve())

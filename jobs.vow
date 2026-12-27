@@ -20,15 +20,31 @@ pub fn put_stream(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc
 // a web request begun, the same
 pub fn put_request(d: i64, run: i64, kind: str, about: str) -> i64 uses Db, Alloc { return put_job(d, "request", run, kind, about); }
 
+// a quick question asked beside everything else, for what it settles (settled_by in main.vow). There may be a dozen at once,
+// so they are kept under numbers of their own (minus the job's), and use up none of those kin gives things
+pub fn put_question(d: i64, run: i64, about: str) -> i64 uses Db, Alloc {
+    let id = next_job(d, "request", run);
+    db_exec(d, "INSERT INTO docs(id, kind, body) VALUES (-CAST(? AS INTEGER), 'job', ?)", list_of([f"{id}", new_job(id, "request", run, "settled", about)]));
+    return id;
+}
+
 fn put_job(d: i64, line: str, run: i64, kind: str, about: str) -> i64 uses Db, Alloc {
+    let id = next_job(d, line, run);
+    put_doc(d, "job", new_job(id, line, run, kind, about));
+    return id;
+}
+
+fn new_job(id: i64, line: str, run: i64, kind: str, about: str) -> str uses Alloc {
+    return f"{{\"job\": {id}, \"line\": {json_quote(line)}, \"run\": {run}, \"for\": {json_quote(kind)}, \"about\": {json_quote(about)}, \"text\": \"\", \"code\": 0, \"ok\": true, \"done\": false}}";
+}
+
+fn next_job(d: i64, line: str, run: i64) -> i64 uses Db, Alloc {
     // Vow's numbers start again when kin does: one left unfinished under this one is no longer coming, and one
     // nobody took in a day is not wanted
     db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND (at < datetime('now', '-1 day') OR (NOT json_extract(body, '$.done') AND json_extract(body, '$.line') = ? AND json_extract(body, '$.run') = CAST(? AS INTEGER)))", list_of([line, f"{run}"]));
     // the time in milliseconds, or one more than the last when two begin together
     let rows = db_query(d, "SELECT MAX(CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), COALESCE((SELECT MAX(json_extract(body, '$.job')) + 1 FROM docs WHERE kind = 'job'), 0)) AS n", list(str));
-    let id = json_i64(rows, "0.n", 0);
-    put_doc(d, "job", f"{{\"job\": {id}, \"line\": {json_quote(line)}, \"run\": {run}, \"for\": {json_quote(kind)}, \"about\": {json_quote(about)}, \"text\": \"\", \"code\": 0, \"ok\": true, \"done\": false}}");
-    return id;
+    return json_i64(rows, "0.n", 0);
 }
 
 // the job a stream's news is for, or a request's; 0 when kin waits on no such thing

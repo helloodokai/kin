@@ -148,7 +148,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 if came and json_bool(job_body(d, j), "plain", false) and json_str(job_body(d, j), "text", "") != "" { think_no_more(d); }
                 // working out what they told kin asks several quick questions in turn, and nothing is heard meanwhile: while an
                 // answer is on its way it waits (settled_after), so the answer's words never do
-                if what == "settle" and not answering(d) { take_settling(d, j); }
+                if (what == "settle" or what == "settled") and not answering(d) { for s in settled_after(d) { take_settling(d, s); } }
                 if what == "stir" { let let_go = take_job(d, j); }
                 if what == "glance" { let came = take_job(d, j); came_of_look(d, end_glance(d, json_str(came, "about", ""), json_str(came, "text", ""))); }
                 if what == "thought" { end_thought(d, take_job(d, j)); }
@@ -11454,15 +11454,23 @@ fn begin_settling(d: i64) uses Db, Model {
 
 // one of settling's calls has come back. One that did not come whole is asked for once more
 fn take_settling(d: i64, job: i64) uses Db, Model {
-    let j = take_job(d, job);
+    // one after another, as what was told first bears on the next; and one still waiting on its quick questions waits
+    let first = settled_after(d);
+    if first.len > 0 and first[0] != job { return; }
+    let j = job_body(d, job);
     let ask = json_str(j, "about", "{}");
     let id = json_i64(ask, "settling", 0);
     let doc = get_doc(d, id);
-    if json_str(doc, "kind", "") != "settling" { return; }
+    if json_str(doc, "kind", "") != "settling" { let _gone = take_job(d, job); return; }
     let w = json_str(doc, "body", "{}");
     var stale = list(i64);
     for i in 0..json_len(ask, "stale") { stale.push(json_i64(ask, f"stale.{i}", 0)); }
     let text = json_str(j, "text", "");
+    if json_bool(j, "ok", false) and settled_whole(text) and stale.len == 0 {
+        if keep_what_they_told(d, id, w, told_of(text)) { let _done = take_job(d, job); drop_settled_by(d, id); }
+        return;
+    }
+    let _taken = take_job(d, job);
     if not json_bool(j, "ok", false) or not settled_whole(text) {
         if not json_bool(ask, "again", false) {
             start_settling(d, id, if stale.len > 0 { still_system() } else { told_system() }, json_str(ask, "prompt", ""), stale, true);
@@ -11471,32 +11479,61 @@ fn take_settling(d: i64, job: i64) uses Db, Model {
         }
         return;
     }
-    if stale.len > 0 {
-        keep_what_holds(d, still_of(text), stale);
-        end_settling(d, id);
-    } else {
-        keep_what_they_told(d, id, w, told_of(text));
-    }
+    keep_what_holds(d, still_of(text), stale);
+    end_settling(d, id);
 }
+
+// the answers to a settling's quick questions, in their order, or none while any is still out: they are asked side by side
+// while kin does other things, and what they are for is gone through again when they have come. Each is known by its words
+fn settled_by(d: i64, settling: i64, questions: List[Quick]) -> List[f64] uses Db, Model, Alloc {
+    var answers = list(f64);
+    var out = false;
+    for q in questions {
+        let about = f"{settling}\n{q.ask}\n{q.of}";
+        let j = json_str(db_query(d, "SELECT body FROM docs WHERE kind = 'job' AND json_extract(body, '$.for') = 'settled' AND json_extract(body, '$.about') = ? LIMIT 1", list_of([about])), "0.body", "");
+        if j == "" { put_question(d, decide_start(q.ask, q.of), about); out = true; }
+        else if json_bool(j, "done", false) { answers.push(parse_f64(json_str(j, "text", ""), -1.0)); }
+        // one asked before kin was closed is no longer coming
+        else if age_of(d, json_i64(j, "job", 0)) > PROMPT { answers.push(-1.0); }
+        else { out = true; }
+    }
+    return if out { list(f64) } else { answers };
+}
+
+fn drop_settled_by(d: i64, settling: i64) uses Db {
+    db_exec(d, "DELETE FROM docs WHERE kind = 'job' AND json_extract(body, '$.for') = 'settled' AND CAST(json_extract(body, '$.about') AS INTEGER) = CAST(? AS INTEGER)", list_of([f"{settling}"]));
+}
+
 
 // what they told is kept, each fact judged to be theirs first, and the facts it makes untrue are found: judged one at
 // a time, those the model named and those nearest in meaning to what is new
-fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
+// false while it waits on its quick questions: nothing is kept until all are answered, and then it is gone through again
+fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) -> bool uses Db, Model {
     let said = json_str(w, "said", "");
-    for r in told.rules { mark_rule(d, r); }
     var new = list(Fact);
-    // what can be is asked side by side, here and below: until all are answered kin hears nothing else
-    var first = list(i64);
+    var first = list(Quick);
     for f in told.new { first.push(if f.rule { rule_asked(said, f.fact) } else { told_asked(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) }); }
+    let sures = settled_by(d, id, first);
+    if sures.len < first.len { return false; }
+    // a rule they did not ask for as one may still be something they told of themselves
+    var second = list(Quick);
+    for i in 0..first.len { if told.new[i].rule and sures[i] < SURE { second.push(told_asked(json_str(w, "now", ""), json_str(w, "before", ""), said, told.new[i].fact)); } }
+    let told_too = settled_by(d, id, second);
+    if told_too.len < second.len { return false; }
+    var at = 0;
     for i in 0..first.len {
         let f = told.new[i];
-        let sure = decide_take(first[i]) >= SURE;
-        let rule = f.rule and sure;
-        // a rule they did not ask for as one may still be something they told of themselves
-        if sure or (f.rule and told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE) { new.push(Fact { fact: f.fact, until: f.until, rule: rule, }); }
+        if sures[i] >= SURE { new.push(f); continue; }
+        if not f.rule { continue; }
+        if told_too[at] >= SURE { new.push(Fact { fact: f.fact, until: f.until, rule: false, }); }
+        at += 1;
     }
     // asked to forget or change something and told nothing new, the answer does it, and asks first when it should
-    if new.len == 0 and json_bool(w, "change", false) { end_settling(d, id); return; }
+    if new.len == 0 and json_bool(w, "change", false) {
+        for r in told.rules { mark_rule(d, r); }
+        end_settling(d, id);
+        return true;
+    }
     var meant_by = list(str);
     for f in new { meant_by.push(f.fact); }
     let plain = with_meaning(said, meant_by);
@@ -11508,7 +11545,7 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     }
     var doubted = list(i64);
     var doubts = list(str);
-    var asked = list(i64);
+    var asked = list(Quick);
     for i in 0..json_len(known, "") {
         let n = json_i64(known, f"{i}.id", 0);
         let fact = json_str(json_str(known, f"{i}.body", "{}"), "fact", "");
@@ -11522,12 +11559,16 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     }
     var stale = list(i64);
     var lines = list(str);
-    for i in 0..asked.len { if decide_take(asked[i]) >= SURE { stale.push(doubted[i]); lines.push(doubts[i]); } }
+    let untrue = settled_by(d, id, asked);
+    if untrue.len < asked.len { return false; }
+    for r in told.rules { mark_rule(d, r); }
+    for i in 0..asked.len { if untrue[i] >= SURE { stale.push(doubted[i]); lines.push(doubts[i]); } }
     for f in new { learn_fact(d, f, "told", json_str(w, "on", ""), said, stale.len > 0); }
     change_people(d, plain, told.people);
     if new.len > 0 { db_exec(d, "UPDATE docs SET body = json_set(body, '$.kept', json('true')) WHERE id = CAST(? AS INTEGER)", list_of([f"{id}"])); }
-    if stale.len == 0 { end_settling(d, id); return; }
+    if stale.len == 0 { end_settling(d, id); return true; }
     start_settling(d, id, still_system(), still_prompt(said, meant_by, lines), stale, false);
+    return true;
 }
 
 // their people and places with a note, that these words or facts name (at most NEAR_EACH), and what is still to come in

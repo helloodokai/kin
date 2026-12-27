@@ -4,6 +4,7 @@
 // composer and the edges, and the room takes on its shade; a sheet (something to work with) sits in the answer.
 const Made = (() => {
   const FIRST = 1100, SECOND = 2600;   // when the page is asked how it goes, and when it is looked at
+  const SOON = 250;                    // when a check of its own begins: what a check looks for, it waits for
   const REPAIRS = 3, LOOKS = 3;        // times it is put right, and looked over, at most
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const COPIES = 3;                    // how many copies are tried at once; a scene has the window, so one
@@ -95,14 +96,15 @@ const Made = (() => {
     // and filled. What went wrong in any of them, and whether nothing could be seen in one
     const tried = async (html) => {
       const copy = async (how) => {
-        const f = await open(html, FIRST, true), put = Lend.asked(), went = here() ? await look(f, false, how) : { wrong: [] };
+        const f = await open(html, how.use || isScene(html) ? FIRST : SOON, true), put = Lend.asked(), went = here() ? await look(f, false, how) : { wrong: [] };
         await Lend.settled();     // a question goes with the page that asked it, so it stays until they have answered
         f.remove();
         return Lend.asked() > put && here() ? copy(how) : went;      // it stopped to ask them something: now it is answered, it is tried through
       };
       const all = [await copy({ prove: 0 })], rest = [{ use: true }, ...Array.from({ length: Math.max(0, (all[0].checks || 1) - 1) }, (_, i) => ({ prove: i + 1 }))];
       const together = isScene(html) ? 1 : COPIES;
-      while (rest.length && here() && !all.some((r) => r.blank || r.checks === undefined)) all.push(...await Promise.all(rest.splice(0, together).map(copy)));
+      const through = async () => { while (rest.length && here() && !all.some((r) => r.blank || r.checks === undefined)) all.push(await copy(rest.shift())); };
+      await Promise.all(Array.from({ length: together }, through));
       return { wrong: [...new Set(all.flatMap((r) => r.wrong))], blank: all.some((r) => r.blank) };
     };
     // a page run as they will get it, untouched; a new one is tried first

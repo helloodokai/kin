@@ -43,3 +43,8 @@ Making takes longer: ten to twenty seconds to try a page, and a round of about h
 A check can itself be wrong, and costs a round to put right. An app that runs but still fails one after that is opened at its
 best, kin says something in it is not right, and it is kept so that opening it again does not begin the repairs again. A model's real answers are not tried, only that the page can use one. Vow compiled to WebAssembly is not made for a
 page yet: it needs a linker most Macs lack, and an ability does the same work on the Mac itself.
+
+Added for 0.54.0: a slip in a check never stops the app. The checks are written last, in the script that runs the page, so one
+bracket too many in one of them left nothing on screen. A script that cannot be read, and can be without its checks, runs
+without them, and they are asked for again once the app is open. Its checks also run as a rolling three, each begun as soon as
+its copy is up, since what a check looks for it waits for: only the copy with everything in it used is watched for a while first.

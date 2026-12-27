@@ -36,10 +36,11 @@ const Paint = (() => {
     for (let at = l; at >= 0 && at <= 1; at += dark ? 0.02 : -0.02) { const c = fromHsl(h, s, at); if (between(c, bg) >= READS) return c; }
     return dark ? [255, 255, 255] : [0, 0, 0];
   }
-  // the quiet grey: as near the background as it can be and still be read, and never so far that it is the ink
+  // the quiet grey: as near the background as it can be and still be read, while the ink stands clear of it
+  const APART = 1.7;
   function quiet(bg, ink) {
     let at = 0.5;
-    while (at < 0.75 && between(mix(bg, ink, at), bg) < READS) at += 0.01;
+    while (between(mix(bg, ink, at), bg) < READS && between(ink, mix(bg, ink, at + 0.01)) >= APART) at += 0.01;
     return mix(bg, ink, at);
   }
   // ---- kin's own colour (ADR 0096): lime where the background has none of its own, else whichever of these sits best with it.

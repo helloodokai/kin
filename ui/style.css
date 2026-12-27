@@ -1,18 +1,18 @@
 /* themes: system follows the Mac; light and dark are fixed (data-theme on <html>) */
 :root {
-  --bg: #f6f5f2; --ink: #1d1d1b; --soft: #8a8984; --line: #e2e0da; --accent: #3d6b5a; --kin: #9edb2e;
+  --bg: #f6f5f2; --ink: #1d1d1b; --soft: #6f6f6d; --line: #e2e0da; --accent: #3d6b5a; --kin: #9edb2e;
   --series-1: #2a9270; --series-2: #b5602b; --series-3: #5b78c9; --series-4: #b55d86;   /* a chart's series, told apart by every eye */
   --fade: 420ms;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --kin: #9edb2e;
+  --bg: #141413; --ink: #ecebe6; --soft: #82827f; --line: #2a2a27; --accent: #8fc1ad; --kin: #9edb2e;
   --series-1: #4faa8a; --series-2: #cf7f45; --series-3: #6f8ade; --series-4: #cc6d98;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #141413; --ink: #ecebe6; --soft: #7d7c77; --line: #2a2a27; --accent: #8fc1ad; --kin: #9edb2e;
+    --bg: #141413; --ink: #ecebe6; --soft: #82827f; --line: #2a2a27; --accent: #8fc1ad; --kin: #9edb2e;
   --series-1: #4faa8a; --series-2: #cf7f45; --series-3: #6f8ade; --series-4: #cc6d98;
     color-scheme: dark;
   }
@@ -27,7 +27,7 @@ html, body { height: 100%; margin: 0; }
    at once, never a cut */
 @property --bg { syntax: "<color>"; inherits: true; initial-value: #f6f5f2; }
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #1d1d1b; }
-@property --soft { syntax: "<color>"; inherits: true; initial-value: #8a8984; }
+@property --soft { syntax: "<color>"; inherits: true; initial-value: #6f6f6d; }
 @property --line { syntax: "<color>"; inherits: true; initial-value: #e2e0da; }
 @property --accent { syntax: "<color>"; inherits: true; initial-value: #3d6b5a; }
 @property --kin { syntax: "<color>"; inherits: true; initial-value: #9edb2e; }
@@ -203,12 +203,13 @@ body.dragging #composer { opacity: 1; }
 .ask button:hover svg, .ask button:focus-visible svg { transform: translateX(4px); }
 .ask button:focus-visible { outline: none; }
 table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
-th { text-align: left; font-weight: 500; font-size: 13px; color: var(--soft); padding: .4em .6em .6em 0; }
-td { padding: .45em .8em .45em 0; vertical-align: top; }
+th { text-align: left; font-weight: 500; font-size: 13px; color: var(--soft); padding: 5px 16px 8px 0; }
+td { padding: 7px 16px 7px 0; vertical-align: top; }
 tr + tr td { transition: opacity var(--fade) ease; }
 table:hover tr + tr td { opacity: .55; }
 table:hover tr:hover td { opacity: 1; }
 th.num, td.num { text-align: right; }
+.num + th:not(.num), .num + td:not(.num) { padding-left: 16px; }
 th:last-child, td:last-child { padding-right: 0; }
 svg.chart { width: 100%; height: auto; overflow: visible; outline: none; }
 svg.chart .axis { stroke: var(--line); opacity: .55; }

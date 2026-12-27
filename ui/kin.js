@@ -881,7 +881,7 @@ function clockReads(zone) {
 // a pin's or a cue's icon in the label's grey: inside an image currentColor is black, so it is drawn in the theme's grey now
 // drawn on its own 24 grid, as Lucide made it, so every icon sits the same size
 function inked(svg) {
-  const ink = getComputedStyle(document.body).getPropertyValue("--soft").trim() || "#8a8984";
+  const ink = getComputedStyle(document.body).getPropertyValue("--soft").trim() || "#6f6f6d";
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/currentColor/gi, ink));
 }
 function pinInk(el) {

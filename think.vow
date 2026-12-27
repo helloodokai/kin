@@ -30,6 +30,23 @@ pub fn think_system() -> str {
         + "{\"thought\": \"one plain sentence, what you make of it, as you would think it\", \"meets\": [\"one thing, two or three words\", \"the other\"], \"when\": \"now | soon | never\", \"say\": \"what you would say to them, one short warm sentence, under 22 words, the fact itself, with no dash in it; empty when never\", \"ask\": \"one thing you could do yourself about it, in their words to you and starting with a verb, whole in itself with names and times (write a reply, move or add an event, keep a note, look something up); empty when there is none\", \"settled\": []}";
 }
 
+// a thought about their plans, looked at again before it is said
+pub fn second_look_system() -> str {
+    return "You check one thing kin, a personal assistant, is about to say to someone unasked. You are given what kin knows of their plans, and the thought.\n"
+        + "Work it out from the plans as written: the days, the times, the hours between them. Answer yes only when all of it is so, and a careful friend who saw it would speak up, as they would otherwise be late, miss it, let someone down or be caught out. Answer no when any part of it is not in what you were given or does not add up, when there is time enough between the things, or when it only tells them what they already know.\n"
+        + "Reply with one word: yes or no.";
+}
+
+// whether a thought stands after the second look: only on a plain yes, so nothing is said when no answer came
+pub fn stands(reply: str) -> bool uses Alloc
+  example stands("Yes.")
+  example stands(" yes\n")
+  example not stands("no")
+  example not stands("")
+{
+    return reply.trim().to_lower().starts_with("yes");
+}
+
 // what kin thinks with: the time, a break just ended, and all that may meet
 pub fn think_prompt(now: str, back: i64, about: str, lines: str, diary: str, holding: str, had: str) -> str uses Alloc
   example think_prompt("Thursday 14 May, 14:05", 0, "", "13:58 Mail: reading", "", "", "").starts_with("It is Thursday 14 May, 14:05.\n")
@@ -205,6 +222,6 @@ example "a thought waits until it is told, or no longer holds" {
     let two = keep_thought(d, thought_of("{\"when\": \"now\", \"say\": \"The oak is 640, not 460.\"}", "2026-05-14 15:00"), "2026-05-14 15:00:00");
     mark_thought(d, two, "settled");
     check thought_waiting(d, "2026-05-14 15:01:00") == "" and thought_lines(d, 5).contains("(settled)");
-    let none = keep_thought(d, "", "2026-05-17 09:00:00");
+    check keep_thought(d, "", "2026-05-17 09:00:00") == 0;
     check thought_lines(d, 5) == "";    // gone after two days
 }

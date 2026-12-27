@@ -47,6 +47,9 @@ class StandIn:
         self.seen = {}
         self.lock = threading.Lock()
         self.answers = {}
+        # a step begun early and let go (ADR 0099) is asked again at once, and takes no answer of its own: of one kind of
+        # step, whatever one turn of kin's asks for counts once
+        self.turns, self.last, self.let_go = 0, {}, 0
         # settling runs beside the answer, and which comes first would change the ids kin gives things, which recorded
         # answers name: so its calls are answered only once the runner says the answer is done
         self.answered = threading.Event()
@@ -64,8 +67,11 @@ class StandIn:
                 raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 kind = call_kind(self.path, json.loads(raw or b"{}"))
                 with me.lock:
-                    n = me.seen.get(kind, 0)
+                    again = "| stream |" in kind and me.last.get(kind) == me.turns
+                    n = me.seen.get(kind, 0) - again
                     me.seen[kind] = n + 1
+                    me.last[kind] = me.turns
+                    me.let_go += again
                 got = me.answers.get((kind, n))
                 if any(f"| {s}" in kind for s in SETTLING):
                     me.answered.wait(60)
@@ -97,6 +103,10 @@ class StandIn:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def next_turn(self):
+        with self.lock:
+            self.turns += 1
 
     def close(self):
         self.server.shutdown()

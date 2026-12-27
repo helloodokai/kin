@@ -112,6 +112,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     }
     ready_to_ask();
     timer_every(1000);
+    let_go_of_earlier(d);
     var ticks = 0;
     var pace = 0;       // how long the model mostly takes to its first word, in ms; 0 until it has been heard
     // Escape stops what kin is doing, never kin (Vow would end the program otherwise)
@@ -127,6 +128,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 ticks += 1;
                 // a model on this Mac asked twice at once would only answer both later
                 if not up_on(d) { ask_beside(d, pace); }
+                pace = listen_in(d, pace);
                 for j in settled_after(d) { take_settling(d, j); }
                 if ticks % 5 != 0 { continue; }
                 let_go_of_lost(d);
@@ -139,18 +141,13 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
                 if mull and not asleep { begin_thought(d); }
             }
             else if e.kind == "model" {
-                let j = stream_job(d, e.id);
-                pace = pace_after(pace, speaks_first(d, j, e.id));
-                tell(job_piece(d, j, e.text));
+                pace = word_came(d, e.id, e.text, pace);
             }
             else if e.kind == "model_end" or e.kind == "http" or e.kind == "answer" {
                 let j = if e.kind == "model_end" { stream_job(d, e.id) } else { request_job(d, e.id) };
-                // a stream's end says why when it failed, and nothing else tells it from one that came with no words
-                let came = e.ok and (e.kind != "model_end" or e.text == "");
-                if e.kind == "model_end" and goes_on(d, j, e.id) { continue; }
-                tell(job_end(d, j, came, e.code, e.text));
+                if e.kind == "model_end" { if not line_ended(d, j, e.id, e.text) { continue; } }
+                else { tell(job_end(d, j, e.ok, e.code, e.text)); }
                 let what = json_str(job_body(d, j), "for", "");
-                if came and json_bool(job_body(d, j), "plain", false) and json_str(job_body(d, j), "text", "") != "" { think_no_more(d); }
                 // working out what they told kin asks several quick questions in turn, and nothing is heard meanwhile: while an
                 // answer is on its way it waits (settled_after), so the answer's words never do
                 if (what == "settle" or what == "settled") and not answering(d) { for s in settled_after(d) { take_settling(d, s); } }
@@ -171,6 +168,40 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     }
 }
 
+// a piece of a reply is here: how long this model mostly takes to its first word, now
+fn word_came(d: i64, run: i64, text: str, pace: i64) -> i64 uses Db, Model, Ui, Alloc {
+    let j = stream_job(d, run);
+    let now = pace_after(pace, speaks_first(d, j, run));
+    tell(job_piece(d, j, text));
+    return now;
+}
+
+// a reply's line has ended: why says so when it failed, and nothing else tells that from one that came with no words.
+// False when the job goes on with the other line it was asked on
+fn line_ended(d: i64, j: i64, run: i64, why: str) -> bool uses Db, Env, Model, Secret, Ui, Alloc {
+    if goes_on(d, j, run) { return false; }
+    tell(job_end(d, j, why == "", 0, why));
+    if why == "" and json_bool(job_body(d, j), "plain", false) and json_str(job_body(d, j), "text", "") != "" { think_no_more(d); }
+    return true;
+}
+
+// a step with no word yet is looked in on: a model at its thoughts sends none of them, only that it is thinking, and one
+// that is not there sends nothing. The page tells them which it is waiting for (ADR 0102)
+fn listen_in(d: i64, pace: i64) -> i64 uses Db, Env, Model, Secret, Ui, Alloc {
+    for j in unheard_steps(d) {
+        var thinks = false;
+        for run in lines_of(job_body(d, j)) {
+            let p = chat_stream_poll(run);
+            // the first word, or the end, came just now: it is taken as it would have been a moment later
+            if p.text != "" { return word_came(d, run, p.text, pace); }
+            if p.done { let over = line_ended(d, j, run, p.error); return pace; }
+            thinks = thinks or p.thinking;
+        }
+        tell(still_waits(d, j, thinks));
+    }
+    return pace;
+}
+
 // a page that will never be done (the model's service gone quiet, or the model writing in circles) is given up, and what
 // waits on it is told it did not come. A model on this
 // Mac reads the whole ask before its first word, which takes it longer
@@ -189,13 +220,16 @@ fn let_go_of_lost(d: i64) uses Db, Model, Ui, Alloc {
         chat_stream_stop(run);
         tell(job_end(d, j, false, 0, "the model went quiet, or round in circles"));
     }
-    // a step its model is still only thinking about is let go too, and asked again without (carry_out)
+    // a step with no word for that long is let go too. Its model is asked again without thinking, when it can be; one that
+    // always thinks is left to while it says it is, and asked afresh when it is not there at all
     let name = model_setting("model");
-    if unthinking(name, model_setting("extra"), levels_of(d, name).has) == "" { return; }
+    let can_stop = unthinking(name, model_setting("extra"), levels_of(d, name).has) != "";
     for j in lost_in_thought(d) {
-        stop_lines(job_body(d, j));
-        tell(job_end(d, j, false, 0, "the model thought for too long"));
-        let_go_thinking(d, name);
+        let was = job_body(d, j);
+        if not can_stop and (reads_first(name) or (json_str(was, "waits", "") == "thinking" and age_of(d, j) < THINKING)) { continue; }
+        stop_lines(was);
+        tell(job_end(d, j, false, 0, "the model said nothing for too long"));
+        if can_stop { let_go_thinking(d, name); }
     }
 }
 
@@ -2503,6 +2537,14 @@ fn look_for_meaning(d: i64, opening: bool) uses Net, Env, Model, Secret, Db time
 const UP_WAITS: i64 = 200;   // of 25 ms: up reads its list from the network for a plan
 
 // whether kin runs on the model up keeps on this Mac
+// a model on this Mac reads the whole ask before it says or thinks anything
+fn reads_first(model: str) -> bool
+  example reads_first("ollama:gemma4:12b")
+  example not reads_first("ollama-cloud:glm-5.4")
+{
+    return model_provider(model) == "up" or model_provider(model) == "ollama";
+}
+
 fn up_on(d: i64) -> bool uses Db(read), Alloc { return model_provider(json_str(latest_doc(d, "model"), "body", "")) == "up"; }
 
 // what up last said of it
@@ -5601,6 +5643,13 @@ fn said_before(t: Thread) -> str uses Alloc {
     return if said == "" { "" } else { f"{clip(said, 250)} (They had asked: {clip(json_str(t.turns[t.turns.len - 1], "asked", ""), 200)})" };
 }
 
+// what they said a while ago in this conversation that says when something is: "remind me an hour before" is of one of those
+fn days_said(t: Thread) -> str uses Alloc {
+    var out = list(str);
+    for turn in t.turns { let asked = json_str(turn, "asked", ""); if says_when(asked) { out.push(clip(asked, 160)); } }
+    return last_lines(join(out, "\n"), 3);
+}
+
 // whether an action's cue is the thing it is making, which has no #id to name it by yet
 fn cues_made(a: str) -> bool uses Alloc
   example cues_made("{\"action\": \"put\", \"cue\": [{\"why\": \"w\"}]}")
@@ -7512,18 +7561,21 @@ fn still_about(kind: str, was: str, body: str) -> str uses Model, Alloc
 
 // how sure it is that something may go in their diary: they said when it is, or what they are talking about does, or it is a
 // chore or a habit to be reminded of, whose time is kin's to pick
-fn may_have_a_day(before: str, said: str, what: str) -> f64 uses Model, Alloc
-  example may_have_a_day("", "remind me to renew my passport sometime", "Renew passport") < 0.4
-  example may_have_a_day("", "I should really book the boiler service at some point", "Book boiler service") < 0.4
-  example may_have_a_day("The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
-  example may_have_a_day("", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
-  example may_have_a_day("", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
-  example may_have_a_day("", "remind me to water the plants", "Water the plants") > 0.6
-  example may_have_a_day("", "I keep forgetting to stretch, can you nag me?", "Stretch") > 0.6
-  example may_have_a_day("", "remind me about Sam's party", "Sam's party") < 0.4
+fn may_have_a_day(earlier: str, before: str, said: str, what: str) -> f64 uses Model, Alloc
+  example may_have_a_day("", "", "remind me to renew my passport sometime", "Renew passport") < 0.4
+  example may_have_a_day("", "", "I should really book the boiler service at some point", "Book boiler service") < 0.4
+  example may_have_a_day("", "The train gets in at 14:20 on Friday. Shall I put it in your diary?", "yes please", "Train arrives") > 0.6
+  example may_have_a_day("", "", "Rappelle-moi demain matin d'appeler Ruth", "Appeler Ruth") > 0.6
+  example may_have_a_day("", "", "remind me when I'm next up to ring Jo, in an hour or so", "Ring Jo") > 0.6
+  example may_have_a_day("", "", "remind me to water the plants", "Water the plants") > 0.6
+  example may_have_a_day("", "", "I keep forgetting to stretch, can you nag me?", "Stretch") > 0.6
+  example may_have_a_day("", "", "remind me about Sam's party", "Sam's party") < 0.4
+  example may_have_a_day("I've got my driving test on Thursday at 2", "You've practised, and that is most of it.", "remind me an hour before", "Driving test") > 0.6
+  example may_have_a_day("what's the weather tomorrow?", "Grey, with a little rain.", "remind me about Sam's party", "Sam's party") < 0.4
 {
     let last = if before == "" { "" } else { f"kin had just said: {clip(before, 500)}\n" };
-    return decide("Did they say when this is, or is it plain from what kin had just said, or is it a small chore or a habit they ask to be reminded of or kept at, which any day would suit? Yes for a day, a date, a time, or how long from now, in any words; and for watering, stretching, practising or posting something when they ask for a reminder. No for something that happens on a day of its own which they have not told (a party, a visit, an appointment), or when they say only sometime, one day, at some point, when they get round to it.", f"{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
+    let told = if earlier == "" { "" } else { f"Earlier they had said: {clip(earlier, 500)}\n" };
+    return decide("Did they say when this very thing is, now or earlier, or is it plain from what kin had just said, or is it a small chore or a habit they ask to be reminded of or kept at, which any day would suit? Yes for a day, a date, a time, or how long from now, in any words; and for watering, stretching, practising or posting something when they ask for a reminder. No for something that happens on a day of its own which they have not told (a party, a visit, an appointment), or when they say only sometime, one day, at some point, when they get round to it.", f"{told}{last}They say: {clip(said, 600)}\nWhat goes in their diary: {what}");
 }
 
 fn other_day() -> str { return "that is not a day they named"; }
@@ -9337,7 +9389,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let doubled = if twin > 0 and not was_told(t.talk, have_this(twin)) { f"{have_this(twin)}{clip(json_str(get_doc(d, twin), "body", ""), 400)}. To change, move or correct it, put it with doc {twin}, all of it as it should be, and so with any other of theirs you change now, each by its doc; if this is truly another one, put it again as you did" } else { refused };
     let astray = if doubled == "" and act == "put" and not yes and put_kind(d, a) == "event" and not was_told(t.talk, other_day()) { off_their_day(json_str(a, "body", ""), t.outcome, day_of(t.now, now_local())) } else { "" };
     let undated = doubled == "" and astray == "" and act == "put" and not yes and not t.unasked and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and t.read == "" and t.docs == "" and t.image == 0
-        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and may_have_a_day(said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
+        and not says_when(t.outcome) and not was_told(t.talk, no_day()) and may_have_a_day(days_said(t), said_before(t), t.outcome, json_str(json_str(a, "body", "{}"), "title", "")) < 0.4;
     let wrong_so_far = if undated { f"{no_day()}, so never make one up: hold on to it with cue, or as a note or on a list of theirs, and say it waits there for a day" } else if astray != "" { f"{other_day()}: {astray}. Put it on the day they named, and say that day; if it truly is another day, put it again as you did" } else { doubled };
     let left_wrong = if wrong_so_far == "" and act == "say" { not_put_right(d, t) } else { "" };
     let forgotten = if act == "say" and t.misses < 2 and not came_of(t.talk).contains("removed #") { forgotten_said(d, t.outcome, json_str(a, "text", "")) } else { "" };

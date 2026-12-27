@@ -1501,7 +1501,7 @@ function drawLive(text, layout) {
   if (short !== null) { next.dataset.cut = "1"; next.append(Blocks.el("span", "more", "…")); }
   roomFor([next]);
   if (liveEl) { Blocks.keep([liveEl, strip], next); liveEl.replaceWith(next); }
-  else { stage.replaceChildren(next); aside(); }
+  else { stage.replaceChildren(next); liveEl = next; aside(); }
   liveEl = next;
 }
 // what they said is handed over: in the frame it is sent the words set off for the corner (echo), and the line is theirs
@@ -2254,6 +2254,8 @@ function readable() {
   // of a long answer, only what is seen: the rest is out of sight under the composer
   const foot = document.getElementById("composer").getBoundingClientRect().top;
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
+  // an answer still forming will want more of its column than its first words do: the flock is out of all of it from the start
+  if (liveEl) for (const r of seen) { r.top = Math.min(r.top, threadEl.getBoundingClientRect().bottom); r.bottom = foot; }
   return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .media.wall .row, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #echo, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
@@ -3217,6 +3219,8 @@ function opens(how) {
 // work that has gone off began: its time is all it has taken, and the part it is at says enough of what it is making
 function tellingOf({ line, moves, beat, signin, off = 0 }) {
   const MULLS = 700, COUNTS = 10000, EVERY = 5000, IN_APP = 4000;
+  // what it is waiting for when its model has said no word yet: it is there and thinking, or has not been heard from
+  const WAITS = { thinking: "Thinking it through", quiet: "Waiting for the model" };
   // what kin thinks about after a step, by what the step was
   const AFTER = { search: "Going through what I found", fetch: "Going through what I read", read: "Going through what I read", folder: "Going through what is there",
     look: "Taking in what is on screen", put: "Checking it over", save: "Checking it over", make: "Checking it over", retry: "Trying another way" };
@@ -3268,6 +3272,7 @@ function tellingOf({ line, moves, beat, signin, off = 0 }) {
       if (m.part) { part = m.part; soFar = ""; moves.show("making", PICTURES[m.like]); }
       if (m.so_far) soFar = m.so_far;
       if (m.part || m.so_far) tell();
+      if (m.waits) { const from = since; say(WAITS[m.waits]); since = from; tell(); }
       if (m.saying) { stop(); say(""); moves.show("thinking"); }
     },
     over() { stop(); text = part = soFar = ""; line([]); moves.over(); },

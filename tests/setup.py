@@ -26,6 +26,7 @@ class StandIn:
         self.pages = pages = []
         self.heard = heard = []   # what kin's steps asked it
         self.busy = busy = []     # one taken for each of kin's steps that finds the model too busy
+        self.dead = dead = []     # one taken for each that is let in and never told anything
         class Asked(BaseHTTPRequestHandler):
             def send(self, o):
                 self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(o).encode())
@@ -44,12 +45,15 @@ class StandIn:
                 # what kin asks for itself, beside its answer, may come before the answer does: it takes none of what is to be said
                 passing = str(q["messages"][0]["content"]).startswith(("You keep true what kin", "You guess what a person will say next"))
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+                if dead and not passing: dead.pop(); return time.sleep(90)
+                for _ in range(0 if passing else it.thinks):     # its thoughts, a second at a time
+                    self.wfile.write(b'data: {"choices": [{"delta": {"reasoning": "Hm. "}}]}\n\n'); self.wfile.flush(); time.sleep(1)
                 for o in ({"choices": [{"delta": {"content": (said.pop(0) if len(said) > 1 and not passing else said[0]) if said else "Hello."}}]}, {"choices": [{"delta": {}, "finish_reason": "stop"}]}):
                     self.wfile.write(f"data: {json.dumps(o)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
             def log_message(self, *a): pass
-        it, self.slow, self.lists_after = self, 0, 0       # lists_after: how long it takes to say what it has
+        it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{server.server_port}"
@@ -75,12 +79,12 @@ def home(**keys):
 class Kin:
     all = []
 
-    def __init__(self, models=(), **keys):
+    def __init__(self, models=(), store=None, **keys):
         self.model = StandIn(models)
         self.says, self.url = self.model.says, self.model.url
         env = {k: None for k in [*os.environ, "OPENAI_API_KEY", "GEMINI_API_KEY"] if k.endswith("_API_KEY") or k.startswith("VOW_")}
         self.home = home(**keys)
-        self.doors = Doors({**env, "HOME": self.home, "OLLAMA_HOST": self.url})
+        self.doors = Doors({**env, "HOME": self.home, "OLLAMA_HOST": self.url}, store=store)
         self.instead = {}         # doors that answer as told here, asked is what they were asked
         self.asked, real = [], self.doors.call
         def call(door, **a):
@@ -312,6 +316,29 @@ def all_there():
         kin.js("document.querySelector('[data-tab=models]').click(); await new Promise((r) => setTimeout(r, 900)); return ''"); kin.shot("9-light-models")
         kin.js("document.querySelector('[data-theme=dark]').click(); return ''")
         kin.js("document.querySelector('[data-tab=providers]').click(); document.querySelector('[data-p=typesafe]').closest('.provider button').click(); await new Promise((r) => setTimeout(r, 700)); return ''"); kin.shot("6-provider-open")
+
+
+def a_silent_model():
+    # ---- a model that is thinking, and one that has gone quiet, are told apart: neither can be asked not to think ----
+    earlier = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    earlier.door("settings")
+    # a page kin was closed in the middle of writing: nobody is on that line when it is opened again
+    with sqlite3.connect(earlier.doors.dir / "kin.db") as db:
+        db.execute("INSERT INTO docs(kind, body) VALUES ('job', ?)", (json.dumps({"job": int(time.time() * 1000) - 300000, "line": "stream", "run": 7, "for": "make", "about": "", "text": "", "code": 0, "ok": True, "done": False}),))
+    kin = Kin(store=earlier.doors.dir / "kin.db", OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1")
+    kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open()
+    time.sleep(6)
+    kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    check("a page left half written by a kin that was closed never takes the next one down", "Lima." in kin.ask("What is the capital of Peru?")["text"])
+    kin.js("window.waitedOn = []; new MutationObserver(() => waitedOn.push(document.getElementById('note').textContent.replaceAll('\\xa0', ' '))).observe(document.getElementById('note'), { childList: true, subtree: true, characterData: true }); return ''")
+    kin.model.thinks = 6
+    got, told = kin.ask("and of Chile?"), json.loads(kin.js("return JSON.stringify(waitedOn)"))
+    check("while the model thinks, kin says so", any(t.startswith("Thinking it through") for t in told) and "Lima." in got["text"], told)
+    kin.model.thinks = 0; kin.model.dead[:] = [1, 1]; kin.js("waitedOn.length = 0; return ''")
+    began = time.time(); got = kin.ask("and of Bolivia?"); took = time.time() - began; told = json.loads(kin.js("return JSON.stringify(waitedOn)"))
+    check("a model gone quiet is said to be, and asked again", took < 45 and "Lima." in got["text"] and any(t.startswith("Waiting for the model") for t in told), [took, got, told])
 
 
 def a_long_list():
@@ -792,7 +819,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

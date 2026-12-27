@@ -4304,6 +4304,7 @@ struct Thread {
     fresh: bool, active: bool, image: i64, unasked: bool, now: str, data: i64, ready: i64,
     at: str,   // the person's time as the page gave it, "2026-12-16T08:05"
     was: i64,  // the data the last answer was made from, so a change to how it is shown can be learned
+    theirs: i64, // the last thing of theirs read here with a key (their mail), there for what they ask about it
     gist: str, // a few words, kept on screen, on what this conversation is about and how it is going
     restyle: bool, // this request asks to see the last answer another way; the habit it came from keeps that way
     jobs: List[i64], // what the step waits on, running in the background: its own model call, or its web work
@@ -8698,8 +8699,7 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
     t.settling = 0;
     t.sent = "";
     t.unshown = "";
-    // what was read for an answer stays in hand for what they ask next in this conversation, until something newer is read
-    if t.data > 0 { t.was = t.data; }
+    t.was = t.data;
     t.data = 0;
     t.ready = 0;
     t.active = t.outcome != "";
@@ -8775,7 +8775,10 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
             noted(t, f"ran a known step: {w.line}");
             if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
             if w.ok and recipe_step(a) != "" { t.steps.push(recipe_step(a)); }
-            if w.ok and json_str(a, "action", "") == "fetch" { t.data = stored_id(w.line); }
+            if w.ok and json_str(a, "action", "") == "fetch" {
+                t.data = stored_id(w.line);
+                if with_key(a) { t.theirs = t.data; }
+            }
         }
         // the recipe knows how the table was made from what it fetched: make it again, with no model
         if json_has(recipe, "shape") and t.data > 0 and not ruled_since(d, json_str(recipe, "last", "")) {
@@ -8784,11 +8787,20 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
         }
     }
     // a table shown from what was read has left most of it out; a known step has just read it afresh
-    if t.fresh and t.data == 0 and t.pin == "" and given.len == 0 and (t.docs == "" or shown_kind(t.screen) == "table") { t.docs = f"{t.docs}\n{read_before_this(d, t.was)}".trim(); }
+    if t.fresh and t.data == 0 and t.pin == "" and given.len == 0 and (t.docs == "" or shown_kind(t.screen) == "table") { t.docs = f"{t.docs}\n{read_before_this(d, t.theirs)}".trim(); }
 }
 
-// what an earlier answer in this conversation was read from (their mail, a page, an ability's lines), for a question about
-// it: kin's own words left most of it out, and "what time is lunch now?" is answered from the message itself
+// whether a read is of something of theirs: it went with a key they gave, as their mail does and a page for anyone does not
+fn with_key(a: str) -> bool uses Alloc
+  example with_key("{\"action\": \"fetch\", \"headers\": [\"Authorization: Bearer {{SAM_MAIL}}\"]}")
+  example not with_key("{\"action\": \"fetch\", \"url\": \"https://example.com\"}")
+{
+    return a.contains("{{");
+}
+
+// what of theirs (their mail) an earlier answer in this conversation was read from, for a question about it: kin's own
+// words left most of it out, and "what time is lunch now?" is answered from the message itself. Never a page for
+// anyone: carried along, those only slowed the next answer
 fn read_before_this(d: i64, id: i64) -> str uses Db(read), Alloc {
     let doc = if id > 0 { get_doc(d, id) } else { "" };
     if doc == "" { return ""; }
@@ -9911,7 +9923,10 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
     if w.ok and json_str(a, "app", "").trim() != "" and (has_any(k, "launch,go,fill,keys,press,scroll") or (k == "look" and t.place != "")) { t.app = json_str(a, "app", "").trim(); }
     if w.doc != "" { t.talk = said_by(t.talk, "user", clip(w.doc, FETCHED_MAX)); }
     // this fetch's own page, never the newest one: a pin looked up meanwhile fetches too
-    if w.ok and (k == "fetch" or (k == "use" and t.data == 0)) { t.data = stored_id(w.line); }
+    if k == "fetch" and w.ok {
+        t.data = stored_id(w.line);
+        if with_key(a) { t.theirs = t.data; }
+    }
     // changing what is on screen (or the data of the app on screen) redraws it at once
     let on = shown_doc(t.screen);
     let changed = json_i64(a, "doc", 0);
@@ -11204,7 +11219,7 @@ fn working(text: str, kind: str) -> str {
 }
 
 fn thread_json(t: Thread) -> str {
-    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"out\": [{ids_json(t.out)}], \"unmet\": {lines_json(t.unmet)}, \"drawing\": {if t.drawing { "true" } else { "false" }}, \"about\": {json_quote(t.about)}, \"again\": {t.again}}}";
+    return f"{{\"outcome\": {json_quote(t.outcome)}, \"talk\": [{join(t.talk, ", ")}], \"recent\": {json_quote(last_lines(t.recent, RECENT_STEPS))}, \"read\": {json_quote(tail_of(t.read, READ_KEEP))}, \"screen\": {json_quote(t.screen)}, \"docs\": {json_quote(t.docs)}, \"steps\": [{join(t.steps, ", ")}], \"pending\": {lines_json(t.pending)}, \"misses\": {t.misses}, \"count\": {t.count}, \"failed\": {if t.failed { "true" } else { "false" }}, \"did\": {if t.did { "true" } else { "false" }}, \"sent\": {json_quote(t.sent)}, \"unshown\": {json_quote(t.unshown)}, \"fresh\": {if t.fresh { "true" } else { "false" }}, \"active\": {if t.active { "true" } else { "false" }}, \"image\": {t.image}, \"unasked\": {if t.unasked { "true" } else { "false" }}, \"now\": {json_quote(t.now)}, \"data\": {t.data}, \"at\": {json_quote(t.at)}, \"was\": {t.was}, \"theirs\": {t.theirs}, \"gist\": {json_quote(t.gist)}, \"restyle\": {if t.restyle { "true" } else { "false" }}, \"jobs\": [{ids_json(t.jobs)}], \"held\": {json_quote(t.held)}, \"focus\": [{join(t.focus, ", ")}], \"turns\": [{join(t.turns, ", ")}], \"summary\": {json_quote(t.summary)}, \"began\": {json_quote(t.began)}, \"pin\": {json_quote(t.pin)}, \"place\": {json_quote(t.place)}, \"settling\": {t.settling}, \"app\": {json_quote(t.app)}, \"waited\": {t.waited}, \"front\": {t.front}, \"out\": [{ids_json(t.out)}], \"unmet\": {lines_json(t.unmet)}, \"drawing\": {if t.drawing { "true" } else { "false" }}, \"about\": {json_quote(t.about)}, \"again\": {t.again}}}";
 }
 
 fn ids_json(ids: List[i64]) -> str uses Alloc {
@@ -11234,7 +11249,7 @@ fn load_thread(s: str) -> Thread {
         recent: json_str(s, "recent", ""), read: json_str(s, "read", ""), screen: json_str(s, "screen", ""),
         docs: json_str(s, "docs", ""), steps: steps, pending: lines_at(s, "pending"), misses: json_i64(s, "misses", 0),
         count: json_i64(s, "count", 0), failed: json_bool(s, "failed", false), did: json_bool(s, "did", false), sent: json_str(s, "sent", ""), unshown: json_str(s, "unshown", ""),
-        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), out: ids_at(s, "out"), unmet: lines_at(s, "unmet"), drawing: json_bool(s, "drawing", false), about: json_str(s, "about", ""), again: json_i64(s, "again", 0), };
+        fresh: json_bool(s, "fresh", false), active: json_bool(s, "active", false), image: json_i64(s, "image", 0), unasked: json_bool(s, "unasked", false), now: json_str(s, "now", ""), data: json_i64(s, "data", 0), ready: 0, at: json_str(s, "at", ""), was: json_i64(s, "was", 0), theirs: json_i64(s, "theirs", 0), gist: json_str(s, "gist", ""), restyle: json_bool(s, "restyle", false), jobs: ids_at(s, "jobs"), held: json_str(s, "held", ""), focus: focus, turns: turns, summary: json_str(s, "summary", ""), began: json_str(s, "began", ""), pin: json_str(s, "pin", ""), place: json_str(s, "place", ""), settling: json_i64(s, "settling", 0), app: json_str(s, "app", ""), waited: json_i64(s, "waited", 0), front: json_i64(s, "front", 0), out: ids_at(s, "out"), unmet: lines_at(s, "unmet"), drawing: json_bool(s, "drawing", false), about: json_str(s, "about", ""), again: json_i64(s, "again", 0), };
 }
 
 // the state is one document, replaced each step

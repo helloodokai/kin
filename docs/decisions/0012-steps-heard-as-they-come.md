@@ -28,4 +28,7 @@ reply and let an app page ask after it without waiting (`chat_stream_poll`).
 - Offshoots and the person's own question now wait on the model at the same time. They still take turns for
   web work (search, fetch), which holds the app while it runs.
 - Answers start forming in two or three seconds rather than after the whole reply.
+- Words can form that kin then takes back: one of its own checks finds them wrong, or there is more to do first. They stay
+  where they are, faint, until the right ones take their place, and kin has another half minute for that before the work goes
+  off. They used to go at once, which left a blank where an answer had been.
 - When Vow gives apps an event loop, the page's asking-after becomes events; the heard document stays.

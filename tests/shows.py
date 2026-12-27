@@ -276,6 +276,15 @@ try:
     print(f"{'ok  ' if got == want else 'FAIL'} a picture comes while kin does other things" + ("" if got == want else f": {got}"))
     if got != want:
         failed.append("a picture beside")
+    # words kin takes back stay, faint, and the right ones take their place: never a blank where an answer was
+    got = json.loads(page.js("""await present([]); speakLive("Madrid is in Portugal, and has been the capital for years."); takeBack();
+        await new Promise((r) => setTimeout(r, 900)); const back = [stage.textContent.includes("Portugal"), getComputedStyle(liveEl).opacity];
+        speakLive("Madrid is"); const now = [stage.textContent, unsure()]; await present([{ type: "say", text: "Madrid is in Spain." }]);
+        return JSON.stringify([...back, ...now, stage.textContent, stage.querySelectorAll(".unsure").length]);"""))
+    want = [True, "0.3", "Madrid is", False, "Madrid is in Spain.", 0]
+    print(f"{'ok  ' if got == want else 'FAIL'} words taken back stay until the right ones come" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("words taken back")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
     # This kin's own colour is the theme's: when it puts that back meanwhile, nothing was kept to open in, and it is asked again
     for _ in range(4):

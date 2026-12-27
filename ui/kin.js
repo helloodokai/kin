@@ -144,7 +144,7 @@ async function go(input, pictures = [], before = []) {
       if (wrong) blocks = [{ type: "say", text: wrong }];
       else if (w.then && !upNext) upNext = { input: { text: w.then } };
     }
-    const began = performance.now();
+    let began = performance.now();
     for (let n = 0; !over() && blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && n < TURNS_MOST; n++) {
       const last = blocks[blocks.length - 1];
       // work that takes time (learning something new, or anything past half a minute) goes off as an offshoot,
@@ -168,7 +168,7 @@ async function go(input, pictures = [], before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || (!liveEl && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
+        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || ((!liveEl || unsure()) && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());
@@ -180,8 +180,12 @@ async function go(input, pictures = [], before = []) {
       blocks = JSON.parse(await vow.turn(JSON.stringify(last.type === "signin" ? { signin: true } : { next: true })));
       signing = false; document.body.classList.remove("signing");
       keepGist();
-      // what it began to say was not the answer after all (refused, or more work): it goes
-      if (blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && !blocks[blocks.length - 1].words) clearLive();
+      // what it began to say was not the answer after all (refused, or more work): it stays, faint, until the right
+      // words take its place, and kin has as long again to find them before the work goes off
+      if (liveEl && !unsure() && blocks.length && ["working", "signin"].includes(blocks[blocks.length - 1].type) && !blocks[blocks.length - 1].words) {
+        takeBack();
+        began = performance.now();
+      }
     }
   } catch (e) {
     blocks = broke(e);
@@ -1471,9 +1475,11 @@ function settleParts(were) {
 // an answer forming in the middle as kin says it, drawn as it will be when done; the finished one takes its place
 // without a fade
 let liveEl = null;
+const unsure = () => !!liveEl && liveEl.classList.contains("unsure");   // kin took these words back, and is putting them right
+const takeBack = () => liveEl.classList.add("unsure");
 function speakLive(text, layout) {
   Voice.stream(text);
-  if (!liveEl) {
+  if (!liveEl || unsure()) {
     thinking.classList.remove("on");
     stage.classList.remove("out", "in");
     kin.set("speaking");
@@ -1481,7 +1487,7 @@ function speakLive(text, layout) {
   // past the length a finished answer is cut at, the words stop where the cut will be and wait with …
   const short = Blocks.cut(text, layout);
   const shown = Blocks.settled(short === null ? text : short);
-  if (liveEl && liveEl.dataset.shown === shown) return;
+  if (liveEl && !unsure() && liveEl.dataset.shown === shown) return;
   const next = Blocks.forming(shown, layout);
   next.classList.add("live");
   next.dataset.shown = shown;
@@ -2025,6 +2031,17 @@ function letters(text) {
     return s;
   });
 }
+// forming letters kept together a word at a time, so a title too long for its margin breaks between words
+function inWords(some) {
+  const out = [];
+  let word = null;
+  for (const l of some) {
+    if (l.textContent === "\u00a0") { word = null; out.push(" "); continue; }
+    if (!word) { word = Blocks.el("span", "word"); out.push(word); }
+    word.append(l);
+  }
+  return out;
+}
 async function keepGist() {
   let g = "";
   try { g = Look.name() || sentence(((await vow.gist(Made.front() || Easel.on() || Space.on())) || "").trim()); } catch (_) { g = ""; }
@@ -2040,7 +2057,7 @@ async function showGist(g) {
   if (had) { gistEl.classList.add("go"); await wait(700); }
   if (g !== gistNow) return;   // it changed again while the old words left
   // the new words go in before the old ones lose their dissolve, so the old never flash back
-  threadMoves(() => gistEl.replaceChildren(...letters(g)));
+  threadMoves(() => gistEl.replaceChildren(...inWords(letters(g))));
   gistEl.classList.remove("go");
 }
 // a guess is kin's suggestion, not their words: beside it in the margin stands the Tab key's own mark, thin as kin's other

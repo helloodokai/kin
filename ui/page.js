@@ -180,7 +180,7 @@ const Page = (() => {
       }
       slips();
       if (e.data.picture) crowded();   // it is no reason to keep the page from them: it is put right once they have it
-      const out = { looked: e.data.look, wrong: [...wrong], blank, checks };
+      const out = { looked: e.data.look, wrong: [...wrong], blank, checks, unread: !!window.__unread };
       if (document.querySelector("canvas")) try {
         await frame();
         const a = still(960);
@@ -532,9 +532,20 @@ const Page = (() => {
       if (performance.now() - since > 4000) { since = performance.now(); throw new Error("a loop in the page ran for over 4 seconds without ending: do less at once, or a little each frame"); }
       return true;
     };
+    const reads = (code) => { try { new Function(code); return true; } catch (_) { return false; } };
+    // a page's checks are written last, in the script that runs it, so a slip in one of them would stop the whole app: a
+    // script that cannot be read, and can be without them, runs without them
+    const unchecked = (code) => {
+      const from = code.search(/^[ \t]*kin\s*\.\s*check\s*\(/m);
+      if (from < 0) return "";
+      const lines = code.slice(from).split("\n"), without = (n) => code.slice(0, from) + lines.slice(n).join("\n");
+      const past = lines.findIndex((_, i) => reads(without(i + 1)));
+      return past < 0 ? "" : without(past + 1);
+    };
     window.__opened = (text, given) => {
-      let code = decodeURIComponent(text);
-      if (given) { try { new Function(decodeURIComponent(given)); code = decodeURIComponent(given); } catch (_) { /* as it was written */ } }
+      const written = decodeURIComponent(text), guarded = given && decodeURIComponent(given);
+      let code = guarded && reads(guarded) ? guarded : written;
+      if (!reads(code) && unchecked(code)) { code = unchecked(code); window.__unread = true; }
       const at = URL.createObjectURL(new Blob([code], { type: "text/javascript;charset=utf-8" }));
       document.write(`<script src="${at}" crossorigin></` + "script>");
     };

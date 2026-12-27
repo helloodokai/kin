@@ -31,6 +31,7 @@ class StandIn:
                 self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(o).encode())
 
             def do_GET(self):
+                time.sleep(it.lists_after)
                 self.send({"models": list(models)} if self.path == "/api/tags" else {"data": [{"id": "gpt-6.2-sol"}]})
 
             def do_POST(self):
@@ -48,7 +49,7 @@ class StandIn:
                 self.wfile.write(b"data: [DONE]\n\n")
 
             def log_message(self, *a): pass
-        it, self.slow = self, 0
+        it, self.slow, self.lists_after = self, 0, 0       # lists_after: how long it takes to say what it has
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{server.server_port}"
@@ -318,6 +319,10 @@ def a_long_list():
     kin = Kin(models=[{"name": n, "size": 8_100_000_000, "capabilities": ["completion"]} for n in ["gemma4:12b", *[f"model-{i}:{i}b" for i in range(10, 60)], "glm-5.3-flash:20b"]]).open()
     kin.js("Settings.open('models'); return ''")
     kin.wait("return document.getElementById('s-main').value", "glm-5.3-flash:20b")
+    kin.model.lists_after = 3
+    held = float(kin.js("Settings.load(); await new Promise((r) => setTimeout(r, 300)); const at = performance.now(); await vow.gist(0); return String(performance.now() - at)"))
+    check("a provider slow to say what it has holds nothing else up", held < 1000, held)
+    kin.model.lists_after = 0
     def keys(*all): return json.loads(kin.js("const i = document.getElementById('s-main'); i.focus(); if (i.getAttribute('aria-expanded') !== 'true') i.click(); " + " ".join(
         f"i.dispatchEvent(new KeyboardEvent('keydown', {{ key: {json.dumps(k[1:])}, bubbles: true }}));" if k[0] == "^" else f"i.value = {json.dumps(k)}; i.dispatchEvent(new Event('input', {{ bubbles: true }}));" for k in all)
         + " const l = document.getElementById('s-main-list'); return JSON.stringify({ open: !l.hidden, value: i.value, settings: document.getElementById('settings').classList.contains('on'), some: [...l.querySelectorAll('[role=option]')].map((o) => o.textContent), at: (l.querySelector('.at') || {}).textContent || '', says: l.textContent })"))

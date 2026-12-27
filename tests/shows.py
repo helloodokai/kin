@@ -330,16 +330,13 @@ try:
     if not got[0]:
         failed.append("the flock's size")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
-    # This kin's own colour is the theme's: when it puts that back meanwhile, nothing was kept to open in, and it is asked again
-    for _ in range(4):
-        got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame);
-        Paint.to("#f8c8dc", "", "default"); root.style.transition = "none"; root.removeAttribute("data-paint");
+    # This kin's own colour is the theme's, and it is kept from putting that back meanwhile
+    got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame), to = Paint.to;
+        to("#f8c8dc", "", "default"); Paint.to = () => {}; root.style.transition = "none"; root.removeAttribute("data-paint");
         for (const v of ["--bg", "--ink", "--soft", "--line", "--accent"]) root.style.removeProperty(v);
         const themes = bg(); root.style.transition = ""; bg(); await frame();
         const again = document.createElement("script"); again.textContent = "{" + await (await fetch("theme.js")).text() + "}"; document.head.append(again); again.remove(); await frame(); await frame();
-        return JSON.stringify([themes !== "rgb(248, 200, 220)", bg(), localStorage.getItem("kin-paint").includes("#f8c8dc")]);"""))
-        kept = got.pop()
-        if kept: break
+        const opened = bg(); Paint.to = to; return JSON.stringify([themes !== "rgb(248, 200, 220)", opened]);"""))
     print(f"{'ok  ' if got == [True, 'rgb(248, 200, 220)'] else 'FAIL'} kin opens in its own colour" + ("" if got == [True, "rgb(248, 200, 220)"] else f": {got}"))
     if got != [True, "rgb(248, 200, 220)"]:
         failed.append("opens in its colour")

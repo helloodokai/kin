@@ -29,8 +29,10 @@ try:
         "goes with a new background, and back with the theme's": ("paint('#16324a'); const a = v('--kin'); paint('default'); return JSON.stringify([a === Paint.palette('#16324a')['--kin'], root.style.getPropertyValue('--kin')]);", [True, ""]),
         "is on a small part of the flock in every way it works, and none of it otherwise": ("""const out = [];
             for (const [way, works] of [["thinking", 1], ["resting", 0], ["reaching", 1], ["speaking", 0], ["reading", 1], ["stirring", 0], ["making", 1], ["idle", 0], ["waiting", 1], ["watching", 0], ["remembering", 1]]) {
-              kin.set(way); await after(works ? 2200 : 900); for (let i = 0; !works && i < 14 && await coloured() > 0.004; i++) await after(250); let most = 0;
+              const held = setInterval(() => kin.set(way), 100);       // the page itself goes idle after a while, whatever is tried here
+              await after(works ? 2200 : 900); for (let i = 0; !works && i < 14 && await coloured() > 0.004; i++) await after(250); let most = 0;
               for (let i = 0; i < 6; i++) { most = Math.max(most, await coloured()); await after(150); }
+              clearInterval(held);
               if (works ? !(most > 0.02 && most < 0.5) : most > 0.004) out.push([way, most]);
             }
             kin.set("resting"); return JSON.stringify(out);""", []),

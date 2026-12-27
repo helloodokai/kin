@@ -273,19 +273,21 @@ void main() { vec4 h = texture(uHaze, v); float a = uBody * (1. - exp(-h.x * uTh
         gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); gl.disable(gl.RASTERIZER_DISCARD); gl.bindVertexArray(null);
         m.now = 1 - m.now;
       },
-      draw(n, looks) {
+      // the canvas may cover only a part of the window: whole, how far the canvas is in from the window's left and foot, and the window's own size
+      draw(n, looks, whole = null) {
         const m = made; if (!m) return;
         const W = canvas.width, H = canvas.height, w = Math.ceil(W / HAZE_AT), h = Math.ceil(H / HAZE_AT);
         if (!m.hazed || m.hazed.w !== w || m.hazed.h !== h) { if (m.hazed) { gl.deleteTexture(m.hazed.t); gl.deleteFramebuffer(m.hazed.f); } m.hazed = picture(w, h); }
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, m.field.t);
+        const [left, foot, wide, high] = whole || [0, 0, W, H], onWindow = (by) => gl.viewport(Math.round(-left / by), Math.round(-foot / by), Math.ceil(wide / by), Math.ceil(high / by));
         const seen = { ...looks, uField: 0, uSoft: looks.uSoft / HAZE_AT };
         gl.enable(gl.BLEND); gl.bindVertexArray(m.side[m.now].seen);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, m.hazed.f); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, m.hazed.f); onWindow(HAZE_AT); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
         gl.blendFunc(gl.ONE, gl.ONE); use(m.haze, seen); gl.drawArrays(gl.POINTS, 0, n);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.bindTexture(gl.TEXTURE_2D, m.hazed.t); gl.bindVertexArray(m.empty); use(m.lay, { ...looks, uHaze: 0 }); gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindTexture(gl.TEXTURE_2D, m.field.t); gl.bindVertexArray(m.side[m.now].seen); use(m.mote, seen); gl.drawArrays(gl.POINTS, 0, n);
+        onWindow(1); gl.bindTexture(gl.TEXTURE_2D, m.field.t); gl.bindVertexArray(m.side[m.now].seen); use(m.mote, seen); gl.drawArrays(gl.POINTS, 0, n);
         gl.bindVertexArray(null);
       },
       // where some of them are, a frame or two ago, so nothing ever waits for the chip: [x, y, z, here] each, or null

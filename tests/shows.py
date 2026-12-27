@@ -329,6 +329,22 @@ try:
     print(f"{'ok  ' if got[0] else 'FAIL'} the flock is the size it is asked to be" + ("" if got[0] else f": {got}"))
     if not got[0]:
         failed.append("the flock's size")
+    # at rest its canvas covers only the room it is in, and what is drawn there is where the flock is; the moment it stirs it
+    # has the whole window again
+    got = json.loads(page.js("""const c = document.getElementById("kin"), wait = (ms) => new Promise((r) => setTimeout(r, ms)), all = () => c.getBoundingClientRect().width >= innerWidth && c.width >= innerWidth;
+        for (let i = 0; i < 300 && all(); i++) await wait(100);
+        const least = c.width * c.height < innerWidth * innerHeight * devicePixelRatio ** 2 / 2, look = document.createElement("canvas"), pen = look.getContext("2d", { willReadFrequently: true });
+        let x = 0, y = 0, of = 0, box = null;   // read in the frame it was drawn in: after that there is nothing in it to read
+        const asks = window.requestAnimationFrame, read = () => { box = c.getBoundingClientRect(); look.width = Math.ceil(box.width / 4); look.height = Math.ceil(box.height / 4); pen.drawImage(c, 0, 0, look.width, look.height);
+            const d = pen.getImageData(0, 0, look.width, look.height).data; for (let k = 3; k < d.length; k += 4) if (d[k] > 8) { const n = (k - 3) / 4; x += d[k] * (n % look.width); y += d[k] * Math.floor(n / look.width); of += d[k]; } };
+        window.requestAnimationFrame = (f) => asks.call(window, (n) => { f(n); if (f.name === "draw" && !of) read(); });
+        for (let i = 0; i < 40 && !of; i++) await wait(50);
+        window.requestAnimationFrame = asks;
+        const is = kin.body(), off = Math.hypot(x / of * 4 + box.left - is.x, y / of * 4 + box.top - is.y); kin.stir(9, 9); await wait(120);
+        return JSON.stringify([least, off < 60, all(), Math.round(off)]);"""))
+    print(f"{'ok  ' if got[:3] == [True] * 3 else 'FAIL'} at rest the flock's canvas is only the room it is in" + ("" if got[:3] == [True] * 3 else f": {got}"))
+    if got[:3] != [True] * 3:
+        failed.append("the flock's room")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
     # This kin's own colour is the theme's, and it is kept from putting that back meanwhile
     got = json.loads(page.js("""const root = document.documentElement, bg = () => getComputedStyle(root).getPropertyValue("--bg"), frame = () => new Promise(requestAnimationFrame), to = Paint.to;

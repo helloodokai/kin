@@ -11241,10 +11241,15 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     let said = json_str(w, "said", "");
     for r in told.rules { mark_rule(d, r); }
     var new = list(Fact);
-    for f in told.new {
+    // what can be is asked side by side, here and below: until all are answered kin hears nothing else
+    var first = list(i64);
+    for f in told.new { first.push(if f.rule { rule_asked(said, f.fact) } else { told_asked(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) }); }
+    for i in 0..first.len {
+        let f = told.new[i];
+        let sure = decide_take(first[i]) >= SURE;
+        let rule = f.rule and sure;
         // a rule they did not ask for as one may still be something they told of themselves
-        let rule = f.rule and asked_so(said, f.fact) >= SURE;
-        if rule or told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE { new.push(Fact { fact: f.fact, until: f.until, rule: rule, }); }
+        if sure or (f.rule and told_so(json_str(w, "now", ""), json_str(w, "before", ""), said, f.fact) >= SURE) { new.push(Fact { fact: f.fact, until: f.until, rule: rule, }); }
     }
     // asked to forget or change something and told nothing new, the answer does it, and asks first when it should
     if new.len == 0 and json_bool(w, "change", false) { end_settling(d, id); return; }
@@ -11257,19 +11262,23 @@ fn keep_what_they_told(d: i64, id: i64, w: str, told: TheyTold) uses Db, Model {
     for f in new {
         for n in nearest_facts(known, meant(d, f.fact), f.fact, NEAR_EACH) { if near.len < NEAR_MOST and not has_id(near, n) { near.push(n); } }
     }
-    var stale = list(i64);
-    var lines = list(str);
+    var doubted = list(i64);
+    var doubts = list(str);
+    var asked = list(i64);
     for i in 0..json_len(known, "") {
         let n = json_i64(known, f"{i}.id", 0);
         let fact = json_str(json_str(known, f"{i}.body", "{}"), "fact", "");
         let bears = if has_id(near, n) { said_of(said, meant_by, fact) } else { "" };
-        if bears != "" and stale_now(bears, fact) >= SURE { stale.push(n); lines.push(f"#{n} {fact}"); }
+        if bears != "" { doubted.push(n); doubts.push(f"#{n} {fact}"); asked.push(stale_asked(bears, fact)); }
     }
     // the note kin keeps with a person, a place or something in their diary they speak of goes stale the same way
     for id in notes_named(d, said, new) {
         let line = note_line(get_doc(d, id));
-        if stale_now(plain, line) >= SURE { stale.push(id); lines.push(f"#{id} {line}"); }
+        doubted.push(id); doubts.push(f"#{id} {line}"); asked.push(stale_asked(plain, line));
     }
+    var stale = list(i64);
+    var lines = list(str);
+    for i in 0..asked.len { if decide_take(asked[i]) >= SURE { stale.push(doubted[i]); lines.push(doubts[i]); } }
     for f in new { learn_fact(d, f, "told", json_str(w, "on", ""), said, stale.len > 0); }
     change_people(d, plain, told.people);
     if new.len > 0 { db_exec(d, "UPDATE docs SET body = json_set(body, '$.kept', json('true')) WHERE id = CAST(? AS INTEGER)", list_of([f"{id}"])); }

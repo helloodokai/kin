@@ -8,8 +8,10 @@ reach   from a request to the call to the model that answers it, with each quick
 words   from the model's first word to kin telling the page
 reply   the processor time kin spends as a reply of 400 pieces comes
 act     from the answer's end to what kin does with it
+told    words, when they told kin something of themselves, which it takes in beside its answer
+next    reach, for what they ask a second after that answer
 """
-import http.server, json, os, queue, random, sqlite3, statistics, subprocess, sys, tempfile, threading, time
+import http.server, json, os, queue, random, re, sqlite3, statistics, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -37,7 +39,7 @@ class Model:
                 if "questions" in req:
                     time.sleep(DECIDE)
                     q = req["questions"]["q"]
-                    if q["type"] == "noul": return self.whole({"answers": {"q": {"type": "noul", "noul": 0.02}}})
+                    if q["type"] == "noul": return self.whole({"answers": {"q": {"type": "noul", "noul": 0.99 if q["instructions"].startswith("Did this person, in these words, tell") else 0.02}}})
                     # the plain one: nothing amiss with an answer, else the last of the choices (a task, something new)
                     last = next((c for c, said in q["criteria"].items() if said.startswith(("Fine:", "NoSlip:"))), [*q["criteria"]][-1])
                     return self.whole({"answers": {"q": {"type": "choice", "choice": last, "probabilities": {last: 0.99}, "confidence": 0.99}}})
@@ -49,7 +51,7 @@ class Model:
                 if main: me.asked.put(time.time())
                 time.sleep(FIRST)
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Connection", "close"); self.end_headers()
-                said = me.reply if main else "{}"
+                said = me.reply if main else me.told_of(str(req["messages"]))
                 size = max(1, len(said) // me.pieces)
                 if main: me.first = time.time()
                 self.close_connection = True
@@ -70,6 +72,10 @@ class Model:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def told_of(self, asked):
+        """what they told of themselves, when they did, and the lines kept of them that it bears on"""
+        return json.dumps({"told": "a move", "new": [{"fact": "Lives in Bath"}], "bears": [int(n) for n in re.findall(r"#(\d+)", asked)[:5]], "people": []}) if TELLS in asked else "{}"
 
 
 def vector(r): return [r.uniform(-0.05, 0.05) for _ in range(DIMS)]
@@ -142,6 +148,7 @@ class Kin:
         return {"reach": (reached - began) * 1000, "words": (told - self.model.first) * 1000 if told else 0, "reply": spent, "act": (time.time() - ended) * 1000}
 
 
+TELLS = "I have moved to Bath, to a flat by the river"
 ASKS = ["how do the tides work around the world and why are there two each day", "and why does the moon matter so much more than the sun does here",
         "tell me about the boiler in the garden and the train to lisbon please", "what would you cook tonight for four people who all like bread a lot",
         "is it the same everywhere or do some places get only one of them", "why"]
@@ -160,11 +167,13 @@ def main(times):
     try:
         for i in range(times):
             for a in ASKS[:int(os.environ.get("ASKS", 9))]: came.append(kin.ask(a))
+        told = [(kin.ask(TELLS)["words"], time.sleep(1), kin.ask(ASKS[0])["reach"]) for _ in range(times)]
     finally: kin.d.close()
     # the first is kin's first since it opened, so it is told apart
     for k in came[0]:
         rest = [c[k] for c in came[1:]]
         print(f"{k:6} {statistics.median(rest):7.0f} ms   first {came[0][k]:7.0f}   most {max(rest):7.0f}")
+    for k, n in (("told", 0), ("next", 2)): print(f"{k:6} {statistics.median(t[n] for t in told):7.0f} ms")
     tmp.unlink()
 
 

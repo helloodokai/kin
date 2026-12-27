@@ -39,6 +39,11 @@ class StandIn:
                 q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
+                if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
+                # a step asked for again whole, in the shape of an action
+                if it.whole and "'action'" in str(q.get("response_format")):
+                    it.whole_at = time.time(); time.sleep(it.whole_after)
+                    return self.send({"choices": [{"message": {"role": "assistant", "content": it.whole}, "finish_reason": "stop"}]})
                 if not q.get("stream"): return self.send({"choices": [{"message": {"role": "assistant", "content": "Hello."}, "finish_reason": "stop"}]})
                 heard.append(json.dumps(q)); time.sleep(it.slow)      # how long it thinks
                 said = pages if pages and "You make one page" in str(q["messages"][0]) else says
@@ -54,6 +59,8 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
+        self.decides_after = 0                                   # how long its decision model says nothing, before it fails
+        self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{server.server_port}"
@@ -339,6 +346,34 @@ def a_silent_model():
     kin.model.thinks = 0; kin.model.dead[:] = [1, 1]; kin.js("waitedOn.length = 0; return ''")
     began = time.time(); got = kin.ask("and of Bolivia?"); took = time.time() - began; told = json.loads(kin.js("return JSON.stringify(waitedOn)"))
     check("a model gone quiet is said to be, and asked again", took < 45 and "Lima." in got["text"] and any(t.startswith("Waiting for the model") for t in told), [took, got, told])
+
+
+def a_garbled_reply():
+    """a reply that is broken JSON is asked for again whole, and kin is free meanwhile"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open()
+    kin.says[:] = ['{"action": "say", "text": "Qui']
+    kin.model.whole, kin.model.whole_after = json.dumps({"action": "say", "text": "Quito, up in the Andes."}), 6
+    kin.js("go({ text: 'What is the capital of Ecuador?' }); return ''")
+    for _ in range(80):
+        if kin.model.whole_at: break
+        time.sleep(0.1)
+    held = float(kin.js("const at = performance.now(); await vow.gist(0); return String(performance.now() - at)"))
+    check("while a garbled reply is asked for again, nothing else is held up", kin.model.whole_at and held < 1000, [kin.model.whole_at, held])
+    kin.wait("return String(document.getElementById('stage').textContent.includes('Quito, up in the Andes.'))", "true")
+    check("and what comes of it is the answer", "Quito, up in the Andes." in kin.stage()["text"], kin.stage())
+
+
+def a_silent_decision_model():
+    """a decision model that has stopped answering holds an answer up for seconds, not a minute"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    for p in ("openai", "ollama-cloud"): kin.door("set_address", provider=p, url=f"{kin.url}/v1")
+    kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
+    began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
+    check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
 
 
 def a_long_list():
@@ -822,7 +857,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

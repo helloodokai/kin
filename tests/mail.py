@@ -3,7 +3,7 @@ them is checked. Asked again it reads the mail afresh with no step of the model'
 
   VOWC=... python3 tests/mail.py
 """
-import json, os, sqlite3, sys, tempfile
+import json, os, sqlite3, sys, tempfile, urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -40,12 +40,26 @@ class Steps(Model):
     def reply(self, _): pass
 
 
+def asked(calls):
+    """what the mail server answers to these calls, wrong ones too"""
+    req = urllib.request.Request(f"{mailserver.BASE}/jmap/api", data=json.dumps({"methodCalls": calls}).encode(),
+                                 headers={"Authorization": f"Bearer {mailserver.TOKEN}"})
+    try:
+        return urllib.request.urlopen(req, timeout=5).read().decode()
+    except urllib.error.HTTPError as e:
+        return e.read().decode()
+    except OSError:
+        return ""
+
+
 def main():
     model, mail, problems = Steps([*READS, SAYS]), mailserver.start(), []
     env = {k: None for k in os.environ if k.endswith("_API_KEY")}
     env.update({"HOME": tempfile.mkdtemp(prefix="kin-home-"), "VOW_MODEL_CASSETTE": None, "VOW_MODEL_MODE": None, "VOW_CONFIRM": "1",
                 "VOW_MODEL": "ollama-cloud:glm-5.3-flash", "VOW_DECIDE_MODEL": f"subq-snap-1.3@{model.url}/v1/systemone",
                 "OLLAMA_CLOUD_URL": model.url, "OLLAMA_API_KEY": "stand-in", "OLLAMA_HOST": "http://127.0.0.1:1", "SAM_MAIL": mailserver.TOKEN})
+    for calls in ([["Email/query", {"sort": {"property": "receivedAt"}}, "a"]], [["Email/query", {}]], [{"name": "Email/query"}]):
+        if "rror" not in asked(calls): problems.append(f"the mail server had no answer to {calls}")
     d = Doors(env, files=True)
     try:
         d.call("gist", front=0)

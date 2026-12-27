@@ -96,7 +96,10 @@ def call(name, args):
         return {"accountId": ACCOUNT, "queryState": "1", "ids": [INBOX], "position": 0, "total": 1}
     if name == "Email/query":
         mail = STORE.newest()
-        if (args.get("sort") or [{}])[0].get("isAscending") is True:
+        sort = args.get("sort") or [{}]
+        if not isinstance(sort, list) or not all(isinstance(s, dict) for s in sort):
+            raise ValueError("sort is a list of {property, isAscending}")
+        if sort[0].get("isAscending") is True:
             mail = list(reversed(mail))
         pos = int(args.get("position") or 0)
         lim = int(args.get("limit") or 50)
@@ -174,9 +177,18 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         except ValueError:
             return self.reply(400, {"type": "urn:ietf:params:jmap:error:notJSON", "status": 400})
+        calls = req.get("methodCalls") if isinstance(req, dict) else None
+        if not isinstance(calls, list) or not all(isinstance(c, list) and len(c) == 3 for c in calls):
+            return self.reply(400, {"type": "urn:ietf:params:jmap:error:notRequest", "status": 400,
+                                    "detail": "The body is {using, methodCalls}, each call [name, arguments, id]"})
         results = []
-        for name, args, cid in req.get("methodCalls") or []:
-            out = call(name, resolve(args or {}, results))
+        for name, args, cid in calls:
+            # a wrong argument is answered, as a real server does: hanging up told kin nothing it could mend
+            try:
+                out = call(name, resolve(args or {}, results))
+            except (AttributeError, KeyError, TypeError, ValueError) as e:
+                results.append(["error", {"type": "invalidArguments", "description": f"{name}: {e}"}, cid])
+                continue
             results.append([name, out, cid] if out is not None else ["error", {"type": "unknownMethod"}, cid])
         self.reply(200, {"methodResponses": results, "sessionState": "1"})
 

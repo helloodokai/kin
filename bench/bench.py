@@ -173,7 +173,12 @@ def judge(episode, results):
         parts.append(f"\n=== Task '{task['name']}': {task['goal']}\nA great result: {task.get('expect', '')}")
         for t in turns:
             parts.append(f"Person: {json.dumps(t['input'])}\n({t['seconds']}s, {t['steps']} steps)\nScreen:\n{t['screen'][:3500]}")
-    return ask_json(JUDGE_MODEL, JUDGE.format(today=time.strftime("%Y-%m-%d")), "\n".join(parts))["tasks"]
+    # a task the judge says nothing of is not one kin failed: it is asked again
+    for _ in range(3):
+        verdicts = {v["name"]: v for v in ask_json(JUDGE_MODEL, JUDGE.format(today=time.strftime("%Y-%m-%d")), "\n".join(parts))["tasks"]}
+        if all("pass" in verdicts.get(task["name"], {}) for task, _ in results):
+            return verdicts
+    raise RuntimeError(f"the judge left out a task of {episode['name']}")
 
 
 def after_task(doors, task, log):
@@ -225,7 +230,7 @@ def run_episode(ep):
             task["_checked"] = after_task(doors, task, log)
     finally:
         doors.close()
-    verdicts = {v["name"]: v for v in judge(ep, results)}
+    verdicts = judge(ep, results)
     out = []
     for task, turns in results:
         v = verdicts.get(task["name"], {})

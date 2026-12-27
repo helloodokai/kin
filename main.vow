@@ -7035,8 +7035,8 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
     };
 }
 
-// what has to be looked up is looked for at once, in their own words, while a model would still be writing that it wants to
-// search: the same steps, with none of the waiting (ADR 0106)
+// what has to be looked up is never answered from memory: a model that does is not heard, and their own words are looked for
+// in its place, where its answer was shown, checked, and taken back seconds later (ADR 0106)
 const LOOKUP_WORDS: i64 = 24;
 const LOOKUP_BAR: f64 = 0.6;
 fn to_look_up(said: str) -> f64 uses Model, Alloc
@@ -7050,6 +7050,18 @@ fn to_look_up(said: str) -> f64 uses Model, Alloc
   example to_look_up("why is the sky blue?") < 0.5
 {
     return decide(lookup_question(), lookup_asked(said));
+}
+// a reply to what has to be looked up: from memory it is a search instead, in their own words and as of now
+fn or_looks(a: str, asked: str, at: str) -> str uses Alloc
+  example or_looks("{\"action\": \"say\", \"text\": \"City.\"}", "who's top of the league?", "2026-12-27T21:40") == "{\"action\": \"search\", \"query\": \"who's top of the league? December 2026\"}"
+  example or_looks("{\"action\": \"fetch\", \"url\": \"https://a.example\"}", "who's top?", "2026-12-27T21:40") == "{\"action\": \"fetch\", \"url\": \"https://a.example\"}"
+  example json_str(or_looks("{\"action\": \"say\", \"text\": \"City.\"}", "who's top?", ""), "query", "") == "who's top?"
+  example or_looks("", "who's top?", "2026-12-27T21:40") == ""
+{
+    if json_str(a, "action", "") != "say" { return a; }
+    let day = when_words(clip(at, 10), "").split(" ");   // Sunday 27 December 2026
+    let now = if day.len == 4 { f" {day[2]} {day[3]}" } else { "" };
+    return f"{{\"action\": \"search\", \"query\": {json_quote(f"{asked}{now}")}}}";
 }
 fn lookup_question() -> str { return "Typed just as it is into a web search, would these words find the answer, and is a search the way to answer them: something public that changes with time or has to be looked up (results, prices, opening times, what is on, the latest of something, who holds a post, a place or product to pick)? No when they lean on what was said before (it, those, the first) or on where they are (near me), when it is about the person's own things, life, plans or people they know, when it is well known and never changes, when it asks for something to be made, written or done, and for the weather or exchange rates."; }
 fn lookup_asked(said: str) -> str uses Alloc { return f"They said to kin, a helper on their Mac: {said}"; }
@@ -8685,11 +8697,7 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             return working("Thinking back", "remember");
         }
         if simply { begun = early.out; }
-        if simply and look {
-            let_early_go(d, early);
-            t.jobs = list(i64);
-            begun = act(d, t, f"{{\"action\": \"search\", \"query\": {json_quote(typed)}}}");
-        }
+        if simply and look { unsure_job(d, t.jobs[0]); }
         if t.outcome == "" { return f"[{say_block("What would you like to do?")}]"; }
         if t.ready > 0 {
             remember(d, t.outcome, t.steps, "", t.at, json_str(get_doc(d, t.ready), "body", ""));
@@ -8943,8 +8951,9 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
         t.jobs = list(i64);
         t.held = "";
         if held == "" {
+            let unsure = json_bool(job_body(d, jobs[0]), "unsure", false);
             let came = step_action(d, jobs[0]);
-            if came.again == 0 { return act(d, t, gist_apart(came.action)); }
+            if came.again == 0 { return act(d, t, gist_apart(if unsure { or_looks(came.action, t.outcome, t.at) } else { came.action })); }
             t.jobs = list_of([came.again]);
             return waiting_on("", "think", t.jobs);
         }

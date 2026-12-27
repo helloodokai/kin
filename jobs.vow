@@ -308,11 +308,13 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     if kind != "step" { return ""; }
     // words that come with a change to the app they have open are of work not done yet
     let change = json_str(begun(text), "action", "") == "make" and json_i64(json_str(latest_doc(d, "state"), "body", "{}"), "front", 0) > 0;
-    let said = if change { "" } else { worked_so_far(saying(text)) };
+    let unsure = json_bool(j, "unsure", false);
+    let said = if change or unsure { "" } else { worked_so_far(saying(text)) };
     if said != "" { return with_layout(f"{{\"job\": {id}, \"saying\": {json_quote(said)}}}", saying_layout(text)); }
     let a = begun(text);
     if a == "" { return ""; }
     let k = json_str(a, "action", "");
+    if unsure and k == "say" { return ""; }
     if begun(before) == "" {
         return f"{{\"job\": {id}, \"doing\": {json_quote(k)}, \"text\": {json_quote(doing(a))}, \"app\": {json_quote(json_str(a, "app", "").trim())}}}";
     }
@@ -678,6 +680,22 @@ example "a page nobody is writing any more is known, and one still coming is lef
 pub fn stop_lines(j: str) uses Model {
     chat_stream_stop(json_i64(j, "run", 0));
     if json_has(j, "beside") { chat_stream_stop(json_i64(j, "beside", 0)); }
+}
+
+// a step asked something its model cannot know without looking: words that come from it are not shown
+pub fn unsure_job(d: i64, id: i64) uses Db, Alloc {
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.unsure', json('true')) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"]));
+}
+
+example "what a model says from memory of a thing it cannot know is not shown, and a look for it is" {
+    let d = store_open(":memory:");
+    let id = put_stream(d, 1, "step", "who's top?");
+    unsure_job(d, id);
+    check job_piece(d, id, "Arsenal are top of the league by four points") == "";
+    let other = put_stream(d, 2, "step", "who's top?");
+    unsure_job(d, other);
+    check json_str(job_piece(d, other, "{\"action\": \"search\", \"query\": \"league\"}"), "doing", "") == "search";
+    db_close(d);
 }
 
 // what a job left, as its document's body ("" if there is none), and the job is let go

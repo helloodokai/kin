@@ -1681,7 +1681,7 @@ function swatchesOf(colours) {
 let flockSize = 1;
 const inFront = () => document.body.classList.contains("app");
 const onItsWay = () => document.body.classList.contains("coming");
-const sized = () => kin.size(inFront() && !onItsWay() ? Math.min(flockSize, 1) * 0.16 : flockSize);
+const sized = () => kin.size(inFront() && !onItsWay() ? Math.min(flockSize, 1) * 0.28 : flockSize);
 const SIZES = { small: 0.55, medium: 0.78, standard: 1, large: 1.35 };
 const kinCanvas = document.getElementById("kin");
 let flockNow = {}, flockKnown = false, feltNow = null;

@@ -46,7 +46,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
   const way = (more) => ({ ...REST, ...more });
   const WAYS = {
     resting: REST,
-    idle: way({ size: 1.5, speed: 0.36, broad: 1.4, thin: 0.4, mist: 1, hawk: 0.3 }),
+    idle: way({ size: 1.7, speed: 0.36, broad: 1.4, thin: 0.4, mist: 1, hawk: 0.3 }),
     stirring: way({ speed: 0.85 }),
     thinking: way({ size: 1.25, speed: 1.35, turns: 2, long: 3.6, broad: 0.95, thin: 0.16, roomy: 0.95, tall: 0.75, follow: 3.6, hawk: 0 }),
     speaking: way({ size: 0.9, hawk: 0, shape: "voice" }),
@@ -300,7 +300,7 @@ const Presence = (canvas, { count = 640, scale = 1, at = null, mark = false } = 
     if (tick % 60 === 0) inked();
 
     sizeNow = glide("size", sizeWant, 1.4, dt);
-    for (const k of SHOWS) now_[k] = glide(k, want[k], k === "mist" && want.mist ? 5 : 1.1 - 0.6 * quick, dt);
+    for (const k of SHOWS) now_[k] = glide(`its ${k}`, want[k], k === "mist" && want.mist ? 5 : 1.1 - 0.6 * quick, dt);
     pacing = glide("pace", pace, 3, dt); const bent = glide("bend", bendy, 5, dt), wideBy = glide("broad", broad, 5, dt);
     hurry = Math.max(0, hurry - dt * 0.7); quick = Math.max(0, quick - dt * 1.3);
     T += dt * (0.7 + 0.5 * pacing) * (0.8 + now_.speed);

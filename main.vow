@@ -2477,7 +2477,7 @@ pub fn stir() -> bool uses Net, Clock, Fs(read, "up"), Fs(write, "up"), Db, Env,
             put_doc(d, "stirred", up_model(now));
             stirring = start_stir(d) > 0;
         }
-    }
+    } else { warm_embeddings(); }   // what matches by meaning goes to sleep too, and the answer would wait for it to wake
     db_close(d);
     return stirring;
 }

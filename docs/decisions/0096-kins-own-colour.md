@@ -18,6 +18,8 @@ for links and buttons, which said nothing about kin, and was there whether kin w
 - **It is minor.** It is on a stretch of the flock, a bit under a fifth of it, drifting from end to end, and on a dot by the words for what
   kin is doing. The rest of the flock and every word stay in ink. The stretch goes across the way the flock lies and holds a share
   of its birds, so it is as small whatever shape the flock is in.
+- **It is soft.** Most birds in the stretch go under half the way from ink to the colour, and about one in seven all the way.
+  (Added 27 December: all of them at full strength stood out too hard.)
 - **An offshoot, and the small flock in the menu bar's window, wear it the same way**, as they work the same way.
 - **No other colour on the page competes with it.** Links, buttons and settings are in ink; a link has its line under it. What kin draws
   (a diagram, a chart, an app) keeps its own accent. What the old green told apart is told by ink: a cue that is due has a firmer ring, a finished pin a firmer weight.

@@ -319,6 +319,16 @@ const Blocks = (() => {
     return fig;
   }
 
+  // those of an answer that kin found somewhere, not one of theirs
+  const found = () => [...document.querySelectorAll("#stage figure.pic:not(.film), #strip figure.pic:not(.film)")].filter((f) => !/^photo:/.test(f.dataset.src || ""));
+  // these, small and side by side in their order, as one picture for kin to look at
+  function sheet(figs) {
+    const across = Math.min(3, figs.length), side = 420, c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = across * side; c.height = Math.ceil(figs.length / across) * side; x.fillStyle = "#777"; x.fillRect(0, 0, c.width, c.height);
+    figs.forEach((f, k) => { const p = f.querySelector("img"), by = Math.min(side / p.naturalWidth, side / p.naturalHeight), w = p.naturalWidth * by, h = p.naturalHeight * by; x.drawImage(p, k % across * side + (side - w) / 2, Math.floor(k / across) * side + (side - h) / 2, w, h); });
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  }
+
   // a picture in the middle of a sentence: kin fetches it (the page may only load from kin), and it fades in when it comes
   function picture(alt, url) {
     const img = el("img", "pic");
@@ -892,5 +902,5 @@ const Blocks = (() => {
 
   // a live answer stops growing where the finished one will be cut, with … after it
   const cut = (text, layout) => shortened(String(text || "").trim(), layout ? LAID : LONG);
-  return { on: (jobs) => { hear = jobs; }, say, app, builds, ask, show, table, glimpse, gathered, el, stopEyes, watch, unwatch, cut, settled, forming, keep, source };
+  return { on: (jobs) => { hear = jobs; }, say, app, builds, ask, show, table, glimpse, gathered, el, stopEyes, watch, unwatch, cut, settled, forming, keep, source, found, sheet };
 })();

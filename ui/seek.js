@@ -199,9 +199,20 @@ const Seek = (() => {
     const said = String(g.place).replace(/^the /i, ""), bits = said.split(",").map((x) => x.trim()), lone = bits[0].split(/ (?:and|&) /)[0], tries = [...new Set([said, [lone, ...bits.slice(1)].join(", "), [lone, bits[bits.length - 1]].join(", "), lone])];
     for (const q of tries) {
       const all = stop() ? [] : await json(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`).catch(() => []), [it] = all.sort((a, b) => b.importance - a.importance);
-      if (it) return { ...g, lat: Number(it.lat), lon: Number(it.lon), by: "© OpenStreetMap contributors" };
+      if (it) return { ...g, ...whole(it, g.across), called: it.display_name, by: "© OpenStreetMap contributors" };
     }
     return null;
+  }
+
+  // how wide a place is and where its middle is, by its own bounds, unless they asked for so much of it round its best known
+  // point. A country's bounds may take in islands an ocean away: then it is that point too
+  const LEAST = 1500, FARTHEST = 2500000, DEGREE = 111320;
+  function whole(it, across) {
+    const at = { lat: Number(it.lat), lon: Number(it.lon) }, [s, n, w, e] = (it.boundingbox || []).map(Number);
+    if (across || ![s, n, w, e].every(Number.isFinite)) return { ...at, across: across || LEAST };
+    const wide = Math.max(n - s, (e - w) * Math.cos((n + s) / 2 * Math.PI / 180)) * DEGREE * 1.1;
+    if (wide < LEAST) return { ...at, across: LEAST };
+    return wide > FARTHEST ? { ...at, across: FARTHEST } : { lat: (n + s) / 2, lon: (e + w) / 2, across: Math.round(wide) };
   }
 
   // what a line asks for (find, stand or place), as the line that has it, or null when there is no true one

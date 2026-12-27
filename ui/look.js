@@ -5,7 +5,7 @@
 const Look = (() => {
   const WIDEST = 1280, MOST = 0.5, NEAREST = 5, STEP = 1.6;      // MOST: a place that takes up more of the picture than this is all of it
   const view = document.getElementById("look"), frame = view.querySelector(".frame"), near = view.querySelector(".near"), veil = view.querySelector(".veil"), says = view.querySelector(".says");
-  let fig = null, passing = false, under = 0, turnNo = 0, next = 0, at = { x: 0.5, y: 0.5, z: 1 };
+  let fig = null, lands = null, passing = false, under = 0, turnNo = 0, next = 0, at = { x: 0.5, y: 0.5, z: 1 };
   const others = () => Made.front() || Easel.on() || Space.on();
   const on = () => !!fig && !passing, img = () => near.querySelector("img");
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -67,6 +67,8 @@ const Look = (() => {
     const kept = /^photo:(\d+)$/.exec(img().dataset.src || "");
     return { name: img().alt, photo: kept ? Number(kept[1]) : 0, picture: kept ? "" : shot() };
   }
+  // what is truly up, in words, for kin to go by (ADR 0097)
+  const seen = (lost = false) => `a picture opened large: ${img().alt || "it has no name"}. ${veil.classList.contains("on") ? "One place in it is brought nearer and lit" : "All of it is in view, and no place in it is lit"}${lost ? ". Where in it the last words were about was looked for and not found" : ""}`;
   function answer(text) {
     hush();
     const mark = turnNo, stop = () => turnNo !== mark, lines = Lines.of(text), boxes = [];
@@ -77,7 +79,8 @@ const Look = (() => {
       next = setTimeout(say, Lines.lasts(lines[k]) * 1000);
     };
     say();
-    return Lines.find(lines, (asked) => vow.picture_point(img().alt, asked, shot()), (l) => { const n = Number(l.n) - 1; if (!l.box) return; boxes[n] = l.box; if (n === k) lights(l.box); }, stop);
+    return Lines.find(lines, (asked) => vow.picture_point(img().alt, asked, shot()), (l) => { const n = Number(l.n) - 1; if (!l.box) return; boxes[n] = l.box; if (n === k) lights(l.box); }, stop)
+      .then(() => { if (!stop() && !boxes.some(Boolean)) lands(seen(true), shot(), on); });
   }
   function hears(blocks) {
     if (!on() || !blocks.length) return false;
@@ -100,5 +103,5 @@ const Look = (() => {
     if (ev.key === "Escape") { ev.stopImmediatePropagation(); ev.preventDefault(); close(); }
     else if (beside) { ev.preventDefault(); open(beside, passing); }
   }, true);
-  return { open: (from) => open(from), glance, close, on, told, hears, asked: () => { if (on()) { turnNo++; clearTimeout(next); } }, name: () => (on() ? img().alt : "") };
+  return { open: (from) => open(from), glance, close, on, told, hears, seen, begins: (came) => { lands = came; }, asked: () => { if (on()) { turnNo++; clearTimeout(next); } }, name: () => (on() ? img().alt : "") };
 })();

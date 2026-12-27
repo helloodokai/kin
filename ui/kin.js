@@ -96,6 +96,7 @@ function settle() {
 async function go(input, pictures = [], before = []) {
   const from = stops, over = () => stops !== from;   // they stopped it: what comes back after that is let go
   onIt = true;
+  asks++;
   Observed.close();
   Shelf.close();
   outOfMind();    // the answer comes where they can see it
@@ -109,6 +110,8 @@ async function go(input, pictures = [], before = []) {
   if (front) input = { ...input, front };
   const looked = Look.told();
   if (looked) input = { ...input, looking: looked };
+  const there = input.text ? (Easel.works() ? "what they gave you, as it was: the change to it is still being made" : Space.on() ? Space.seen() : Look.on() ? Look.seen() : "") : "";
+  if (there) input = { ...input, seen: there };
   if (input.text) { Space.asked(); Look.asked(); }
   input = { ...input, ...clock(input.text) };
   document.body.classList.add("busy");
@@ -353,6 +356,7 @@ async function present(blocks, pictures = []) {
   if (timed) stillWords().then(() => keepTime(timed));
   else if (alone) showAlone(drawn);
   else if (drawn) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
+  picturesCame().catch((e) => console.warn("kin could not look at what came:", String(e && e.message || e)));
   suggest(3200);
   keepGist();
   keepCues(true);
@@ -1370,7 +1374,32 @@ vow.on((text) => {
 Space.begins((jobs, onPiece, stop) => hear(jobs, onPiece, stop, MAKING_LIMIT), async (doc, later) => {
   while (working()) await new Promise((r) => setTimeout(r, 150));     // it is still said, once kin has done what it is on
   go({ nospace: doc, later });
-}, (stage) => { if (!stage) return finding.over(); if (stage === "looking") finding.begin(); finding.show(...FINDS[stage]); });
+}, (stage) => { if (!stage) return finding.over(); if (stage === "looking") finding.begin(); finding.show(...FINDS[stage]); }, seeCame);
+Look.begins(seeCame);
+// kin sees what came of its answer (ADR 0097): seen is what is truly up, in words, and picture that same thing. It is held
+// against what they asked for while they look at it, and what is not that is work again. Asking for something else, or
+// putting it away, ends it
+let asks = 0;
+async function seeCame(seen, picture, stands) {
+  const from = asks, over = () => asks !== from || !stands();
+  const job = Number(await vow.came(seen, picture));
+  if (!job) return;
+  await hear([job], () => {}, over);
+  const missed = await vow.came_said(job);
+  if (missed && !over() && !working()) go({ missed, seen });
+}
+// the pictures an answer found and nobody has looked at yet, once each has come or cannot be had. Their own are theirs
+const lookedAt = new WeakSet();
+async function picturesCame() {
+  const all = Blocks.found().filter((f) => !lookedAt.has(f)), from = asks;
+  for (const f of all) lookedAt.add(f);
+  if (!all.length) return;
+  for (let k = 0; k < 40 && all.some((f) => f.isConnected && !f.classList.contains("in")); k++) await wait(250);
+  if (asks !== from) return;
+  const up = all.filter((f) => f.isConnected && f.classList.contains("in")), gone = all.length - up.length;
+  const names = up.map((f, k) => `${k + 1}. ${f.querySelector("img").alt || "no name"}`).join("; ");
+  await seeCame(`${up.length ? `beside kin's words, ${up.length === 1 ? "a picture" : `${up.length} pictures`}, called: ${names}` : "kin's words alone, and no picture"}${gone ? `. ${gone} more could not be had, and ${gone === 1 ? "is" : "are"} not there` : ""}`, up.length ? Blocks.sheet(up) : "", () => up.every((f) => f.isConnected));
+}
 // what they are to see in three dimensions is not here yet: the flock is plainly out getting it, a picture of each stage
 const FINDS = { looking: ["reaching", "search"], choosing: ["reading", "look"], bringing: ["making", "make"] };
 const finding = steadily((state, picture) => { kin.set(state); signals(picture); }, () => Space.gathers(), () => { if (!working()) { signals(""); kin.set("resting"); } });

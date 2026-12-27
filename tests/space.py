@@ -3,7 +3,7 @@ in, what is not free to use left out, a part pressed, no true one, the ways it c
 
   python3 tests/space.py [pictures DIR]
 """
-import base64, json, os, sqlite3, struct, subprocess, sys, time, zlib
+import base64, itertools, json, os, sqlite3, struct, subprocess, sys, time, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -77,10 +77,18 @@ def slope():      # ground that climbs 255 m from one side of a tile to the othe
 def spot_on(lat, importance): return {"lat": str(lat), "lon": "7.6", "importance": importance}
 
 
-asked, answers, busy, says = [], {}, set(), {"q": ["clock", "bell"], "within": True}
+def region(): return {**spot_on(46, 0.9), "display_name": "Wickshire, England", "boundingbox": ["45.2", "46.8", "6.4", "8.8"]}
+
+
+TOWNS = [("Little Wick", "town", 45.8, 7.4), ("Great Wick", "city", 46.2, 7.9), ("Stow", "town", 45.6, 8.1)]
+def places(): return {"elements": [{"type": "node", "id": k, "lat": lat, "lon": lon, "tags": {"name": name, "place": kind, "population": "20000"}} for k, (name, kind, lat, lon) in enumerate(TOWNS)]}
+
+
+asked, answers, busy, jobs, says = [], {}, set(), itertools.count(1), {"q": ["clock", "bell"], "within": True}
 WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
          ("https://cdn.humanatlas.io/", lambda u: HEART),
-         ("https://nominatim.openstreetmap.org/", lambda u: json.dumps([spot_on(1, 0.1)] if "q=the" in u else [spot_on(2, 0.2), spot_on(46, 0.6)]).encode()),
+         ("https://nominatim.openstreetmap.org/", lambda u: json.dumps([region()] if "q=Wickshire" in u else [spot_on(1, 0.1)] if "q=the" in u else [spot_on(2, 0.2), spot_on(46, 0.6)]).encode()),
+         ("https://overpass-api.de/", lambda u: json.dumps(places() if "place" in u else {"elements": []}).encode()),
          ("https://s3.amazonaws.com/elevation-tiles-prod/", lambda u: slope()),
          ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
          ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
@@ -96,7 +104,7 @@ def call(name, **a):
     if name == "space_fetch":
         asked.append(first)
         found = next((give(first) for at, give in WORLD if first.startswith(at)), b"")
-        job = 9000 + len(asked)
+        job = 9000 + next(jobs)     # the page asks for several at once
         answers[job] = "" if says.get("down") or first.endswith(says.get("gone", "nothing")) else "!" if first.split("?")[0] in busy else base64.b64encode(found).decode()
         busy.discard(first.split("?")[0])
         return str(job)
@@ -159,7 +167,7 @@ POINT = """const c = document.querySelector('#space canvas'), send = (type, x, y
 try:
     time.sleep(1)
     page.js("""localStorage.removeItem('kin-ways'); window.pieces = []; window.flat = 0;
-        Space.begins(async (jobs, onPiece) => { if (onPiece && jobs[0] === 7003) for (const p of window.pieces) onPiece({ piece: p + '\\n' }); }, (doc, later) => { window.flat = doc; window.later = later; }, (stage) => (window.stages ||= []).push(stage)); return '1'""")
+        Space.begins(async (jobs, onPiece) => { if (onPiece && jobs[0] === 7003) for (const p of window.pieces) onPiece({ piece: p + '\\n' }); }, (doc, later) => { window.flat = doc; window.later = later; }, (stage) => (window.stages ||= []).push(stage), (seen, picture, stands) => (window.looks ||= []).push([seen, picture.length > 1000, stands()])); return '1'""")
     check("what is in something solid is told from what is seen of it", """const box = (r, at) => ({ pos: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].flatMap((c) => c.map((v) => v * r)), idx: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5].map((k) => k + at) });
         const a = box(1, 0), b = box(0.5, 8), mesh = { pos: [...a.pos, ...b.pos], idx: [...a.idx, ...b.idx] }, l = Solids.outward(mesh, Solids.lie(mesh, 20000, false), 20000);
         const of = (from, to) => [...l.tri.slice(from, to)].filter((t) => t < 12).length / (to - from); return JSON.stringify([of(0, l.out) > 0.99, of(l.out, l.tri.length) < 0.05, Math.abs(l.seen - 0.8) < 0.03]);""", [True, True, True])
@@ -176,6 +184,7 @@ try:
     page.js("""window.pieces = [JSON.stringify({ step: 'The bell on top.', at: [500, 180] })]; return '1'""")
     check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",
           [clock, True, ["clock"], "A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab"])
+    check("once it has come, kin looks at what is truly there", "for (let k = 0; k < 40 && !(window.looks || []).length; k++) await after(50); return JSON.stringify(window.looks);", [["a model in three dimensions: A clock (CC Attribution-NonCommercial) by Ada, CC BY-NonCommercial, Sketchfab. Lit on it: nothing", True, True]])
     check("only what is there is looked at", lambda: says["titles"], "1. A clock (CC Attribution-NonCommercial)")
     check("asked what is inside it, one laid open is chosen", lambda: says["opened"], True)
     check("what was found is kept", lambda: json.loads(kept(clock)["lines"])["file"].endswith(f"000-117/{UID}.glb"))
@@ -197,6 +206,11 @@ try:
     check("open again, it is not looked for twice", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " return JSON.stringify(is().parts);", ["clock"])
     check("nothing was asked of the libraries", lambda: [u for u in asked[before:] if "api" in u], [])
 
+    shire = keep("Wickshire", {"place": "Wickshire"})
+    check("until it has come, none of it is said to be there", up(shire, "Wickshire", {"place": "Wickshire"}) + " await after(20); return JSON.stringify(Space.seen());", "Wickshire, which is still on its way: none of it is there for them to see yet")
+    check("a place is all of it, however wide, with its towns", HERE_IT_IS + " for (let k = 0; k < 80 && !is().parts.includes('towns'); k++) await after(50); const seen = Space.seen(); return JSON.stringify([/ 20\\d km from side to side/.test(seen), seen.startsWith('a map in three dimensions of Wickshire (Wickshire, England)'), ['Little Wick', 'Great Wick', 'Stow'].every((n) => seen.includes(n))]);", [True, True, True])
+    check("a town asked for is lit, with its name beside it", "for (let k = 0; k < 60 && !window.looks.some((l) => l[0].includes('Wickshire')); k++) await after(50); window.looks = []; Space.hears([{ type: 'say', text: 'There.', go: 'Little Wick' }]); await after(1500); const word = document.querySelector('#space .marks span'); return JSON.stringify([is().lit, word && word.textContent, Space.seen().endsWith('Lit on it: Little Wick'), window.looks.length]);", [["Little Wick"], "Little Wick", True, 0])
+    check("one that is not on it is never passed over: kin looks again", "Space.hears([{ type: 'say', text: 'There.', go: 'Faraway' }]); await after(1500); return JSON.stringify([window.looks.length, window.looks[0] && window.looks[0][0].endsWith('They were to be taken to Faraway, which is not on it, so they were not')]);", [1, True])
     hill = keep("The Peak", {"place": "the Peak", "across": 12000})
     check("ground is told by the side it is seen from", "window.pieces = []; " + up(hill, "The Peak", {"place": "the Peak", "across": 12000}) + HERE_IT_IS + " await after(2200); return JSON.stringify(is().parts.length);", 1)
     check("which is the south-west, turned a little as it first stands", lambda: says["side"], "south-west")

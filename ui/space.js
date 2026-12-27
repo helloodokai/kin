@@ -5,7 +5,7 @@
 "use strict";
 
 const Space = (() => {
-  const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip"), whose_ = room.querySelector(".from");
+  const room = document.getElementById("space"), canvas = room.querySelector("canvas"), says = room.querySelector(".says"), tip = room.querySelector(".tip"), marks = room.querySelector(".marks"), whose_ = room.querySelector(".from");
   const MOTES = 220000, MOTES_PLACE = 420000, LINE = 240, THICK = 0.72, SIGHT = 0.42;   // half of how wide it sees, in radians
   const S = Solids, now = () => performance.now() / 1000;
   let gl = null, points = null, walls = null, tones = null;
@@ -88,7 +88,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
 
   // ---- the space that is up ----
   // bodies: each a surface with its motes, {part, says, mesh, clear, faint, way, mark, weight, least}
-  let id = 0, title = "", bodies = [], steps = [], afoot = false, turnNo = 0, high = null, motes = MOTES, lit = null, asleep = true, last = 0, slow = 0, thin = 1, fading = 0, tells = null, flat = null, stages = null, waiting = 0, whole = 1, round = 0, rest = { yaw: 0, pitch: 0 };     // rest: the side it is best seen from
+  let id = 0, title = "", bodies = [], steps = [], afoot = false, turnNo = 0, high = null, motes = MOTES, lit = null, asleep = true, last = 0, slow = 0, thin = 1, fading = 0, tells = null, flat = null, stages = null, lands = null, brought = {}, waiting = 0, whole = 1, round = 0, rest = { yaw: 0, pitch: 0 };     // rest: the side it is best seen from
   const cam = { p: [0, 0, 0], yaw: -0.5, pitch: 0.28, d: 4, r: 1 }, goal = { ...cam, p: [0, 0, 0] };
   let stands = null;                       // the picture they stand in: {mesh, light: the picture as lights and darks, wide, high}
   let walks = null, pushed = 0;            // the pictures to walk through: {all: [{photo, by, inside}], at: which, ready, since: when they came to its end, going}; when they last pushed on
@@ -332,7 +332,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     bodies = bodies.filter((b) => { if (b.dies && at - b.dies > 1) { free(b); return false; } return true; });
     const live = went || swings || drifts || bodies.some((b) => at - b.born < 2 || b.dies);
     if (at - inked > 0.25) { inked = at; inks(); }     // kin's own colours fade from one to the next, and this with them
-    draw(at);
+    draw(at); calls();
     told(at);
     // a Mac that cannot keep up is given fewer motes, never a slower thing
     slow = slow * 0.95 + (dt > 0.03 ? 0.05 : 0); if (slow > 0.6 && thin > 0.3) { thin *= 0.8; slow = 0; }
@@ -370,6 +370,24 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
       if (b.count > b.out && Math.hypot(...S.sub(b.mid, e)) < b.r) gl.drawArrays(gl.POINTS, b.out, b.count - b.out);
     }
     gl.bindVertexArray(null);
+  }
+
+  // the places brought out on a map have their names beside them: one round among hundreds says nothing by itself
+  const NAMES = 6;
+  let marked = "";
+  function calls() {
+    const on = high && lit ? lit.filter((x) => x.b.mark && x.k >= 0).slice(0, NAMES) : [], key = on.map((x) => x.name).join("|");
+    if (key !== marked) { marked = key; marks.replaceChildren(...on.map((x) => Blocks.el("span", null, x.name))); }
+    if (!on.length) return;
+    const l = lens(), s = see(cam), e = eye(cam);
+    // a name that would lie over one before it is left off: they are there to be read
+    const kept = [];
+    on.forEach((x, n) => {
+      const v = S.sub((x.at = x.at || where(x)).mid, e), z = -S.dot(v, s.z), px = (S.dot(v, s.x) * l.x / z + 1) / 2 * innerWidth, py = (1 - (S.dot(v, s.y) * l.y / z + l.up)) / 2 * innerHeight, edge = x.at.wide * l.y / z * innerHeight / 2;
+      const word = marks.children[n], l_ = px + edge + 9, r_ = l_ + (word.wide = word.wide || word.offsetWidth), over = kept.some((k) => Math.abs(k.y - py) < 18 && l_ < k.r + 8 && r_ > k.l - 8);
+      word.style.translate = `${l_}px calc(${py}px - 50%)`; word.classList.toggle("off", over);
+      if (!over) kept.push({ l: l_, r: r_, y: py });
+    });
   }
 
   // where the words at its foot are, and those that say whose it is, as the drawing has it: their middle, and how far they go to each side
@@ -495,14 +513,28 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   }
 
   // what they asked is answered in it: said a line at a time, and as each is found in it they are taken there
-  async function answer(text, go) {
+  async function answer(text, go, fresh = false) {
     const mine = id, mark = ++turnNo, stop = () => id !== mine || turnNo !== mark;
-    steps = Lines.of(text).map((step, k) => ({ step, go: k ? "" : go })); step = 0; until = 0; answers = true; theirs = false; lit = null; spot.to = 0;
+    const told = steps = Lines.of(text).map((step, k) => ({ step, go: k ? "" : go })); step = 0; until = 0; answers = true; theirs = false; lit = null; spot.to = 0;
     if (ways) { ways.left = []; hush(); }
     wake();
-    const named = up_().length > 1 || up_().some((b) => (b.mesh.names || []).length), views = named ? [] : stands ? [{ ...cam, p: [...cam.p] }] : round_(), seen = named ? "" : stands ? shot(views) : sheet(views);
-    return Lines.find(steps.map((s) => s.step), (asked) => vow.space_point(mine, asked, seen, views.length), (l) => placed(l, views), stop);
+    const named = up_().length > 1 || up_().some((b) => (b.mesh.names || []).length), views = named ? [] : stands ? [{ ...cam, p: [...cam.p] }] : round_(), shown = named ? "" : stands ? shot(views) : sheet(views);
+    await Lines.find(told.map((s) => s.step), (asked) => vow.space_point(mine, asked, shown, views.length), (l) => placed(l, views), stop);
+    // nowhere in it was come to, or somewhere that is not in it was asked for: kin looks at what came of its words (ADR 0097)
+    const lost = told.filter((s) => s.go && !find(s.go)).map((s) => s.go);
+    if (!fresh && !stop() && (lost.length || !told.some((s) => s.all || s.spot || s.from || s.go))) looks(mine, lost);
   }
+  // what is truly up, in words, for kin to go by; lost: the places it was asked to go to that are not in it
+  function seen(lost = []) {
+    if (waiting || !bodies.length) return `${title || "something in three dimensions"}, which is still on its way: none of it is there for them to see yet`;
+    const all = [...new Set(up_().flatMap((b) => (b.mesh.names || []).map((n) => n[1]).concat(high ? [] : b.part)).filter(Boolean))], wide = round * 2;
+    const what = high ? `a map in three dimensions of ${brought.place}${brought.called ? ` (${brought.called})` : ""}, ${wide < 2000 ? `${Math.round(wide)} metres` : `${Math.round(wide / 1000)} km`} from side to side and nothing beyond that`
+      : stands ? `a photo opened up around them to stand in: ${brought.by || title}` : `a model in three dimensions: ${brought.by || title}`;
+    const on = lit ? lit.map((x) => x.name).join(", ") : spot.to ? "a place on it that has no name" : "nothing";
+    return [what, all.length > 1 ? `Named on it: ${all.slice(0, MOST_NAMED).join(", ")}${all.length > MOST_NAMED ? ` and ${all.length - MOST_NAMED} more` : ""}` : "", `Lit on it: ${on}`, lost.length ? `They were to be taken to ${lost.join(", ")}, which is not on it, so they were not` : ""].filter(Boolean).join(". ");
+  }
+  const MOST_NAMED = 60;
+  const looks = (mine, lost) => lands(seen(lost), stands ? stands.jpeg : shot([{ ...cam, p: [...cam.p] }]), () => id === mine);
   const NEARER = 0.6;
   // moved because they asked for that and no more: what was lit stays lit when they only go nearer to it or away
   function moved(how) {
@@ -554,6 +586,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   async function bring(g, line, mine) {
     const got = sought(g) ? await Seek.what(g, mine, () => id !== mine) : g;
     if (id !== mine || !got) return false;
+    brought = got;
     credit(got.by || ""); stages("bringing");
     const up = got.photo ? await photo(got, mine) : got.scan ? await scan(got, mine) : got.place ? await place(got, mine) : await model(got, mine);
     if (id !== mine || !up) return false;
@@ -561,7 +594,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (line && JSON.stringify(got) !== line) await vow.space_found(mine, line, JSON.stringify(got));
     return true;
   }
-  const names = async (list) => { const all = [...new Set(list.filter(Boolean))].slice(0, 60); if (all.length > 1) await vow.space_holds(id, all).catch(() => {}); };
+  const names = async (list) => { const all = [...new Set(list.filter(Boolean))].slice(0, 300); if (all.length > 1) await vow.space_holds(id, all).catch(() => {}); };
   const WHOSE = /^(vh|allen|sbu|nih|uchi)( [fm])? /;     // an organ's names begin with whose scan it was
   async function model(g, mine) {
     const mesh = await S.glb(await Seek.bytes(g.file), picture, unpack), part = String(g.part || title);
@@ -660,33 +693,39 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     await names([...bodies.filter((b) => b.mark), ...bodies.filter((b) => !b.mark && !b.way)].map((b) => b.part));
     return true;
   }
-  const ROUND = 40075016.686, STREETS = 5000;     // as far across as its streets and buildings can be told apart, in metres
+  const ROUND = 40075016.686, STREETS = 5000, COUNTRY = 30000;     // as far across as its streets and buildings can be told apart, and from where it is wide country known by its towns, in metres
   async function place(g, mine) {
-    const at = { lat: Number(g.lat), lon: Number(g.lon) }, across = S.clamp(Number(g.across) || 1500, 300, 60000);
-    const wide = ROUND * Math.cos(at.lat * Math.PI / 180), z = Math.min(15, Math.max(1, Math.floor(Math.log2(wide / across)) + 1)), n = 2 ** z;
+    const at = { lat: Number(g.lat), lon: Number(g.lon) }, across = S.clamp(Number(g.across) || 1500, 300, 2500000), country = across > COUNTRY;
+    const wide = ROUND * Math.cos(at.lat * Math.PI / 180), z = Math.min(15, Math.max(1, Math.floor(Math.log2(wide / across)) + (country ? 2 : 1))), n = 2 ** z;
     const X = (lon) => (lon + 180) / 360 * n, Y = (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n, half = across / wide * n / 2, x = X(at.lon), y = Y(at.lat), tiles = new Map(), asks = [];
     for (let a = Math.floor(x - half); a <= Math.floor(x + half); a++) for (let b = Math.floor(y - half); b <= Math.floor(y + half); b++) asks.push(Seek.bytes(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${((a % n) + n) % n}/${b}.png`).then((d) => picture(new Uint8Array(d), "image/png")).then((p) => tiles.set(`${a},${b}`, p)).catch(() => {}));
-    const streets = across > STREETS ? null : Seek.json(streetsOf(at, across)).catch(() => null);
+    const streets = across > STREETS ? null : Seek.json(streetsOf(at, across)).catch(() => null), placed = across > STREETS ? Seek.json(townsOf(at, across)).catch(() => null) : null;
     await Promise.all(asks);
     if (id !== mine || !tiles.size) return false;
     const one = (a, b) => { const p = tiles.get(`${Math.floor(a / 256)},${Math.floor(b / 256)}`); if (!p) return 0; const o = ((((b % 256) + 256) % 256) * 256 + (((a % 256) + 256) % 256)) * 4; return p.data[o] * 256 + p.data[o + 1] + p.data[o + 2] / 256 - 32768; };
     const heights = (lat, lon) => { const a = X(lon) * 256 - 0.5, b = Y(lat) * 256 - 0.5, i = Math.floor(a), j = Math.floor(b), p = a - i, q = b - j; return S.mix(S.mix(one(i, j), one(i + 1, j), p), S.mix(one(i, j + 1), one(i + 1, j + 1), p), q); };
-    const land = S.ground(at, across, heights), highs = land.mesh.pos.filter((_, k) => k % 3 === 1), rises = highs.reduce((m, v) => Math.max(m, v), -1 / 0) - highs.reduce((m, v) => Math.min(m, v), 1 / 0), flat = rises < across * 0.006;
+    const land = S.ground(at, across, heights, country), highs = land.mesh.pos.filter((_, k) => k % 3 === 1), rises = highs.reduce((m, v) => Math.max(m, v), -1 / 0) - highs.reduce((m, v) => Math.min(m, v), 1 / 0), flat = rises < across * 0.006;
     // land as flat as that shows nothing from so far off: what is there is what was built on it
-    if (flat && across > STREETS) return place({ ...g, across: STREETS * 0.6 }, mine);
-    high = land.high; round = across / 2; motes = MOTES_PLACE; rest = { yaw: 0, pitch: across > STREETS ? 0.38 : 0.5 }; if (!theirs) goal.pitch = rest.pitch; land.mesh.wild = true;
+    if (flat && across > STREETS && !country) return place({ ...g, across: STREETS * 0.6 }, mine);
+    high = land.high; round = across / 2; motes = MOTES_PLACE; rest = { yaw: 0, pitch: country ? 0.85 : across > STREETS ? 0.38 : 0.5 }; if (!theirs) goal.pitch = rest.pitch; land.mesh.wild = true;
     add(surface(streets ? "the ground" : title, land.mesh, { faint: !!streets })); fit();
+    const towns = placed && await placed, homes = towns && id === mine ? S.towns(towns, at, across, high) : null;
+    if (homes) { add(surface("towns", homes, { weight: 1.4, mark: true })); await names(homes.named); }
     const map = streets && await streets, t = map ? S.town(map, at, across, high) : {};
     if (id !== mine) return false;
     // open sea, or a plain with nothing on it, says nothing of what it is like to be there
-    if (!t.roads && !t.buildings && flat) return false;
+    if (!t.roads && !t.buildings && !homes && flat) return false;
     if (t.roads) { t.roads.wild = true; add(surface("the streets", t.roads, { faint: true, weight: 0.8 })); }
     if (t.buildings) add(surface("buildings", t.buildings, { weight: 1.6 }));
     // what is named there is told to kin, so it can go to any of it
     if (t.named) await names(t.named.map((x) => x.name));
     return true;
   }
-  const streetsOf = (at, across) => { const d = across / 2 / 111320, e = d / Math.cos(at.lat * Math.PI / 180), box = [at.lat - d, at.lon - e, at.lat + d, at.lon + e].map((v) => v.toFixed(5)).join(","); return `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(`[out:json][timeout:20];(way["building"](${box});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|pedestrian|unclassified|living_street)$"](${box}););out geom tags;`)}`; };
+  const boxed_ = (at, across) => { const d = across / 2 / 111320, e = d / Math.cos(at.lat * Math.PI / 180); return [at.lat - d, at.lon - e, at.lat + d, at.lon + e].map((v) => v.toFixed(5)).join(","); };
+  const mapped = (query) => `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+  // the wider the country, the larger a place must be to be marked on it
+  const townsOf = (at, across) => mapped(`[out:json][timeout:20];node["place"~"^(city${across < 600000 ? "|town" : ""}${across < COUNTRY * 2 ? "|village" : ""})$"](${boxed_(at, across)});out;`);
+  const streetsOf = (at, across) => { const box = boxed_(at, across); return mapped(`[out:json][timeout:20];(way["building"](${box});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|pedestrian|unclassified|living_street)$"](${box}););out geom tags;`); };
   // a picture as its bytes of colour, no larger than motes can show
   async function picture(bytes, type) {
     const b = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), k = Math.min(1, 1024 / Math.max(b.width, b.height)), c = new OffscreenCanvas(Math.round(b.width * k), Math.round(b.height * k)), x = c.getContext("2d", { willReadFrequently: true });
@@ -724,10 +763,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
       // there is no true one of it, or it is out of reach: kin is told, and shows it another way
       if (!up) { close(); return flat(mine, later); }
       wake();
+      // once it has gathered, kin looks at what came
+      setTimeout(() => { if (id === mine) looks(mine, []); }, 1900);
       // a photo just found was not seen by whoever wrote the words: what is said there is said by looking
       if (g.stand && sought(g)) return void await tour(mine, "");
       // said once there is something to say it of; when it is much, a line at a time, and that is the way round it
-      if (b.text && Lines.of(b.text).length > 2) return answer(b.text, b.go);
+      if (b.text && Lines.of(b.text).length > 2) return answer(b.text, b.go, true);
       if (b.text) say(b.text);
       if (sought(g)) await tour(mine, "");
     }
@@ -780,5 +821,5 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     answer(text, to && to.go).catch((e) => console.warn("an answer was not shown:", String(e && e.message || e)));
     return true;
   }
-  return { open, close, hears, asked, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, begins: (hear, none, at) => { tells = hear; flat = none; stages = at; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: whose_.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
+  return { open, close, hears, asked, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, seen, begins: (hear, none, at, came) => { tells = hear; flat = none; stages = at; lands = came; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: whose_.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
 })();

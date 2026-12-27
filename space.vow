@@ -62,10 +62,11 @@ pub fn space_told(id: i64, space: str) -> str uses Alloc
   example space_told(3, space_with(space_new("A quay"), "{\"stand\": \"a quay\", \"photo\": \"x\"}")).contains("have not seen")
   example not space_told(3, space_new("A boat")).contains("have not seen")
   example space_told(3, space_with(space_new("Ben Nevis"), "{\"place\": \"Ben Nevis\"}")).contains("name no side")
+  example not space_told(3, space_new("A boat")).contains("It is a map")
 {
     let pressed = json_str(space, "pressed", "");
     let meant = if pressed == "" { "" } else { f" They last pressed {pressed}: this, that and it mean that part." };
-    let unseen = if json_has(sought(space), "stand") { f"They stand in a photo of it that you have not seen, so what is in it is not yours to say: asked what is there, or anything about what they can see: space, doc {id}, brief being what they asked, and it is looked at for them. " } else if json_has(sought(space), "place") { "Which side of it they see changes as they turn it, and is not told to you: name no side or face of it as the one they see. " } else { "" };
+    let unseen = if json_has(sought(space), "stand") { f"They stand in a photo of it that you have not seen, so what is in it is not yours to say: asked what is there, or anything about what they can see: space, doc {id}, brief being what they asked, and it is looked at for them. " } else if json_has(sought(space), "place") { "It is a map, and only its parts are on it: for a place that is not among them, or more than it shows, bring the map that has it (space, real, view above) and say no more than that you are; never that they are taken there on this one. Which side of it they see changes as they turn it, and is not told to you: name no side or face of it as the one they see. " } else { "" };
     return f"In front of them, all round them in three dimensions, is a space your flock has become: {json_str(space, "name", "")} (#{id}). They can turn it, go into it and press its parts. Its parts: {clip(parts_told(space), PARTS_TOLD)}.{meant} {called(space)}{unseen}Nearly everything they say is about it. Asked about it, say it in one or two short lines, with part the name of the part it is about, exactly as listed, and you take them there. To walk them through it, or show them how it works or what happens where in it: space, doc {id}, brief saying what they want told. It is real, so nothing in it can be changed. For something else to look at in three dimensions: space with no doc. Done with it, close.";
 }
 
@@ -90,6 +91,7 @@ pub fn space_real(real: str, view: str, across: i64) -> str uses Alloc
   example space_real("Mont Blanc, France", "above", 12000) == "{\"place\": \"Mont Blanc, France\", \"across\": 12000}"
   example space_real("a rainforest", "stand", 0) == "{\"stand\": \"a rainforest\"}"
   example space_real("photo:12", "thing", 0) == "{\"stand\": \"photo:12\", \"photo\": \"photo:12\"}"
+  example space_real("Kent", "above", 0) == "{\"place\": \"Kent\"}"
   example space_real("", "stand", 500) == ""
 {
     let name = real.trim();
@@ -97,7 +99,7 @@ pub fn space_real(real: str, view: str, across: i64) -> str uses Alloc
     if name == "" { return ""; }
     if name.starts_with("photo:") { return f"{{\"stand\": {of}, \"photo\": {of}}}"; }
     if view == "stand" { return f"{{\"stand\": {of}}}"; }
-    if view == "above" or (view == "" and across > 0) { return f"{{\"place\": {of}, \"across\": {if across > 0 { across } else { 1500 }}}}"; }
+    if view == "above" or (view == "" and across > 0) { return f"{{\"place\": {of}{if across > 0 { f", \"across\": {across}" } else { "" }}}}"; }
     return f"{{\"find\": {of}, \"part\": {of}{if view == "workings" { ", \"works\": true" } else { "" }}}}";
 }
 
@@ -106,6 +108,14 @@ pub fn sought(space: str) -> str uses Alloc
   example sought(space_with(space_new("a"), "{\"find\": \"lock\"}\n{}")) == "{\"find\": \"lock\"}"
 {
     return json_str(space, "lines", "").split("\n")[0];
+}
+
+// whether it is a place seen from above: another place may be another map
+pub fn is_map(space: str) -> bool uses Alloc
+  example is_map(space_with(space_new("a"), "{\"place\": \"Kent\"}"))
+  example not is_map(space_new("a"))
+{
+    return json_has(sought(space), "place");
 }
 
 // what is looked for, by name; "" when nothing in it says
@@ -156,7 +166,7 @@ pub fn space_none(space: str, later: bool) -> str uses Alloc
 {
     let what = sought(space);
     let flat = if json_bool(what, "works", false) { "make them an animated diagram of how it works" } else if json_str(what, "stand", "") != "" { "find them one good photo of it with search, or when it is only imagined draw what is most telling in it" } else { "draw it" };
-    let why = if later { f"the libraries it is looked for in are too busy to answer just now (for {space_named(space)}), so it could not be brought. Say so in a few words, and that asking again in a minute will do it" } else { f"{no_space()} (you looked: {space_named(space)}), so it is not a space. Say in a few words that you found no true one to go round" };
+    let why = if later { f"the libraries it is looked for in are too busy to answer just now (for {space_named(space)}), so it could not be brought. Say so in a few words, and that asking again in a minute will do it" } else { f"{no_space()} (you looked: {space_named(space)}), so it is not a space. Say in a few words that you found no true one to go round, and that you are making this instead: it is not there until it is made" };
     return f"{why}. Meanwhile show it flat, now, with those words: {flat}";
 }
 

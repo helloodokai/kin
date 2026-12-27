@@ -41,7 +41,10 @@ class StandIn:
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
                 asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
-                if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
+                if self.path.endswith("/systemone"):
+                    time.sleep(it.decides_after)
+                    if it.decides is None: self.send_response(503); self.end_headers(); return
+                    return self.send({"answers": {"q": it.decides(q["questions"]["q"])}})
                 # a step asked for again whole, in the shape of an action
                 if it.whole and "'action'" in str(q.get("response_format")):
                     it.whole_at = time.time(); time.sleep(it.whole_after)
@@ -61,7 +64,8 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
-        self.decides_after = 0                                   # how long its decision model says nothing, before it fails
+        self.decides_after = 0                                   # how long its decision model says nothing, before it answers
+        self.decides = None                                      # what it decides of a question; None when it fails
         self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -376,6 +380,33 @@ def a_silent_decision_model():
     kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
     began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
+
+
+def begun_once():
+    """an answer begun early stands when they turn out to have moved on, or to want the last one another way: it is asked for once"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama", url=kin.url); kin.door("set_decide", decide="ollama:clef-flash")
+    meant = {"moved": 0.02, "follow": "NewAsk"}
+    def decides(q):
+        if q["type"] == "noul": return {"type": "noul", "noul": meant["moved"] if q["instructions"].startswith("Two people") else 0.02}
+        picked = next((k for k, v in q["criteria"].items() if v.startswith(meant["follow"])), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": picked, "confidence": 0.95, "probabilities": {k: 0.95 if k == picked else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides; kin.model.decides_after = 0.3
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima.", "gist": "Peru"})]
+    def steps(words, **what):
+        meant.update({"moved": 0.02, "follow": "NewAsk", **what}); kin.model.heard.clear()
+        got = kin.ask(words)["text"]
+        return got, sum(json.loads(h)["messages"][-1]["content"].endswith(f"They say: {words}") for h in kin.model.heard)
+    steps("What is the capital of Peru?")
+    got = steps("and how many live there?"); check("the next thing is asked for once", got[1] == 1, got)
+    got = steps("just the number please", follow="Restyle"); check("so is the last answer another way", got[1] == 1, got)
+    got = steps("why is the sky blue?", moved=0.98); check("and so is something else altogether", got[1] == 1 and "Lima." in got[0], got)
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    now = json.loads(db.execute("SELECT body FROM docs WHERE kind = 'state' ORDER BY id DESC").fetchone()[0])
+    check("which begins a conversation of its own", now["began"] == "why is the sky blue?" and len(now["turns"]) == 1, [now["began"], now["turns"]])
+    past = [json.loads(b) for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'past'")]
+    check("and leaves the last one whole", [p["began"] for p in past] == ["What is the capital of Peru?"] and len(past[0]["turns"]) == 3, past)
 
 
 def a_pin_looks():

@@ -8634,8 +8634,14 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
-        let simply = early.out != "" and plain and not about_it and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
-        if simply { t = early.t; }
+        // moved on, the same answer begins a conversation of its own; back in one from earlier, it needs that one's words
+        let simply = early.out != "" and plain and not about_it and (t.began == before.began or t.turns.len == 0) and way == "" and not drawn and not corrects(following.how);
+        if simply {
+            let talk = load_thread(thread_json(t));
+            t = early.t;
+            joins(t, talk);
+            t.restyle = restyles(following.how);
+        }
         else {
             let_early_go(d, early);
             begin(d, t, input, following);
@@ -8722,22 +8728,22 @@ fn runs_again(recipe: str) -> bool uses Alloc
     return false;
 }
 
-// whether the screen has been cleared since something was said
-fn was_cleared(turns: i64, input: str) -> bool
-  example was_cleared(1, "{\"blank\": true}")
-  example not was_cleared(0, "{\"blank\": true}")
-  example not was_cleared(2, "{}")
-{
-    return turns > 0 and json_bool(input, "blank", false);
+// only for plain words in a conversation at rest, with nothing open or being kept fresh, that no recipe answers: then
+// beginning changes nothing that has to be put back. Never with a model on this Mac, which would answer the quick questions
+// only after
+fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
+    if not just_asks(typed, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
+    return latest_doc(d, "growing") == "" and with_now(d) == "" and not runs_again(proven_recipe(d, typed));
 }
 
-// only for plain words in a conversation at rest, with nothing open or being kept fresh, that no recipe answers: then
-// beginning changes nothing that has to be put back. With the screen cleared since they last spoke it may well be something
-// new, so that waits to be sure; the first thing they say does not. Never with a model on this Mac, which would answer the quick
-// questions only after
-fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
-    if not just_asks(typed, input) or was_cleared(t.turns.len, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
-    return latest_doc(d, "growing") == "" and with_now(d) == "" and not runs_again(proven_recipe(d, typed));
+// what was begun early goes on in the conversation it turned out to belong to
+fn joins(mut t: Thread, talk: Thread) {
+    if t.began == talk.began { return; }
+    t.turns = talk.turns;
+    t.summary = talk.summary;
+    t.began = talk.began;
+    t.gist = talk.gist;
+    t.focus = talk.focus;
 }
 
 fn let_early_go(d: i64, early: Early) uses Db, Model { if early.out != "" { for j in early.t.jobs { let _gone = take_job(d, j); } } }

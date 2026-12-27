@@ -408,6 +408,7 @@ pub fn step_prompt(s: Step) -> str
     // what kin has in mind beside it, each part short of its own accord
     var p = "";
     if s.diary != "" { p += f"In their diary, today and the next week (what is on, when they are free; mostly what they told you to keep, so asked how you know one, say they told you, unless it came from their calendar):\n{clip(s.diary, 1200)}\n"; }
+    else if s.today != "" { p += "In their diary, today and the next week: nothing that you know of. Asked what is on, or whether they are free, that is the answer: say it is clear as far as you know, and never go looking for a calendar.\n"; }
     if s.pins != "" { p += f"Pinned (down the right of their screen, kept in view):\n{clip(s.pins, 2400)}\n"; }
     if s.watched != "" { p += f"What you noticed and are keeping (what they had in front of them in other apps, newest first; \"this\" may mean the first, and look sees it now). When they ask you to forget one, or say it was nothing, that is kept, so put its number in forget:\n{clip(s.watched, 600)}\n"; }
     if s.changed != "" { p += f"Changed or removed in the last half hour, as each was before (to take one back, undo [its id]: never write the old one again from memory):\n{clip(s.changed, 900)}\n"; }

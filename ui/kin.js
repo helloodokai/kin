@@ -1912,7 +1912,7 @@ async function unasked(event) {
     }
   } catch (_) { blocks = []; }
   // looked at again once they are drawn: what came up meanwhile, a question most of all, is never swept away
-  const late = () => !free() || (event === "opened" && stage.childElementCount);
+  const late = () => !free() || (event === "opened" && (stage.childElementCount || onItsWay() || inFront()));
   if (!blocks.length || late()) return;
   const drawn = await Promise.all(blocks.map(draw));
   if (late()) return;

@@ -17,9 +17,11 @@ kin.call("gist", front=0)
 logs, asked, failed, turns = [], [], [], []
 page = Page(kin, logs)
 real, stands, looks = kin.call, {"came": "0"}, []
+asks = []
 
 
 def call(name, /, **given):
+    if name == "image_ask": asks.append(7100 + len(asks)); kin.on_news(json.dumps({"job": asks[-1], "done": True, "ok": True})); return str(asks[-1])   # it comes at once
     if name == "picture_point": asked.append(given); return "7003"
     if name == "turn" and stands.get("turn"): turns.append(json.loads(given["input"])); return stands["turn"]
     if name == "space_drop": return "0"
@@ -54,7 +56,7 @@ def found(line):
 
 try:
     time.sleep(1)
-    stands["image"] = page.js("""const k = document.createElement("canvas"); k.width = 900; k.height = 600; const x = k.getContext("2d");
+    stands["image_came"] = page.js("""const k = document.createElement("canvas"); k.width = 900; k.height = 600; const x = k.getContext("2d");
         x.fillStyle = "#c9b8a0"; x.fillRect(0, 0, 900, 600); x.fillStyle = "#456"; x.fillRect(630, 60, 180, 120); return k.toDataURL("image/jpeg");""")
     page.js("""await present([{ type: "say", text: "Two of them.\\n\\n![A blue door](https://example.com/a.jpg)\\n\\n![A second door](https://example.com/b.jpg)" }]); await new Promise((r) => setTimeout(r, 4500)); return 1""")
     FIG = "[...document.querySelectorAll('figure.pic.in')]"

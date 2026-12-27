@@ -55,9 +55,10 @@ def shot(name):
 
 try:
     time.sleep(1)
-    stands["image"] = page.js("""const k = document.createElement("canvas"); k.width = 900; k.height = 600; const x = k.getContext("2d");
+    stands["image_came"] = page.js("""const k = document.createElement("canvas"); k.width = 900; k.height = 600; const x = k.getContext("2d");
         x.fillStyle = "#c9b8a0"; x.fillRect(0, 0, 900, 600); x.fillStyle = "#456"; x.fillRect(220, 90, 460, 420);
         window.went = []; window.open = (u) => went.push(u); return k.toDataURL("image/jpeg");""")
+    stands["image_ask"] = "7101"; kin.on_news(json.dumps({"job": 7101, "done": True, "ok": True}))   # come as soon as it is asked for
     page.js("""await present([{ type: "say", text: "Lisbon has some of the finest tiles anywhere, and [the tile museum](https://www.example.com/museu/tiles) is the place to start.\\n\\n![Tiles at the museum](https://example.com/tiles.jpg)" }]);
         await new Promise((r) => setTimeout(r, 2500));""")
     fig = "document.querySelector('figure.pic.in img, img.pic.in')"

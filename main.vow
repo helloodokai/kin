@@ -2042,20 +2042,49 @@ fn undo_in(d: i64, id: i64) -> bool uses Db {
 
 // ---- pictures ----
 
-// a picture from the web for the page, as a data: address (the page may only load from kin); "" if it is not one,
-// "later" when its site says kin asks too much at once: the page asks again in a while
-pub fn image(url: str) -> str uses Net {
-    if not url.starts_with("https://") and not url.starts_with("http://") { return ""; }
-    let hs = list_of(["User-Agent: kin/1.0 (a personal assistant on a Mac)", "Accept: image/*"]);
-    var r = http_request("GET", screen_sized(url), hs, "");
-    // a picture smaller than 1280 pixels has no larger copy: then the original
-    if r.status == 429 { return "later"; }
-    if r.status != 200 and screen_sized(url) != url { r = http_request("GET", url, hs, ""); }
-    if r.status == 429 { return "later"; }
-    if r.status != 200 or r.body.len > IMAGE_MAX { return ""; }
-    let kind = image_type(r.body);
-    if kind == "" { return ""; }
-    return f"data:{kind};base64,{base64_encode(r.body)}";
+// a picture from the web for the page (which may only load from kin): it comes in the background, as kin would hear nothing
+// else until it had. The page hears it is there, and has it by image_came. whole: as it is, not a copy the size of the
+// screen. 0 when there is none to fetch
+pub fn image_ask(url: str, whole: bool) -> i64 uses Net, Db {
+    if not is_web(url) or (whole and screen_sized(url) == url) { return 0; }
+    let d = open();
+    let job = put_request(d, http_start("GET", if whole { url } else { screen_sized(url) }, image_headers(), ""), "web", url_host(url));
+    db_close(d);
+    return job;
+}
+
+// that picture, as a data: address; "" if it is not one, "later" when its site says kin asks too much at once (the page asks
+// again in a while), "whole" when there is no copy the size of the screen: a picture smaller than that has none
+pub fn image_came(job: i64) -> str uses Db, Model {
+    let d = open();
+    let j = take_job(d, job);
+    db_close(d);
+    return image_got(json_i64(j, "code", 0), json_str(j, "text", ""));
+}
+
+fn image_got(status: i64, body: str) -> str uses Alloc
+  example image_got(200, base64_encode("\x89PNG\r\n\x1a\n")) == "data:image/png;base64,iVBORw0KGgo="
+  example image_got(200, base64_encode("<html>")) == ""
+  example image_got(429, "") == "later"
+  example image_got(404, "") == "whole"
+  example image_got(0, "") == "whole"
+{
+    if status == 429 { return "later"; }
+    if status != 200 { return "whole"; }
+    let kind = if body.len * 3 / 4 > IMAGE_MAX { "" } else { image_type(base64_decode(body)) };
+    return if kind == "" { "" } else { f"data:{kind};base64,{body}" };
+}
+
+fn image_headers() -> List[str] uses Alloc { return list_of(["User-Agent: kin/1.0 (a personal assistant on a Mac)", "Accept: image/*"]); }
+fn is_web(url: str) -> bool { return url.starts_with("https://") or url.starts_with("http://"); }
+
+// the same, waited for
+fn image(url: str) -> str uses Net {
+    if not is_web(url) { return ""; }
+    var r = http_request("GET", screen_sized(url), image_headers(), "");
+    if r.status != 200 and r.status != 429 and screen_sized(url) != url { r = http_request("GET", url, image_headers(), ""); }
+    let got = image_got(r.status, base64_encode(r.body));
+    return if got == "whole" { "" } else { got };
 }
 
 // ---- films ----
@@ -2437,7 +2466,7 @@ fn waits_for_mind(mut t: Thread, now: str) -> str uses Fs(read, "up"), Fs(write,
 
 // they have begun to type: a model on this Mac that has slept, or only just started, reads kin's own words now, so the
 // answer does not wait for it. Nothing waits on this, and what it says is let go
-pub fn stir() -> bool uses Clock, Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
+pub fn stir() -> bool uses Net, Clock, Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
     let d = open();
     var stirring = false;
     if up_on(d) {

@@ -3,7 +3,7 @@ as the page does it, with a line above it and without, and must be on the screen
 
   python3 tests/shows.py [pictures DIR]
 """
-import json, os, re, sqlite3, sys, time
+import base64, http.server, json, os, re, sqlite3, sys, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -22,6 +22,7 @@ SHOWN = {
     "a month": ("chart", {"type": "line", "labels": [f"{d} December" for d in range(1, 32)], "series": [{"name": "Rain, mm", "values": [(d * 7) % 13 for d in range(31)]}]}, "Rain, mm", ".chart .line"),
 }
 
+DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="     # one grey dot
 pictures = Path(sys.argv[2]) if sys.argv[1:2] == ["pictures"] else None
 env = {k: None for k in os.environ if k.endswith("_API_KEY") or k.startswith("VOW_")}
 kin = Doors(env)
@@ -254,6 +255,24 @@ try:
     print(f"{'ok  ' if got == ['Ready at ten.', True] else 'FAIL'} an answer stays while a timer runs" + ("" if got == ["Ready at ten.", True] else f": {got}"))
     if got != ["Ready at ten.", True]:
         failed.append("timer")
+    # a picture from the web comes while kin does other things, and one with no copy the size of the screen comes as it is
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            time.sleep(1.2 if "slow" in self.path else 0)
+            body = b"" if "gone" in self.path else base64.b64decode(DOT) if "page" not in self.path else b"<html>"
+            self.send_response(200 if body else 404); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        def log_message(self, *a): pass
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    at = f"http://127.0.0.1:{site.server_address[1]}"
+    got = json.loads(page.js(f"""const began = performance.now(), slow = Blocks.source("{at}/slow.png"); await vow.image_ask("not an address", false);
+        await vow.read_doc(1); const meanwhile = performance.now() - began; const src = await slow;
+        return JSON.stringify([meanwhile < 1000, performance.now() - began > 1100, src.slice(0, 22), await Blocks.source("{at}/gone.png"), await Blocks.source("{at}/page.html"), await Blocks.source("nothing")]);"""))
+    site.shutdown()
+    want = [True, True, "data:image/png;base64,", "", "", ""]
+    print(f"{'ok  ' if got == want else 'FAIL'} a picture comes while kin does other things" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("a picture beside")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
     # This kin's own colour is the theme's: when it puts that back meanwhile, nothing was kept to open in, and it is asked again
     for _ in range(4):

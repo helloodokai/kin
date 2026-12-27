@@ -12249,15 +12249,49 @@ fn their_day(d: i64) -> str uses Db(read) {
     return json_str(db_query(d, "SELECT COALESCE((SELECT substr(json_extract(body, '$.now'), 1, 10) FROM docs WHERE kind = 'clock' AND at > datetime('now', '-10 minutes') ORDER BY id DESC LIMIT 1), strftime('%Y-%m-%d', 'now', 'localtime')) AS day", list(str)), "0.day", "");
 }
 
-// what changed in the last half hour as it was before, so taking one back is never done from memory
+// one look of kin's as it was before it changed, and what sets it back
+fn look_was(kind: str, was: str) -> str uses Alloc
+  example look_was("colour", "\"#1e3a8a\"") == "your colour: it was #1e3a8a (back with colour #1e3a8a, not undo)"
+  example look_was("ink", "") == "your ink: it was default (back with ink default, not undo)"
+  example look_was("flock", "{\"size\": \"large\"}") == "your flock: it was {\"size\": \"large\"} (back with flock {\"size\": \"large\"}, not undo)"
+  example look_was("flock", "{}") == "your flock: it was as it comes (back with flock {\"reset\": true}, not undo)"
+{
+    if kind == "flock" and (was == "" or was == "{}") { return "your flock: it was as it comes (back with flock {\"reset\": true}, not undo)"; }
+    let before = if was == "" { "default" } else { was.replace("\"", if kind == "flock" { "\"" } else { "" }) };
+    return f"your {kind}: it was {before} (back with {kind} {before}, not undo)";
+}
+
+// what changed in the last half hour as it was before, their things and kin's own look, newest first, so taking one back
+// is never done from memory
 fn lately_changed(d: i64) -> str uses Db(read), Alloc {
     let rows = changed_lately(d, 30, 3);
+    let looks = looks_lately(d, 30);
     var out = list(str);
+    var l = 0;
     for i in 0..json_len(rows, "") {
+        while l < json_len(looks, "") and json_str(looks, f"{l}.at", "") >= json_str(rows, f"{i}.at", "") {
+            out.push(look_was(json_str(looks, f"{l}.kind", ""), json_str(looks, f"{l}.was", "")));
+            l += 1;
+        }
         let now = json_str(rows, f"{i}.now", "");
         out.push(f"#{json_i64(rows, f"{i}.id", 0)} {json_str(rows, f"{i}.kind", "")}: it was {clip(json_str(rows, f"{i}.was", ""), 260)}{if now == "" { ", and is gone now" } else { "" }}");
     }
+    while l < json_len(looks, "") {
+        out.push(look_was(json_str(looks, f"{l}.kind", ""), json_str(looks, f"{l}.was", "")));
+        l += 1;
+    }
     return join(out, "\n");
+}
+
+example "a new look is taken back before an older change of theirs" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-26T11:30\"}");
+    replace_doc(d, id, "{\"title\": \"Dentist\", \"at\": \"2026-12-28T09:00\"}");
+    put_doc(d, "colour", "\"#1e3a8a\"");
+    let told = lately_changed(d);
+    check told.starts_with("your colour: it was default");
+    check told.contains(f"\n#{id} event: it was ");
+    db_close(d);
 }
 
 const FACTS_FOUND: i64 = 10;      // facts one find brings

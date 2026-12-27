@@ -247,7 +247,25 @@ example "an undo takes back who and where with the rest, and never a change that
 
 // what changed in the last while and how each was before, newest first: [{"id", "was", "kind", "now"}], now "" when it went
 pub fn changed_lately(db: i64, minutes: i64, n: i64) -> str uses Db(read), Alloc {
-    return db_query(db, f"SELECT v.doc AS id, v.kind AS kind, v.body AS was, coalesce(d.body, '') AS now FROM versions v LEFT JOIN docs d ON d.id = v.doc WHERE v.id IN (SELECT max(id) FROM versions GROUP BY doc) AND v.at > datetime('now', '-{minutes} minutes') ORDER BY v.id DESC LIMIT {n}", list(str));
+    return db_query(db, f"SELECT v.doc AS id, v.at AS at, v.kind AS kind, v.body AS was, coalesce(d.body, '') AS now FROM versions v LEFT JOIN docs d ON d.id = v.doc WHERE v.id IN (SELECT max(id) FROM versions GROUP BY doc) AND v.at > datetime('now', '-{minutes} minutes') ORDER BY v.id DESC LIMIT {n}", list(str));
+}
+
+// how kin looked before its last change of each kind (colour, ink, flock) in the last while, newest first:
+// [{"kind", "was", "at"}], was "" when it had never been changed before
+pub fn looks_lately(db: i64, minutes: i64) -> str uses Db(read), Alloc {
+    return db_query(db, f"SELECT d.kind AS kind, d.at AS at, coalesce((SELECT p.body FROM docs p WHERE p.kind = d.kind AND p.id < d.id ORDER BY p.id DESC LIMIT 1), '') AS was FROM docs d WHERE d.id IN (SELECT max(id) FROM docs WHERE kind IN ('colour', 'ink', 'flock') GROUP BY kind) AND d.at > datetime('now', '-{minutes} minutes') ORDER BY d.id DESC", list(str));
+}
+
+example "a new look is told as it was before" {
+    let d = store_open(":memory:");
+    check json_len(looks_lately(d, 30), "") == 0;
+    put_doc(d, "colour", "\"#1e3a8a\"");
+    check json_str(looks_lately(d, 30), "0.kind", "") == "colour" and json_str(looks_lately(d, 30), "0.was", "-") == "";
+    put_doc(d, "colour", "\"#a8d5ba\"");
+    put_doc(d, "ink", "\"#111111\"");
+    check json_str(looks_lately(d, 30), "0.kind", "") == "ink";
+    check json_str(looks_lately(d, 30), "1.was", "") == "\"#1e3a8a\"";
+    db_close(d);
 }
 
 example "what changed is told as it was" {

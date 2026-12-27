@@ -18,6 +18,9 @@ is playing, needless for what changes once a day, and too dear to simply do more
   change, unless the pin shows one. Before, a pin's look could not see an app at all.
 - **A pin kin cannot read is said to be so, and kin works out a way**, asked in words or by a press on the open pin: an app
   that shows it, an ability it has, or one it grows. No kind of pin is built in.
+- **A look is kin's own work, never something they said** (added for 0.54.2). It asks in the pin's words, and came in by the
+  same way as what they type, so each look also asked what they had meant by it and whether they had told kin anything about themselves:
+  four calls to a model, every 10 seconds for what is playing, with nothing new there. It has a way in of its own now.
 - **Its words are gone over every 15 minutes even so**, as "clearing by 10" stops being true with nothing changing.
 - **With no one source, a minute is the quickest**, since each look is the model finding it afresh.
 - **A pin never looked at is looked at at once**, so what kin said when it pinned it, perhaps a guess, does not stay.

@@ -320,7 +320,7 @@ const Made = (() => {
     const used = (ev) => { if (ev.source === now.f.contentWindow && ev.data && ev.data.used) theirs = true; };
     addEventListener("message", used);
     for (let i = 0; i < LOOKS && here() && !theirs; i++) {
-      const seen = await look(now.f, true), unproved = i ? "" : uncheckedYet(first);
+      const seen = await look(now.f, true), unproved = i ? "" : seen.unread ? "The page's checks could not be read, so they were left out: write them again, each complete." : uncheckedYet(first);
       if (!here() || theirs) break;
       tells("Looking it over");
       const amiss = [...seen.wrong, unproved].filter(Boolean).join("\n");

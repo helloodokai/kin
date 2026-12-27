@@ -310,7 +310,7 @@ pub fn system_prompt() -> str {
          + "  found in another city.\n"
          + "  Where they live, work or often go is a place too (named Home, Work, ...), not only a line in about.\n"
          + "- A table body is {\"columns\": [..], \"rows\": [[..]]}. A chart body is {\"labels\": [..], \"series\":\n"
-         + "  [{\"name\": .., \"values\": [..]}], \"type\": \"bar\" or \"line\"}. Tables and charts are for data found, given, or that you know well.\n"
+         + "  [{\"name\": .., \"values\": [..]}], \"type\": \"bar\", or \"line\" for what runs on through time}. Tables and charts are for data found, given, or that you know well.\n"
          + "- A key goes in fetch headers as {{NAME}}, written exactly; never ask again for a key listed under Keys.\n"
          + "- To send or change something outside (a fetch that is not GET: an email, a booking, a delete), just do it,\n"
          + "  with text saying what it does; kin asks them first, and a yes is for that one only. Never ask yourself.\n"

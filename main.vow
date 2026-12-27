@@ -4651,7 +4651,7 @@ fn does_with(a: str) -> str uses Alloc
     let pictures = pictures_in(json_str(a, "text", ""));
     if pictures > 0 { out.push(f"shows {pictures} picture{if pictures == 1 { "" } else { "s" }} with the words"); }
     if seeing_of(a) != "" { out.push(if seeing_of(a) == "off" { "stops seeing their camera and screen" } else { f"sees their {seeing_of(a)} from now on, in the voice call" }); }
-    if json_len(a, "rhythm") > 0 { out.push("keeps time with them with the flock, on their screen now"); }
+    if keeps_time(a) != "" { out.push(keeps_time(a)); }
     let shape = json_str(a, "formation", "");
     if shape != "" and shape != "null" { out.push("draws what its words say, with the flock, on their screen now"); }
     return join(out, "\n");
@@ -4683,6 +4683,14 @@ example "a thing shown again is told as it stands, unless this ask changed it" {
     check as_it_stands(d, shows, f"stored #{id} chart") == "";
     check as_it_stands(d, "{\"action\": \"say\"}", "") == "";
     db_close(d);
+}
+
+// a rhythm kept with them as its words come, told to the check on those words
+fn keeps_time(a: str) -> str uses Alloc
+  example keeps_time("{\"action\": \"put\", \"rhythm\": [{\"word\": \"In\", \"seconds\": 4}]}") == "keeps time with them with the flock, on their screen now"
+  example keeps_time("{\"action\": \"put\"}") == ""
+{
+    return if json_len(a, "rhythm") > 0 { "keeps time with them with the flock, on their screen now" } else { "" };
 }
 
 // whether an action changes kin's colour or its ink
@@ -10067,7 +10075,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
         let has = kept_now(d, t);
-        let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, "", words_with), false, true, false);
+        let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
         let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
         if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
             noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");
@@ -10082,7 +10090,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         // (one changed too, when the words lead into it: "ready for snow:")
         let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if in_front or to_see or words_with.ends_with(":") { changed } else { 0 };
         answered(d, t, 0, words_with);
-        let b = if made > 0 { list_block(d, made, words_with, t.at) } else { say_block(words_with) };
+        let b = if made > 0 { list_block(d, made, words_with, t.at) } else { with_rhythm(say_block(words_with), a) };
         t.screen = block_line(b);
         t.active = false;
         return f"[{b}]";

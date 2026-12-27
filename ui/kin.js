@@ -11,6 +11,8 @@ const composing = document.getElementById("compose");
 const noteEl = document.getElementById("note");
 const threadEl = document.getElementById("thread");
 const FADE = 420;
+// they have asked their Mac for less motion
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 const SPEAKS = 160;     // the flock's breath before an answer's words: seen, never waited for
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // kin's presence: one cloud on the whole screen that comes to where it is working and steps aside after
@@ -82,6 +84,7 @@ function settle() {
   const before = centreEl.getBoundingClientRect().top;
   centreEl.style.marginTop = ""; thinking.style.minHeight = "";
   const shift = before - centreEl.getBoundingClientRect().top;
+  if (stillness.matches) return centre();
   if (Math.abs(shift) < 2) return;
   centreEl.style.transition = "none";
   centreEl.style.translate = `0 ${shift}px`;
@@ -848,7 +851,6 @@ async function pinShows(el, address) {
   if (recalling === el) pinToMind(el);
 }
 // at rest a picture is still; one that moves does so only while you are near it, or keep it open
-const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 function pinMoves(el, near) {
   if (!el.shows) return;
   const src = (near || el.p.held) && !stillness.matches ? el.shows.src : el.shows.still;
@@ -1046,7 +1048,7 @@ async function tellMind() {
 // makes of them is said where they met. A key or a press goes straight to it
 const APART = 420, MEET = { part: 1500, hold: 1500, join: 1300 };
 async function meet([one, other]) {
-  if (!one || !other || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!one || !other || stillness.matches) return;
   const x = innerWidth / 2, y = innerHeight * 0.4, wide = Math.min(APART, innerWidth * 0.5);
   const over = new AbortController();
   for (const e of ["keydown", "pointerdown"]) addEventListener(e, () => over.abort(), { capture: true, signal: over.signal });
@@ -1116,7 +1118,7 @@ async function iconOf(app) {
   try { const i = JSON.parse((await vow.app_icon(app)) || "null"); return i && i.n ? i : null; } catch (_) { return null; }
 }
 function formMark(icon) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (stillness.matches) return;
   marked = icon;
   stage.classList.add("behind");
   kin.form(Formations.bigMark(icon, innerWidth / 2, innerHeight * 0.42, Math.min(290, innerWidth * 0.5)));
@@ -1468,7 +1470,7 @@ function settleParts(were) {
   stage.querySelectorAll(".laid .part").forEach((e, i) => {
     if (!were[i]) return;
     const now = e.getBoundingClientRect(), x = were[i].left - now.left, y = were[i].top - now.top;
-    if (Math.abs(x) + Math.abs(y) > 1) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, .7, .2, 1)" });
+    if (Math.abs(x) + Math.abs(y) > 1 && !stillness.matches) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, .7, .2, 1)" });
   });
 }
 
@@ -1987,7 +1989,7 @@ function echo(text, from = null) {
     old.classList.add("old");
     Object.assign(old.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px` });
     document.body.append(old);
-    old.animate([{ opacity: 0, filter: "blur(8px)", transform: "translateY(-8px)" }], { duration: 450, easing: "ease-in", fill: "forwards" }).finished.then(() => old.remove());
+    old.animate([{ opacity: 0, ...(!stillness.matches && { filter: "blur(8px)", transform: "translateY(-8px)" }) }], { duration: 450, easing: "ease-in", fill: "forwards" }).finished.then(() => old.remove());
   }
   for (const a of echoEl.getAnimations()) a.cancel();
   threadMoves(() => { echoed = text; echoEl.textContent = text; echoEl.hidden = !text; echoEl.classList.remove("open"); });
@@ -2398,7 +2400,7 @@ const SWEEP = 1000;
 let clearing = false;
 async function clearAnswer() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
-  if (settingsOpen() || matchMedia("(prefers-reduced-motion: reduce)").matches) return recede();
+  if (settingsOpen() || stillness.matches) return recede();
   clearing = true;
   echo("");
   outOfMind();

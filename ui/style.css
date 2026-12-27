@@ -70,7 +70,6 @@ body.busy .echo.long:not(.open) { mask: linear-gradient(to right, #000 70%, tran
 .echo:hover, .echo:focus-visible { color: var(--ink); outline: none; }
 .echo + #note { margin-top: 0; line-height: 20px; }
 body:has(.echo.over.open) #cues { opacity: .12; filter: blur(4px); }
-@media (prefers-reduced-motion: reduce) { .echo { transition: none; } }
 #thread span span { display: inline-block; opacity: 0; filter: blur(7px); transform: translate(var(--dx, 0), var(--dy, -4px));
   animation: gist-in 1200ms cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i) * 22ms); }
 #thread .go span { animation: gist-out 600ms ease-in both; animation-delay: calc(var(--i) * 8ms); }
@@ -184,7 +183,6 @@ body.dragging #composer { opacity: 1; }
 .ways .note:empty { display: none; }
 @keyframes way-in { from { opacity: 0; filter: blur(5px); transform: translateY(5px); } }
 @keyframes way-breathe { 50% { opacity: .35; transform: translateY(2px); } }
-@media (prefers-reduced-motion: reduce) { .way, .way i, .way svg { animation: none !important; transition: none; } }
 .say ul, .say ol { margin: 0 0 .7em; padding-left: 1.3em; white-space: normal; }
 .say ol li, .say li { margin: 0 0 .35em; }
 .say a, td a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em;
@@ -232,7 +230,6 @@ svg.chart.reading:not(.bars) .hair { opacity: .5; }
 svg.chart circle { fill: var(--c); stroke: var(--bg); stroke-width: 2; }
 @keyframes trace { to { stroke-dashoffset: 0; } }
 @keyframes stand { to { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) { svg.chart .line, svg.chart .bar { animation-duration: 1ms; animation-delay: 0s; } }
 iframe.app { display: block; width: 100%; height: 320px; border: 0; background: transparent; transition: height var(--fade) ease; }
 /* what kin makes runs unseen until it runs well, then forms (made.js) */
 iframe.app { opacity: 1; transition: height var(--fade) ease, opacity 1.2s ease; }
@@ -330,9 +327,7 @@ body.app.space:not(.busy) #kin { opacity: 1; }
 body.app.space.formed:not(.busy, .way-back) #kin { opacity: 0 !important; }   /* over what the person set: it has all gone into the space */
 body.space:has(#stage > *) #space { opacity: .16; }
 body.looking :is(#stage, #strip) { opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #space, #space *, #look, #look * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
 @media (max-width: 760px) { #easel .foot { flex-wrap: wrap; gap: 10px; } #easel .says { flex-basis: 100%; } #easel .versions { max-width: 100%; } }
-@media (prefers-reduced-motion: reduce) { #easel, #easel * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } #easel .sheet img.come { mask-image: none; -webkit-mask-image: none; } }
 /* kin's question about a file worked on in its own app, beside it */
 #held .offer { margin-left: 6px; white-space: nowrap; }
 #held .offer button { margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
@@ -391,7 +386,6 @@ a { color: var(--ink); }
 #corrected button.forming { animation: undo-forms 420ms cubic-bezier(.2, .7, .2, 1); }
 #corrected svg { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes undo-forms { from { opacity: 0; filter: blur(7px); transform: translateX(-8px); } }
-@media (prefers-reduced-motion: reduce) { #corrected * { animation: none !important; transition: none !important; } #corrected i { display: none; } }
 @keyframes form { to { opacity: .4; filter: none; transform: none; } }
 @keyframes dissolve { from { opacity: .4; filter: none; transform: none; } to { opacity: 0; filter: blur(8px); transform: translate(var(--dx), var(--dy)); } }
 /* the caret is drawn in motes (caret.js), on a canvas a little wider than the line; laid is their words again, unseen, to
@@ -541,7 +535,6 @@ body.asking #composer:focus-within, body.asking #composer:hover { opacity: 1; }
 .first h1.sub { margin: 0; }
 .first .going { font-variant-numeric: tabular-nums; min-height: 1.55em; }
 .first .w { opacity: 0; filter: blur(7px); animation: easel-form .9s cubic-bezier(.2, .7, .2, 1) calc(var(--i) * 34ms) forwards; }
-@media (prefers-reduced-motion: reduce) { .first .w { animation-duration: .01s; animation-delay: 0s; } }
 .first span.w { display: inline-block; white-space: pre-wrap; }
 .first button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .first button:focus-visible { outline: none; }
@@ -713,7 +706,6 @@ body:has(#settings.on) .along, body:has(#settings.on) .offshoot-word { opacity: 
 body:not([data-voice="off"])[data-voice] #voice { opacity: 1; color: var(--ink); }
 body[data-voice="hearing"] #voice, body[data-voice="speaking"] #voice, body[data-voice="both"] #voice { animation: voice-breathe 2.4s ease-in-out infinite; }
 @keyframes voice-breathe { 50% { opacity: .5; } }
-@media (prefers-reduced-motion: reduce) { #voice { animation: none !important; } }
 /* what kin sees in a call (ADR 0079): the picture itself beside the mic, plain and whole, with a line saying what it is.
    It forms as kin begins to look and dissolves as it stops */
 #sight { position: fixed; z-index: 5; right: 124px; top: 28px; width: 208px; padding: 0; border: 0; background: none; cursor: pointer;
@@ -723,7 +715,6 @@ body[data-voice="hearing"] #voice, body[data-voice="speaking"] #voice, body[data
 #sight img { display: block; width: 100%; max-height: 156px; object-fit: contain; object-position: right top; border-radius: 8px; }
 #sight span { display: block; margin-top: 8px; }
 body.seeing #sight { opacity: 1; transform: none; filter: none; pointer-events: auto; }
-@media (prefers-reduced-motion: reduce) { #sight { transition-duration: .01s; } }
 /* the footprints: bottom right, across from the cog; what kin has noticed opens and closes with them (ADR 0045). They
    go to ink while it is open, and take a step as kin notices something */
 #footprints {
@@ -797,7 +788,6 @@ body.shelved #shelf .one.going { opacity: 0; filter: blur(8px); transition: opac
 #shelf .x svg { width: 13px; height: 13px; }
 #shelf .one:hover .x, #shelf .x:focus-visible { opacity: .8; outline: none; }
 #shelf .x:hover { opacity: 1; color: var(--ink); }
-@media (prefers-reduced-motion: reduce) { #shelf *, #nine * { animation: none !important; transition: none !important; } }
 
 /* what kin has noticed, by time, down the one column, over the room itself: no box and no veil. The answer steps back
    while it is open and is there again after */
@@ -847,7 +837,6 @@ body.observing main, body.observing #strip { opacity: 0; filter: blur(6px); poin
 /* too narrow for the edges as well: they step back, and the flock thins */
 @media (max-width: 980px) { body.observing #cues, body.observing #pins { opacity: 0; pointer-events: none; } body.observing #kin { opacity: .22; } }
 @media (max-width: 760px) { #observations > div { width: auto; margin: 0 6px 0 56px; } }
-@media (prefers-reduced-motion: reduce) { #observations *, #footprints * { animation: none !important; transition: none !important; } }
 
 /* cues (ADR 0046): the edge, along the left side. Each thing is itself and forms out of blur and dissolves back.
    Three states: present, just the thing; close by, under the pointer, its name and why beside it with the cross that
@@ -1098,7 +1087,6 @@ body.tight:has(#stage:not(:empty):not(.out)) #pins .pin .face { pointer-events: 
 #pins .pin.settling .face { animation: pin-settle .9s cubic-bezier(.4, 0, .2, 1); }
 @keyframes pin-lift { 0% { transform: none; } 35% { transform: translateY(-3px) scale(1.14); } 100% { transform: none; } }
 @keyframes pin-settle { 0% { transform: none; } 30% { transform: scale(.88); } 100% { transform: none; } }
-@media (prefers-reduced-motion: reduce) { #pins .pin.lifting .face, #pins .pin.settling .face { animation: none; } }
 #pins .pin.held + .pin:not(.held):not(.pin:not(.held) ~ .pin) { margin-top: 14px; }
 /* arranged by hand: while carried, a cue or pin comes fully forward, its icon a touch larger, so it reads as lifted
    without a shadow */
@@ -1293,3 +1281,12 @@ button:not(:disabled):active { opacity: .6; transition-duration: 0s; }
 .met { position: fixed; transform: translate(-50%, 0); font-size: 17px; color: var(--soft); white-space: nowrap; opacity: 0; filter: blur(6px);
   transition: opacity .7s ease, filter .7s ease, left 1.3s cubic-bezier(.5, 0, .2, 1); pointer-events: none; z-index: 3; }
 .met.on { opacity: 1; filter: none; }
+
+/* someone who has asked their Mac for less motion: nothing travels, spins, breathes or comes out of blur. What changes is
+   there at once, and what comes and goes still fades */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-property: opacity, color, background-color !important; transition-delay: 0s !important; }
+  #easel .sheet img.come { mask-image: none; -webkit-mask-image: none; }
+  #corrected i { display: none; }
+}

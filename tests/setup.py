@@ -873,7 +873,7 @@ def what_kin_knows():
     kin.js("document.querySelector('[data-theme=light]').click(); await new Promise((r) => setTimeout(r, 900)); return ''"); kin.shot("20-memory-light")
     kin.model.heard.clear(); kin.js("Settings.close && Settings.close(); return ''"); kin.ask("a recipe for flapjacks")
     said = json.loads(kin.model.heard[0])["messages"][-1]["content"] if kin.model.heard else ""
-    check("every rule goes with what they say, right before it", "metric amounts" in said and "Keep answers short" in said and said.index("metric amounts") > said.index("About the person") and said.rstrip().endswith("They say: a recipe for flapjacks"), said[-900:])
+    check("every rule goes with what they say, right before it", "metric amounts" in said and "Keep answers short" in said and said.index("metric amounts") > said.index("About the person") and "documents" not in said[said.index("metric amounts"):].lower() and "They say: a recipe for flapjacks\n\n(Your reply is one JSON object" in said, said[-900:])
     check("only the nearest of what kin knows goes too, whole, with the way to the rest", said.count("Has been to") + said.count("Likes jazz") == 12 and "(1 more kept about them" in said, said[:1500])
 
 

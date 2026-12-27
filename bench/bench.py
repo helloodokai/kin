@@ -11,8 +11,9 @@ Every run is saved to runs/ and summarised in results.tsv, so a change is kept o
   python3 bench.py weather memory  # episodes whose name contains any of these words
   BENCH_FILE=hard.json python3 bench.py   # the hard ones: several parts at once, corrections, dates, sums, limits
 """
-import base64, json, os, sqlite3, subprocess, sys, time
+import base64, json, os, signal, sqlite3, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 from doors import Doors, KIN, kin_model_name, subq
 from models import ask_json
@@ -83,6 +84,7 @@ Reply as JSON: {{"done": true|false, "says": "what you type next, or null", "for
   A FORM with no fields is one button (Keep it, Yes do it): to press it answer with "form": {{}}.
 - A choice field whose options include "Other" lets you type your own answer instead, as the real page does:
   give your own answer as that field's value, never the word "Other".
+- You book, buy and pay for things yourself, later: never ask kin to, and never wait for it.
 - Type briefly and naturally, like a busy person. Never explain the test. Do not repeat your goal word for word.
 - Set done true when you have what you wanted, or you would give up (after a couple of failed attempts)."""
 
@@ -171,7 +173,12 @@ def judge(episode, results):
         parts.append(f"\n=== Task '{task['name']}': {task['goal']}\nA great result: {task.get('expect', '')}")
         for t in turns:
             parts.append(f"Person: {json.dumps(t['input'])}\n({t['seconds']}s, {t['steps']} steps)\nScreen:\n{t['screen'][:3500]}")
-    return ask_json(JUDGE_MODEL, JUDGE.format(today=time.strftime("%Y-%m-%d")), "\n".join(parts))["tasks"]
+    # a task the judge says nothing of is not one kin failed: it is asked again
+    for _ in range(3):
+        verdicts = {v["name"]: v for v in ask_json(JUDGE_MODEL, JUDGE.format(today=time.strftime("%Y-%m-%d")), "\n".join(parts))["tasks"]}
+        if all("pass" in verdicts.get(task["name"], {}) for task, _ in results):
+            return verdicts
+    raise RuntimeError(f"the judge left out a task of {episode['name']}")
 
 
 def after_task(doors, task, log):
@@ -223,7 +230,7 @@ def run_episode(ep):
             task["_checked"] = after_task(doors, task, log)
     finally:
         doors.close()
-    verdicts = {v["name"]: v for v in judge(ep, results)}
+    verdicts = judge(ep, results)
     out = []
     for task, turns in results:
         v = verdicts.get(task["name"], {})
@@ -236,7 +243,8 @@ def run_episode(ep):
 
 
 def main(words):
-    eps = json.loads((HERE / os.environ.get("BENCH_FILE", "scenarios.json")).read_text())
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))    # stopped part way, a run still takes its test keys out
+    eps = json.loads((HERE / os.environ.get("BENCH_FILE", "scenarios.json")).read_text().replace("{debit}", mailserver.debit(date.today())))
     if words:
         eps = [e for e in eps if any(w in e["name"] for w in words)]
     # a model that cannot see pictures is not asked about them

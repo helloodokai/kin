@@ -134,23 +134,37 @@ fn read_once(chat: str, name: str) -> str uses Alloc
     return set_field(chat, "system", f"[{{\"type\": \"text\", \"text\": {json_raw(chat, "system")}, \"cache_control\": {{\"type\": \"ephemeral\"}}}}]");
 }
 
+// the shape of a reply is said at the start, some 80 KB before what they ask, and a small model forgets it by then four
+// times in ten: its words come bare, with no feeling, gesture or gist. Said again beside the question, it does not (ADR 0104)
+fn in_shape(messages: List[str]) -> List[str] uses Alloc
+  example json_str(in_shape(list_of(["{\"role\": \"user\", \"text\": \"Hi\"}"]))[0], "text", "") == "Hi\n\n(Your reply is one JSON object, action first.)"
+  example in_shape(list_of(["{\"text\": \"Hi\"}", "{\"text\": \"Ho\"}"]))[0] == "{\"text\": \"Hi\"}"
+{
+    var out = list(str);
+    for i in 0..messages.len {
+        out.push(if i < messages.len - 1 { messages[i] } else { set_field(messages[i], "text", json_quote(f"{json_str(messages[i], "text", "")}\n\n(Your reply is one JSON object, action first.)")) });
+    }
+    return out;
+}
+
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
 // with extra, this one call is made with that in place of the model's own extra setting: without thinking
 pub fn start_step(d: i64, messages: List[str], extra: str) -> i64 uses Model, Db, Alloc {
     var c = chat_new(step_system());
-    for x in messages { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
+    for x in in_shape(messages) { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
     return step_begun(d, read_once(c, model_setting("model")), chat_text(messages), extra, false);
 }
 
 // the same with a picture in view, at a path of kin's own: asked of eyes, the model that can see it. It goes with what is
 // asked now, the last of the messages
-pub fn start_seeing(d: i64, messages: List[str], extra: str, eyes: str, picture: str) -> i64 uses Model, Db, Fs(read, "making"), Alloc {
+pub fn start_seeing(d: i64, said: List[str], extra: str, eyes: str, picture: str) -> i64 uses Model, Db, Fs(read, "making"), Alloc {
+    let messages = in_shape(said);
     var c = chat_model(chat_new(step_system()), eyes);
     for i in 0..messages.len {
         let text = json_str(messages[i], "text", "");
         c = if i == messages.len - 1 { chat_add_image(c, picture, text) } else { chat_add(c, json_str(messages[i], "role", "user"), text) };
     }
-    return step_begun(d, read_once(c, eyes), chat_text(messages), extra, true);
+    return step_begun(d, read_once(c, eyes), chat_text(said), extra, true);
 }
 
 fn step_begun(d: i64, c: str, told: str, extra: str, sees: bool) -> i64 uses Model, Db, Alloc {

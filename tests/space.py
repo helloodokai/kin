@@ -22,7 +22,7 @@ failed = []
 
 
 def glb(boxes):
-    """a file of boxes, {name, at, size} each, as a maker's program writes one"""
+    """a file of boxes, {name, at, size} and what each is made of, as a maker's program writes one"""
     faces = [(a, s) for a in range(3) for s in (-1, 1)]
     blob, views, reads, meshes, nodes = b"", [], [], [], []
     for b in boxes:
@@ -39,9 +39,9 @@ def glb(boxes):
             reads.append({"bufferView": len(views) - 1, "componentType": kind, "type": what, "count": len(pos) if what == "VEC3" else len(idx),
                           **({"min": [min(p[k] for p in pos) for k in range(3)], "max": [max(p[k] for p in pos) for k in range(3)]} if what == "VEC3" else {})})
             blob += data
-        meshes.append({"primitives": [{"attributes": {"POSITION": len(reads) - 2}, "indices": len(reads) - 1}]})
+        meshes.append({"primitives": [{"attributes": {"POSITION": len(reads) - 2}, "indices": len(reads) - 1, "material": len(meshes)}]})
         nodes.append({"name": b["name"], "mesh": len(meshes) - 1})
-    head = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes, "accessors": reads, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}).encode()
+    head = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes, "materials": [b.get("made", {}) for b in boxes], "accessors": reads, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}).encode()
     head += b" " * (-len(head) % 4)
     return struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(blob)) + struct.pack("<I4s", len(head), b"JSON") + head + struct.pack("<I4s", len(blob), b"BIN\0") + blob
 
@@ -57,6 +57,10 @@ POST = lambda x, y: 0.62 < x < 0.7 and 0.3 < y < 0.85
 FIELD = png(640, 400, lambda x, y: 30 if POST(x, y) else 235 if y < 0.5 else 110 + int(60 * (int(x * 40) % 2)))
 DEEP = base64.b64encode(b"".join(struct.pack("<H", 40000 if POST(x / 517, y / 391) else 0 if y < 196 else int((y - 196) / 196 * 60000)) for y in range(392) for x in range(518))).decode()
 UID = "1795f6e907634afda88fdaf45f67b279"     # one that is in Objaverse, so where its file is can be looked up
+PAINT = lambda *c, **more: {"pbrMetallicRoughness": {"baseColorFactor": [*c]}, **more}
+# a sea and a land, neither lighter than the other, and a pane of glass in front of them both
+LANDS = glb([{"name": "sea", "at": [-1, 0, 0], "size": [1, 1, 1], "made": PAINT(0.1, 0.42, 0.75, 1)}, {"name": "land", "at": [1, 0, 0], "size": [1, 1, 1], "made": PAINT(0.45, 0.4, 0.1, 1)},
+             {"name": "pane", "at": [0, 0, 1], "size": [4, 2, 0.1], "made": PAINT(1, 1, 1, 0.1, alphaMode="BLEND")}])
 CLOCK = glb([{"name": "case", "at": [0, 0, 0], "size": [2, 3, 1]}, {"name": "bell", "at": [0, 2, 0], "size": [0.6, 0.6, 0.6]}])
 HEART = glb([{"name": "VH_F_left_valve", "at": [-1, 0, 0], "size": [1, 1, 1]}, {"name": "VH_F_right_valve", "at": [1, 0, 0], "size": [1, 1, 1]}])
 
@@ -180,6 +184,13 @@ try:
             const g = await S.glb(made(m), async () => band), of = (x) => { let best = 9, l = 0; for (let k = 0; k < g.light.length; k++) { const d = Math.hypot(g.pos[k * 3] - x, g.pos[k * 3 + 1] - 0.3); if (d < best) { best = d; l = g.light[k]; } } return l; };
             out.push(of(0.1) > of(0.5) + 0.5, of(0.9) > of(0.5) + 0.5); }
         return JSON.stringify(out);""", [True] * 4)
+    toned = f"const file = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, g = await S.glb(file('{base64.b64encode(LANDS).decode()}')), of = (k) => g.light[k * 24]; "
+    check("a sea and a land as light as each other are told apart", toned + "return JSON.stringify([Math.abs(of(0) - of(1)) > 0.35, g.painted]);", [True, True])
+    check("what can be seen through hides nothing behind it", toned + """const l = Solids.outward(g, Solids.lie(g, 20000, false), 20000), out = new Set([...l.tri.slice(0, l.out)].map((t) => Math.floor(t / 12)));
+        return JSON.stringify([g.hides, g.idx.length, [...out].sort()]);""", [72, 108, [0, 1, 2]])
+    check("it is first seen from the side with most drawn on it", """const n = 24, pos = [], idx = [], light = []; for (const z of [1, -1]) for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) { pos.push(x / n * 2 - 1, y / n * 2 - 1, z * 0.1); light.push(z < 0 && x % 2 ? 1 : 0.5); }
+        for (const z of [0, 1]) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = z * (n + 1) ** 2 + y * (n + 1) + x, b = a + 1, c = a + n + 1, d = c + 1; idx.push(...(z ? [a, c, b, b, c, d] : [a, b, c, b, d, c])); }
+        const m = { ...S.solid(pos, idx), light, painted: true }; return JSON.stringify(Math.cos(S.side(m)) < -0.5);""", True)
     clock = keep("A clock", {"find": "a clock", "part": "clock"})
     page.js("""window.pieces = [JSON.stringify({ step: 'The bell on top.', at: [500, 180] })]; return '1'""")
     check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",

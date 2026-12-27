@@ -82,11 +82,11 @@ const Solids = (() => {
     return { pos, nor, idx, names, ...(lit && { light: lit }) };
   }
 
-  // how light each corner is is all kin keeps of a picture laid on a surface: motes show light, never colour
+  // motes show light, never colour, so of the colours a thing is painted in each corner keeps a tone
   const lightness = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
   // a surface with a picture on it, cut finer until its corners are close enough together to hold what the picture shows:
   // each triangle in four, all of them alike, so no edge comes apart
-  const FINE = 400000, DOTS = 24;      // triangles at most, and how many dots of the picture one may cover
+  const FINE = 400000, DOTS = 2;      // triangles at most, and how many dots of the picture one may cover
   function finer({ pos, idx, uv }, pic) {
     for (;;) {
       let dots = 0; for (let f = 0; f < idx.length; f += 3) { const [a, b, c] = [idx[f] * 2, idx[f + 1] * 2, idx[f + 2] * 2]; dots += Math.abs((uv[b] - uv[a]) * (uv[c + 1] - uv[a + 1]) - (uv[c] - uv[a]) * (uv[b + 1] - uv[a + 1])) / 2 * pic.width * pic.height; }
@@ -116,7 +116,7 @@ const Solids = (() => {
       return out;
     };
     const pictures = await Promise.all((g.images || []).map(async (im) => { if (im.bufferView === undefined) return null; const b = g.bufferViews[im.bufferView]; return picture(new Uint8Array(bytes, body + (b.byteOffset || 0), b.byteLength), im.mimeType).catch(() => null); }));
-    const out = [];
+    const out = [], glass = [];
     const walk = (n, m, name) => {
       const d = g.nodes[n], own = times(m, d.matrix || placed(d)), called = d.name || name;
       for (const p of d.mesh === undefined ? [] : g.meshes[d.mesh].primitives) {
@@ -125,19 +125,54 @@ const Solids = (() => {
         let pos = came ? came.pos : read(p.attributes.POSITION), idx = came ? came.idx : p.indices === undefined ? Uint32Array.from({ length: pos.length / 3 }, (_, k) => k) : Uint32Array.from(read(p.indices));
         for (let k = 0; k < pos.length; k += 3) { const [x, y, z] = [pos[k], pos[k + 1], pos[k + 2]]; for (let h = 0; h < 3; h++) pos[k + h] = own[h] * x + own[4 + h] * y + own[8 + h] * z + own[12 + h]; }
         const made = (g.materials || [])[p.material] || {}, older = made.extensions?.KHR_materials_pbrSpecularGlossiness, stuff = made.pbrMetallicRoughness || {};     // its colour is kept in one of two ways
-        const base = (older ? older.diffuseFactor : stuff.baseColorFactor) || [1, 1, 1], flat = lightness(base[0], base[1], base[2]), tex = older ? older.diffuseTexture : stuff.baseColorTexture, pic = tex && pictures[(g.textures[tex.index] || {}).source];
+        const base = (older ? older.diffuseFactor : stuff.baseColorFactor) || [1, 1, 1], tex = older ? older.diffuseTexture : stuff.baseColorTexture, pic = tex && pictures[(g.textures[tex.index] || {}).source];
         let uv = came ? pic && came.uv : pic && p.attributes[`TEXCOORD_${tex.texCoord || 0}`] !== undefined ? read(p.attributes[`TEXCOORD_${tex.texCoord || 0}`]) : null;
         if (uv) ({ pos, idx, uv } = finer({ pos, idx, uv }, pic));
-        const light = new Float32Array(pos.length / 3).fill(flat);
-        if (uv) for (let k = 0; k < light.length; k++) { const x = Math.floor(fract(uv[k * 2]) * pic.width), y = Math.floor(fract(uv[k * 2 + 1]) * pic.height), o = (y * pic.width + x) * 4; light[k] = flat * lightness(pic.data[o], pic.data[o + 1], pic.data[o + 2]) / 255; }
-        out.push({ pos, idx, nor: facing(pos, idx), light, name: tidy(g.meshes[d.mesh].name || called) });
+        const own_ = p.attributes.COLOR_0 !== undefined && !came && !uv ? read(p.attributes.COLOR_0) : null, wide = own_ ? own_.length * 3 / pos.length : 0;
+        const hue = new Float32Array(pos.length), through = made.alphaMode === "BLEND" || made.alphaMode === "MASK", thick = through ? new Float32Array(pos.length / 3) : null;
+        for (let k = 0; k < hue.length / 3; k++) {
+          const x = uv && Math.floor(fract(uv[k * 2]) * pic.width), y = uv && Math.floor(fract(uv[k * 2 + 1]) * pic.height), o = uv && (y * pic.width + x) * 4;
+          for (let h = 0; h < 3; h++) hue[k * 3 + h] = base[h] * (uv ? pic.data[o + h] / 255 : own_ ? own_[k * wide + h] : 1);
+          if (thick) thick[k] = (base[3] ?? 1) * (uv ? pic.data[o + 3] / 255 : wide === 4 ? own_[k * 4 + 3] : 1);
+        }
+        const [hard, clear] = parted(idx, thick, made.alphaMode === "BLEND", (made.extensions?.KHR_materials_transmission || {}).transmissionFactor > 0.5), piece = { pos, nor: facing(pos, idx), hue, name: tidy(g.meshes[d.mesh].name || called) };
+        if (hard.length) out.push({ ...piece, idx: hard }); if (clear.length) glass.push({ ...piece, idx: clear });
       }
       for (const c of d.children || []) walk(c, own, called);
     };
     const roots = (g.scenes || [{}])[g.scene || 0]?.nodes || g.nodes.map((_, k) => k);
     for (const n of roots) walk(n, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], "");
-    if (!out.length) throw new Error("there is no surface in it");
-    return evenly(joined(out.length > 1 ? out : out.map((m) => ({ ...m, name: "" }))));
+    const all = out.concat(glass); if (!all.length) throw new Error("there is no surface in it");
+    toned(all);
+    return { ...evenly(joined(all.length > 1 ? all : all.map((m) => ({ ...m, name: "" })))), ...(out.length && glass.length && { hides: out.reduce((s, m) => s + m.idx.length, 0) }) };
+  }
+  // its triangles that hide what is behind them, and those that can be seen through, as glass is. What is only cut out of a
+  // leaf's picture is neither: it is not there
+  function parted(idx, thick, blends, lets) {
+    if (lets) return [[], idx]; if (!thick) return [idx, []];
+    const of = (from, to) => idx.filter((_, k) => { const f = k - k % 3, much = (thick[idx[f]] + thick[idx[f + 1]] + thick[idx[f + 2]]) / 3; return much > from && much <= to; }), hard = of(0.35, 9);
+    return [hard, blends ? (hard.length ? of(0.05, 0.35) : idx) : []];
+  }
+  // a tone for every colour. Two as light as each other, as a sea and the land in it often are, are still told apart: the
+  // way the colours of one piece of it differ most, whichever they are, is added to how light they are, the way round the
+  // two agree, over a piece and side by side on it. How its pieces differ from each other counts for a little: it may be all there is
+  const HUE = 3.5, linear = (v) => (v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92);
+  function perceived(r, g, b) {      // Oklab: how light, how green or red, how blue or yellow
+    const [x, y, z] = [linear(r), linear(g), linear(b)], l = Math.cbrt(0.4122 * x + 0.5363 * y + 0.0514 * z), m = Math.cbrt(0.2119 * x + 0.6807 * y + 0.1074 * z), s = Math.cbrt(0.0883 * x + 0.2817 * y + 0.63 * z);
+    return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
+  }
+  function toned(pieces) {
+    const all = pieces.map(({ hue }) => { const out = new Float32Array(hue.length); for (let k = 0; k < hue.length; k += 3) out.set(perceived(hue[k], hue[k + 1], hue[k + 2]), k); return out; });
+    const middle = (lists) => { const sum = [0, 0, 0]; let n = 0; for (const c of lists) for (let k = 0; k < c.length; k++) { sum[k % 3] += c[k]; n += 1 / 3; } return sum.map((v) => v / n); }, spread = () => ({ ll: 0, lg: 0, lb: 0, gg: 0, gb: 0, bb: 0 });
+    const tell = (to, l, g, b, much = 1) => { to.ll += much * l * l; to.lg += much * l * g; to.lb += much * l * b; to.gg += much * g * g; to.gb += much * g * b; to.bb += much * b * b; }, over = spread(), beside = spread(), whole = middle(all);
+    pieces.forEach(({ idx }, i) => {
+      const c = all[i];
+      for (const [mid, much] of [[middle([c]), 1], [whole, 0.001]]) for (let k = 0; k < c.length; k += 3) tell(over, c[k] - mid[0], c[k + 1] - mid[1], c[k + 2] - mid[2], much);
+      for (let k = 0; k < idx.length; k++) { const a = idx[k] * 3, b = idx[k % 3 === 2 ? k - 2 : k + 1] * 3; tell(beside, c[a] - c[b], c[a + 1] - c[b + 1], c[a + 2] - c[b + 2]); }
+    });
+    const turn = Math.atan2(2 * over.gb, over.gg - over.bb) / 2, x = Math.cos(turn), y = Math.sin(turn);
+    const agree = (s) => (x * s.lg + y * s.lb) / Math.sqrt(s.ll * (x * x * s.gg + 2 * x * y * s.gb + y * y * s.bb) || 1), much = agree(over) + agree(beside) < 0 ? -HUE : HUE;
+    pieces.forEach((m, i) => { const c = all[i]; m.light = Float32Array.from({ length: c.length / 3 }, (_, k) => c[k * 3] + much * (x * c[k * 3 + 1] + y * c[k * 3 + 2])); delete m.hue; });
   }
   // its own darks and lights spread over all there is to show them with, so a brown thing is not all black: half by how light
   // each is, half by how much of it is darker, so what is only a little lighter than what is round it still stands out
@@ -145,7 +180,8 @@ const Solids = (() => {
     const all = Float32Array.from(m.light).sort(), lo = all[Math.floor(all.length * 0.03)], hi = all[Math.floor(all.length * 0.97)];
     const first = (v, past) => { let a = 0, b = all.length; while (a < b) { const mid = (a + b) >> 1; if (all[mid] < v || past && all[mid] === v) a = mid + 1; else b = mid; } return a; };
     const darker = (v) => (first(v, false) + first(v, true)) / 2 / all.length;
-    for (let k = 0; k < m.light.length; k++) m.light[k] = hi - lo < 0.02 ? 0.75 : 0.25 + 0.4 * (clamp((m.light[k] - lo) / (hi - lo)) + darker(m.light[k]));
+    m.painted = hi - lo >= 0.02;
+    for (let k = 0; k < m.light.length; k++) m.light[k] = m.painted ? (clamp((m.light[k] - lo) / (hi - lo)) + darker(m.light[k])) / 2 : 0.75;
     return m;
   }
   // a surface turned by a quaternion and moved, as its makers stand it
@@ -254,8 +290,12 @@ const Solids = (() => {
       return [name, { pos, nor, idx: Uint32Array.from(idx), names: [], light }];
     });
   }
+  // chance leaves clumps and holes, and those hide what is painted on a thing: these steps never fall twice near one place,
+  // and any first part of them is as even as the whole
+  const evenly_ = (k, step) => (0.5 + k * step) % 1;
+  const begins = (f) => { let h = Math.imul(f + 1, 0x9e3779b1); h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };     // where in each triangle, so none starts as its neighbour does
   function lie(m, count, edged) {
-    const tri = new Uint32Array(count), a = new Float32Array(count), b = new Float32Array(count), faces = m.idx.length / 3, sums = new Float64Array(faces + 1);
+    const tri = new Uint32Array(count), a = new Float32Array(count), b = new Float32Array(count), faces = m.idx.length / 3, sums = new Float64Array(faces + 1), had = new Uint32Array(faces);
     const p = (k) => [m.pos[k * 3], m.pos[k * 3 + 1], m.pos[k * 3 + 2]];
     for (let f = 0; f < faces; f++) { const n = cross(sub(p(m.idx[f * 3 + 1]), p(m.idx[f * 3])), sub(p(m.idx[f * 3 + 2]), p(m.idx[f * 3]))); sums[f + 1] = sums[f] + Math.hypot(...n) / 2; }
     const E = edged ? corners(m) : [], ends = new Float64Array(E.length + 1);
@@ -267,8 +307,9 @@ const Solids = (() => {
         const e = E[pick(ends, Math.random())], x = Math.random(), V = [m.idx[e.tri * 3], m.idx[e.tri * 3 + 1], m.idx[e.tri * 3 + 2]], w = V.map((v) => (v === e.a ? 1 - x : v === e.b ? x : 0));
         tri[k] = e.tri; a[k] = w[1]; b[k] = w[2]; continue;
       }
-      let x = Math.random(), y = Math.random(); if (x + y > 1) { x = 1 - x; y = 1 - y; }
-      tri[k] = pick(sums, Math.random()); a[k] = x; b[k] = y;
+      const f = pick(sums, evenly_(k, 0.6180339887)), n = had[f]++, loose = 0.7 * Math.sqrt(sums[faces] / count / Math.max(1e-12, sums[f + 1] - sums[f]));
+      let x = (evenly_(n, 0.7548776662) + begins(f) + Math.random() * loose) % 1, y = (evenly_(n, 0.5698402910) + begins(f + faces) + Math.random() * loose) % 1; if (x + y > 1) { x = 1 - x; y = 1 - y; }
+      tri[k] = f; a[k] = x; b[k] = y;
     }
     return { tri, a, b, area: sums[faces] };
   }
@@ -277,7 +318,7 @@ const Solids = (() => {
   // from in it: looked at from every side, each hides what is well behind it in the same small square, small enough to tell them apart and wide enough to hold several
   const EVERY_SIDE = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z]))).filter((v) => [1, 3].includes(v.filter(Boolean).length)).map((v) => unit(v));     // its six faces and eight corners
   function outward(m, { tri, a, b, area }, most) {
-    const n = tri.length, at = new Float32Array(n * 3), lo = [1 / 0, 1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0, -1 / 0];
+    const hides = (m.hides ?? m.idx.length) / 3, n = tri.length, at = new Float32Array(n * 3), lo = [1 / 0, 1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0, -1 / 0];
     for (let k = 0; k < n; k++) for (let h = 0; h < 3; h++) {
       const v = at[k * 3 + h] = m.pos[m.idx[tri[k] * 3] * 3 + h] * (1 - a[k] - b[k]) + m.pos[m.idx[tri[k] * 3 + 1] * 3 + h] * a[k] + m.pos[m.idx[tri[k] * 3 + 2] * 3 + h] * b[k];
       if (v < lo[h]) lo[h] = v; if (v > hi[h]) hi[h] = v;
@@ -289,7 +330,7 @@ const Solids = (() => {
       for (let k = 0; k < n; k++) {
         const p = at[k * 3] - mid[0], q = at[k * 3 + 1] - mid[1], s = at[k * 3 + 2] - mid[2];
         const c = where[k] = Math.min(wide - 1, Math.max(0, Math.floor((p * x[0] + q * x[1] + s * x[2] + r) / cell))) + wide * Math.min(wide - 1, Math.max(0, Math.floor((p * y[0] + q * y[1] + s * y[2] + r) / cell)));
-        far[k] = p * w[0] + q * w[1] + s * w[2]; if (far[k] > grid[c]) grid[c] = far[k];
+        far[k] = p * w[0] + q * w[1] + s * w[2]; if (far[k] > grid[c] && tri[k] < hides) grid[c] = far[k];
       }
       for (let k = 0; k < n; k++) if (far[k] > grid[where[k]] - cell * 1.5) seen[k] = 1;
     }
@@ -319,12 +360,18 @@ const Solids = (() => {
   function side(m) {
     const n = m.pos.length / 3, step = Math.max(1, Math.floor(n / 6000)), CELLS = 40, [lo, hi] = [0, 1, 2].reduce(([l, h], k) => { let a = 1 / 0, b = -1 / 0; for (let v = k; v < m.pos.length; v += 3 * step) { a = Math.min(a, m.pos[v]); b = Math.max(b, m.pos[v]); } return [[...l, a], [...h, b]]; }, [[], []]);
     const mid = lo.map((v, k) => (v + hi[k]) / 2), wide = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+    // how much is drawn on it that way: how far its tone goes from one end of a triangle to the other, all along it
+    const drawn = [], skip = 3 * Math.max(1, Math.floor(m.idx.length / 3 / 60000));
+    if (m.painted) for (let f = 0; f < m.idx.length; f += skip) {
+      const [a, b, c] = [m.idx[f], m.idx[f + 1], m.idx[f + 2]], [x, y, z] = [m.light[a], m.light[b], m.light[c]], turns = Math.max(x, y, z) - Math.min(x, y, z); if (turns < 0.15) continue;
+      const long = Math.hypot(m.pos[a * 3] - m.pos[b * 3], m.pos[a * 3 + 1] - m.pos[b * 3 + 1], m.pos[a * 3 + 2] - m.pos[b * 3 + 2]); drawn.push(m.nor[a * 3] * turns * long, m.nor[a * 3 + 2] * turns * long);
+    }
+    const sides = Array.from({ length: 16 }, (_, k) => k * Math.PI / 8 - Math.PI), drawn_ = sides.map((yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); let sum = 0; for (let k = 0; k < drawn.length; k += 2) sum += Math.max(0, drawn[k] * s + drawn[k + 1] * c); return sum; }), top = Math.max(...drawn_) || 1;
     let best = 0, most = -1;
     for (let k = 0; k < 16; k++) {
-      const yaw = k * Math.PI / 8 - Math.PI, c = Math.cos(yaw), s = Math.sin(yaw), seen = new Set(); let many = 0, sum = 0, square = 0;
+      const yaw = sides[k], c = Math.cos(yaw), s = Math.sin(yaw), seen = new Set();
       for (let v = 0; v < m.pos.length; v += 3 * step) seen.add(Math.floor(((m.pos[v] - mid[0]) * c - (m.pos[v + 2] - mid[2]) * s) / wide * CELLS) * 1000 + Math.floor((m.pos[v + 1] - mid[1]) / wide * CELLS));
-      if (m.light) for (let v = 0; v < n; v += step) if (m.nor[v * 3] * s + m.nor[v * 3 + 2] * c > 0.3) { const l = m.light[v]; many++; sum += l; square += l * l; }
-      const varied = many ? Math.sqrt(Math.max(0, square / many - (sum / many) ** 2)) : 0, much = seen.size * (1 + 0.12 * Math.cos(yaw)) * (1 + 3 * varied); if (much > most) { most = much; best = yaw; }
+      const much = seen.size * (1 + 0.12 * Math.cos(yaw)) * (1 + drawn_[k] / top); if (much > most) { most = much; best = yaw; }
     }
     return best;
   }

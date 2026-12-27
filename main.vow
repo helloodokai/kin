@@ -3914,9 +3914,14 @@ fn easel_body(d: i64, id: i64) -> str uses Db(read), Alloc {
     return if id > 0 and json_str(doc, "kind", "") == "easel" { json_str(doc, "body", "") } else { "" };
 }
 
+// the name the file came with, "" when it had none
+fn file_called(d: i64, given: i64) -> str uses Db(read), Alloc {
+    return json_str(db_query(d, "SELECT json_extract(body, '$.name') AS name FROM docs WHERE kind = 'called' AND json_extract(body, '$.photo') = CAST(? AS INTEGER) ORDER BY id DESC LIMIT 1", list_of([f"{given}"])), "0.name", "");
+}
+
 // what a photo is called: its file's own name when it came as one, else what this conversation is about
 fn photo_called(d: i64, t: Thread, photo: i64) -> str uses Db(read), Alloc {
-    let own = json_str(db_query(d, "SELECT json_extract(body, '$.name') AS name FROM docs WHERE kind = 'called' AND json_extract(body, '$.photo') = CAST(? AS INTEGER) ORDER BY id DESC LIMIT 1", list_of([f"{photo}"])), "0.name", "");
+    let own = file_called(d, photo);
     return if own != "" { own } else if t.gist == "" { "Photo" } else { t.gist };
 }
 
@@ -8400,14 +8405,14 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         if early.out != "" and following.asked > 0 { following = Following { asked: 0, heard: true, how: classify_take(Follow, following.asked, Follow.NewAsk), }; }
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
-        let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR;
+        let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
         let simply = early.out != "" and plain and not about_it and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
         if simply { t = early.t; }
         else {
             let_early_go(d, early);
             begin(d, t, input, following);
         }
-        t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form") and json_len(input, "given") == 0;
+        t.drawing = drawn and t.fresh and t.place == "" and not json_has(input, "form");
         if way == "here" { t.about = opened; }
         // nothing is said, thought about or kept: they are where they were, seeing it another way
         if way != "" and way != "here" { put_state(d, thread_json(before)); return f"[{{\"type\": \"say\", \"text\": \"\", \"move\": {json_quote(way)}}}]"; }
@@ -8465,7 +8470,7 @@ struct Early { t: Thread, out: str }
 fn just_asks(typed: str, input: str) -> bool uses Alloc
   example just_asks("why is the sky blue?", "{\"text\": \"why is the sky blue?\"}")
   example just_asks("why is the sky blue?", "{\"in_call\": true, \"sees\": false}")
-  example not just_asks("who is this?", "{\"given\": [{\"id\": 4}]}")
+  example just_asks("who is this?", "{\"given\": [{\"id\": 4}]}")
   example not just_asks("what is this part?", "{\"looking\": {\"name\": \"a lock\"}}")
   example not just_asks("make the bars blue", "{\"front\": 12}")
   example not just_asks("is that it?", "{\"seen\": \"a table\"}")
@@ -8473,10 +8478,10 @@ fn just_asks(typed: str, input: str) -> bool uses Alloc
 {
     if typed == "" or carry_on(typed) or typed.starts_with("(") { return false; }
     for k in ["form", "looking", "offered", "pin", "blank", "seen"] { if json_has(input, k) { return false; } }
-    return json_len(input, "given") == 0 and json_i64(input, "front", 0) == 0;
+    return json_i64(input, "front", 0) == 0;
 }
 
-// only for plain words in a conversation at rest, with nothing given, open or being kept fresh, that no recipe answers: then
+// only for plain words in a conversation at rest, with nothing open or being kept fresh, that no recipe answers: then
 // beginning changes nothing that has to be put back. Never with a model on this Mac, which would answer the quick
 // questions only after
 fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
@@ -8569,7 +8574,9 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
         t.image = first_photo(d, given);
         for i in 0..json_len(input, "given") {
             let name = clip(json_str(input, f"given.{i}.name", ""), 120);
-            if name != "" { put_doc(d, "called", f"{{\"photo\": {json_i64(input, f"given.{i}.id", 0)}, \"name\": {json_quote(name)}}}"); }
+            let id = json_i64(input, f"given.{i}.id", 0);
+            // an ask begun early and let go has kept it already
+            if name != "" and file_called(d, id) != name { put_doc(d, "called", f"{{\"photo\": {id}, \"name\": {json_quote(name)}}}"); }
         }
         t.docs = given_lines(d, given, t.image);
     }

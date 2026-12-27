@@ -15,7 +15,8 @@ answer waited for all of them, every time, though nearly always each says the sa
 - **When one says otherwise, that beginning is let go** before a word of it is heard, and the answer is begun again as it always
   was. Nothing they see or kin keeps comes of the first.
 - **Only where beginning changes nothing that must be put back**: plain words, in a conversation at rest, with nothing
-  given or open in front of them, that no recipe answers, and that are not likely to be about what kin itself keeps. Words
+  open in front of them, that no recipe answers, and that are not likely to be about what kin itself keeps. A photo or a
+  file handed over goes with them: it is kept already, and is what the ask is about however it is meant. Words
   that could be but seldom are ("who won last night") are begun early too, and let go when they were.
 - **Never with a model on this Mac**, which would answer the quick questions only after.
 

@@ -1027,8 +1027,8 @@ body:is(.opened, :has(#cues .at.on:is(:hover, :focus-within, .pointed), #pins .p
 #pins .pin { display: flex; align-items: center; gap: 14px; min-height: 42px; cursor: pointer; pointer-events: auto;
   opacity: 0; filter: blur(6px); transition: opacity var(--fade) ease, filter var(--fade) ease, transform .9s cubic-bezier(.4, 0, .2, 1); }
 #pins .pin.on { opacity: .7; filter: blur(0); }
-#pins .pin.on:hover, #pins .pin.on.minded, #pins .pin.on.done { opacity: 1; }
-body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover):not(.minded):not(.done) { opacity: .22; }
+#pins .pin.on:hover, #pins .pin.on.minded, #pins .pin.on.done, #pins .pin.on.fresh { opacity: 1; }
+body:has(#stage:not(:empty):not(.out)) #pins .pin.on:not(:hover, .minded, .done, .fresh) { opacity: .4; }
 #pins .pin.going { pointer-events: none; }
 #pins .pin.spill { display: none; }
 /* the icon: Lucide, thin, in the label's grey, on a 42px place so the column lines up with the cues' faces; a pin
@@ -1224,6 +1224,16 @@ body.grave .ask .draft { color: var(--ink); opacity: .7; }
 button:not(:disabled):active { opacity: .6; transition-duration: 0s; }
 #settings .row { transition: opacity .42s; }
 #settings .row.going { opacity: .3; pointer-events: none; }
+
+/* a wall: several pictures that are the answer, in rows as wide as the room allows, each whole; they form one after another */
+.say .media.wall { position: relative; left: 50%; width: min(calc(100vw - 260px), 1560px, calc(54vh / var(--tall, .3))); transform: translateX(-50%); margin: 1em 0 0; display: grid; gap: 10px; }
+.say .media.wall .row { display: flex; gap: 10px; }
+.say .media.wall figure.pic { margin: 0; flex: 1.5 1 0; min-width: 0; cursor: zoom-in; }
+.say .media.wall figure.pic:not(.in) { aspect-ratio: 3 / 2; border-radius: 4px; background: var(--line); animation: weigh 3.2s ease-in-out infinite; }
+.say .media.wall figcaption { display: none; }
+.say .media.wall img { display: block; width: 100%; border-radius: 4px; opacity: 0; filter: blur(14px); transition: opacity 1.1s ease calc(var(--i) * .12s), filter 1.4s ease calc(var(--i) * .12s); }
+.say .media.wall figure.in img { opacity: 1; filter: none; }
+@media (max-width: 760px) { .say .media.wall { width: calc(100vw - 80px); } }
 
 /* whole: the picture is the answer (ADR 0068), as large as the room allows, opening from its middle; a thing painted by
    itself stands straight on the room. Its parts' names stand in two columns, each with a hairline to its part */

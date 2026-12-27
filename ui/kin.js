@@ -115,6 +115,7 @@ async function go(input, pictures = [], before = []) {
   if (input.text) { Space.asked(); Look.asked(); }
   input = { ...input, ...clock(input.text) };
   document.body.classList.add("busy");
+  for (const el of pinsEl.querySelectorAll(".fresh")) el.classList.remove("fresh");
   // the ask goes the moment it is handed over; the last answer fades meanwhile, never holding it up
   // the offshoots that are out go with it: what they say may change what one is doing, and then it joins them
   if (input.text) input = { ...input, out: [...offshoots.keys()].filter((id) => id > 0) };
@@ -584,6 +585,8 @@ async function keepPins() {
     if (el) pinNow(el, p);
     else {
       el = pinThing(p); pinsGlide(() => pinsEl.append(el)); el.getBoundingClientRect(); el.classList.add("on");
+      // one just pinned stays clear until they ask for something else, so the words that tell of it have it to show
+      el.classList.toggle("fresh", pinsKnown);
       if (pinsKnown && pinPicture(p)) pinFormation(el, pinPicture(p));
     }
     if (p.stale || p.again) freshen(p, p.again, p.stale);
@@ -2209,7 +2212,7 @@ function readable() {
   // of a long answer, only what is seen: the rest is out of sight under the composer
   const foot = document.getElementById("composer").getBoundingClientRect().top;
   const seen = [...document.querySelectorAll("#stage > *")].map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: Math.min(r.bottom, foot) }; });
-  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #echo, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
+  return [...seen, ...document.querySelectorAll("body.seeing #sight, #stage .media.whole img, #stage .media.wall .row, #stage .part-name, #strip, #composer, #guesses, #cog, #voice, #footprints, #nine, #held, #gist, #echo, #note, #settings.on .group, #cues .at.on, #pins .pin, #recall.on, .offshoot-word")].map((e) => (e instanceof Element ? e.getBoundingClientRect() : e)).filter((r) => r.width);
 }
 // how far a flock this wide and tall, its middle at x, y, is from there
 const clearOf = (x, y, wide, tall, r) => Math.hypot(Math.max(r.left - x - wide, 0, x - wide - r.right), Math.max(r.top - y - tall, 0, y - tall - r.bottom));

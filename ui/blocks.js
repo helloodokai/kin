@@ -83,8 +83,32 @@ const Blocks = (() => {
     if (rows.length) endTable();
     endPara();
     if (s.replace(PIC, "").trim().length > 160 || s.replace(PIC, "").trim().includes("\n")) box.classList.add("long");
-    if (layout) lay(box, layout);
+    if (layout) lay(box, layout); else if (askedToSee(box)) wall(box.querySelector(".media"));
     return box;
+  }
+
+  // two pictures or more with next to nothing said are what was asked for, not something beside the words: they are laid
+  // out large, whatever way was chosen for them
+  const FEW_WORDS = 140;
+  function askedToSee(box) {
+    const views = box.querySelectorAll(".media"), said = [...box.children].filter((c) => !c.classList.contains("media"));
+    return views.length === 1 && views[0].matches(".strip, .moment") && views[0].children.length > 1 && !views[0].querySelector(".film")
+      && said.every((c) => c.matches("p:not(.head)")) && said.reduce((n, c) => n + c.textContent.length, 0) <= FEW_WORDS;
+  }
+  // a wall: rows the same width, each picture whole, as large as the room allows
+  const ROW_MOST = 4;
+  function wall(view) {
+    const figs = [...view.children], rows = Math.ceil(figs.length / ROW_MOST), each = Math.ceil(figs.length / rows);
+    figs.forEach((f, i) => f.style.setProperty("--i", i));
+    view.className = "media wall";
+    view.dataset.placement = "wall";
+    for (let i = 0; i < figs.length; i += each) { const row = el("div", "row"); row.append(...figs.slice(i, i + each)); view.append(row); }
+    hang(view);
+  }
+  // how tall a wall is for its width, by the pictures that have come (one still on its way is taken for a photo's shape)
+  function hang(view) {
+    const wide = (row) => [...row.children].reduce((n, f) => n + (parseFloat(f.style.flex) || 1.5), 0);
+    view.style.setProperty("--tall", [...view.children].filter((r) => r.children.length).reduce((n, r) => n + 1 / wide(r), 0));
   }
 
   // the parts of an answer, each a heading and what is under it, put in the layout kin chose (ADR 0053): two or three
@@ -176,7 +200,8 @@ const Blocks = (() => {
   // an address that is a picture file itself, not a page about one ("/wiki/File:Owl.jpg")
   const isPicture = (url) => /^[^?#]*\.(?:jpe?g|png|webp|gif|avif)(?:[?#][^\s]*)?[.,;:]*$/i.test(url) && !/\/[^/]*:[^/]*$/.test(url.replace(/[?#].*$/, "").replace(/[.,;:]*$/, ""));
   // the placements, how pictures sit: strip (small, apart, at the foot), moment (the middle for a moment, then the strip),
-  // margin (beside the words), lead (wide, above the words), whole (the picture is the answer, large in the middle)
+  // margin (beside the words), lead (wide, above the words), whole (the picture is the answer, large in the middle).
+  // Several that are the whole answer are laid out as a wall by kin itself (askedToSee)
   const PLACEMENTS = ["strip", "moment", "margin", "lead", "whole"];
 
   // the names of a painted picture's parts (ADR 0068), in two straight columns beside it, a hairline from each to its
@@ -305,10 +330,11 @@ const Blocks = (() => {
       if (row && row.parentElement && row.parentElement.textContent.length > 260) row.classList.add("told-long");
       if (row) named(row, fig).catch(() => { /* a picture without its names is still the picture */ });
       fig.style.flex = `${img.naturalWidth / Math.max(1, img.naturalHeight)} 1 0`;
+      if (fig.closest(".wall")) hang(fig.closest(".wall"));
       fig.classList.add("in");
     });
     // one that cannot be had quietly leaves the strip
-    const instead = () => { const row = fig.parentElement; fig.remove(); if (row && !row.children.length) row.classList.remove("on"); };
+    const instead = () => { const row = fig.parentElement; fig.remove(); if (row && !row.children.length) row.classList.remove("on"); if (row && row.closest(".wall")) hang(row.closest(".wall")); };
     // fetched a moment later, unless a picture already showing took its place (keep)
     queueMicrotask(() => {
       if (fig.dataset.kept) return;

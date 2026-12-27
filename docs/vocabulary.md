@@ -176,7 +176,7 @@ How each works, where it lives in the code and the words we no longer use for it
 | **3D object** | a 3D file, softly lit |
 | **strip** | the small pictures standing just above the composer |
 | **look closer** | clicking one to see it alone |
-| **placement** | how pictures sit: strip, moment, margin, lead, whole |
+| **placement** | how pictures sit: strip, moment, margin, lead, whole; several that are the whole answer hang as a **wall** |
 | **film / watch** | a video in an answer, and playing it |
 | **watched** | the films kin has played for you |
 

@@ -5,7 +5,7 @@ POST /jmap/api          -> Mailbox/get, Mailbox/query, Email/query, Email/get, I
                            Email/set (a draft) then EmailSubmission/set (send it), with #back-references
 Every request needs "Authorization: Bearer <TOKEN>"; anything else is a 401, as a real server does.
 """
-import json, threading
+import datetime, json, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8930
@@ -15,20 +15,33 @@ ACCOUNT = "u1"
 INBOX = "mb-inbox"
 MAIL = "urn:ietf:params:jmap:mail"
 
-FIXTURES = [
-    ("Anna Carter", "anna@example.org", "Mum's 70th: Saturday plan", "2026-12-15T18:02:00Z",
-     "Can you bring the cake? I'll sort the flowers. Lunch is at 1 at the Bell."),
-    ("Bath Cycling Club", "rides@example.org", "Sunday ride moved to 9am", "2026-12-15T09:41:00Z",
-     "Frost forecast, so we start later. Meet at the priory car park."),
-    ("Octopus Energy", "hello@example.net", "Your December bill is ready", "2026-12-14T07:15:00Z",
-     "Your bill for 14 Nov to 13 Dec is £84.20, taken by direct debit on 20 December."),
-    ("Jo Patel", "jo.patel@example.com", "Re: code review for the sync fix", "2026-12-13T16:27:00Z",
-     "Looks good to me, one nit on the retry loop. Happy for you to merge."),
-    ("Waterstones", "orders@example.com", "Your order has shipped", "2026-12-12T11:03:00Z",
-     "Hyperion by Dan Simmons is on its way and should arrive Tuesday."),
-]
-ARRIVING = ("Anna Carter", "anna@example.org", "Change of plan: lunch at 12:30", "2026-12-16T10:05:00Z",
-            "The Bell can only do 12:30, sorry! Still need the cake.")
+def day(d):
+    return f"{d.day} {d:%B}"
+
+
+def inbox(today):
+    """The messages there, and the one that arrives later, dated from this day: with fixed dates the Saturday in them
+    had passed, and kin was marked down for saying so."""
+    ahead = lambda n: today + datetime.timedelta(days=n)
+    sent = lambda ago, at: f"{ahead(-ago)}T{at}:00Z"
+    saturday = (5 - today.weekday()) % 7 or 7    # the next one, never today
+    return [
+        ("Anna Carter", "anna@example.org", "Mum's 70th: Saturday plan", sent(1, "18:02"),
+         f"Can you bring the cake? I'll sort the flowers. Lunch on Saturday {day(ahead(saturday))} is at 1 at the Bell."),
+        ("Bath Cycling Club", "rides@example.org", "Sunday ride moved to 9am", sent(1, "09:41"),
+         f"Frost forecast, so on Sunday {day(ahead(saturday + 1))} we start later. Meet at the priory car park."),
+        ("Octopus Energy", "hello@example.net", "Your energy bill is ready", sent(2, "07:15"),
+         f"Your bill to {day(ahead(-3))} is £84.20, taken by direct debit on {debit(today)}."),
+        ("Jo Patel", "jo.patel@example.com", "Re: code review for the sync fix", sent(3, "16:27"),
+         "Looks good to me, one nit on the retry loop. Happy for you to merge."),
+        ("Waterstones", "orders@example.com", "Your order has shipped", sent(4, "11:03"),
+         f"Hyperion by Dan Simmons is on its way and should arrive on {day(ahead(2))}."),
+    ], ("Anna Carter", "anna@example.org", "Change of plan: lunch at 12:30", sent(0, "00:05"),
+        "The Bell can only do 12:30, sorry! Still need the cake.")
+
+
+def debit(today):
+    return day(today + datetime.timedelta(days=5))
 
 
 def email(i, f):
@@ -40,16 +53,17 @@ def email(i, f):
 
 
 class Store:
-    def __init__(self):
-        self.mail = [email(i + 1, f) for i, f in enumerate(FIXTURES)]
+    def __init__(self, today=None):
+        there, self.arriving = inbox(today or datetime.date.today())
+        self.mail = [email(i + 1, f) for i, f in enumerate(there)]
         self.drafts, self.sent = {}, []
         self.lock = threading.Lock()
 
     def arrive(self):
         """A new message lands, so 'show me my latest emails' the second time has something new to show."""
         with self.lock:
-            if not any(m["subject"] == ARRIVING[2] for m in self.mail):
-                self.mail.append(email(len(self.mail) + 1, ARRIVING))
+            if not any(m["subject"] == self.arriving[2] for m in self.mail):
+                self.mail.append(email(len(self.mail) + 1, self.arriving))
 
     def newest(self):
         with self.lock:
@@ -82,7 +96,10 @@ def call(name, args):
         return {"accountId": ACCOUNT, "queryState": "1", "ids": [INBOX], "position": 0, "total": 1}
     if name == "Email/query":
         mail = STORE.newest()
-        if (args.get("sort") or [{}])[0].get("isAscending") is True:
+        sort = args.get("sort") or [{}]
+        if not isinstance(sort, list) or not all(isinstance(s, dict) for s in sort):
+            raise ValueError("sort is a list of {property, isAscending}")
+        if sort[0].get("isAscending") is True:
             mail = list(reversed(mail))
         pos = int(args.get("position") or 0)
         lim = int(args.get("limit") or 50)
@@ -160,9 +177,18 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         except ValueError:
             return self.reply(400, {"type": "urn:ietf:params:jmap:error:notJSON", "status": 400})
+        calls = req.get("methodCalls") if isinstance(req, dict) else None
+        if not isinstance(calls, list) or not all(isinstance(c, list) and len(c) == 3 for c in calls):
+            return self.reply(400, {"type": "urn:ietf:params:jmap:error:notRequest", "status": 400,
+                                    "detail": "The body is {using, methodCalls}, each call [name, arguments, id]"})
         results = []
-        for name, args, cid in req.get("methodCalls") or []:
-            out = call(name, resolve(args or {}, results))
+        for name, args, cid in calls:
+            # a wrong argument is answered, as a real server does: hanging up told kin nothing it could mend
+            try:
+                out = call(name, resolve(args or {}, results))
+            except (AttributeError, KeyError, TypeError, ValueError) as e:
+                results.append(["error", {"type": "invalidArguments", "description": f"{name}: {e}"}, cid])
+                continue
             results.append([name, out, cid] if out is not None else ["error", {"type": "unknownMethod"}, cid])
         self.reply(200, {"methodResponses": results, "sessionState": "1"})
 

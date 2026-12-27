@@ -516,6 +516,8 @@ pub fn action_problem(a: str) -> str
   example action_problem("{\"action\": \"put\", \"doc\": 6, \"body\": \"Dune, Hyperion\"}") == ""
   example action_problem("{\"action\": \"put\", \"doc\": 6}").starts_with("put needs kind and body")
   example action_problem("{\"action\": \"find\", \"query\": \"book\"}") == ""
+  example action_problem("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://mail.example.org/api\", \"body\": \"{\\\"a\\\": [1]]}\"}").starts_with("the body of that fetch is not valid JSON")
+  example action_problem("{\"action\": \"fetch\", \"method\": \"POST\", \"url\": \"https://mail.example.org/api\", \"body\": \"{\\\"a\\\": [1]}\"}") == ""
   example action_problem("{\"action\": \"search\", \"query\": \"Bath coordinates\"}") == ""
   example action_problem("{\"action\": \"search\"}") == "search needs a query"
   example action_problem("{\"action\": \"read\", \"doc\": 3, \"query\": \"topstories\"}") == ""
@@ -577,6 +579,9 @@ pub fn action_problem(a: str) -> str
     if kind == "fetch" {
         let m = json_str(a, "method", "GET");
         if m != "GET" and m != "POST" { return "fetch needs method GET or POST"; }
+        // a request cut short or with a bracket too many is the model's to mend, never the person's to say yes to
+        let b = json_str(a, "body", "").trim();
+        if (b.starts_with("{") or b.starts_with("[")) and not json_valid(b) { return "the body of that fetch is not valid JSON: check its brackets and send it again"; }
         let u = json_str(a, "url", "");
         return if u.starts_with("https://") or u.starts_with("http://") { "" } else { "fetch needs an http or https URL" };
     }

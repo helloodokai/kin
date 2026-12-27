@@ -164,6 +164,8 @@ async function go(input, pictures = [], before = []) {
         if (id) { away(id, last, input.text); offshoots.get(id).follows = true; blocks = [{ type: "say", text: last.words }]; break; }
       }
       Doing.step(last);
+      // it is kept, and what kin says of it is there to read while kin makes sure of the words
+      if (last.kept && !before.length && !Space.on() && !Look.on()) speakLive(last.kept);
       if (last.easel) Easel.show(last.easel).then(() => { if (!over() && Easel.on() === last.easel.doc && working()) Easel.working(); });
       if (withApp && last.level !== undefined) { kin.pointAcross(null); kin.ripple(innerHeight * last.level / 100); }
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on

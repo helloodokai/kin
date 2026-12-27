@@ -8902,6 +8902,12 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
 fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making"), Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+    // what they were just told of a thing kept, still to be made sure of
+    if json_bool(t.held, "kept", false) {
+        let a = f"{t.held}";
+        t.held = "";
+        return kept_told(d, t, a);
+    }
     // what the step waited on is back: its own model call's reply is the action, and the step goes on from there;
     // the web work of an action that was held is finished, and the action goes on
     if t.jobs.len > 0 {
@@ -9202,6 +9208,7 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
         all.push(if timed { set_field(one, "body", json_quote(from_now(json_str(one, "body", ""), if t.at.len == 16 { t.at } else { minute_of(now_local()) }))) } else { one });
     }
     for i in 0..all.len - 1 { carry_out(d, t, of_kept(d, fact_not_put(all[i])), false); }
+    t.held = "";   // only the last of them is spoken of
     let b = blank_is_forgotten(of_kept(d, fact_not_put(all[all.len - 1])));
     let shown = with_their_pictures(d, whole_say(if t.pin == "" and asks_what(t.outcome) { shown_not_put(b) } else { b }));
     let lost = pictures_by_place(if json_str(shown, "action", "") == "say" { json_str(shown, "text", "") } else { "" });
@@ -10078,43 +10085,54 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         t.screen = block_line(b);
         return f"[{b}]";
     }
-    // a put that says what to tell them once it is kept is the whole answer: said at once, with no second model call
-    // unless a part of what they asked is left, or the words are not so: then it stays kept and kin goes on
+    // a put that says what to tell them once it is kept is the whole answer: said at once, with no second model call,
+    // and there to read while it is held against what was done, as any answer is while it is written (ADR 0107)
     let words_with = json_str(a, "text", "").trim();
     if ((k == "put" and t.unshown == "") or (k == "mac" and handle_whole(a, w.line))) and w.ok and words_with != "" and not t.unasked {
         let left_wrong = not_put_right(d, t);
         if left_wrong != "" { noted(t, left_wrong); return working(doing(a), k); }
-        let kept_so_far = came_of(t.talk);
-        let asked = asked_after(t.outcome, said_last(t));
-        // a list in front of them stays there with the change on it; for one that is not, whether they want to see it is asked
-        let in_front = changed > 0 and shown_list(t.screen) == changed;
-        let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
-        let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
-        let has = kept_now(d, t);
-        let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
-        let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
-        if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
-            noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");
-            return working(doing(a), k);
-        }
-        let not_so = untrue(looked.told, kept_so_far, new_look(a), t.misses);
-        if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
-        t.restyle = false;
-        let app = pointed_app(d, t, words_with);
-        if app > 0 { return show_app(d, t, app, words_with); }
-        // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
-        // (one changed too, when the words lead into it: "ready for snow:")
-        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if in_front or to_see or words_with.ends_with(":") { changed } else { 0 };
-        answered(d, t, 0, words_with);
-        let b = if made > 0 { list_block(d, made, words_with, t.at) } else { with_rhythm(say_block(words_with), a) };
-        t.screen = block_line(b);
-        t.active = false;
-        return f"[{b}]";
+        t.held = set_field(a, "kept", "true");
+        return f"[{{\"type\": \"working\", \"text\": \"\", \"doing\": \"think\", \"kept\": {json_quote(words_with)}}}]";
     }
     // what was read (search results, pages) is what later fetch addresses must come from
     if w.full != "" { t.read = tail_of(f"{t.read}\n{w.full}", READ_MAX); }
     if not w.ok { t.failed = true; t.misses += 1; }
     return working(doing(a), json_str(a, "action", ""));
+}
+
+// what was said of a thing just kept, held against what was done. A part of what they asked left, or words that are not so:
+// then it stays kept, the words are taken back, and kin goes on
+fn kept_told(d: i64, mut t: Thread, a: str) -> str uses Db, Model, Clock {
+    let k = json_str(a, "action", "");
+    let put_kind = json_str(a, "kind", "");
+    let changed = json_i64(a, "doc", 0);
+    let words_with = json_str(a, "text", "").trim();
+    let kept_so_far = came_of(t.talk);
+    let asked = asked_after(t.outcome, said_last(t));
+    // a list in front of them stays there with the change on it; for one that is not, whether they want to see it is asked
+    let in_front = changed > 0 and shown_list(t.screen) == changed;
+    let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
+    let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
+    let has = kept_now(d, t);
+    let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
+    let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
+    if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
+        noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");
+        return working(doing(a), k);
+    }
+    let not_so = untrue(looked.told, kept_so_far, new_look(a), t.misses);
+    if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
+    t.restyle = false;
+    let app = pointed_app(d, t, words_with);
+    if app > 0 { return show_app(d, t, app, words_with); }
+    // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
+    // (one changed too, when the words lead into it: "ready for snow:")
+    let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if in_front or to_see or words_with.ends_with(":") { changed } else { 0 };
+    answered(d, t, 0, words_with);
+    let b = if made > 0 { list_block(d, made, words_with, t.at) } else { with_rhythm(say_block(words_with), a) };
+    t.screen = block_line(b);
+    t.active = false;
+    return f"[{b}]";
 }
 
 // a kept thing linked as its put says: only the person's own things have links, and links that all go nowhere leave the

@@ -1,0 +1,43 @@
+// what came of an answer (ADR 0097): kin's words are written before what they bring is there. The page reads its own screen
+// and says what is truly on it; kin is told that with every ask, and what came is held against what they asked for
+import "turn";
+
+const SEEN_TOLD: i64 = 1800;
+
+// what is on their screen, for the model: it goes by this and not by what it said would be there
+pub fn seen_told(seen: str) -> str uses Alloc
+  example seen_told("a map of Reading").contains("a map of Reading")
+{
+    return f"What is truly on their screen now, read from the screen itself: {clip(seen.replace("\n", " "), SEEN_TOLD)}. Go by this and never by what you said before: what is not in it is not there for them, so never say it is, or that they are taken to it or it is lit";
+}
+
+// whether what came is what they asked for
+pub fn came_system() -> str {
+    return "An assistant was asked for something, and what it brought is on the person's screen now. Judge one thing: is it what they asked for? You are told what is truly there, read from the screen itself, and may be shown it. The assistant's own words are no proof of anything: they were written before it came. It is wrong when it is another thing or place than the one they named; when it is far less than they named, or only a corner of it (a few streets for a whole region); when they asked to be shown where something is and that is not on it, or was looked for and not found; when a picture is plainly of something else; when nothing is there. It is not wrong for how it looks: what is in three dimensions is drawn in points of light, rough and in one colour. Nor for its style, for more than they asked, or for words you would have put another way, nor when words alone answer what they asked (how old it is, who made it, how many live there) and they were told: then what is up need not have changed. When in doubt, it is right. Reply only {\"ok\": true} or {\"ok\": false, \"wrong\": \"in under 25 words, what is there instead, or what is missing\"}";
+}
+pub fn came_asked(before: str, asked: str, said: str, seen: str) -> str uses Alloc
+  example came_asked("", "show me Kent", "Here is Kent.", "a map of Dover").contains("show me Kent")
+  example not came_asked("", "show me Kent", "Here is Kent.", "a map of Dover").contains("Said so far")
+{
+    let so_far = if before.trim() == "" { "" } else { f"Said so far, oldest first:\n{clip(before, 1200)}\n\n" };
+    return f"{so_far}They asked: {clip(asked, 600)}\n\nTold in words, which they can read: {clip(said, 600)}\n\nTruly on their screen: {clip(seen, SEEN_TOLD)}";
+}
+
+// what is wrong with it, by the reply to that; "" when it will do, or when the reply says nothing
+pub fn came_wrong(reply: str) -> str uses Alloc
+  example came_wrong("{\"ok\": false, \"wrong\": \"only Reading is there\"}") == "only Reading is there"
+  example came_wrong("{\"ok\": true, \"wrong\": \"a little rough\"}") == ""
+  example came_wrong("{}") == ""
+{
+    return if json_bool(reply, "ok", true) { "" } else { json_str(reply, "wrong", "").trim() };
+}
+
+// for the model that is to put it right. The last time round it only says so: they are never left with words that are not so
+pub fn came_again(seen: str, wrong: str, last: bool) -> str uses Alloc
+  example came_again("a map of Reading", "not all of the region", false).contains("Put it right now")
+  example came_again("a map of Reading", "not all of the region", true).contains("bring nothing more")
+{
+    let next = if last { "You have tried again already, so bring nothing more: say in one or two short lines what they do have in front of them, what you could not show, and what they could ask for instead" }
+        else { "Put it right now: do what they asked another way that will truly show it. For a place that is not on the map in front of them, or a map of too little, bring another space with the right place, and across wide enough or left out; never the same one again by its doc. With it say, in a few plain words, what was off and what they have now, and no more than that" };
+    return f"You looked at what came of your answer, and it is not what they asked for: {clip(wrong, 300)}. {seen_told(seen)}. Your last words are taken back. {next}";
+}

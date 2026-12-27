@@ -173,10 +173,27 @@ const Solids = (() => {
 
   // ---- real places: metres east (x), up (y) and south (z) of the middle of what was asked for ----
   const ROUND = 40075016.686;
-  function ground(at, across, heights) {      // heights(lat, lon) in metres
-    const flat = Math.cos(at.lat * Math.PI / 180), low = heights(at.lat, at.lon), fine = 150;
-    const high = (x, z) => heights(at.lat - z / ROUND * 360, at.lon + x / (ROUND * flat) * 360) - low;
-    return { high, mesh: sheet(fine * 2, fine, (a, b) => { const r = across / 2 * b, x = r * Math.cos(a * 2 * Math.PI), z = r * Math.sin(a * 2 * Math.PI); return [x, high(x, z), z]; }) };
+  // from as far off as wide country is seen, hills are too low to show: they are drawn up to this much of how wide it is, as a
+  // relief map draws them. Where most of the edge of it is water, the water is left out, and the coast is its outline
+  const RELIEF = 0.045, DEEP = -4;
+  function ground(at, across, heights, wide) {      // heights(lat, lon) in metres
+    const flat = Math.cos(at.lat * Math.PI / 180), fine = 150, there = (x, z) => heights(at.lat - z / ROUND * 360, at.lon + x / (ROUND * flat) * 360), low = wide ? 0 : there(0, 0);
+    const spot = (a, b) => { const r = across / 2 * b; return [r * Math.cos(a * 2 * Math.PI), r * Math.sin(a * 2 * Math.PI)]; };
+    let most = 0; if (wide) for (let a = 0; a < 40; a++) for (let b = 1; b <= 20; b++) most = Math.max(most, there(...spot(a / 40, b / 20)));
+    const up = wide ? Math.max(1, across * RELIEF / Math.max(1, most)) : 1, high = (x, z) => (wide ? Math.max(0, there(x, z)) : there(x, z) - low) * up;
+    const mesh = sheet(fine * 2, fine, (a, b) => { const [x, z] = spot(a, b); return [x, high(x, z), z]; });
+    if (!wide) return { high, mesh };
+    const dry = [], sea = (k) => there(mesh.pos[k * 3], mesh.pos[k * 3 + 2]) < DEEP;
+    for (let f = 0; f < mesh.idx.length; f += 3) { const c = [mesh.idx[f], mesh.idx[f + 1], mesh.idx[f + 2]]; if (!c.every(sea)) dry.push(...c); }
+    return { high, mesh: dry.length > mesh.idx.length * 0.02 ? solid(mesh.pos, dry) : mesh };
+  }
+  // the cities, towns and villages of wide country, each a small round of its own that says its name, the larger the more people
+  // live there. The best known come first
+  function towns(map, at, across, high) {
+    const flat = Math.cos(at.lat * Math.PI / 180), size = { city: 3, town: 2, village: 1 };
+    const all = (map.elements || []).map((e) => { const t = e.tags || {}; return { name: t["name:en"] || t.name, people: Number(t.population) || 0, size: size[t.place] || 1, at: [(e.lon - at.lon) / 360 * ROUND * flat, (at.lat - e.lat) / 360 * ROUND] }; });
+    const kept = all.filter((t) => t.name && Math.hypot(...t.at) < across / 2).sort((a, b) => b.size - a.size || b.people - a.people).slice(0, 300);
+    return kept.length ? { ...joined(kept.map((t) => ({ ...ball([t.at[0], high(...t.at) + across * 0.003, t.at[1]], across * (0.0012 + 0.0009 * t.size)), name: t.name }))), named: kept.map((t) => t.name) } : null;
   }
   // what stands and runs there, from the map: buildings as tall as it says they are, and roads and water lying on the ground
   function town(map, at, across, high) {
@@ -311,5 +328,5 @@ const Solids = (() => {
     }
     return best;
   }
-  return { glb, apart, side, lie, outward, meets, named, tidy, opens, stood, ground, town, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
+  return { glb, apart, side, lie, outward, meets, named, tidy, opens, stood, ground, town, towns, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
 })();

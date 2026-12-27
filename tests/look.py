@@ -16,13 +16,14 @@ kin = Doors({k: None for k in os.environ if k.endswith("_API_KEY") or k.startswi
 kin.call("gist", front=0)
 logs, asked, failed, turns = [], [], [], []
 page = Page(kin, logs)
-real, stands = kin.call, {}
+real, stands, looks = kin.call, {"came": "0"}, []
 
 
 def call(name, /, **given):
     if name == "picture_point": asked.append(given); return "7003"
     if name == "turn" and stands.get("turn"): turns.append(json.loads(given["input"])); return stands["turn"]
     if name == "space_drop": return "0"
+    if name == "came": looks.append(given["seen"])
     return stands[name] if name in stands else real(name, **given)
 
 
@@ -83,6 +84,28 @@ try:
     js("await go({ text: 'how wide is it?' }); return 1"); found({"n": 1, "none": True})
     check("a line about no place in it lights nothing", not js(SEEN)["lit"])
 
+    check("what they have open goes with what they ask", turns[-1]["seen"].startswith("a picture") and "A blue door" in turns[-1]["seen"], turns[-1].get("seen"))
+
+    # what came is held against what they asked for, and goes back in when it is not that (ADR 0097)
+    def until(ready, most=12):
+        for _ in range(most * 10):
+            if ready(): return
+            time.sleep(.1)
+    def told(wrong):
+        stands["came_said"] = wrong; kin.on_news(json.dumps({"job": 9001, "done": True, "ok": True})); time.sleep(1.5)
+    def answer():
+        looks.clear(); js(AGAIN); until(lambda: looks)
+    AGAIN = """await present([{ type: "say", text: "Two doors.\\n\\n![A blue door](https://example.com/a.jpg)\\n\\n![A window](https://example.com/b.jpg)" }]); return 1"""
+    page.js("Look.close(); return 1"); stands["came"] = "9001"; before = len(turns)
+    answer(); told("")
+    check("what is right is left alone", len(turns) == before, turns[before:])
+    answer(); told("the second is a window")
+    check("what is not what they asked for goes back in, with what is truly there", len(turns) == before + 1 and turns[-1]["missed"] == "the second is a window" and "2 pictures, called: 1. A blue door; 2. A window" in turns[-1]["seen"], turns[before:])
+    before = len(turns)
+    answer(); js("await go({ text: 'never mind' }); return 1"); told("the second is a window")
+    check("they have asked for something else, so it is let go", not any("missed" in t for t in turns[before:]), turns[before:])
+    stands["came"] = "0"; page.js("""stage.replaceChildren(); await present([{ type: "say", text: "Here.\\n\\n![A blue door](https://example.com/a.jpg)" }]); await new Promise((r) => setTimeout(r, 4500)); return 1""")
+    js(f"{PAUSE} {FIG}[0].click(); await rest(600); return 1")
     got = js(f"{PAUSE} dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true }})); await rest(700); {SEEN}")
     check("Esc puts it away, and nothing is in front", not got["on"] and not got["app"], got)
     stands["turn"] = ""

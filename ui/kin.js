@@ -2746,6 +2746,8 @@ function alongTop() {
     if (s.p) s.p.to(...s.at);
   });
 }
+// how far down the thread's words come: an answer that reaches under them starts below
+new ResizeObserver(() => document.documentElement.style.setProperty("--thread", `${Math.round(threadEl.getBoundingClientRect().bottom)}px`)).observe(threadEl);
 const alongAgain = new ResizeObserver(() => alongTop());   // the thread's words changed, and the room beside them
 for (const e of [gistEl, echoEl, noteEl]) alongAgain.observe(e);
 // one leaves the row: it flies back into kin and the rest close up

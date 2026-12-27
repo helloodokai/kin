@@ -248,12 +248,9 @@ const seen = new IntersectionObserver(es => es.forEach(e => on(e.target, e.isInt
 document.querySelectorAll(".company .form, .film .form, .screens .form, .open .form, .end .form").forEach(el => seen.observe(el));
 
 // the switch: one provider and model after another, each forming where the last dissolved
-const brains = [
-  ["OpenAI", "gpt-6.2-sol"], ["Anthropic", "claude-sonnet-5-5"], ["Ollama, on this Mac", "gemma4:12b-mlx"],
-  ["Ollama, on another Mac", "gemma4:12b-mlx at 10.0.0.2"], ["Ollama cloud", "glm-5.3-flash"], ["Any OpenAI-shaped server", "whatever it serves"],
-];
+const brains = JSON.parse(document.querySelector(".switch").dataset.brains);
 const vals = [...document.querySelectorAll(".switch .val")], who = [...document.querySelectorAll(".who span")];
-let brain = 2, switching = false;
+let brain = brains.length - 1, switching = false;
 const showBrain = () => { vals[0].textContent = brains[brain][0]; vals[1].textContent = brains[brain][1]; who.forEach((w, i) => w.classList.toggle("on", i === brain)); };
 showBrain();
 const switchEl = document.querySelector(".switch");

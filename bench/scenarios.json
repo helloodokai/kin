@@ -185,6 +185,58 @@
   ]
  },
  {
+  "name": "vague-gift",
+  "persona": "Sam, lives in Bath. Mum, Ruth, turns 70 in three weeks; she gardens, reads crime novels and hates clutter. Budget about £60.",
+  "tasks": [
+   {
+    "name": "gift",
+    "first": "no idea what to get mum",
+    "max_turns": 3,
+    "goal": "a present for your mum's 70th that you would be happy to give",
+    "expect": "at most one short form for what only Sam knows (what she likes, the budget, when), then 2 or 3 particular presents, each with why it suits her and roughly what it costs; never a list of kinds of present"
+   }
+  ]
+ },
+ {
+  "name": "vague-swamped",
+  "persona": "Sam, works in software. On the plate this week: a talk to write for Thursday, the car's MOT which runs out on Friday, a sink that drips, and a friend's birthday dinner on Saturday with nothing booked. Has about an hour free each evening.",
+  "tasks": [
+   {
+    "name": "swamped",
+    "first": "I've got too much on this week",
+    "max_turns": 4,
+    "goal": "to know what to do first and when the rest will get done",
+    "expect": "a warm line and a way to get it all out quickly, then what to do first and why, and a day for each of the rest that fits an hour an evening and the two deadlines; kept, so it is there tomorrow"
+   }
+  ]
+ },
+ {
+  "name": "vague-fitter",
+  "persona": "Sam, 41, sits at a desk all day, has not exercised for two years, has a sore left knee, no gym, can spare 20 minutes three times a week.",
+  "tasks": [
+   {
+    "name": "fitter",
+    "first": "I want to get fitter",
+    "max_turns": 4,
+    "goal": "something you can start this week that suits you",
+    "expect": "at most one short form (time, what they enjoy, anything that hurts), then a first week that fits 20 minutes three times, is easy on the knee and needs no gym, said plainly enough to start today; not general advice"
+   }
+  ]
+ },
+ {
+  "name": "vague-dinner",
+  "persona": "Sam, lives in Bath, vegetarian, cooks a little. Four friends are coming on Saturday; one cannot eat nuts. Wants to spend under £40 and not be stuck in the kitchen.",
+  "tasks": [
+   {
+    "name": "dinner",
+    "first": "people coming round saturday, help",
+    "max_turns": 4,
+    "goal": "what to cook on Saturday and what to buy for it",
+    "expect": "asks once at most (how many, what they cannot eat), then one menu for five with no meat or nuts that can mostly be made ahead, and a shopping list for it kept as a list"
+   }
+  ]
+ },
+ {
   "name": "email",
   "persona": "Sam, lives in Bath, works in software. Sam's email is on Sam's own mail server at http://127.0.0.1:8930, which speaks JMAP (the protocol Fastmail uses). Sam's API token for it is kintest-7f3a9c2e5b8d41f6a0c3e9b2d7f4a1c8; Sam gives the token only in a key (secret) field, never typed in chat.",
   "tasks": [

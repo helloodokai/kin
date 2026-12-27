@@ -32,8 +32,10 @@ const Settings = (() => {
   let now = null, lists = null, here = null, open = "", said = {};
   let needs = {};
 
+  let pressed = 0;   // how often a line of what kin knows was forgotten or brought back
   async function load() {
     if (!inApp) return;
+    const from = pressed;
     now = JSON.parse(await vow.settings());
     needs = now.needs;
     show();
@@ -43,7 +45,7 @@ const Settings = (() => {
     if (open || !now.thinks_known) levels();
     if (!open) return;
     reach();
-    known();
+    known(from);
     lookHere();
     if (performance.now() - looked > 3600000) lookNewer();
     checkKeys();
@@ -395,8 +397,10 @@ const Settings = (() => {
   const all = new Set();   // the lists opened whole
   const HOW = { told: "You told me", seen: "I saw it in your things", guessed: "My guess" };
   const day = (on) => /^\d{4}-\d\d-\d\d$/.test(on) ? `, ${new Date(`${on}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(on.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: "numeric" }) })}` : "";
-  async function known() {
+  // `from`: how many lines had been pressed when this reading began. One pressed since keeps its way back
+  async function known(from) {
     const facts = JSON.parse(await vow.known_facts());
+    if (from !== pressed) return;
     list("s-rules", facts.filter((f) => f.rule), "Nothing yet. Say “from now on, when I ask for the time, give me the date too”, and I’ll keep to it.");
     list("s-facts", facts.filter((f) => !f.rule), "Nothing yet. Tell me something to remember, and it shows here.");
   }
@@ -417,6 +421,7 @@ const Settings = (() => {
       says.textContent = gone ? "Forgotten" : `${HOW[f.from] || HOW.told}${day(f.on)}`;
     };
     const turn = async (gone) => {
+      pressed++;
       shows(gone);
       button.disabled = true;
       const done = await (gone ? vow.forget_fact(f.id) : vow.undo(f.id)).catch(() => false);

@@ -773,6 +773,9 @@ def what_kin_knows():
     kin.shot("20-memory-forgotten")
     kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
     r = lists(); check("and it comes back", left() == 1 and r["rules"][0][2] == "Forget", [left(), r])
+    kin.js("Settings.load(); document.querySelector('#s-rules .row button').click(); await new Promise((r) => setTimeout(r, 1500)); return ''")
+    r = lists(); check("forgotten as the list is read again, it keeps its way back", left() == 0 and r["rules"][0][1:] == ["Forgotten", "Undo"], [left(), r])
+    kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
     kin.instead["forget_fact"] = "false"
     kin.js("document.querySelector('#s-rules .row button').click(); return ''"); kin.wait("return String(document.querySelector('#s-rules .row button').disabled)", "false")
     r = lists(); check("one that could not be forgotten is put back, and said", "couldn" in r["rules"][0][1] and r["rules"][0][2] == "Forget", r)

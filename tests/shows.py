@@ -292,6 +292,16 @@ try:
     print(f"{'ok  ' if got == want else 'FAIL'} a picture comes while kin does other things" + ("" if got == want else f": {got}"))
     if got != want:
         failed.append("a picture beside")
+    # left open overnight, kin opens again at the first sign of them on a new day: once, and never over what is in front of them
+    got = json.loads(page.js("""const real = [unasked, openedOn, document.hasFocus], calls = []; unasked = async (e) => { calls.push(e); }; document.hasFocus = () => true;
+        const sign = () => { document.dispatchEvent(new PointerEvent("pointermove")); return calls.length; }; await present([]); const seen = [sign()];
+        openedOn = "yesterday"; await present([{ type: "say", text: "Soup." }]); seen.push(sign()); await present([]);
+        composing.value = "wha"; seen.push(sign()); composing.value = ""; document.hasFocus = () => false; seen.push(sign()); document.hasFocus = () => true;
+        seen.push(sign(), sign()); [unasked, openedOn, document.hasFocus] = real; return JSON.stringify([seen, calls]);"""))
+    want = [[0, 0, 0, 0, 1, 1], ["opened"]]
+    print(f"{'ok  ' if got == want else 'FAIL'} a new day is an opening" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("a new day")
     # words kin takes back stay, faint, and the right ones take their place: never a blank where an answer was
     got = json.loads(page.js("""await present([]); speakLive("Madrid is in Portugal, and has been the capital for years.");
         speakLive("Madrid is in Portugal, and has been the capital for years. A piece still waiting for its frame"); takeBack();

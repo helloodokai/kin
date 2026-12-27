@@ -211,6 +211,14 @@ try:
         print(f"{'ok  ' if good else 'FAIL'} a gesture stands clear of {name}" + ("" if good else f": room {room}, {words} words, {on} under it"))
         if not good:
             failed.append(f"a gesture clear of {name}")
+    # an answer grows down its column as it is said, and the flock is out of all of it from the first word
+    over = page.js("""await present([]); document.body.classList.add("busy"); const [cx] = [innerWidth / 2]; kin.dash(cx, innerHeight * 0.55); await new Promise((r) => setTimeout(r, 900));
+        speakLive("The harbour was quiet.", ""); await new Promise((r) => setTimeout(r, 1500));
+        const [x, y] = kin.at(), [wide, tall] = kin.reach(); let words = "The harbour was quiet."; const on = [];
+        for (let n = 0; n < 9; n++) { words += "\\n\\nThe harbour was quiet that morning, and the boats lay still."; speakLive(words, ""); await new Promise((r) => setTimeout(r, 60)); const b = stage.firstElementChild.getBoundingClientRect(); on.push(clearOf(x, y, wide, tall, b) < 1); }
+        const stays = Math.hypot(kin.at()[0] - x, kin.at()[1] - y) < 80; clearLive(); document.body.classList.remove("busy"); return JSON.stringify([on.filter(Boolean).length, stays])""")
+    print(f"{'ok  ' if over == '[0,true]' else 'FAIL'} the flock is out of a growing answer from its first word" + ("" if over == "[0,true]" else f": {over}"))
+    if over != "[0,true]": failed.append("clear of a growing answer")
     # a busy moment costs the flock its fine motes only while it lasts: frames at so many ms each, and the share drawn after
     KEEPS = {
         "all of itself, drawing easily": ([(17, 600, False)], [1]),
@@ -377,7 +385,7 @@ try:
     if not all(got):
         failed.append("long answer opens")
     # a message for them to send stands apart, without its marks, and is copied as it reads; a line of someone's words is not
-    got = json.loads(page.js("""await present([{ type: "say", text: "Here it is:\\n\\n> Hi Sam,\\n>\\n> The boiler has been **out for a week**, so could you send someone round this week please? Mornings are best.\\n>\\n> Thanks\\n\\nWant it firmer?\\n\\n> Short words." }]);
+    got = json.loads(page.js("""await present([{ type: "say", text: "Here it is:\\n\\n> Hi Sam,\\n>\\n> The boiler has been **out for a week**, so could you send someone round this week please? Mornings are best.\\n\\n> Thanks\\n\\nWant it firmer?\\n\\n> Short words." }]);
         const quotes = [...stage.querySelectorAll("blockquote")]; let copied = "";
         addEventListener("copy", (ev) => { copied = ev.clipboardData.getData("text/plain"); ev.stopImmediatePropagation(); }, { once: true });
         quotes[0].querySelector(".way").click();

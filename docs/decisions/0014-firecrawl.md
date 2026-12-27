@@ -20,6 +20,9 @@ each result's page as it searches.
 - A fetch stays a plain fetch. When the page comes back turned away (403, 429, 503) or as a page built by script
   with little text (`thin_page`), kin reads it again through Firecrawl (`POST /v2/scrape`), in the background,
   once. Only a plain GET with none of their keys in it goes: a page behind their own sign-in never leaves the Mac.
+- Facts pulled off a page (`pull`) take ten seconds or more, so the page's own words are read first, its tables kept as
+  rows (`looks_first`, `reads_whole`). Only a page that is not all there that way is pulled from, or one kin has read
+  and still lacks the fact.
 - Out of credits (402), a refused key (401) or too many requests (429) is said plainly, and kin tries another way.
 
 ## Consequences

@@ -2371,8 +2371,8 @@ if (typeof vow === "undefined") {
 // lost; what was made stays in the store and can be asked for again.
 const RECEDE = 4 * 60 * 1000;
 let idle = 0;
-// a thing kin is still making stays, and has its few minutes from when it is done
-function untouched() { if (Made.busy()) idle = setTimeout(untouched, RECEDE); else recede(); }
+// while kin is still making something, in front or along the top, what it said stays: what comes of it opens over those words
+function untouched() { if (Made.busy() || underWay()) idle = setTimeout(untouched, RECEDE); else recede(); }
 async function recede() {
   if (!stage.childElementCount || clearing || document.body.classList.contains("busy")) return;
   echo("");

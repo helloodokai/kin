@@ -251,6 +251,15 @@ try:
     print(f"{'ok  ' if got == ['Breathe in', 0, False, False] else 'FAIL'} a rhythm ends with the next answer" + ("" if got == ["Breathe in", 0, False, False] else f": {got}"))
     if got != ["Breathe in", 0, False, False]:
         failed.append("rhythm")
+    # what kin said stays while something is still being made to go with it, and recedes once that waits or is stopped
+    got = json.loads(page.js("""const after = (ms) => new Promise((r) => setTimeout(r, ms)), left = async () => { untouched(); clearTimeout(idle); await after(900); return stage.textContent; };
+        await present([{ type: "say", text: "It grows on itself." }]); const s = sprout(-77, "Thinking it through", "composing");
+        const during = await left(); s.blocks = []; const waits = await left(); leaves(-77);
+        return JSON.stringify([during, waits]);"""))
+    want = ["It grows on itself.", ""]
+    print(f"{'ok  ' if got == want else 'FAIL'} an answer stays while what goes with it is made" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("stays while making")
     # a timer runs down on the edge, and what kin said stays while it does
     db = sqlite3.connect(kin.dir / "kin.db")
     db.execute("INSERT INTO docs(kind, body) VALUES ('pin', ?)", (json.dumps({"what": "tea", "value": "", "until": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() + 1500))}),))

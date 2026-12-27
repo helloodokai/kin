@@ -310,7 +310,11 @@ const Blocks = (() => {
         if (m[3]) parent.append(m[3]);
         parent.append(picture(m[3] || "", url), after);
       }
-      else parent.append(link(m[3] || site(m[5]), m[4] || m[5]));
+      else {
+        // an address written out, as a link's own words or bare, is said by its site; the sentence's stop after it is not part of it
+        const [, url, after] = m[4] ? [, m[4], ""] : /^(.*?)([.,;:!?]*)$/.exec(m[5]);
+        parent.append(link(m[3] && !/^https?:\/\//.test(m[3]) ? m[3] : site(url), url), after);
+      }
       at = re.lastIndex;
     }
     parent.append(s.slice(at));

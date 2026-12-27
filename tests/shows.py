@@ -321,6 +321,14 @@ try:
     print(f"{'ok  ' if got == want else 'FAIL'} words taken back stay until the right ones come" + ("" if got == want else f": {got}"))
     if got != want:
         failed.append("words taken back")
+    # the flock is the size it is asked to be, whatever its temper: asked to be small, its body is
+    got = json.loads(page.js("""const size = kin.size, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const seen = async (s) => { size(s); await wait(2500); let all = 0; for (let i = 0; i < 12; i++) { await wait(150); const b = kin.body(); all += Math.sqrt(b.wide * b.tall); } return all / 12; };
+        kin.size = () => {}; const whole = await seen(1), small = await seen(0.2); kin.size = size; sized();
+        return JSON.stringify([small < whole / 2, Math.round(whole), Math.round(small)]);"""))
+    print(f"{'ok  ' if got[0] else 'FAIL'} the flock is the size it is asked to be" + ("" if got[0] else f": {got}"))
+    if not got[0]:
+        failed.append("the flock's size")
     # it opens in the colour they gave it, even when the page was drawn once in the theme's before kin's was put on.
     # This kin's own colour is the theme's: when it puts that back meanwhile, nothing was kept to open in, and it is asked again
     for _ in range(4):

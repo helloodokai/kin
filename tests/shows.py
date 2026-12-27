@@ -336,7 +336,7 @@ try:
     if got:
         failed.append("grey words read")
     # money lines up on the right as any number does, and the words after a number stand clear of it
-    got = json.loads(page.js("""const t = Blocks.table({ columns: ["Train", "Changes", "Price", "From"], rows: [["GWR", "0", "£34.50", "Bath"], ["Avanti", "2", "£119.90", "Bristol"]] });
+    got = json.loads(page.js("""const t = Blocks.table({ columns: ["Train", "Changes", "Price", "From"], rows: [["GWR", "0", "£34.50", "Bath"], ["Avanti", "2", "£119.90", "Bristol"], ["Lumo", "—", "", "York"]] });
         document.body.append(t); const at = (n) => { const r = document.createRange(); r.selectNodeContents(t.rows[1].cells[n]); return r.getBoundingClientRect(); };
         const seen = [[...t.rows[0].cells].map((c) => c.className === "num"), at(2).left - at(1).right >= 16, at(3).left - at(2).right >= 24]; t.remove(); return JSON.stringify(seen);"""))
     want = [[False, True, True, False], True, True]

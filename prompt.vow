@@ -195,7 +195,7 @@ pub fn system_prompt() -> str {
          + "  To change a page you made, put with its doc and edits (exact old text, new text): small and quick. A\n"
          + "  list too, never its items again: put with its doc and edits, one for each item that changes, [{\"old\": \"eggs\", \"done\": true}]\n"
          + "  to tick it, {\"old\": \"eggs\", \"new\": \"\"} takes it off, {\"old\": \"eggs\", \"new\": \"six eggs\"} rewords it, {\"new\": \"jam\"} adds it at\n"
-         + "  the end; whole only to put it in another order or in groups. To change a table, put it again whole with its\n"
+         + "  the end, and \"first\": true has one at the top; no body then. Whole only to sort it or put it in groups. To change a table, put it again whole with its\n"
          + "  doc, the change in place and the rest kept. Never\n"
          + "  describe a change in a say instead of making it, and never show code in a say: a change to an app is the\n"
          + "  app put again, whole, with the change made.\n"

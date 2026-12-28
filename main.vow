@@ -2603,8 +2603,9 @@ fn waits_for_mind(mut t: Thread, now: str) -> str uses Fs(read, "up"), Fs(write,
     return working(if going == "" { "Waking my model" } else { going }, "wait");
 }
 
-// they have begun to type: a model on this Mac that has slept, or only just started, reads kin's own words now, so the
-// answer does not wait for it. Nothing waits on this, and what it says is let go
+// they have begun to type: a model on this Mac that has slept, or only just started, or one in the cloud that has let go of
+// them, reads kin's own words now, so the answer does not wait for it. Nothing they are typing goes with it, nothing waits on
+// it, and what it says is let go. True when it may be a while, which only one on this Mac is
 pub fn stir() -> bool uses Net, Clock, Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
     let d = open();
     var stirring = false;
@@ -2616,7 +2617,10 @@ pub fn stir() -> bool uses Net, Clock, Fs(read, "up"), Fs(write, "up"), Db, Env,
             put_doc(d, "stirred", up_model(now));
             stirring = start_stir(d) > 0;
         }
-    } else { warm_embeddings(); }   // what matches by meaning goes to sleep too, and the answer would wait for it to wake
+    } else {
+        warm_embeddings();   // what matches by meaning goes to sleep too, and the answer would wait for it to wake
+        if has_forgotten(d, model_setting("model")) { let reading = start_stir(d); }
+    }
     db_close(d);
     return stirring;
 }

@@ -84,9 +84,40 @@ fn step_system() -> str uses Alloc {
 pub fn start_stir(d: i64) -> i64 uses Model, Db, Alloc {
     let was = model_setting("extra");
     let short = model_set("extra", set_field(if was == "" { "{}" } else { was }, "max_tokens", "1"));
+    read_now(d, model_setting("model"));
     let id = put_stream(d, chat_stream(chat_add(chat_new(step_system()), "user", "Nothing yet. Be quiet.")), "stir", "");
     let back = model_set("extra", was);
     return id;
+}
+
+// how many minutes Ollama Cloud keeps kin's own words read: they were still there after 45, and gone after 90 (ADR 0114)
+const KEPT_READ: i64 = 45;
+
+// the model has been given kin's own words now: noted for one that keeps them, by its name
+fn read_now(d: i64, name: str) uses Db, Alloc {
+    if model_provider(name) != "ollama-cloud" { return; }
+    db_exec(d, "DELETE FROM docs WHERE kind = 'stirred'", list(str));
+    put_doc(d, "stirred", name);
+}
+
+// whether a model in the cloud has let go of kin's own words, or never had them. Only one that keeps them and does not charge
+// by the word is worth giving them ahead of an ask that may not come
+pub fn has_forgotten(d: i64, name: str) -> bool uses Db(read), Alloc {
+    return model_provider(name) == "ollama-cloud"
+        and db_query(d, "SELECT id FROM docs WHERE kind = 'stirred' AND body = ? AND at > datetime('now', '-' || ? || ' minutes')", list_of([name, f"{KEPT_READ}"])) == "[]";
+}
+
+example "a model in the cloud has kin's own words for a while after it was given them" {
+    let d = store_open(":memory:");
+    let cloud = "ollama-cloud:glm-5.3-flash";
+    check has_forgotten(d, cloud);
+    read_now(d, cloud);
+    check not has_forgotten(d, cloud);
+    check has_forgotten(d, "ollama-cloud:glm-5.4");
+    db_exec(d, "UPDATE docs SET at = datetime('now', '-50 minutes') WHERE kind = 'stirred'", list(str));
+    check has_forgotten(d, cloud);
+    check not has_forgotten(d, "openai:gpt-6.2-sol");
+    db_close(d);
 }
 
 // how much a model can be asked to think: as its provider last said, or what kin knows before it has
@@ -159,6 +190,7 @@ fn step_begun(d: i64, c: str, told: str, extra: str, sees: bool) -> i64 uses Mod
     if extra != "" { let set = model_set("extra", extra); }
     let run = chat_stream(c);
     if extra != "" { let back = model_set("extra", was); }
+    if not sees { read_now(d, model_setting("model")); }
     let id = put_stream(d, run, "step", "");
     let whole = extra == "" or sees;
     keep_chat(d, id, if whole { c } else { "" }, told);

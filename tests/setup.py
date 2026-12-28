@@ -378,6 +378,25 @@ def a_silent_decision_model():
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
 
 
+def back_after_a_while():
+    """the first letter typed after a long quiet has the cloud model read kin's own words, so the answer does not wait for that"""
+    kin = Kin(OLLAMA_API_KEY="not-a-real-key")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_model", name="ollama-cloud:glm-5.3-flash", thinking="low")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    read = lambda: [q for q in map(json.loads, kin.model.heard) if q.get("max_tokens") == 1]
+    db = lambda q: (lambda c: (c.execute(q), c.commit(), c.close()))(sqlite3.connect(kin.doors.dir / "kin.db"))
+    typed = lambda: kin.js("composing.value = 'x'; composing.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1200)); composing.value = ''; return String(document.body.textContent.includes('Waking my model'))")
+    kin.ask("What is the capital of Peru?"); before = len(read()); typed()
+    check("just answered, nothing is read ahead", len(read()) == before, len(read()))
+    db("UPDATE docs SET at = datetime('now', '-50 minutes') WHERE kind = 'stirred'")
+    said = typed(); got = read()[before:]
+    check("after a long quiet it reads as they begin to type", len(got) == 1, len(got))
+    check("and is told nothing of what they type", got and [m["content"] for m in got[0]["messages"][1:]] == ["Nothing yet. Be quiet."], got and got[0]["messages"][1:])
+    check("nothing is said to be waking", said == "false", said)
+    typed(); check("once is enough", len(read()) == before + 1, len(read()))
+    check("and the answer comes as ever", "Lima." in kin.ask("and what is it like to live there?")["text"], kin.stage())
+
+
 def a_pin_looks():
     """a pin looked up again is kin's own work: what it asks is not taken for something they said"""
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
@@ -883,7 +902,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, back_after_a_while, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

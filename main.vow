@@ -8728,7 +8728,10 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             return working("Thinking back", "remember");
         }
         if simply { begun = early.out; }
-        if simply and look { unsure_job(d, t.jobs[0]); }
+        if simply and look {
+            unsure_job(d, t.jobs[0]);
+            begun = f"[{set_field(json_raw(begun, "0"), "unsure", "true")}]";   // nor is what came of it already
+        }
         if t.outcome == "" { return f"[{say_block("What would you like to do?")}]"; }
         if t.ready > 0 {
             remember(d, t.outcome, t.steps, "", t.at, json_str(get_doc(d, t.ready), "body", ""));

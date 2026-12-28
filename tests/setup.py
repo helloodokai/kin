@@ -378,6 +378,19 @@ def a_silent_decision_model():
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
 
 
+def a_guess_is_not_shown():
+    """words of an answer that has to be looked up first are a guess: they are never shown, whenever they come"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open(); kin.js("""window.live = ""; window.speakLive = ((was) => (words, layout) => { live = live || words; return was(words, layout); })(speakLive); return ''""")
+    for guess, there in ((False, "Rovers."), (True, "")):
+        kin.instead["turn"] = [{"type": "working", "text": "", "doing": "think", "jobs": [7], "unsure": guess}]
+        kin.js("live = ''; window.went = go({ text: 'who won the cup?' }); return ''"); time.sleep(1.5)
+        kin.js("for (const w of [...waiters]) w({ job: 7, saying: 'Rovers.' }); return ''")
+        check(f"words that come {'of a guess are not shown' if guess else 'of an answer are shown'}", kin.js("return live") == there, kin.js("return live"))
+        kin.instead["turn"] = [{"type": "say", "text": "United."}]; kin.js("news.set(7, { job: 7, done: true }); await went; return ''")
+
+
 def a_pin_looks():
     """a pin looked up again is kin's own work: what it asks is not taken for something they said"""
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
@@ -883,7 +896,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_guess_is_not_shown, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

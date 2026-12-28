@@ -93,11 +93,12 @@ pub fn start_stir(d: i64) -> i64 uses Model, Db, Alloc {
 // how many minutes Ollama Cloud keeps kin's own words read: they were still there after 45, and gone after 90 (ADR 0114)
 const KEPT_READ: i64 = 45;
 
-// the model has been given kin's own words now: noted for one that keeps them, by its name
+// the model has been given kin's own words now: noted for one that keeps them, by its name, under a number of its own so it
+// takes none from what is theirs
 fn read_now(d: i64, name: str) uses Db, Alloc {
     if model_provider(name) != "ollama-cloud" { return; }
     db_exec(d, "DELETE FROM docs WHERE kind = 'stirred'", list(str));
-    put_doc(d, "stirred", name);
+    db_exec(d, "INSERT INTO docs(id, kind, body) VALUES (-1, 'stirred', ?)", list_of([name]));
 }
 
 // whether a model in the cloud has let go of kin's own words, or never had them. Only one that keeps them and does not charge
@@ -110,9 +111,11 @@ pub fn has_forgotten(d: i64, name: str) -> bool uses Db(read), Alloc {
 example "a model in the cloud has kin's own words for a while after it was given them" {
     let d = store_open(":memory:");
     let cloud = "ollama-cloud:glm-5.3-flash";
+    put_doc(d, "model", cloud);
     check has_forgotten(d, cloud);
     read_now(d, cloud);
     check not has_forgotten(d, cloud);
+    check put_doc(d, "note", "{}") == 2;
     check has_forgotten(d, "ollama-cloud:glm-5.4");
     db_exec(d, "UPDATE docs SET at = datetime('now', '-50 minutes') WHERE kind = 'stirred'", list(str));
     check has_forgotten(d, cloud);

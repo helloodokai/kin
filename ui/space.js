@@ -768,9 +768,9 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (b.text && !fresh) say(b.text);
     const mine = id, line = (b.lines || "").split("\n")[0], g = Lines.plain(line);
     if (fresh) {
-      let up = false, later = false; waiting++; there(); stages("looking");
-      try { up = !!g && await bring(g, line, mine); } catch (e) { later = true; console.warn("a space did not come:", String(e && e.message || e)); } finally { waiting--; if (id === mine) { there(); stages(""); } }
-      if (id !== mine) return;
+      const when = closings, here = () => id === mine && closings === when; let up = false, later = false; waiting++; there(); stages("looking");
+      try { up = !!g && await bring(g, line, mine); } catch (e) { later = true; console.warn("a space did not come:", String(e && e.message || e)); } finally { waiting--; if (here()) { there(); stages(""); } }
+      if (!here()) return;     // closed since, though it may be open again
       // there is no true one of it, or it is out of reach: kin is told, and shows it another way
       if (!up) { close(); return flat(mine, later); }
       wake();
@@ -813,10 +813,11 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     Object.assign(cam, was[0]); lit = was[1]; spot.on = was[2]; draw(now());
     return createImageBitmap(c).then((image) => Beside.ask("jpeg", image)).catch(() => "");     // closed while it was being made: no one is waiting for it
   }
+  let closings = 0;
   function close(quiet = false) {
     if (!id) return false;
     if (waiting && stages) stages("");
-    id = 0; openings++; goneIn++; Beside.leave(); for (const b of bodies) free(b); bodies = []; stands = null; walks = null; steps = []; step = -1; lit = null; asleep = true; keys.clear(); tip.classList.remove("on");
+    id = 0; closings++; openings++; goneIn++; Beside.leave(); for (const b of bodies) free(b); bodies = []; stands = null; walks = null; steps = []; step = -1; lit = null; asleep = true; keys.clear(); tip.classList.remove("on");
     if (quiet) return true;
     room.inert = true; document.body.classList.remove("space", "formed"); if (!Made.front() && !Easel.on()) document.body.classList.remove("app");
     dispatchEvent(new Event("front"));

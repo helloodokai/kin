@@ -310,6 +310,9 @@ try:
     says["down"] = False
     for what, line in (("a model", {"file": "https://huggingface.co/crowd.glb", "part": "crowd"}), ("a photo to stand in", {"stand": "a field"}), ("a place", {"place": "the Fell", "across": 12000})):
         check(f"the flock never stands still while {what} comes", flows(up(keep("A wonder", line), "A wonder", line) + HERE_IT_IS))
+    again = {"file": "https://huggingface.co/crowd.glb", "part": "crowd"}
+    twice = keep("A crowd", again)
+    check("closed and opened again while it was still coming, it comes", "window.flat = 0; const ask = Beside.ask, begun = new Promise((r) => { Beside.ask = (what, given) => { if (what === 'model') { Beside.ask = ask; r(); } return ask(what, given); }; }); " + up(twice, "A crowd", again) + " await begun; Space.close(); " + up(twice, "A crowd", again) + HERE_IT_IS + " return JSON.stringify([is().parts, window.flat]);", [["crowd"], 0])
     check("the flock is asked for as something else, and this is let go", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " present([{ type: 'say', text: 'A key.', thing: 'key', formation: '🔑', held: true }]); await after(600); const on = Space.on(); stage.replaceChildren(); return JSON.stringify(on);", 0)
     check("kin puts it away", up(clock, "A clock", kept(clock)["lines"]) + " await after(300); present([{ type: 'close' }]); await after(400); return JSON.stringify([Space.on(), body.contains('space')]);", [0, False])
     check("gone, it holds on to no window of pixels", "await after(1100); const c = document.querySelector('#space canvas'); return JSON.stringify([c.width, c.height]);", [1, 1])

@@ -2200,7 +2200,8 @@ fn edited_text(body: str, edits: str) -> str uses Alloc
 }
 
 // a list with only what changes written: an item ticked, renamed, taken off (new "") or added (no old), and every other just as
-// it was. "" when it names an item that is not there, or that could be two of them (ADR 0110)
+// it was. One goes at the top, or just before or after another. "" when it names an item that is not there, or that could be two
+// of them (ADR 0110)
 fn list_edited(body: str, edits: str) -> str uses Alloc
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\"}, {\"text\": \"jam\"}]}", "[{\"old\": \"eggs\", \"new\": \"jam\"}, {\"old\": \"jam\", \"new\": \"eggs\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"jam\"}, {\"text\": \"milk\"}, {\"text\": \"eggs\"}]}"
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\"}, {\"text\": \"jam\"}]}", "[{\"old\": \"jam\", \"first\": true}, {\"new\": \"tea\", \"first\": true}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"jam\"}, {\"text\": \"tea\"}, {\"text\": \"eggs\"}, {\"text\": \"milk\"}]}"
@@ -2210,6 +2211,12 @@ fn list_edited(body: str, edits: str) -> str uses Alloc
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"milk\", \"new\": \"\"}]") == ""
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"tea\", \"done\": true}]") == ""
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"eggs\"}]") == ""
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"new\": \"paper cups\", \"after\": \"balloons\"}, {\"new\": \"plates\", \"after\": \"paper cups\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"paper cups\"}, {\"text\": \"plates\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"ice\", \"before\": \"cake\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"ice\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"balloons\", \"new\": \"paper cups\", \"first\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"paper cups\"}, {\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"balloons\", \"new\": \"ice\", \"first\": true}, {\"old\": \"ice\", \"new\": \"\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"ice\"}, {\"text\": \"balloons\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"balloons\", \"new\": \"ten balloons\", \"first\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"ten balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"new\": \"tea\", \"after\": \"hat\"}]") == ""
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[]") == ""
 {
     if not json_has(body, "items") or json_len(edits, "") < 1 { return ""; }
@@ -2220,30 +2227,67 @@ fn list_edited(body: str, edits: str) -> str uses Alloc
     var tops = list(str);
     var ends = list(str);
     var gone = list(i64);
+    // those that go beside another: which, and where (2n is just before the nth of them, 2n + 1 just after)
+    var beside = list(str);
+    var places = list(i64);
     for e in 0..json_len(edits, "") {
-        let edit = json_raw(edits, f"{e}");
+        let edit = put_first(had, json_raw(edits, f"{e}"));
         let old = json_str(edit, "old", "").trim();
         let new = json_str(edit, "new", "").trim();
         let top = json_bool(edit, "first", false);
+        let next_to = json_str(edit, "after", json_str(edit, "before", "")).trim();
         if old == "" and new == "" { return ""; }
+        // beside one that this very change adds is where that one went
+        let near = if next_to == "" { -1 } else { item_named(had, next_to) };
+        let near_new = if next_to == "" or near >= 0 { -1 } else { item_named(beside, next_to) };
+        let last = near < 0 and near_new < 0 and next_to != "" and item_named(ends, next_to) >= 0;
+        if next_to != "" and near < 0 and near_new < 0 and not last { return ""; }
+        let place = if near >= 0 { near * 2 + (if json_str(edit, "after", "") != "" { 1 } else { 0 }) } else if near_new >= 0 { places[near_new] } else { -1 };
         if old == "" {
             let one = item_done(f"{{\"text\": {json_quote(new)}}}", edit);
-            if top { tops.push(one); } else { ends.push(one); }
+            if place >= 0 { beside.push(one); places.push(place); } else if top { tops.push(one); } else { ends.push(one); }
             continue;
         }
         let at = item_named(had, old);
         let renamed = json_has(edit, "new") and json_raw(edit, "new") != "null";
-        if at < 0 or (not renamed and not top and not json_has(edit, "done")) { return ""; }
+        if at < 0 or (not renamed and not top and next_to == "" and not json_has(edit, "done")) { return ""; }
         let was = if json_object(had[at]) { had[at] } else { f"{{\"text\": {had[at]}}}" };
         let one = item_done(if renamed { set_field(was, "text", json_quote(new)) } else { was }, edit);
         now[at] = one;
-        if top or (renamed and new == "") { gone.push(at); }
-        if top and not (renamed and new == "") { tops.push(one); }
+        let off = renamed and new == "";
+        if off or top or next_to != "" { gone.push(at); }
+        if off { continue; }
+        if place >= 0 { beside.push(one); places.push(place); } else if last { ends.push(one); } else if top { tops.push(one); }
     }
     var items = tops;
-    for i in 0..now.len { if not gone.contains(i) { items.push(now[i]); } }
+    for i in 0..now.len {
+        for k in 0..places.len { if places[k] == i * 2 { items.push(beside[k]); } }
+        if not gone.contains(i) { items.push(now[i]); }
+        for k in 0..places.len { if places[k] == i * 2 + 1 { items.push(beside[k]); } }
+    }
     for one in ends { items.push(one); }
     return set_field(body, "items", f"[{join(items, ", ")}]");
+}
+
+// an edit that puts one thing first by naming another ("old": "balloons", "new": "paper cups", "first": true) has only said what was
+// first: the one it names stays, and the new one is moved there, or added. One reworded shares a word with what it was
+fn put_first(had: List[str], edit: str) -> str uses Alloc {
+    let old = json_str(edit, "old", "").trim();
+    let new = json_str(edit, "new", "").trim();
+    if old == "" or new == "" or not json_bool(edit, "first", false) or shares_a_word(old, new) { return edit; }
+    let there = item_named(had, new);
+    return if there >= 0 { set_field(set_field(edit, "old", json_quote(new)), "new", "null") } else { set_field(edit, "old", "null") };
+}
+
+fn shares_a_word(a: str, b: str) -> bool uses Alloc
+  example shares_a_word("3 bottles of prosecco", "Five bottles of prosecco")
+  example shares_a_word("jam", "plum jam")
+  example not shares_a_word("rake the leaves", "fix the fence")
+{
+    let one = a.to_lower();
+    let other = b.to_lower();
+    for w in one.split(" ") { if w.len > 3 and f" {other} ".contains(f" {w} ") { return true; } }
+    return one.contains(other) or other.contains(one);
 }
 
 // an item as ticked, or not, as an edit has it

@@ -17,6 +17,10 @@ takes it off, another `"new"` rewords it, no `"old"` adds it at the end, and `"f
 **An item is found by its words, and never guessed at.** Its very words, or the only one with them in it. When there is none, or two, nothing is changed and the model is asked for the whole list.
 Edits are all of the list as it was, so two things can change places.
 
+**An item can go beside another.** `"after": "balloons"` or `"before": "balloons"` puts it there, new or already on the list. Without that a model asked to "put paper cups after the balloons"
+wrote `{"old": "balloons", "new": "paper cups", "first": true}`: the balloons were gone, and kin said the cups were just after them. In saved runs each `"first"` with an `"old"` and
+another thing as `"new"` meant that place, never that swap, so code takes it so: the new one goes to the top and the old one stays. One that shares a word with what it was is a rewording.
+
 **Edits win.** A model often writes some of the list beside them, or an empty one: what it says changes is what changes.
 
 **One answer can change two lists.** "Move the bulbs to my shopping" is an edit of one and an edit, or the whole, of the other: each is kept as a thing of its own (`puts_in`).

@@ -468,10 +468,12 @@ example "what they told kin is settled once the answer is over, or before long" 
 
 // a job is over: a fetch's answer, or the end of a stream (its text, if not ok, says why); the page is told
 pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, Alloc {
-    let j = job_body(d, id);
+    var j = job_body(d, id);
     if j == "" { return ""; }
     // a stream's text has come in pieces; a fetch's comes whole
     let pieces = json_str(j, "line", "") == "stream" and (ok or json_str(j, "for", "") == "step");
+    // why a stream failed is kept beside what had come of it
+    if pieces and not ok { j = set_field(j, "why", json_quote(text)); }
     // what a site gives an app may be a picture or a sound, which no document holds as text
     let whole = if pieces { json_str(j, "text", "") } else if json_str(j, "for", "") == "web" { base64_encode(text) } else { text };
     db_exec(d, "UPDATE docs SET body = ? WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([set_field(set_field(set_field(set_field(j, "text", json_quote(whole)), "code", f"{code}"), "ok", if ok { "true" } else { "false" }), "done", "true"), f"{id}"]));
@@ -689,9 +691,10 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     return j;
 }
 
-// what a step came to: the action, "" when none came; or the job of the same step asked again whole
-pub struct CameTo { action: str, again: i64 }
-fn came_to(action: str) -> CameTo { return CameTo { action: action, again: 0, }; }
+// what a step came to: the action, "" when none came, and what its provider said was wrong; or the job of the same step asked
+// again whole
+pub struct CameTo { action: str, again: i64, why: str }
+fn came_to(action: str) -> CameTo { return CameTo { action: action, again: 0, why: "", }; }
 
 // the step's reply, as one action. Plain words are a say, as the model meant (asking again whole cost seconds and
 // said the same); a reply that is broken JSON is asked for again whole, in the shape, in the background as the step was.
@@ -703,11 +706,11 @@ pub fn step_action(d: i64, id: i64) -> CameTo uses Model, Db, Alloc {
     let a = written_action(plain_marks(json_str(j, "text", "")));
     if a != "" { return came_to(a); }
     let p = json_str(was, "told", json_str(j, "about", ""));
-    if p == "" or not json_bool(j, "ok", true) { return came_to(""); }
+    if p == "" or not json_bool(j, "ok", true) { return CameTo { action: "", again: 0, why: json_str(j, "why", ""), }; }
     // what was asked with a picture is asked again with it
     let whole = json_str(was, "chat", "");
     if json_str(j, "text", "").trim() == "" or whole.contains("\"image") { return came_to(called_whole(if whole != "" { whole } else { chat_add(chat_new(step_system()), "user", p) })); }
-    return CameTo { action: "", again: put_question(d, ask_json_start(system_prompt(), p, action_shape()), "whole", ""), };
+    return CameTo { action: "", again: put_question(d, ask_json_start(system_prompt(), p, action_shape()), "whole", ""), why: "", };
 }
 
 // the action a reply is, in any of the ways models write one; "" when it is none

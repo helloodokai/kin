@@ -41,6 +41,7 @@ class StandIn:
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
                 asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
+                if it.spent: self.send_response(429); self.end_headers(); self.wfile.write(json.dumps({"error": {"message": it.spent}}).encode()); return
                 if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
                 # a step asked for again whole, in the shape of an action
                 if it.whole and "'action'" in str(q.get("response_format")):
@@ -61,6 +62,7 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
+        self.spent = ""                                          # what it says to everything, when the plan has run out
         self.decides_after = 0                                   # how long its decision model says nothing, before it fails
         self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
@@ -376,6 +378,21 @@ def a_silent_decision_model():
     kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
     began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
+
+
+def a_plan_used_up():
+    """a provider that says the plan has run out is not asked again and again, and kin says that, not that its model is busy"""
+    kin = Kin(OLLAMA_API_KEY="not-a-real-key")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_model", name="ollama-cloud:glm-5.3-flash", thinking="low")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    kin.ask("What is the capital of Peru?"); step = str(json.loads(next(h for h in kin.model.heard if "What is the capital of Peru?" in h))["messages"][0])[:200]
+    kin.model.asked.clear(); kin.model.spent = "you have reached your monthly usage limit, add usage credits"
+    got = kin.ask("and of Chile?")
+    check("it says the plan has run out, and what to do", "no usage left" in got["text"] and "Settings" in got["text"], got)
+    check("having asked the once", kin.model.asked.count(step) == 1, kin.model.asked)
+    check("and nothing about its key, or being busy", "key" not in got["text"] and "busy" not in got["text"], got)
+    kin.model.spent = ""; got = kin.ask("go on")
+    check("and answers once there is some again", "Lima." in got["text"], got)
 
 
 def a_pin_looks():
@@ -883,7 +900,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_plan_used_up, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

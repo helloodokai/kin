@@ -8911,6 +8911,9 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
         t.held = "";
         if held == "" {
             let came = step_action(d, jobs[0]);
+            // what its provider said is wrong, when asking again would come to the same, is said at once
+            let why = standing_by(model_provider(model_setting("model")), came.why);
+            if came.why != "" and no_use_asking(why) { t.active = false; return f"[{say_block(unanswered_for(why, ""))}]"; }
             if came.again == 0 { return act(d, t, gist_apart(came.action)); }
             t.jobs = list_of([came.again]);
             return waiting_on("", "think", t.jobs);
@@ -9321,7 +9324,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         if not has_mind(d) { t.active = false; return f"[{mind_ask(d, "")}]"; }
         // one that was only busy, or gave nothing, is asked twice more; a key it won't take, or no credit, is said at once
         let why = why_unanswered(d);
-        if t.misses < MAX_MISSES - 1 and not why.refused and why.word != "No credit" { t.misses += 1; return working("Asking my model again", "wait"); }
+        if t.misses < MAX_MISSES - 1 and not no_use_asking(why) { t.misses += 1; return working("Asking my model again", "wait"); }
         t.active = false;
         return f"[{say_block(unanswered_for(why, unanswered_now()))}]";
     }

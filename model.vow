@@ -475,13 +475,36 @@ pub fn standing(provider: str, status: i64, body: str) -> Standing uses Alloc
   example standing("anthropic", 400, "{\"error\": {\"message\": \"Your credit balance is too low\"}}").word == "No credit"
   example standing("anthropic", 0, "").trouble == "I couldn't reach Anthropic to try the key."
   example standing("ollama-cloud", 500, "").word == "Not answering"
+  example standing("ollama-cloud", 429, "{\"error\": {\"message\": \"you have reached your monthly usage limit, add usage credits\"}}").word == "Used up"
+  example standing("ollama-cloud", 429, "too many requests").word == "Not answering"
 {
     let who = provider_name(provider);
     if key_refused(status, body) { return Standing { word: "Key refused", trouble: f"{who} didn't take the key. Check it was copied whole.", refused: true, }; }
     if status <= 0 { return Standing { word: "Not answering", trouble: f"I couldn't reach {who} to try the key.", refused: false, }; }
     if status == 402 or body.contains("insufficient_quota") or body.contains("credit balance") { return Standing { word: "No credit", trouble: f"The key is right, but its {who} account has no credit. Add some there.", refused: false, }; }
+    if body.contains("usage limit") { return Standing { word: "Used up", trouble: f"Your {who} plan has no usage left for now. Add credits there, or choose another model in Settings, under Models.", refused: false, }; }
     if status == 429 or status >= 500 { return Standing { word: "Not answering", trouble: f"{who} isn't answering just now ({status}).", refused: false, }; }
     return Standing { word: "Connected", trouble: "", refused: false, };
+}
+
+// how a provider stands by what a stream that failed said of it ("... failed with HTTP 429: ...")
+pub fn standing_by(provider: str, why: str) -> Standing uses Alloc
+  example standing_by("ollama-cloud", "chat_stream: model call failed with HTTP 429: you have reached your monthly usage limit").word == "Used up"
+  example standing_by("openai", "chat_stream: model call failed with HTTP 401: Incorrect key").refused
+  example standing_by("openai", "the line was lost").word == "Not answering"
+{
+    let at = why.find("HTTP ");
+    let status = if at < 0 or why.len < at + 8 { 0 } else { parse_i64(why[at + 5..at + 8], 0) };
+    return standing(provider, status, why);
+}
+
+// whether what is wrong stays wrong however often it is asked: the key, or nothing left to spend
+pub fn no_use_asking(why: Standing) -> bool
+  example no_use_asking(standing("openai", 401, ""))
+  example no_use_asking(standing("ollama-cloud", 429, "you have reached your weekly usage limit"))
+  example not no_use_asking(standing("google", 503, ""))
+{
+    return why.refused or why.word == "No credit" or why.word == "Used up";
 }
 
 // whether a provider said the key itself is wrong

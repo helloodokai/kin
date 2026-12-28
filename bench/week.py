@@ -96,7 +96,7 @@ def live(doors, persona, day, when, item, says, log):
 def week(plan, days):
     """One person's week on a fresh kin; the rows, one per thing they wanted."""
     start = date.fromisoformat(plan["start"])
-    mailserver.STORE.__init__()   # the inbox as it was before the week
+    mailserver.STORE.__init__(start)   # the inbox as it was before the week
     doors = Doors()
     rows = []
     try:

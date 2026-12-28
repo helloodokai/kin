@@ -3420,6 +3420,42 @@ fn known_keys(d: i64) -> Map[str, str] uses Db(read), Secret {
     return keys;
 }
 
+// where a kept key last worked, whole: its host says neither the port nor the path, so a server on a port of its own was
+// reached once and never found again. What follows a ? is left off, as it can hold something private
+fn worked_at(d: i64, a: str) uses Db {
+    let refs = key_refs(join(fetch_headers(a), "\n"));
+    let at = clip(json_str(a, "url", "").split("?")[0], 200);
+    let rows = docs_of_kind(d, "key", 100);
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let b = json_str(get_doc(d, id), "body", "{}");
+        if among(json_str(b, "name", ""), join(refs, ",")) and json_str(b, "at", "") != at { replace_doc(d, id, set_field(b, "at", json_quote(at))); }
+    }
+}
+
+// the keys as the model is told of them, each kept one with where it last worked
+fn keys_told(d: i64, keys: Map[str, str]) -> str uses Db(read), Alloc {
+    var out = key_lines(keys);
+    let rows = docs_of_kind(d, "key", 100);
+    for i in 0..json_len(rows, "") {
+        let b = json_str(get_doc(d, json_i64(rows, f"{i}.id", 0)), "body", "{}");
+        if json_str(b, "at", "") != "" { out = f"{out}\n{json_str(b, "name", "")} last worked at {json_str(b, "at", "")}"; }
+    }
+    return out;
+}
+
+example "a key on a port of its own is told with the address it last worked at, and nothing private in it" {
+    let d = store_open(":memory:");
+    put_doc(d, "key", "{\"name\": \"SAM_MAIL\", \"host\": \"127.0.0.1\"}");
+    check not keys_told(d, map(str, str)).contains("last worked");
+    worked_at(d, "{\"action\": \"fetch\", \"url\": \"http://127.0.0.1:8930/jmap/api?who=sam\", \"headers\": [\"Authorization: Bearer {{SAM_MAIL}}\"]}");
+    check keys_told(d, map(str, str)).contains("SAM_MAIL last worked at http://127.0.0.1:8930/jmap/api");
+    check not keys_told(d, map(str, str)).contains("who=sam");
+    worked_at(d, "{\"action\": \"fetch\", \"url\": \"https://example.com/page\"}");
+    check not keys_told(d, map(str, str)).contains("example.com");
+    db_close(d);
+}
+
 // ---- the network ----
 
 // make one HTTP request with any kept keys filled in, and store what came back
@@ -8965,7 +9001,7 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
     let saw = if t.unasked { json_str(proven_recipe(d, t.outcome), "seen", "") } else { "" };
     let last = if saw == "" { "" } else { f" What they saw when they last asked: {clip(saw, SEEN_SHOWN)}. Only what changed since then is worth saying." };
     let asked = if t.pin != "" { f"(keeping their pin {t.pin} fresh: look up {t.outcome} again (by whatever you have that reads it: a page, an ability, or an open app that shows it, by look with that app; open now: {apps_named(windows())}), then say it in a few words with pin [{{what: {t.pin}, value, line}}] as it is now, and lines when it is several things (only when what it shows is what time it is, a clock and nothing else, pin [{{what: {t.pin}, clock}}] with no look-up), never a count that ticks on, every when it has no pace yet ({pace_scale()}), a picture only when it shows one, {icon_to_give(d, t.pin)}; never anything else)" } else if t.unasked { f"(nothing yet: they just opened kin. They often ask: {t.outcome}.{last} If the documents answer that with something new and useful for today, say it in one short line, at most 15 words, as a friend would in passing. If the documents do not answer it, or nothing changed that is worth their attention, quiet.)" } else { t.outcome };
-    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: key_lines(keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), rules: rule_lines(d, asked_vec(d, t.outcome), t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local()), now_local()), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: f"{called_by_name(d, t.outcome)}\n{files_saying(d, t.outcome)}".trim(), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{services_of(d)}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
+    let ask = step_prompt(Step { look: look_now(d), outcome: asked, screen: t.screen, docs: t.docs, keys: keys_told(d, keys), known: known, today: if t.now == "" { today_utc() } else { t.now }, about: about_for(d, t.outcome), rules: rule_lines(d, asked_vec(d, t.outcome), t.outcome), apps: app_lines(d), abilities: ability_lines(d), before: trail_for(d, t), cues: cue_lines(d), focus: focus_lines(d, t.focus), diary: diary_lines(d, day_of(t.now, now_local())), pins: pin_lines(d, day_of(t.now, now_local()), now_local()), watched: watched_lines(d, now_local()), seen: stretches_bearing(d, t.outcome), named: f"{called_by_name(d, t.outcome)}\n{files_saying(d, t.outcome)}".trim(), changed: lately_changed(d), mind: mind_lines(d, now_local()), profiles: profiles_line(chrome_profiles()), front: front_line(d, t.front), away: away_lines(d, t.out), paints: f"{paint_rules(paints_by(d))}\n{services_of(d)}\n{lacks_told(list_of([lack_of(d, "pictures"), lack_of(d, "live")]))}".trim(), });
     var m = chat_messages(t.began, t.summary, t.turns, ask, t.talk);
     let extra = if t.misses > 0 and may_overthink(d, model_setting("model")) { unthinking(model_setting("model"), model_setting("extra"), levels_of(d, model_setting("model")).has) } else { "" };
     // a photo is in view as long as it is in focus or a cue, as it would be on the table between two people
@@ -11611,6 +11647,7 @@ fn fetched(d: i64, a: str, url: str, first: Sent, keys: Map[str, str]) -> Done u
     if s.problem != "" { return Done { line: f"fetch {url} failed: {s.problem}; if that address was a guess, search for the service's own docs for the right one", doc: "", ok: false, full: "", }; }
     let body = page_text(s.body, url);
     let id = put_doc(d, "fetched", body);
+    if s.status < 400 { worked_at(d, a); }
     let hint = if s.status >= 400 { "; if that address was a guess, search for the service's own docs for the right one" } else if json_bool(a, "whole", false) { f"; {own_words()}" } else if web_way(a) == "pull" { f"; {taken_off()}" } else { "" };
     return Done { line: f"fetched {url}: status {s.status}, stored as #{id}{hint}", doc: doc_line(id, "fetched", content_of(body), page_room(a)), ok: s.status < 400, full: if s.status < 400 { body } else { "" }, };
 }

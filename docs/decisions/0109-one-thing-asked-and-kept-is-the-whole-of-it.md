@@ -21,7 +21,8 @@ When there is, and something they named is in what kin put or changed, nothing i
 a thing put on Shopping.
 
 **It excuses only what is seen to be done.** What they named has to be in the record: a yes or a go on names nothing, so it is judged as before. So is anything taken
-away: "clear Friday" sounds like one thing and may be three.
+away: "clear Friday" sounds like one thing and may be three, and the small model cannot tell the two apart. "Cancel it" can only be one, and when one
+thing went, it is done.
 
 **No answer excuses nothing.** A small model that fails is read as 0, so the question is asked the way round where 0 keeps the check.
 

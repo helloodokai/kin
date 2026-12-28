@@ -4944,6 +4944,19 @@ fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
 const ONE_THING_BAR: f64 = 0.6;
 fn one_thing_question() -> str { return "Is there only one thing for kin to do in all of this? One list with several things on it is one thing, and so is one event with its time, its place or its reason. Doing the same to several events, notes or people is more than one."; }
 
+// whether what they say is of one thing in front of them, and no more: "cancel it", "get rid of that"
+fn only_it(asked: str) -> bool uses Alloc
+  example only_it("get rid of that")
+  example only_it("Cancel it, please.")
+  example not only_it("cancel it and put it on Thursday instead")
+  example not only_it("cancel that, what else is on?")
+  example not only_it("cancel the dentist")
+{
+    let said = asked.to_lower().trim().replace(",", "").replace(".", "").replace("!", "").replace(" please", "").split(" ");
+    let last = said[said.len - 1];
+    return said.len <= 4 and (last == "it" or last == "that" or last == "this");
+}
+
 // whether every part of what they asked is named in what kin put or changed: "the sandals and the hat" in "ticked sandals; ticked
 // hat". A part is what stands between the commas and the ands, and is named when no more than one of its words (what to do) is
 // missing. A question is answered in the words, not in the record, so with one nothing can be told
@@ -4958,11 +4971,15 @@ fn all_named(asked: str, did: str) -> bool uses Alloc
   example not all_named("take the candles off the shopping and add matches to the shopping", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles (9 on it now)")
   example not all_named("add milk, and what's 15% of 80?", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on milk (9 on it now)")
   example not all_named("take the candles off, add matches, and read me the list", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles; put on matches (5 on it now)")
+  example all_named("cancel it", "forget: [9]\nremoved #9 (the event Lunch); it can be brought back with undo [9]")
+  example not all_named("cancel it all", "removed #9 (the event Lunch); it can be brought back with undo [9]")
+  example not all_named("cancel it and tell Priya", "removed #9 (the event Lunch); it can be brought back with undo [9]")
   example not all_named("delete the gym ones", "removed #9 (the event Gym); it can be brought back with undo [9]")
   example not all_named("yes, do both", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on olives (9 on it now)")
   example not all_named("put the dentist on Thursday and add floss to the shopping", "keeps: event {\"title\": \"Dentist\"}\nchanged #2: from Wednesday 30 December to Thursday 31 December")
 {
-    if asked.contains("?") or did.contains("removed #") { return false; }
+    if did.contains("removed #") { return only_it(asked) and did.split("removed #").len == 2; }
+    if asked.contains("?") { return false; }
     let done = words_of(changes_in(did));
     var plain = f"{asked.to_lower()} ".replace(" and ", ",");
     for mark in [";", ":", ". ", "\n", " then ", " plus "] { plain = plain.replace(mark, ","); }

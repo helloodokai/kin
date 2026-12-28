@@ -357,6 +357,51 @@ const Solids = (() => {
     return { tri: Uint32Array.from(all, (k) => tri[k]), a: Float32Array.from(all, (k) => a[k]), b: Float32Array.from(all, (k) => b[k]), area, seen: there / n, out: first.length };
   }
 
+  // the middle of a surface, how far it goes from there each way, and all told
+  function extent({ pos }) {
+    const lo = [1 / 0, 1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0, -1 / 0];
+    for (let k = 0; k < pos.length; k += 3) for (let h = 0; h < 3; h++) { const v = pos[k + h]; if (v < lo[h]) lo[h] = v; if (v > hi[h]) hi[h] = v; }
+    return { mid: lo.map((v, h) => (v + hi[h]) / 2), half: lo.map((v, h) => (hi[h] - v) / 2), r: Math.hypot(...lo.map((v, h) => hi[h] - v)) / 2 };
+  }
+  // the motes of one thing in a space: where each lies, which way it faces, its tone and the named piece it is on (of), and
+  // which whole piece (whole). on: where they go, when that is not simply all over it. amount: how many there may be;
+  // beside: how much else there is there already
+  function spread({ mesh, faint, weight, least, clear, within, on }, { amount, beside }) {
+    const { pos: P, nor: N, idx: I, light: L } = mesh, names = mesh.names || [], area = Math.max(1e-12, lie(mesh, 1, false).area) * (faint ? 0.5 : 1) * (weight || 1);
+    // the more of it there is beside the rest, the more it may need; what is first or alone may need it all. A plain thing
+    // is known by its corners; the ground is not
+    const many = Math.round(Math.min(amount, Math.max(least || 3000, 1.6 * amount * Math.sqrt(area / (beside + area))))), edged = !L && !mesh.wild;
+    // what is solid has them where they are seen from outside; those in it are only drawn to someone who has gone in
+    const { tri, a, b, seen = 1, out = tri.length } = on || (clear || within || mesh.wild ? lie(mesh, many, edged) : outward(mesh, lie(mesh, Math.round(many * 1.6), edged), many));
+    const count = tri.length, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), of = new Float32Array(count * 2);
+    for (let k = 0; k < count; k++) {
+      const f = tri[k] * 3, A = I[f], B = I[f + 1], C = I[f + 2], y = a[k], z = b[k], x = 1 - y - z;
+      for (let h = 0; h < 3; h++) { pos[k * 3 + h] = P[A * 3 + h] * x + P[B * 3 + h] * y + P[C * 3 + h] * z; nor[k * 3 + h] = N[A * 3 + h] * x + N[B * 3 + h] * y + N[C * 3 + h] * z; }
+      of[k * 2] = L ? L[A] * x + L[B] * y + L[C] * z : 1; of[k * 2 + 1] = f < (mesh.hides ?? I.length) ? -1 : -2;
+      if (names.length) { let lo = 0, hi = names.length; while (lo < hi) { const m = (lo + hi) >> 1; if (names[m][0] <= tri[k]) lo = m + 1; else hi = m; } of[k * 2 + 1] = lo - 1; }
+    }
+    // only what has no names of its own is pointed at by a box round it (ringed)
+    const piece = clear || within || on || names.length ? null : pieces(mesh);
+    return { ...extent(mesh), area: area * seen, count, out, pos, nor, of, whole: piece && Int32Array.from(tri, (t) => piece[I[t * 3]]) };
+  }
+  // where each mote is in a picture of it seen from there, and how far off. x, y, z: the ways of that view; frame: what of the
+  // window, wide by tall, the picture is of
+  function seenFrom(pos, { eye, x: X, y: Y, z: Z, lens, wide, tall, frame }) {
+    const n = pos.length / 3, at = { x: new Float32Array(n), y: new Float32Array(n), far: new Float32Array(n) };
+    for (let k = 0; k < n; k++) {
+      const v = [pos[k * 3] - eye[0], pos[k * 3 + 1] - eye[1], pos[k * 3 + 2] - eye[2]], z = at.far[k] = -dot(v, Z);
+      at.x[k] = z > 0 ? ((dot(v, X) * lens.x / z + 1) / 2 * wide - frame.x) / frame.w : -1; at.y[k] = ((1 - dot(v, Y) * lens.y / z - lens.up) / 2 * tall - frame.y) / frame.h;
+    }
+    return at;
+  }
+  // how high ground is all over it, as numbers that can be handed on, and the same asked of those
+  const ACROSS = 256;
+  const gridded = (high, across) => ({ across, tops: Float32Array.from({ length: (ACROSS + 1) ** 2 }, (_, k) => high((k % (ACROSS + 1) / ACROSS - 0.5) * across, (Math.floor(k / (ACROSS + 1)) / ACROSS - 0.5) * across)) });
+  const between = ({ across, tops }) => (x, z) => {
+    const a = clamp(x / across + 0.5) * ACROSS, b = clamp(z / across + 0.5) * ACROSS, i = Math.min(ACROSS - 1, Math.floor(a)), j = Math.min(ACROSS - 1, Math.floor(b)), top = (p, q) => tops[q * (ACROSS + 1) + p];
+    return mix(mix(top(i, j), top(i + 1, j), a - i), mix(top(i, j + 1), top(i + 1, j + 1), a - i), b - j);
+  };
+
   // the first thing a line of sight meets on a surface: how far, and which triangle; far is as far as it need look
   function meets(m, from, way, far) {
     let best = null;
@@ -431,5 +476,5 @@ const Solids = (() => {
     }
     return best;
   }
-  return { glb, apart, side, pieces, ringed, lie, outward, meets, named, tidy, opens, stood, ground, town, towns, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
+  return { glb, apart, side, extent, spread, seenFrom, gridded, between, pieces, ringed, lie, outward, meets, named, tidy, opens, stood, ground, town, towns, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
 })();

@@ -24,9 +24,9 @@ const Seek = (() => {
     if (brought.has(url)) return brought.get(url);
     const ask = async () => { const got = await fetched(url); if (got !== "!" || !GATE.test(url)) return got; await new Promise((r) => setTimeout(r, AGAIN)); return fetched(url); };
     const got = await (GATE.test(url) ? gated(ask) : ask()); if (!got || got === "!") throw new Error("it did not come");
-    const out = unpacked(got);
-    brought.set(url, out.buffer); if (brought.size > 60) brought.delete(brought.keys().next().value);
-    return out.buffer;
+    const out = await Beside.ask("bytes", got);
+    brought.set(url, out); if (brought.size > 60) brought.delete(brought.keys().next().value);
+    return out;
   }
   const json = async (url) => JSON.parse(new TextDecoder().decode(await bytes(url)));
   const script = (src) => new Promise((r, no) => { const s = document.createElement("script"); s.src = src; s.onload = r; s.onerror = () => no(new Error(`${src} did not come`)); document.head.append(s); });
@@ -220,5 +220,5 @@ const Seek = (() => {
 
   // what a line asks for (find, stand or place), as the line that has it, or null when there is no true one
   const what = (g, mine, stop) => (g.find ? thing(g, mine, stop) : g.stand ? photo(g, mine, stop) : place(g, stop));
-  return { what, image, pictured, bytes, json, script, first, from, begins: (hear, at) => { tells = hear; stages = at; } };
+  return { what, image, pictured, bytes, json, first, from, begins: (hear, at) => { tells = hear; stages = at; } };
 })();

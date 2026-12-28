@@ -2192,11 +2192,30 @@ pub fn film_play(url: str, top: i64, side: i64, bottom: i64) -> bool uses Fs(rea
 fn edited_text(body: str, edits: str) -> str uses Alloc
   example json_str(edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- boots\", \"new\": \"- socks\\n- boots\"}]"), "text", "") == "- socks\n- boots"
   example edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- hat\", \"new\": \"x\"}]") == ""
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"\\nSkirting: white\"}]"), "text", "") == "Harbour Grey\nSkirting: white"
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"For the hall:\\n\"}]"), "text", "") == "For the hall:\nHarbour Grey"
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"\\nHarbour Grey, 5 litres\"}]"), "text", "") == "\nHarbour Grey, 5 litres"
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"new\": \"Skirting: white\"}]"), "text", "") == "Harbour Grey\nSkirting: white"
   example edited_text("{\"title\": \"Books\", \"items\": []}", "[{\"old\": \"a\", \"new\": \"b\"}]") == ""
 {
     if not json_has(body, "text") { return ""; }
-    let text = apply_edits(json_str(body, "text", ""), edits);
-    return if text == "" { "" } else { set_field(body, "text", json_quote(text)) };
+    var text = json_str(body, "text", "");
+    for i in 0..json_len(edits, "") {
+        text = apply_edits(text, f"[{added_to(text, json_raw(edits, f"{i}"))}]");
+        if text == "" { return ""; }
+    }
+    return if json_len(edits, "") < 1 { "" } else { set_field(body, "text", json_quote(text)) };
+}
+
+// an edit whose new text is a line to go under the old one, or over it, keeps the old: only what it is beside was said. With no
+// old it goes at the end
+fn added_to(text: str, edit: str) -> str uses Alloc {
+    let old = json_str(edit, "old", "");
+    let new = json_str(edit, "new", "");
+    if old == "" and new != "" and text != "" { return set_field(set_field(edit, "old", json_quote(text)), "new", json_quote(f"{text}\n{new.trim()}")); }
+    if old == "" or new.trim() == "" or new.contains(old) { return edit; }
+    if new.starts_with("\n") { return set_field(edit, "new", json_quote(f"{old}{new}")); }
+    return if new.ends_with("\n") and not old.ends_with("\n") { set_field(edit, "new", json_quote(f"{new}{old}")) } else { edit };
 }
 
 // a network error without how long it took ("after 3 ms"), which says nothing to the person and would make the

@@ -182,7 +182,7 @@ fn grouped(lines: List[str], under: List[str], group: str) -> List[str] uses All
     return out;
 }
 
-fn among_strs(all: List[str], s: str) -> bool { for a in all { if a == s { return true; } } return false; }
+pub fn among_strs(all: List[str], s: str) -> bool { for a in all { if a == s { return true; } } return false; }
 
 // a thing as kin shows it: Markdown the page draws, opening with its name as a # title
 pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc
@@ -586,33 +586,6 @@ pub fn went_unnamed(was: str, now: str, said: str) -> List[str] uses Alloc
     return out;
 }
 
-// a list with these things of its own back on it, each after what it came after. One that was first goes behind what is first
-// now, when that was on the list too: it may be there because they asked for it
-pub fn with_back(was: str, now: str, back: List[str]) -> str uses Alloc
-  example with_back("{\"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"torch\"}]}", "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"kettle\"}]}", list_of(["stove"])) == "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"kettle\"}]}"
-  example with_back("{\"items\": [\"tent\", \"stove\"]}", "{\"items\": [\"kettle\"]}", list_of(["tent", "stove"])) == "{\"items\": [\"tent\", \"stove\", \"kettle\"]}"
-  example with_back("{\"items\": [\"leaves\", \"fence\", \"pots\"]}", "{\"items\": [\"fence\", \"pots\"]}", list_of(["leaves"])) == "{\"items\": [\"fence\", \"leaves\", \"pots\"]}"
-{
-    var words = list(str);
-    var items = list(str);
-    for i in 0..json_len(now, "items") { words.push(item_words(now, i)); items.push(json_raw(now, f"items.{i}")); }
-    for i in 0..json_len(was, "items") {
-        if not among_strs(back, item_words(was, i)) { continue; }
-        // the nearest before it that is on the list still
-        var at = if words.len > 0 and item_at(was, words[0]) > i { 1 } else { 0 };
-        for h in 0..i { for j in 0..words.len { if words[j] == item_words(was, h) { at = j + 1; } } }
-        var then = list(str);
-        var said = list(str);
-        for j in 0..words.len + 1 {
-            if j == at { then.push(json_raw(was, f"items.{i}")); said.push(item_words(was, i)); }
-            if j < words.len { then.push(items[j]); said.push(words[j]); }
-        }
-        items = then;
-        words = said;
-    }
-    return set_field(now, "items", f"[{join(items, ", ")}]");
-}
-
 // whether what kin says is lines off this list, word for word: "what's left?" answered with what is not ticked. Two or more,
 // so a single line that happens to be on it is only a line
 pub fn read_off(list: str, said: str) -> bool uses Alloc
@@ -656,7 +629,7 @@ pub fn how_many(body: str) -> str uses Alloc
 
 pub fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }
 
-fn item_at(items: str, word: str) -> i64 uses Alloc {
+pub fn item_at(items: str, word: str) -> i64 uses Alloc {
     for i in 0..json_len(items, "items") { if item_words(items, i) == word { return i; } }
     return -1;
 }

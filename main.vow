@@ -9327,6 +9327,33 @@ fn left_aside(had: str, before: str, said: str, one: str) -> f64 uses Model, All
     return decide(aside_question(), aside_asked(had, before, said, one));
 }
 
+// a list with these things of its own back on it, each after what it came after. One that was first goes behind what is first
+// now, when that was on the list too: it may be there because they asked for it
+fn with_back(was: str, now: str, back: List[str]) -> str uses Alloc
+  example with_back("{\"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"torch\"}]}", "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"kettle\"}]}", list_of(["stove"])) == "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"kettle\"}]}"
+  example with_back("{\"items\": [\"tent\", \"stove\"]}", "{\"items\": [\"kettle\"]}", list_of(["tent", "stove"])) == "{\"items\": [\"tent\", \"stove\", \"kettle\"]}"
+  example with_back("{\"items\": [\"leaves\", \"fence\", \"pots\"]}", "{\"items\": [\"fence\", \"pots\"]}", list_of(["leaves"])) == "{\"items\": [\"fence\", \"leaves\", \"pots\"]}"
+{
+    var words = list(str);
+    var items = list(str);
+    for i in 0..json_len(now, "items") { words.push(item_words(now, i)); items.push(json_raw(now, f"items.{i}")); }
+    for i in 0..json_len(was, "items") {
+        if not among_strs(back, item_words(was, i)) { continue; }
+        // the nearest before it that is on the list still
+        var at = if words.len > 0 and item_at(was, words[0]) > i { 1 } else { 0 };
+        for h in 0..i { for j in 0..words.len { if words[j] == item_words(was, h) { at = j + 1; } } }
+        var then = list(str);
+        var said = list(str);
+        for j in 0..words.len + 1 {
+            if j == at { then.push(json_raw(was, f"items.{i}")); said.push(item_words(was, i)); }
+            if j < words.len { then.push(items[j]); said.push(words[j]); }
+        }
+        items = then;
+        words = said;
+    }
+    return set_field(now, "items", f"[{join(items, ", ")}]");
+}
+
 // a change to a list of theirs, with what they never spoke of still on it. What came and went within this ask is kin's own doing
 fn nothing_lost(d: i64, t: Thread, a: str) -> str uses Db(read), Model, Alloc {
     let was = get_doc(d, json_i64(a, "doc", 0));

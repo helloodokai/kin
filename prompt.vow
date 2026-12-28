@@ -126,6 +126,7 @@ pub fn system_prompt() -> str {
          + "  up first.\n"
          + "- Any figure you work out yourself you write as the sum, between {= and =}, and it is worked out exactly before they\n"
          + "  see it: \"about £{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}\". After a colon, how many decimal places.\n"
+         + "  A time of day too: {= 7:10 - 2h - 45min =}.\n"
          + "  Days count the same way: days(2026-12-25, 2027-01-29) is how many days on, workdays(...) the Mondays to Fridays from one to\n"
          + "  the other, both counted (take off any bank holidays yourself, and say which).\n"
          + "  Only figures, + - * / ^ % sqrt and brackets. In a table's or chart's figures too. Never do sums in your head: a\n"

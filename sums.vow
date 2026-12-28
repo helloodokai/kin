@@ -18,6 +18,8 @@ pub fn worked_out(reply: str) -> str uses Alloc
   example worked_out("{\"text\": \"Hotel: 480 €{= 160 * 3 =} in all\"}") == "{\"text\": \"Hotel: €480 in all\"}"
   example worked_out("{\"text\": \"Hotel: {= 160 * 3 =} €{= 160 * 3 =} in all\"}") == "{\"text\": \"Hotel: €480 in all\"}"
   example worked_out("{\"text\": \"about {= 2 * 230 =} 460 hours\"}") == "{\"text\": \"about 460 hours\"}"
+  example worked_out("{\"text\": \"Leave at {= 07:10 - 2h - 1h =}4:10 on Friday\"}") == "{\"text\": \"Leave at 4:10 on Friday\"}"
+  example worked_out("{\"at\": \"{= 07:10 - 2h =}\"}") == "{\"at\": \"5:10\"}"
   example worked_out("{\"text\": \"a set {1, 2}\"}") == "{\"text\": \"a set {1, 2}\"}"
   example worked_out("£{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}") == "£46,109"
 {
@@ -69,8 +71,9 @@ fn said_again(words: str, figure: str) -> str uses Alloc
   example said_again(" 460,000 of them", "460") == " 460,000 of them"
   example said_again(" 460.5", "460") == " 460.5"
   example said_again(" and 460 more", "460") == " and 460 more"
+  example said_again("4:10 in the morning", "4:10") == " in the morning"
 {
-    for same in [f" {figure} ", f" {figure.replace(",", "")} "] { if words.starts_with(same) { return words[same.len - 1..words.len]; } }
+    for same in [f" {figure} ", f" {figure.replace(",", "")} ", f"{figure} "] { if words.starts_with(same) { return words[same.len - 1..words.len]; } }
     return words;
 }
 
@@ -149,11 +152,16 @@ fn sum_figure(sum: str, in_text: bool) -> str uses Alloc
   example sum_figure("£18,000 × 2 =", true) == "36,000"
   example sum_figure("6 * 7 = 42", true) == "42"
   example sum_figure("= 6 * 7 : 1", true) == "42.0"
+  example sum_figure("07:10 - 2h - 1h", true) == "4:10"
+  example sum_figure("7:10 less 3", true) == ""
+  example sum_figure("12 / 5 : one", true) == ""
   example sum_figure("two + 2", true) == ""
   example sum_figure("2 +", true) == ""
 {
+    let time = clock_sum(sum);
+    if time != "" { return time; }
     let cut = counted_days(sum).split(":");
-    let places = if cut.len > 1 and is_i64(cut[1].trim()) { parse_i64(cut[1].trim(), 2) } else { -1 };
+    let places = if cut.len > 1 { parse_i64(cut[1].trim(), 10) } else { -1 };
     if cut.len > 2 or places > 9 or cut[0].trim() == "" { return ""; }
     // an equals sign, and what they say it comes to, are no part of the sum; nor is a currency
     let sides = cut[0].split("=");
@@ -165,6 +173,58 @@ fn sum_figure(sum: str, in_text: bool) -> str uses Alloc
     return figure_words(v, places, in_text);
 }
 
+// a time of day with hours and minutes added or taken off ("07:10 - 2h - 45min" is "4:25"), or how long it is between two
+// ("18:40 - 7:10" is "11 h 30 min"), past midnight either way. "" when it is not such a sum
+fn clock_sum(sum: str) -> str uses Alloc
+  example clock_sum("07:10 - 2h - 45min") == "4:25"
+  example clock_sum("22:30 + 1h45") == "0:15"
+  example clock_sum("1:00 - 2 hours") == "23:00"
+  example clock_sum("9:15 + 90 minutes") == "10:45"
+  example clock_sum("18:40 - 7:10") == "11 h 30 min"
+  example clock_sum("1:30 - 23:00") == "2 h 30 min"
+  example clock_sum("9:00 - 8:15") == "45 min"
+  example clock_sum("7am - 45 min") == "6:15"
+  example clock_sum("9:15") == ""
+  example clock_sum("12 / 5 : 2") == ""
+  example clock_sum("9:15 - 2") == ""
+  example clock_sum("9:15 + 10:00") == ""
+{
+    let terms = sum.replace("−", "-").replace("–", "-").replace("-", "+-").split("+");
+    var at = clock_minutes(terms[0].trim());
+    if at < 0 or terms.len < 2 { return ""; }
+    if terms.len == 2 and terms[1].starts_with("-") and clock_minutes(terms[1][1..terms[1].len].trim()) >= 0 {
+        let long = (at - clock_minutes(terms[1][1..terms[1].len].trim()) + 1440) % 1440;
+        let hours = if long < 60 { "" } else { f"{long / 60} h" };
+        return f"{hours}{if hours != "" and long % 60 > 0 { " " } else { "" }}{if long % 60 > 0 or hours == "" { f"{long % 60} min" } else { "" }}";
+    }
+    for i in 1..terms.len {
+        let off = terms[i].starts_with("-");
+        let long = span_minutes(if off { terms[i][1..terms[i].len] } else { terms[i] });
+        if long < 0 { return ""; }
+        at = if off { at - long } else { at + long };
+    }
+    at = ((at % 1440) + 1440) % 1440;
+    return f"{at / 60}:{if at % 60 < 10 { "0" } else { "" }}{at % 60}";
+}
+
+// how long in minutes "2h", "1h30", "45 min" or "2 hours" is, -1 when it says no length
+fn span_minutes(t: str) -> i64 uses Alloc
+  example span_minutes("2h") == 120
+  example span_minutes("1h30") == 90
+  example span_minutes("1 h 30 min") == 90
+  example span_minutes("45 min") == 45
+  example span_minutes("2 hours") == 120
+  example span_minutes("2") == -1
+{
+    let plain = t.replace(" ", "").to_lower().replace("hours", "h").replace("hour", "h").replace("hrs", "h").replace("hr", "h").replace("minutes", "m").replace("minute", "m").replace("mins", "m").replace("min", "m");
+    let at = plain.find("h");
+    let hours = if at < 0 { 0 } else { parse_i64(plain[0..at], -1) };
+    let rest = plain[at + 1..plain.len];
+    if hours < 0 or (at < 0 and not rest.ends_with("m")) { return -1; }
+    let minutes = if rest == "" { 0 } else { parse_i64(if rest.ends_with("m") { rest[0..rest.len - 1] } else { rest }, -1) };
+    return if minutes < 0 { -1 } else { hours * 60 + minutes };
+}
+
 // a sum with its days counted: days(from, to) is how many days on the second is, workdays(from, to) how many Mondays to
 // Fridays there are from the first to the second, both counted. One with a day that is not one is left, and is no sum
 fn counted_days(sum: str) -> str uses Alloc
@@ -174,8 +234,18 @@ fn counted_days(sum: str) -> str uses Alloc
   example counted_days("days(2027-01-05, 2026-12-31)") == "-5"
   example counted_days("days(today, 2026-12-31)") == "days(today, 2026-12-31)"
   example counted_days("12 / 5") == "12 / 5"
+  example counted_days("date_days(\\\"2026-12-31\\\") - date_days(\"2026-12-25\")") == "20818 - 20812"
 {
+    // some write each day as a number of its own, and take one from the other
     var out = sum;
+    while out.find("date_days(") >= 0 {
+        let at = out.find("date_days(");
+        let rest = out[at + 10..out.len];
+        let close = rest.find(")");
+        let day = if close < 0 { "" } else { rest[0..close].replace("\\", "").replace("\"", "").trim() };
+        if not date_valid(day) { return sum; }
+        out = f"{out[0..at]}{days_since_1970(day)}{rest[close + 1..rest.len]}";
+    }
     while true {
         let at = out.find("days(");
         if at < 0 { return out; }

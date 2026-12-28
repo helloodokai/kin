@@ -938,7 +938,7 @@ fn bare_word(w: str) -> str uses Alloc
 }
 
 // a time of day as minutes into it ("1pm", "9:30am", "14:30"); -1 for any other word
-fn clock_minutes(word: str) -> i64 uses Alloc
+pub fn clock_minutes(word: str) -> i64 uses Alloc
   example clock_minutes("1pm") == 780
   example clock_minutes("12:15am") == 15
   example clock_minutes("14:30") == 870

@@ -2192,6 +2192,7 @@ pub fn film_play(url: str, top: i64, side: i64, bottom: i64) -> bool uses Fs(rea
 fn edited_text(body: str, edits: str) -> str uses Alloc
   example json_str(edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- boots\", \"new\": \"- socks\\n- boots\"}]"), "text", "") == "- socks\n- boots"
   example edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- hat\", \"new\": \"x\"}]") == ""
+  example json_str(edited_text("{\"title\": \"Plan\", \"text\": \"Plan\\nMonday: gym\"}", "[{\"old\": \"\\nMonday: gym\", \"new\": \"\\nMonday: swim\"}]"), "text", "") == "Plan\nMonday: swim"
   example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"\\nSkirting: white\"}]"), "text", "") == "Harbour Grey\nSkirting: white"
   example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"For the hall:\\n\"}]"), "text", "") == "For the hall:\nHarbour Grey"
   example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"\\nHarbour Grey, 5 litres\"}]"), "text", "") == "\nHarbour Grey, 5 litres"
@@ -2214,7 +2215,7 @@ fn added_to(text: str, edit: str) -> str uses Alloc {
     let new = json_str(edit, "new", "");
     if old == "" and new != "" and text != "" { return set_field(set_field(edit, "old", json_quote(text)), "new", json_quote(f"{text}\n{new.trim()}")); }
     if old == "" or new.trim() == "" or new.contains(old) { return edit; }
-    if new.starts_with("\n") { return set_field(edit, "new", json_quote(f"{old}{new}")); }
+    if new.starts_with("\n") and not old.starts_with("\n") { return set_field(edit, "new", json_quote(f"{old}{new}")); }
     return if new.ends_with("\n") and not old.ends_with("\n") { set_field(edit, "new", json_quote(f"{new}{old}")) } else { edit };
 }
 

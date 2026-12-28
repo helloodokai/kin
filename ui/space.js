@@ -18,6 +18,7 @@ vec4 seen(vec3 p, float near) { vec3 c = uSee * (p - uEye); float d = -c.z, n = 
   const POINTS = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aOf;   // how light it is, which name (-1 none, -2 none and it can be seen through)
+layout(location=3) in float aLit;   // how much it is in the place spoken of
 ${SEEN}
 uniform vec3 uFrom, uInk, uLitInk, uMid; uniform float uFit, uFromR, uBorn, uDies, uNow, uSize, uDpr, uR, uClear, uOpen, uPainted, uDark, uStrong, uOthers, uPicture, uDist, uSpotOn, uLitNames[12]; uniform int uLitMany; uniform vec4 uRound, uSpot, uWords[2];
 out vec4 vC; out float vPx;
@@ -25,7 +26,7 @@ float h(float n) { return fract(sin(n * 91.17 + 3.1) * 43758.5453); }
 void main() {
   vec3 p = aPos, n = aNor; float faces = step(1e-12, dot(aNor, aNor));
   float id = float(gl_VertexID), a = h(id), b = h(id + .37), c = h(id + .71);
-  float spot = 1. - smoothstep(uSpot.w * .55, uSpot.w, distance(p, uSpot.xyz));
+  float spot = uSpot.w > 0. ? 1. - smoothstep(uSpot.w * .55, uSpot.w, distance(p, uSpot.xyz)) : aLit;     // in a photo, all that is near it
   // it comes out of the flock a few at a time, banking as it goes, and leaves the same way
   float e = clamp((uNow - uBorn - a * .7) / 1.15, 0., 1.); e = 1. - pow(1. - e, 3.);
   float th = b * 6.2832, q = c * 2. - 1.; vec3 from = uFrom + uFromR * vec3(sqrt(1. - q * q) * cos(th), q, sqrt(1. - q * q) * sin(th)) * (.4 + .6 * a), way = p - from;
@@ -96,7 +97,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   let walks = null, pushed = 0;            // the pictures to walk through: {all: [{photo, by, inside}], at: which, ready, since: when they came to its end, going}; when they last pushed on
   let arrived = false;                      // they have been shown it at all: until then the view is not eased to it, but starts there
   let theirs = false;                      // they have moved it, so it is not moved under them
-  let spot = { at: [0, 0, 0], r: 1, on: 0, to: 0 };      // a place spoken of that has no name: what is round it is brought out
+  let spot = { at: [0, 0, 0], r: 0, wide: 0, tall: 0, on: 0, to: 0 };      // a place spoken of that has no name, and how far it goes; r: in a photo, how far round it is brought out
 
   const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
   function extent({ pos }) {
@@ -135,6 +136,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     bodies.push(b);
     there(); wake();
     return b;
+  }
+  // these motes of it are the place spoken of: how much each is, 0 to 255
+  function brings(b, lit) {
+    gl.bindVertexArray(b.vao);
+    if (!b.lit) { b.bufs.push(b.lit = gl.createBuffer()); gl.bindBuffer(gl.ARRAY_BUFFER, b.lit); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, true, 0, 0); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.lit); gl.bufferData(gl.ARRAY_BUFFER, lit, gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
   }
   function free(b) { for (const x of b.bufs) gl.deleteBuffer(x); gl.deleteVertexArray(b.vao); if (b.wall) gl.deleteVertexArray(b.wall); }
 
@@ -233,15 +240,14 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     faces(rest.yaw + (S.dot(S.sub(at.mid, all.mid), see(rest).z) < 0 ? Math.PI : 0), rest.pitch);
   }
   const CLOSE = 0.42;      // as near as they are taken to a place spoken of, by how far off all of it is: near enough to see it, with enough round it to tell where it is
-  // a place in it with no name of its own, brought out by what is round it and gone a little toward
-  // from: where they saw it from when it was pointed at, to be taken round to that side of it and close
-  function lights(at, r, from) {
+  // a place in it with no name of its own, gone to: at is its middle, wide and tall how far it goes from there, from where
+  // they saw it from when it was pointed at. lit is what is brought out of it (S.ringed); until that is sure, nothing is
+  function lights({ spot: at, r = 0, wide = 0, tall = 0, from, lit }) {
     leave();
-    spot = { ...spot, at, r, to: 1 };
+    spot = { ...spot, at, r, wide, tall, to: lit || stands ? 1 : 0 }; if (lit) brings(up_()[0], lit);
     if (theirs || afoot) return;
-    if (from && !stands) { faces(from.yaw, from.pitch); goal.p = [...at]; goal.d = S.clamp(reach({ wide: r, tall: r }) * 1.6, whole * CLOSE, whole * 0.88); return; }
     if (stands) { goal.yaw = Math.atan2(-at[0], -at[2]) * 0.35; goal.pitch = -Math.atan2(at[1] - Opened.EYES, Math.hypot(at[0], at[2])) * 0.4; goal.p = [at[0] / Math.abs(at[2] || 1) * 0.4, Opened.EYES, -0.7]; return; }
-    const all = bounds(up_()); goal.p = [0, 1, 2].map((h) => S.mix(all.mid[h], at[h], 0.2)); goal.d = whole * 0.9;
+    faces(from.yaw, from.pitch); goal.p = [...at]; goal.d = S.clamp(reach({ wide, tall }) * 1.6, whole * CLOSE, whole * 0.88);
   }
 
   // ---- what they can do with it ----
@@ -504,18 +510,17 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     }
     // said of all of it: all of it is what they see, and no one place in it is lit
     if (s.all) { spot.to = 0; if (!theirs && !afoot) { goal.p = [...bounds(up_()).mid]; goal.d = whole; } }
-    if (s.spot) lights(s.spot, s.r, s.from);
+    if (s.spot) lights(s);
     if (s.go) { if (go && answers && !theirs && !stands) bestSide(where(go)); show(s.go, !theirs, s.inside); }
     if (on.length) { lit = on; if (!theirs && on.length > 1) around(go && !holds(go.name) && !on.some((x) => x.name === go.name) ? [...on, go] : on); }
     wake();
   }
   says.addEventListener("click", () => { if (step >= 0) { until = 0; wake(); } });
   // what a step is about, when it was pointed at in a picture of it: from there on it is a place in the space itself
-  function pointed(s, from) {
+  function pointed(s, from, stop) {
+    if (!stands) { if (from) located(s, s.box, [from], { x: 0, y: 0, w: innerWidth, h: innerHeight }, stop); return s; }
     const [x, y] = Array.isArray(s.at) ? s.at.map((v) => S.clamp(Number(v) / 1000)) : []; if (!Number.isFinite(x) || !Number.isFinite(y)) return s;
-    if (stands) { const at = Opened.spot(stands.mesh, x, y); return { ...s, spot: at, r: Math.abs(at[2]) * 0.3 }; }
-    const mine = { ...cam, p: [...cam.p] }; Object.assign(cam, from); const it = under(x * innerWidth, y * innerHeight); Object.assign(cam, mine);
-    return it ? { ...s, spot: it.at, r: goal.r * 0.26 } : s;
+    const at = Opened.spot(stands.mesh, x, y); return { ...s, spot: at, r: Math.abs(at[2]) * 0.3 };
   }
 
   // what they asked is answered in it: said a line at a time, and as each is found in it they are taken there
@@ -525,7 +530,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (ways) { ways.left = []; hush(); }
     wake();
     const named = up_().length > 1 || up_().some((b) => (b.mesh.names || []).length), views = named ? [] : stands ? [{ ...cam, p: [...cam.p] }] : round_(), shown = named ? "" : stands ? shot(views) : sheet(views);
-    await Lines.find(told.map((s) => s.step), (asked) => vow.space_point(mine, asked, shown, views.length), (l) => placed(l, views), stop);
+    await Lines.find(told.map((s) => s.step), (asked) => vow.space_point(mine, asked, shown, views.length, false), (l) => placed(l, views, stop), stop);
     // nowhere in it was come to, or somewhere that is not in it was asked for: kin looks at what came of its words (ADR 0097)
     const lost = told.filter((s) => s.go && !find(s.go)).map((s) => s.go);
     if (!fresh && !stop() && (lost.length || !told.some((s) => s.all || s.spot || s.from || s.go))) looks(mine, lost);
@@ -559,31 +564,53 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   // they have said something: kin leaves off what it was telling them, and what it had come to stays lit
   function asked() { if (!id) return; turnNo++; steps = []; step = -1; }
   // where a line belongs has come: gone to at once when it is the one being said, or the last one was
-  function placed(at, views) {
+  function placed(at, views, stop) {
     const k = Number(at && at.n) - 1, s = steps[k]; if (!s) return;
-    Object.assign(s, { go: at.go || s.go, inside: at.inside === true, from: at.from }, at.box ? boxed(at, views) : {});
-    if (k === (step < 0 ? steps.length : step) - 1) aim(s);
+    Object.assign(s, { go: at.go || s.go, inside: at.inside === true, from: at.from }); if (at.box) located(s, at.box, views, framed(), stop);
+    if (saying(s)) aim(s);
   }
+  const saying = (s) => steps[(step < 0 ? steps.length : step) - 1] === s;
   const MOST = 0.35;      // a box round more of one side's picture than this is round the thing, not a part of it
-  // a place seen in the picture of it, as a place in the thing itself: what is nearest the middle of where it was seen
-  function boxed({ box }, views) {
-    const [l, t, r, b] = (Array.isArray(box) ? box : []).map((v) => S.clamp(Number(v) / 1000)); if (!(r > l) || !(b > t)) return {};
-    if (stands) { const at = Opened.spot(stands.mesh, (l + r) / 2, (t + b) / 2); return { spot: at, r: Math.abs(at[2]) * 0.3 }; }
-    if ((r - l) * (b - t) * views.length > MOST) return { all: true };
+  // a line is about what a box in a picture of it is round: one side of it, or its four, two by two
+  function located(s, box, views, frame, stop) {
+    const [l, t, r, b] = (Array.isArray(box) ? box : []).map((v) => S.clamp(Number(v) / 1000)); if (!(r > l) || !(b > t)) return;
+    if (stands) { const at = Opened.spot(stands.mesh, (l + r) / 2, (t + b) / 2); Object.assign(s, { spot: at, r: Math.abs(at[2]) * 0.3 }); return; }
+    if ((r - l) * (b - t) * views.length > MOST) { s.all = true; return; }
     // which side's picture it is in, and where in that
-    const across = Math.floor(l + r), down = Math.floor(t + b), from = views[S.clamp(down) * 2 + S.clamp(across)], { x, y, side } = framed(), px = (v) => x + (v * 2 - across) * side, py = (v) => y + (v * 2 - down) * side;
-    const off = [0, 0.25, -0.25, 0.45, -0.45], mine = { ...cam, p: [...cam.p] }; Object.assign(cam, from);
-    const tries = off.flatMap((h) => off.map((v) => [h, v])).sort((a, c) => Math.hypot(...a) - Math.hypot(...c));
-    let it = null; for (const [h, v] of tries) if ((it = under(px((l + r) / 2 + h * (r - l)), py((t + b) / 2 + v * (b - t))))) break;
-    const far = it ? Math.hypot(...S.sub(it.at, eye(cam))) : 0; Object.assign(cam, mine);
-    return it ? { spot: it.at, r: S.clamp(Math.max(r - l, b - t) * 2 * side / (lens().y * innerHeight) * far * 0.8, goal.r * 0.1, goal.r * 0.5), from } : {};
+    const each = Math.sqrt(views.length), across = Math.floor((l + r) / 2 * each), down = Math.floor((t + b) / 2 * each), from = views[down * each + across], at = [l * each - across, t * each - down, r * each - across, b * each - down], found = boxed(at, from, frame);
+    if (found) { Object.assign(s, found, { from, lit: null }); nearer(s, found, Math.max(at[2] - at[0], at[3] - at[1]), stop); }
+  }
+  // a small part of it is only a few dots in a picture of all of it, and is taken for the one beside it. So they are taken
+  // there, and it is lit once kin has looked again from closer by, with enough round it to put a wrong first look right
+  const ROUND_IT = 5;
+  async function nearer(s, first, size, stop) {
+    const from = { ...s.from, p: first.spot, d: Math.max(near(), s.from.d * Math.min(1, size * ROUND_IT)) }; let sure = first;
+    await Lines.find([s.step], (asked) => vow.space_point(id, asked, sheet([from]), 1, true), ({ box }) => { if (Array.isArray(box)) sure = boxed(box.map((v) => S.clamp(Number(v) / 1000)), from, framed()) || sure; }, stop);
+    if (stop()) return;
+    Object.assign(s, sure); if (saying(s)) aim(s);
+  }
+  // what of it a box in a picture of it seen from there is round
+  function boxed(box, from, frame) {
+    const b = up_()[0]; b.of = b.of || ((p) => Int32Array.from(b.lies.tri, (t) => p[b.mesh.idx[t * 3]]))(S.pieces(b.mesh));
+    const lit = S.ringed({ ...seenAt(b, from, frame), of: b.of }, box, goal.r * 0.03); if (!lit) return null;
+    const pos = []; lit.forEach((v, k) => { if (v > 127) pos.push(b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]); });
+    const at = bounds([{ count: pos.length / 3, pos }]); return at && { spot: at.mid, wide: at.wide, tall: at.tall, lit };
+  }
+  // where each mote of it is in a picture of it seen from there, and how far off. frame: what of the window the picture is of
+  function seenAt(b, from, { x, y, w, h }) {
+    const s = see(from), e = eye(from), l = lens(), at = { x: new Float32Array(b.count), y: new Float32Array(b.count), far: new Float32Array(b.count) };
+    for (let k = 0; k < b.count; k++) {
+      const v = [b.pos[k * 3] - e[0], b.pos[k * 3 + 1] - e[1], b.pos[k * 3 + 2] - e[2]], z = at.far[k] = -S.dot(v, s.z);
+      at.x[k] = z > 0 ? ((S.dot(v, s.x) * l.x / z + 1) / 2 * innerWidth - x) / w : -1; at.y[k] = ((1 - S.dot(v, s.y) * l.y / z - l.up) / 2 * innerHeight - y) / h;
+    }
+    return at;
   }
   // the square of the window it is drawn in for its own picture, about where it stands
-  function framed() { const mid = (1 - lens().up) / 2 * innerHeight, half = Math.min(mid, innerHeight - mid, innerWidth / 2); return { x: innerWidth / 2 - half, y: mid - half, side: half * 2 }; }
+  function framed() { const mid = (1 - lens().up) / 2 * innerHeight, half = Math.min(mid, innerHeight - mid, innerWidth / 2); return { x: innerWidth / 2 - half, y: mid - half, w: half * 2, h: half * 2 }; }
   // all of it from the side they see it from, so what is said of it is never said of the piece they were close to
   function all_() { const [{ p, d }] = round_(); return { ...cam, p, d: Math.max(cam.d, d) }; }
   // it from each of its four sides, filling that square
-  function round_() { const all = bounds(up_()), d = all.r * 1.12 * lens().y * innerHeight / framed().side; return [0, 1, 2, 3].map((k) => ({ ...cam, p: [...all.mid], d, yaw: rest.yaw + k * Math.PI / 2, pitch: rest.pitch })); }
+  function round_() { const all = bounds(up_()), d = all.r * 1.12 * lens().y * innerHeight / framed().h; return [0, 1, 2, 3].map((k) => ({ ...cam, p: [...all.mid], d, yaw: rest.yaw + k * Math.PI / 2, pitch: rest.pitch })); }
 
   // ---- what it is, brought ----
   const surface = (part, mesh, more) => ({ part, mesh, ...more });
@@ -787,7 +814,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (!named) { if (!stands) await new Promise((r) => setTimeout(r, 1900)); if (id !== mine) return; from = stands || high ? { ...cam, p: [...cam.p] } : all_(); seen = stands ? stands.jpeg : shot([from]); }
     turnNo++; answers = false;
     const mark = turnNo, stop = () => id !== mine || turnNo !== mark, ask = () => vow.space_tour(mine, want, seen, high ? SIDES[((Math.round((from || cam).yaw / (Math.PI / 4)) % 8) + 8) % 8] : "");
-    const heard = Lines.heard((s) => { if (!s.step) return; steps.push(s.from ? { step: s.step, from: s.from } : pointed(s, from)); if (step < 0) { step = 0; until = now() + 0.4; } wake(); });
+    const heard = Lines.heard((s) => { if (!s.step) return; steps.push(s.from ? { step: s.step, from: s.from } : pointed(s, from, stop)); if (step < 0) { step = 0; until = now() + 0.4; } wake(); });
     const job = await Seek.first(ask, (piece) => { if (!stop()) heard(piece); }, stop); if (!job || stop()) return;
     heard("", true);
     const { problem } = JSON.parse(await vow.space_written(mine, job).catch(() => "") || "{}");
@@ -797,8 +824,8 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   const shot = ([view]) => { const k = Math.min(1, 1000 / canvas.width); return drawn([view], { x: 0, y: 0, w: innerWidth, h: innerHeight }, Math.round(canvas.width * k), Math.round(canvas.height * k), 1); };
   // it as it is on their screen, dots and all: what kin judges is what they have
   const asShown = () => { const k = Math.min(1, 1000 / canvas.width); return drawn([{ ...cam, p: [...cam.p] }], { x: 0, y: 0, w: innerWidth, h: innerHeight }, Math.round(canvas.width * k), Math.round(canvas.height * k), 1, false); };
-  // it from four sides, two by two. As many dots across as a place in it is told by, so a model that counts either means the same
-  const sheet = (views) => { const { x, y, side } = framed(); return drawn(views, { x, y, w: side, h: side }, 500, 500, 2); };
+  // it from one side, or from four, two by two. As many dots across as a place in it is told by, so a model that counts either means the same
+  const sheet = (views) => { const each = Math.sqrt(views.length); return drawn(views, framed(), 1000 / each, 1000 / each, each); };
   function drawn(views, { x, y, w, h }, wide, tall, across, plain = true) {
     const c = document.createElement("canvas"), on = c.getContext("2d"), css = getComputedStyle(document.documentElement), k = canvas.width / innerWidth;
     c.width = wide * across; c.height = tall * Math.ceil(views.length / across);
@@ -831,5 +858,5 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     answer(text, to && to.go).catch((e) => console.warn("an answer was not shown:", String(e && e.message || e)));
     return true;
   }
-  return { open, close, hears, asked, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, seen, begins: (hear, none, at, came) => { tells = hear; flat = none; stages = at; lands = came; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: whose_.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
+  return { open, close, hears, asked, on: () => id, building: () => waiting > 0, telling: () => step >= 0, gathers: () => !!id && !bodies.length, seen, begins: (hear, none, at, came) => { tells = hear; flat = none; stages = at; lands = came; Seek.begins(hear, at); }, state: () => ({ ways: bodies.filter((b) => b.way && !b.dies).map((b) => b.way), parts: up_().map((b) => b.part), motes: bodies.reduce((s, b) => s + b.count, 0), lit: lit && lit.map((x) => x.name), spot: spot.to ? spot.at : null, goes: [spot.wide, spot.tall], step, asleep, stands: !!stands, walked: walks && walks.at, says: says.textContent, from: whose_.textContent, d: cam.d, r: goal.r, p: cam.p, yaw: cam.yaw }), under, draw: () => draw(now()) };
 })();

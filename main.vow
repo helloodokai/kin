@@ -4121,13 +4121,13 @@ pub fn space_tour(id: i64, want: str, picture: str, side: str) -> i64 uses Net, 
 }
 
 // where in it each line of kin's answer is: lines, one of the answer's to a line with its number; picture, it from each
-// of so many sides (views), "" when its parts have names
-pub fn space_point(id: i64, lines: str, picture: str, views: i64) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
+// of so many sides (views), "" when its parts have names; near: it is of one place in it, from close by
+pub fn space_point(id: i64, lines: str, picture: str, views: i64, near: bool) -> i64 uses Net, Db, Model, Fs(read, "making"), Fs(write, "making") {
     let d = open();
     let space = space_body(d, id);
     let eyes = space_eyes(d, picture);
     let asked = json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "");
-    let job = if space == "" or (picture != "" and eyes == "") { 0 } else { space_question(d, id, point_system("something real in three dimensions, made of points of light", picture == "", views, json_has(sought(space), "place")), picture, eyes, point_asked(space, asked, lines)) };
+    let job = if space == "" or (picture != "" and eyes == "") { 0 } else { space_question(d, id, point_system("something real in three dimensions, made of points of light", picture == "", views, near, json_has(sought(space), "place")), picture, eyes, point_asked(space, asked, lines)) };
     db_close(d);
     return job;
 }
@@ -4137,7 +4137,7 @@ pub fn picture_point(name: str, lines: str, picture: str) -> i64 uses Net, Db, M
     let d = open();
     let eyes = space_eyes(d, picture);
     let asked = json_str(json_str(latest_doc(d, "state"), "body", "{}"), "outcome", "");
-    let job = if eyes == "" { 0 } else { space_question(d, 0, point_system("a picture", false, 0, false), picture, eyes, point_asked(space_new(name), asked, lines)) };
+    let job = if eyes == "" { 0 } else { space_question(d, 0, point_system("a picture", false, 0, false, false), picture, eyes, point_asked(space_new(name), asked, lines)) };
     db_close(d);
     return job;
 }

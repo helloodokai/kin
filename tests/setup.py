@@ -348,7 +348,8 @@ def a_silent_model():
     got, told = kin.ask("and of Chile?"), json.loads(kin.js("return JSON.stringify(waitedOn)"))
     check("while the model thinks, kin says so", any(t.startswith("Thinking it through") for t in told) and "Lima." in got["text"], told)
     kin.model.thinks = 0; kin.model.dead[:] = [1, 1]; kin.js("waitedOn.length = 0; return ''")
-    began = time.time(); got = kin.ask("and of Bolivia?"); took = time.time() - began; told = json.loads(kin.js("return JSON.stringify(waitedOn)"))
+    # on a busy Mac the second ask comes back after half a minute, when it has gone to the side: it comes to them from there
+    began = time.time(); kin.ask("and of Bolivia?"); kin.wait("return String(document.getElementById('stage').textContent.includes('Lima.'))", "true"); got = kin.stage(); took = time.time() - began; told = json.loads(kin.js("return JSON.stringify(waitedOn)"))
     check("a model gone quiet is said to be, and asked again", took < 45 and "Lima." in got["text"] and any(t.startswith("Waiting for the model") for t in told), [took, got, told])
 
 

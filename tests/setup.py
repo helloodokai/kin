@@ -44,7 +44,7 @@ class StandIn:
                 if self.path.endswith("/systemone"):
                     time.sleep(it.decides_after)
                     if it.decides is None: self.send_response(503); self.end_headers(); return
-                    return self.send({"answers": {"q": it.decides(q["questions"]["q"])}})
+                    return self.send({"answers": {"q": it.decides({**q["questions"]["q"], "state": q["state"]})}})
                 # a step asked for again whole, in the shape of an action
                 if it.whole and "'action'" in str(q.get("response_format")):
                     it.whole_at = time.time(); time.sleep(it.whole_after)
@@ -390,7 +390,9 @@ def one_thing_done():
     one = [0.95]
     def decides(q):
         if q["type"] == "noul":
-            return {"type": "noul", "noul": 0.97 if "still not done" in q["instructions"] else one[0] if "only one thing" in q["instructions"] else 0.02}
+            shown = "showed them the whole list" in str(q["state"]) and "and show me" in str(q["state"])
+            if "show them the whole list" in q["instructions"]: return {"type": "noul", "noul": 0.95 if "and show me" in str(q["state"]) else 0.02}
+            return {"type": "noul", "noul": 0.02 if shown else 0.97 if "still not done" in q["instructions"] else one[0] if "only one thing" in q["instructions"] else 0.02}
         fine = next((k for k, v in q["criteria"].items() if v.startswith("Fine")), list(q["criteria"])[-1])
         return {"type": "choice", "choice": fine, "confidence": 0.95, "probabilities": {k: 0.95 if k == fine else 0.01 for k in q["criteria"]}}
     kin.model.decides = decides
@@ -405,6 +407,12 @@ def one_thing_done():
     check("one thing asked and done is the end of it", not sent_back("done the pots", ["clean the pots"]), len(kin.model.heard))
     one[0] = 0.0     # as it is when the small model has no answer, too
     check("of two things, the one not done is gone back for", sent_back("done the pots and the fence", ["clean the pots", "rake the leaves"]), len(kin.model.heard))
+    # a list they asked to see is about to be shown, whether the words lead into it or only the small model says they want it
+    for how, words in (("its words lead into it", "Ticked. The rest:"), ("it goes with the words", "Ticked. Just the rest to go.")):
+        kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs("clean the pots"), "text": words})]; kin.ask("something else"); kin.model.heard.clear()
+        kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs("clean the pots", "rake the leaves"), "text": words})]
+        got = kin.ask("done the pots, tidy the leaves and show me")["text"]
+        check(f"a list shown is no part left when {how}", "fix the fence" in got and not any("a part of what they asked is not done yet" in h for h in kin.model.heard), got)
     # the stand-in says the last of these again for as long as it is asked
     kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs("fix the fence"), "text": "Fence ticked."}), json.dumps({"action": "say", "text": "The fence is ticked, and that is all of it."})]; kin.model.heard.clear()
     got = kin.ask("done the fence and the leaves")["text"]

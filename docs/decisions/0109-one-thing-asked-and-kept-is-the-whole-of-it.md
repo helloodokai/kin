@@ -29,4 +29,7 @@ thing went, it is done.
 **Told once, it stands.** A model told that a part is left, and with nothing more to do, has looked and found none. That was already meant, but what it had just said was taken for the last
 thing kin told it, so it never held: ten of the fourteen asks sent back were sent back again.
 
-Both questions go at once, so nobody waits longer.
+**A list about to be shown is in the record.** "Take the candles off, add matches, and read me the list" was sent back 12 times in 17: the list was coming with the words, and nothing
+told the question so. Told, it sent back none of the 17, and still caught six of six where something else had been forgotten.
+
+The questions go at once, so nobody waits longer.

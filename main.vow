@@ -4935,6 +4935,8 @@ fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
   example left_undone("Email Rosa and note that lunch is at 1", "fetched https://api.mail.example: failed, 500\nkeeps: note {\"text\": \"lunch at 1\"}\nstored #9 note", "Noted lunch at 1. The email to Rosa wouldn't send, the server refused it.") < 0.5
   example left_undone("What is the newest file in my Downloads folder? Look in Finder", "Finder shows now, read afresh: the Downloads folder, newest first, with plan.pdf (today at 01:17) at the top.\nopened Finder", "The newest is plan.pdf, from 01:17 today.") < 0.5
   example left_undone("Forget the plant reminder and the Wifi note", "removed #26 (the event Water the plant); it can be brought back with undo [26]\nremoved #30 (the note Wifi); it can be brought back with undo [30]", "Both gone.") < 0.5
+  example left_undone("add olives and show me the list", "changed #289: put on olives (6 on it now)\nshowed them the whole list, as it is now", "Olives are on:") < 0.5
+  example left_undone("add olives, show me the list, and book a table for six", "changed #289: put on olives (6 on it now)\nshowed them the whole list, as it is now", "Olives are on. The list:") > 0.8
 {
     return decide(left_question(), left_asked(asked, did, reply));
 }
@@ -7553,6 +7555,7 @@ fn done_short(did: str) -> str uses Alloc
     return tail_of(join(out, "\n"), 1500);
 }
 
+fn showed_list() -> str { return "showed them the whole list, as it is now"; }
 fn already_so() -> str { return "it was just so already"; }
 fn part_left() -> str { return "a part of what they asked is not done yet"; }
 
@@ -10186,10 +10189,16 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         let in_front = changed > 0 and shown_list(t.screen) == changed;
         let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
+        // seeing it may be the part they asked for, so what is judged knows it is shown (ADR 0109): a list just made, one in
+        // front of them, or one the words lead into. When only the question above can say, both are asked, and one is heard
+        let shown = put_kind == "list" and (changed == 0 or in_front or words_with.ends_with(":"));
+        let did = if shown { f"{kept_so_far}\n{showed_list()}" } else { kept_so_far };
+        let if_shown = if seeing > 0 and not shown and not all_named(t.outcome, kept_so_far) { decide_start(left_question(), left_asked(asked, done_short(f"{kept_so_far}\n{showed_list()}"), words_with)) } else { 0 };
         let has = kept_now(d, t);
-        let looked = judged(t.outcome, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
+        let looked = judged(t.outcome, said_last(t), away_lines(d, t.out), did, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
         let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
-        if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
+        let left_then = if if_shown > 0 { decide_take(if_shown) } else { looked.left };
+        if looked.left >= LEFT_BAR and (not to_see or left_then >= LEFT_BAR) and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
             noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");
             return working(doing(a), k);
         }
@@ -10200,7 +10209,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         if app > 0 { return show_app(d, t, app, words_with); }
         // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
         // (one changed too, when the words lead into it: "ready for snow:")
-        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if in_front or to_see or words_with.ends_with(":") { changed } else { 0 };
+        let made = if not (shown or to_see) { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else { changed };
         answered(d, t, 0, words_with);
         let b = if made > 0 { list_block(d, made, words_with, t.at) } else { with_rhythm(say_block(words_with), a) };
         t.screen = block_line(b);

@@ -214,6 +214,8 @@ try:
     # an answer grows down its column as it is said, and the flock is out of all of it from the first word
     over = page.js("""await present([]); document.body.classList.add("busy"); const [cx] = [innerWidth / 2]; kin.dash(cx, innerHeight * 0.55); await new Promise((r) => setTimeout(r, 900));
         speakLive("The harbour was quiet.", ""); await new Promise((r) => setTimeout(r, 1500));
+        // it has gone aside once it is still: a Mac with much else to do draws fewer of its steps in that time
+        for (let last = [0, 0], n = 0; n < 40 && Math.hypot(kin.at()[0] - last[0], kin.at()[1] - last[1]) > 2; n++) { last = kin.at(); await new Promise((r) => setTimeout(r, 150)); }
         const [x, y] = kin.at(), [wide, tall] = kin.reach(); let words = "The harbour was quiet."; const on = [];
         for (let n = 0; n < 9; n++) { words += "\\n\\nThe harbour was quiet that morning, and the boats lay still."; speakLive(words, ""); await new Promise((r) => setTimeout(r, 60)); const b = stage.firstElementChild.getBoundingClientRect(); on.push(clearOf(x, y, wide, tall, b) < 1); }
         const stays = Math.hypot(kin.at()[0] - x, kin.at()[1] - y) < 80; clearLive(); document.body.classList.remove("busy"); return JSON.stringify([on.filter(Boolean).length, stays])""")
@@ -283,7 +285,9 @@ try:
     db.execute("INSERT INTO docs(kind, body) VALUES ('pin', ?)", (json.dumps({"what": "tea", "value": "", "until": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() + 1500))}),))
     db.commit()
     db.close()
-    got = json.loads(page.js("""await keepPins(); await present([{ type: "say", text: "Ready at ten." }]); await new Promise((r) => setTimeout(r, 2600));
+    # what was made above may still be on its way home: an ask waits for that, as it would here
+    got = json.loads(page.js("""while (document.body.classList.contains("busy")) await new Promise((r) => setTimeout(r, 100));
+        await keepPins(); await present([{ type: "say", text: "Ready at ten." }]); await new Promise((r) => setTimeout(r, 2600));
         return JSON.stringify([document.getElementById("stage").textContent, (document.querySelector("#pins .pin[data-until^='2'] .v") || {}).textContent]);"""))
     got[1] = re.fullmatch("2[45]:[0-9]{2}", got[1] or "") is not None or got[1]
     print(f"{'ok  ' if got == ['Ready at ten.', True] else 'FAIL'} an answer stays while a timer runs" + ("" if got == ["Ready at ten.", True] else f": {got}"))

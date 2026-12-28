@@ -20,6 +20,7 @@ Edits are all of the list as it was, so two things can change places.
 **An item can go beside another.** `"after": "balloons"` or `"before": "balloons"` puts it there, new or already on the list. Without that a model asked to "put paper cups after the balloons"
 wrote `{"old": "balloons", "new": "paper cups", "first": true}`: the balloons were gone, and kin said the cups were just after them. In saved runs each `"first"` with an `"old"` and
 another thing as `"new"` meant that place, never that swap, so code takes it so: the new one goes to the top and the old one stays. One that shares a word with what it was is a rewording.
+One given a place that is on the list already is moved there, never on it twice. And edits with their list's number left out are to the list the action says its work is about, when it names just one.
 
 **Edits win.** A model often writes some of the list beside them, or an empty one: what it says changes is what changes.
 

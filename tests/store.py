@@ -231,6 +231,19 @@ def check(name, store):
             time.sleep(1)
         if d.call("undo", id=n) != "false":
             problems.append("a thing dropped 31 days ago came back")
+        # the pages a pin was read from go with the lane it was read in; anything else it kept, and any other page, stays
+        db = sqlite3.connect(d.dir / "kin.db")
+        put = lambda kind, body: db.execute("INSERT INTO docs(kind, body) VALUES (?, ?)", (kind, body)).lastrowid
+        page, said, note, other = put("fetched", "<rss>news</rss>"), put("used", "all green"), put("note", '{"title": "Test pin"}'), put("fetched", "another page")
+        lines = f"fetched https://example.com: status 200, stored as #{page}\nused build: all green (stored as #{said})\nmade a note, stored as #{note}"
+        lane = put("away", json.dumps({"state": json.dumps({"outcome": "the news", "pin": "news", "recent": lines}), "growing": ""}))
+        db.commit(); db.close()
+        d.call("pin_done", lane_id=lane)
+        db = sqlite3.connect(d.dir / "kin.db")
+        left = [i for (i,) in db.execute("SELECT id FROM docs WHERE id IN (?, ?, ?, ?, ?)", (page, said, note, other, lane))]
+        if left != [note, other]:
+            problems.append(f"a pin looked up left {left}, not {[note, other]}")
+        db.execute("DELETE FROM docs WHERE id IN (?, ?)", (note, other)); db.commit(); db.close()
         # everything exported as files, and a fresh kin fed kin.json holds the same things
         (d.dir / "Downloads").mkdir()
         out = d.call("export_all")

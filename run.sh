@@ -28,7 +28,7 @@ cp kin.sh grow.sh "$home/"
 printf '%s' "$V" > "$home/.vowc"
 
 # the Vow program, built from a copy in kin's home so its page is read from there; only when its code changed
-changed=$(find . keeper -maxdepth 1 \( -name '*.vow' -o -name vow.policy -o -name icon.png -o -name launcher.c -o -name printer.m -o -name film.m -o -name speller.m -o -name reader.m -o -name here.m -o -name vitals.m -o -name 'handle.*' -o -name seer.m -o -name parts.sh \) \
+changed=$(find . keeper -maxdepth 1 \( -name '*.vow' -o -name vow.policy -o -name icon.png -o -name launcher.c -o -name printer.m -o -name film.m -o -name speller.m -o -name reader.m -o -name here.m -o -name changes.m -o -name vitals.m -o -name 'handle.*' -o -name seer.m -o -name parts.sh \) \
   -newer "$app/Contents/MacOS/Kin-vow" 2>/dev/null)
 # a page left inside the app means its last build stopped part way; the app would read that old page, so build again
 if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Contents/Resources/ui" ]; then
@@ -53,7 +53,7 @@ if [ ! -x "$app/Contents/MacOS/Kin-vow" ] || [ -n "$changed" ] || [ -d "$app/Con
   clang -O2 -fobjc-arc -framework Cocoa -framework WebKit printer.m -o "$next/Contents/MacOS/kin-pdf" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa -framework WebKit -framework QuartzCore film.m -o "$next/Contents/MacOS/kin-film" || exit 1
   clang -O2 -fobjc-arc -framework Cocoa speller.m -o "$next/Contents/MacOS/kin-spell" || exit 1
-  clang -O2 -fobjc-arc -framework Cocoa -framework Quartz -framework Vision -framework UniformTypeIdentifiers -framework IOKit -framework CoreAudio -framework AudioToolbox -framework CoreWLAN -framework SystemConfiguration reader.m vitals.m handle.m here.m -o "$next/Contents/MacOS/kin-read" || exit 1
+  clang -O2 -fobjc-arc -framework Cocoa -framework Quartz -framework Vision -framework UniformTypeIdentifiers -framework IOKit -framework CoreAudio -framework AudioToolbox -framework CoreWLAN -framework SystemConfiguration reader.m vitals.m handle.m here.m changes.m -o "$next/Contents/MacOS/kin-read" || exit 1
   clang -O2 -fobjc-arc -framework Foundation -framework Vision -framework CoreImage -framework CoreGraphics -framework CoreVideo -framework CoreML seer.m -o "$next/Contents/MacOS/kin-see" || exit 1
   mkdir -p "$next/Contents/Resources" && cp -R deep.mlpackage "$next/Contents/Resources/" || exit 1
   # up, which keeps a model on this Mac (ADR 0057): built from UP, a checkout of helloodokai/up at the commit in UP_REF,

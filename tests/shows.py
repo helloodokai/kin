@@ -293,6 +293,28 @@ try:
     print(f"{'ok  ' if got == ['Ready at ten.', True] else 'FAIL'} an answer stays while a timer runs" + ("" if got == ["Ready at ten.", True] else f": {got}"))
     if got != ["Ready at ten.", True]:
         failed.append("timer")
+    # a pin that has nothing to show is tried less and less often, at once when asked, and afresh once it has something
+    PIN = {"id": 7, "what": "build", "on": "", "value": "", "line": "", "ask": "the build", "size": "medium", "icon": "", "svg": "", "link": "", "picture": "", "until": "",
+           "stale": True, "every": 300, "again": False, "at": "2026-01-01T09:00", "lines": [], "held": False, "place": 0, "spot": 0, "clock": ""}
+    looks, pinned = [], [PIN]
+    doors = kin.call
+    empty = {"pins": lambda a: json.dumps(pinned), "pin_fresh": lambda a: looks.append(a["id"]) or "0"}
+    kin.call = lambda door, **a: empty[door](a) if door in empty else doors(door, **a)
+    def looked(ms):
+        was = len(looks)
+        page.js(f"if (freshened.has(7)) freshened.set(7, freshened.get(7) - {ms}); await keepPins(); await new Promise((r) => setTimeout(r, 250)); return ''")
+        return len(looks) - was
+    ask = "await freshen(pinsEl.querySelector('[data-id=\"7\"]').p, true); return JSON.stringify(misses.size)"
+    got = [looked(0), looked(1000), looked(61000), looked(61000), looked(61000)]
+    was = len(looks); page.js(ask); got.append(len(looks) - was)
+    got += json.loads(page.js("return JSON.stringify([missRests(20, 10), missRests(20, 300), missRests(20, 86400)].map((ms) => ms / 60000))"))
+    pinned[0] = {**PIN, "stale": False, "value": "green", "at": time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 3600))}
+    got.append(json.loads(page.js(ask)))
+    kin.call = doors
+    want = [1, 0, 1, 0, 1, 1, 5, 30, 30, 0]
+    print(f"{'ok  ' if got == want else 'FAIL'} a pin with nothing to show is tried less and less often" + ("" if got == want else f": {got}"))
+    if got != want:
+        failed.append("empty pin")
     # a picture from the web comes while kin does other things, and one with no copy the size of the screen comes as it is
     class Site(http.server.BaseHTTPRequestHandler):
         def do_GET(self):

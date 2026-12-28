@@ -433,6 +433,7 @@ static NSDictionary *granted(NSDictionary *wish) {
 }
 
 int here(NSString *file);   // here.m
+int changes(NSArray<NSString *> *folders);   // changes.m
 
 int main(int argc, const char **argv) {
     @autoreleasepool {
@@ -440,6 +441,7 @@ int main(int argc, const char **argv) {
         if (argc > 1 && strcmp(argv[1], "--mac") == 0) return say(vitals());
         if (argc > 2 && strcmp(argv[1], "--here") == 0) return here(@(argv[2]));
         if (argc > 2 && strcmp(argv[1], "--icon") == 0) return icon(@(argv[2]));
+        if (argc > 2 && strcmp(argv[1], "--changes") == 0) return changes([NSProcessInfo.processInfo.arguments subarrayWithRange:NSMakeRange(2, argc - 2)]);
         if (argc > 2 && strcmp(argv[1], "--file") == 0) {
             NSString *said = wordsIn([NSURL fileURLWithPath:@(argv[2])], WHOLE);
             return say(said.length ? @{ @"words": said } : @{ @"problem": @"it has no words I can read" });

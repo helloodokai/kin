@@ -1414,8 +1414,10 @@ async function picturesCame() {
   const names = up.map((f, k) => `${k + 1}. ${f.querySelector("img").alt || "no name"}`).join("; ");
   await seeCame(`${up.length ? `beside kin's words, ${up.length === 1 ? "a picture" : `${up.length} pictures`}, called: ${names}` : "kin's words alone, and no picture"}${gone ? `. ${gone} more could not be had, and ${gone === 1 ? "is" : "are"} not there` : ""}`, up.length ? Blocks.sheet(up) : "", () => up.every((f) => f.isConnected));
 }
-// what they are to see in three dimensions is not here yet: the flock is plainly out getting it, a picture of each stage
-const FINDS = { looking: ["reaching", "search"], choosing: ["reading", "look"], bringing: ["making", "make"] };
+// what they are to see in three dimensions is not here yet: the flock is plainly out getting it, a picture of each stage.
+// A large file lands in one lump, and nothing can be drawn while it does: until then the flock is gathered into a round, so
+// still that a moment without it is part of it
+const FINDS = { looking: ["reaching", "search"], choosing: ["reading", "screen"], gathering: ["making", "round"], bringing: ["making", "hammer"] };
 const finding = steadily((state, picture) => { kin.set(state); signals(picture); }, () => Space.gathers(), () => { if (!working()) { signals(""); kin.set("resting"); } });
 // wait until every job is done (true), or stop() says to stop waiting here (false); onPiece sees each piece of
 // news. A job that never ends (kin was closed meanwhile) is let go after a few minutes, and the step goes on.

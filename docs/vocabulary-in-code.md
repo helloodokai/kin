@@ -109,7 +109,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **what kin says of it** | an answer said a line at a time at the foot of what is open, each shown where it is once found | `Lines` in lines.js |
 | **seen from outside** | the places on something solid its motes are kept to, until they go in | `Solids.outward()`, `b.out` in space.js |
 | **walking on** | past the end of one photo of a place into the next one along, or back; each is made ready while they are in the one before | `on` in a space's line, `walks`, `onward()` in space.js |
-| **out getting it** | the flock while a space is found: a picture of each stage, looking, choosing, bringing | `FINDS`, `finding` in kin.js, `stages` in space.js and seek.js |
+| **out getting it** | the flock while a space is found: a picture of each stage, looking, choosing, gathering (a round, held still while a file lands), bringing | `FINDS`, `finding` in kin.js, `stages` in space.js and seek.js |
 | **pointed at** | a place with no name that a line is about, brought out by what is round it | `pointed()`, `lights()`, `spot` in space.js |
 | **no true one** | nothing real was found, or (**later**) no library answered: the space closes and kin says which, and shows it flat | `nospace` in `turn_itself()`, `space_none()` |
 | **parts** (of kin) | what it is built with that is too large for the repository, fetched and checked | `parts.sh`, `deep.mlpackage`, `ui/lib/models.js` |

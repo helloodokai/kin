@@ -379,6 +379,7 @@ const Formations = (() => {
     clock: [line(disc(50, 50, 43)), cut("M50 22V52L70 64", 8)],
     glass: [line("M20 10H80", 11), line("M20 90H80", 11), line("M26 20H74C74 38 56 42 54 50 56 58 74 62 74 80H26C26 62 44 58 46 50 44 42 26 38 26 20Z")],
     window: [line("M16 12H84Q94 12 94 22V78Q94 88 84 88H16Q6 88 6 78V22Q6 12 16 12Z"), cut("M4 32H96", 5), cut("M17 22H18M30 22H31", 7)],
+    round: [line(disc(50, 50, 43))],
     broken: [line("M16 12H84Q94 12 94 22V78Q94 88 84 88H16Q6 88 6 78V22Q6 12 16 12Z"), cut("M4 32H96", 5), cut("M56 4 42 36 60 54 40 96", 13)],
   };
   // every picture is made of the same motes at the same density, so each is drawn at the size that gives it the same

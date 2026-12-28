@@ -7074,28 +7074,46 @@ fn last_done(talk: List[str]) -> LastDone uses Alloc
     return LastDone { undo: undo, made: made, };
 }
 
-// whether the newest line about a thing is of kin's own change to it: one ticked by hand, or changed by an app, since then
-// is not as kin left it, and taking kin's change back would take theirs
-fn as_kin_left_it(line: str) -> bool
-  example as_kin_left_it("Changed the list “Films”: put on Heat")
-  example as_kin_left_it("Removed the event “Lunch”")
-  example not as_kin_left_it("Ticked eggs on Shopping")
-  example not as_kin_left_it("Changed the list “Films” (in Film night)")
-  example not as_kin_left_it("")
+// whether the newest line about a thing is of the very change kin was told it had made: one ticked by hand since, or changed by
+// an app, an ability or kin's own tidying up, is not as kin left it, and taking the newest change back would take that one
+fn as_kin_left_it(line: str, told: str) -> bool uses Alloc
+  example as_kin_left_it("Changed the list “Films”: put on Heat", "put on Heat (3 on it now)")
+  example as_kin_left_it("Changed the note “Paint”", "")
+  example as_kin_left_it("Removed the event “Lunch”", "")
+  example not as_kin_left_it("Ticked eggs on Shopping", "")
+  example not as_kin_left_it("Changed the list “Films” (in Film night)", "")
+  example not as_kin_left_it("Changed the event “Standup” (from Calendar)", "from 9am to 10am")
+  example not as_kin_left_it("Changed Ruth", "lives in Leeds")
+  example not as_kin_left_it("", "")
 {
-    return (line.starts_with("Changed ") or line.starts_with("Kept ") or line.starts_with("Removed ")) and not line.contains(" (in ");
+    if line.starts_with("Kept ") or line.starts_with("Removed ") { return not line.contains(" (in "); }
+    if not line.starts_with("Changed ") or line.ends_with(")") and told == "" { return false; }
+    let at = line.find(": ");
+    let what = if at < 0 { "" } else { line[at + 2..line.len] };
+    return if what == "" { told == "" } else { told.starts_with(if what.ends_with("...") { what[0..what.len - 3] } else { what }) };
+}
+
+// what kin was last told it had changed of a thing, "" when no more than that it had
+fn change_told(talk: List[str], id: i64) -> str uses Alloc
+  example change_told(list_of(["{\"role\": \"user\", \"text\": \"changed #7: put on tea\\n#7 list: {}\"}", "{\"role\": \"user\", \"text\": \"changed #7: took off jam\"}"]), 7) == "took off jam"
+  example change_told(list_of(["{\"role\": \"user\", \"text\": \"changed #7\"}"]), 7) == ""
+{
+    var told = "";
+    for m in talk { for l in json_str(m, "text", "").split("\n") { if l == f"changed #{id}" { told = ""; } else if l.starts_with(f"changed #{id}: ") { told = l[f"changed #{id}: ".len..l.len]; } } }
+    return told;
 }
 
 fn among_ids(all: List[i64], id: i64) -> bool { for a in all { if a == id { return true; } } return false; }
 
 // what kin did last for them, in the record's words, a line each; "" when it is not all theirs to have back this way
-fn last_done_told(d: i64, done: LastDone) -> str uses Db(read), Alloc {
+fn last_done_told(d: i64, talk: List[str]) -> str uses Db(read), Alloc {
+    let done = last_done(talk);
     var out = list(str);
     for ids in [done.undo, done.made] {
         for id in ids {
             let line = recorded_last(d, id);
             let kind = json_str(get_doc(d, id), "kind", "");
-            if not as_kin_left_it(line) or (kind != "" and not thing_kind(kind)) { return ""; }
+            if not as_kin_left_it(line, change_told(talk, id)) or (kind != "" and not thing_kind(kind)) { return ""; }
             if not among_strs(out, line) { out.push(line); }
         }
     }
@@ -7123,7 +7141,7 @@ fn wants_back(done: str, said: str, typed: str) -> f64 uses Model, Alloc
 // that asked beside the other quick questions, when kin's last ask did something that can be had back whole; 0 when it did not
 fn back_start(d: i64, t: Thread, typed: str) -> i64 uses Db(read), Model, Alloc {
     if t.active or typed == "" or carry_on(typed) or plain_words(typed).len > BACK_WORDS { return 0; }
-    let done = last_done_told(d, last_done(t.talk));
+    let done = last_done_told(d, t.talk);
     return if done == "" { 0 } else { decide_start(back_question(), back_asked(done, said_last(t), typed)) };
 }
 

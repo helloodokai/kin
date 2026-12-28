@@ -423,6 +423,11 @@ def taken_back():
     check("what was removed is back", gone == [] and kept() == [["lemons", "honey (done)"]], [gone, kept()])
     says("start a camping list: tent", {"action": "put", "kind": "list", "body": json.dumps({"title": "Camping", "items": [{"text": "tent"}]}), "text": "Started."})
     got = says("undo that", wrong)
+    says("lunch with Priya on Tuesday at 1", {"action": "put", "kind": "event", "body": json.dumps({"title": "Lunch with Priya", "at": "2030-01-01T13:00"}), "text": "Lunch is in."})
+    lunch = db.execute("SELECT id FROM docs WHERE kind = 'event'").fetchone()[0]
+    says("make it half past", {"action": "put", "kind": "event", "doc": lunch, "body": json.dumps({"title": "Lunch with Priya", "at": "2030-01-01T13:30"}), "text": "Half past it is."})
+    line = says("undo that", wrong)
+    check("an event is back at its time, said in a line", "T13:00" in db.execute("SELECT body FROM docs WHERE kind = 'event'").fetchone()[0] and line.startswith("Back as it was: Lunch with Priya, Tuesday 1 January") and line.endswith("1pm."), line)
     check("what was made is gone again, and said to be", kept() == [["lemons", "honey (done)"]] and "Camping" in got, [kept(), got])
 
 

@@ -7127,6 +7127,16 @@ fn back_start(d: i64, t: Thread, typed: str) -> i64 uses Db(read), Model, Alloc 
     return if done == "" { 0 } else { decide_start(back_question(), back_asked(done, said_last(t), typed)) };
 }
 
+// one of their things in a line, as it is now: an event with its time, what was spent with how much
+fn as_one_line(kind: str, body: str, year: str) -> str uses Alloc
+  example as_one_line("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"about\": \"I've a dentist on Friday\"}", "2026") == "Dentist, Friday 18 December at 9:30am"
+  example as_one_line("list", "{\"title\": \"Shopping\", \"items\": []}", "2026") == "the list Shopping"
+{
+    let told = thing_text(kind, body, year).split("\n\n");
+    if (kind == "event" or kind == "money") and told.len > 1 { return f"{told[0][2..told[0].len]}, {told[1]}"; }
+    return thing_label(f"{{\"kind\": {json_quote(kind)}, \"body\": {json_quote(body)}}}");
+}
+
 // it is all put back as it was, by kin itself: exact, where a model writes it out again from memory. What it says is what is so
 fn put_all_back(d: i64, mut t: Thread, done: LastDone) -> str uses Db, Model {
     var gone = list(str);
@@ -7134,13 +7144,14 @@ fn put_all_back(d: i64, mut t: Thread, done: LastDone) -> str uses Db, Model {
     forget_ids(d, t, f"{{\"forget\": [{ids_json(done.made)}], \"undo\": [{ids_json(done.undo)}]}}");
     var back = list(i64);
     for id in done.undo { if not among_ids(back, id) and get_doc(d, id) != "" { back.push(id); } }
+    let a_list = back.len == 1 and json_str(get_doc(d, back[0]), "kind", "") == "list";
+    var lines = list(str);
+    for id in back { lines.push(as_one_line(json_str(get_doc(d, id), "kind", ""), json_str(get_doc(d, id), "body", ""), if t.at.len >= 4 { t.at[0..4] } else { "" })); }
     var parts = list(str);
     if gone.len > 0 { parts.push(f"Undone: {join(gone, ", ")} {if gone.len == 1 { "is" } else { "are" }} gone again."); }
-    if back.len > 1 { parts.push("Back as they were:"); } else if back.len == 1 { parts.push("Back as it was:"); }
+    if a_list { parts.push("Back as it was:"); } else if back.len > 0 { parts.push(f"Back as {if back.len == 1 { "it was" } else { "they were" }}: {join(lines, "; ")}."); }
     let words = join(parts, " ");
-    var shown = list(str);
-    for id in back { shown.push(thing_words(d, id, t.at)); }
-    let b = if back.len == 1 and json_str(get_doc(d, back[0]), "kind", "") == "list" { list_block(d, back[0], words, t.at) } else { say_block(if shown.len == 0 { words } else { f"{words}\n\n{join(shown, "\n\n")}" }) };
+    let b = if a_list { list_block(d, back[0], words, t.at) } else { say_block(words) };
     heard(t, json_str(b, "text", words));
     t.screen = block_line(b);
     t.active = false;

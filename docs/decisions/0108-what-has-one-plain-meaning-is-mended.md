@@ -16,7 +16,8 @@ And in the last days of a year, "Saturday 2 January" is written with the year th
 **A reply that can only mean one thing is taken as that thing, in code, before it is judged** (`one_meaning` and `nulls_out` in action.vow, `of_kept`
 and `still_itself` in main.vow, `year_turned` in time.vow). It is then checked as any other: nothing is let through that was not before.
 
-**What could mean two things still goes back.** A list by a name they have, with some of its things gone, may be a new list or that one cut
+**What could mean two things still goes back.** A number under "id" is taken for the thing's only when that
+thing is of the same kind and name, since a model may number new things too. A list by a name they have, with some of its things gone, may be a new list or that one cut
 down. A day gone by is moved to next year only where a day of the week in the words fits next year's and not the one gone by.
 A say with no words is not given any.
 

@@ -391,6 +391,7 @@ fn thing_in(b: str) -> str uses Alloc
 // several things put at once (a body that is a list, each with its kind), as a put of each: what is said with them goes
 // with the last. Any other action is itself
 pub fn puts_in(a: str) -> List[str] uses Alloc
+  example json_i64(puts_in(action_fit("{\"action\": \"put\", \"text\": \"Moved.\", \"body\": [{\"kind\": \"list\", \"id\": 28, \"body\": {\"title\": \"Garden\", \"items\": []}}, {\"kind\": \"list\", \"id\": 9, \"body\": {\"title\": \"Shopping\", \"items\": []}}]}"))[0], "id", 0) == 28
   example puts_in("{\"action\": \"say\", \"text\": \"Hi\"}").len == 1
   example puts_in("{\"action\": \"put\", \"kind\": \"table\", \"body\": \"[{\\\"kind\\\": \\\"tea\\\"}]\"}").len == 1
   example puts_in("{\"action\": \"put\", \"text\": \"Both in.\", \"body\": \"[{\\\"kind\\\": \\\"event\\\", \\\"body\\\": {\\\"title\\\": \\\"Bank\\\", \\\"at\\\": \\\"2026-12-29 10:00\\\"}}, {\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\"}").len == 2
@@ -412,7 +413,9 @@ pub fn puts_in(a: str) -> List[str] uses Alloc
         let mine = links_of(a, b, i);
         let bare = if json_len(a, "links") > 0 { set_field(base, "links", if mine == "" { "null" } else { mine }) } else { base };
         let doc = json_i64(one, "doc", 0);
-        out.push(links_beside(times_plain(unwrapped(set_field(if doc > 0 { set_field(bare, "doc", f"{doc}") } else { bare }, "body", json_quote(one))))));
+        let id = json_i64(one, "id", 0);
+        let numbered = if doc > 0 { set_field(bare, "doc", f"{doc}") } else if id > 0 { set_field(bare, "id", f"{id}") } else { bare };
+        out.push(links_beside(times_plain(unwrapped(set_field(numbered, "body", json_quote(one))))));
     }
     return if out.len == 0 { list_of([a]) } else { out };
 }

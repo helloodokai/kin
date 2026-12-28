@@ -9170,6 +9170,19 @@ fn still_itself(a: str, was: str, had: str) -> str uses Alloc
     return if whole == body { kind } else { set_field(kind, "body", json_quote(whole)) };
 }
 
+// whether something put with an id and no doc is the thing with that number: the same kind of thing, by the same name. A model may
+// number new things too, and one of those never takes the place of another
+fn is_that_one(was: str, kind: str, body: str) -> bool uses Alloc
+  example is_that_one("{\"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"Garden\\\"}\"}", "list", "{\"title\": \"garden\", \"items\": []}")
+  example not is_that_one("{\"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"Shopping\\\"}\"}", "list", "{\"title\": \"Garden\"}")
+  example not is_that_one("{\"kind\": \"note\", \"body\": \"{\\\"title\\\": \\\"Garden\\\"}\"}", "list", "{\"title\": \"Garden\"}")
+  example not is_that_one("", "list", "{}")
+{
+    let had = json_str(was, "body", "");
+    let name = json_str(had, "title", json_str(had, "name", "")).trim().to_lower();
+    return name != "" and json_str(was, "kind", "") == kind and json_str(body, "title", json_str(body, "name", "")).trim().to_lower() == name;
+}
+
 // the newest list by a name, whatever its case; 0 when there is none
 fn list_called(d: i64, title: str) -> i64 uses Db(read), Alloc {
     if title.trim() == "" { return 0; }
@@ -9195,6 +9208,7 @@ fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
     if json_str(a, "action", "") != "put" { return a; }
     let body = json_str(a, "body", "");
     if json_i64(a, "doc", 0) > 0 { let was = get_doc(d, json_i64(a, "doc", 0)); return still_itself(a, json_str(was, "kind", ""), json_str(was, "body", "")); }
+    if json_i64(a, "id", 0) > 0 and is_that_one(get_doc(d, json_i64(a, "id", 0)), json_str(a, "kind", ""), body) { return set_field(a, "doc", json_raw(a, "id")); }
     if json_str(a, "kind", "") == "person" { return of_known(d, a, body); }
     if json_str(a, "kind", "") == "chart" or json_str(a, "kind", "") == "table" {
         let all = docs_of_kind(d, json_str(a, "kind", ""), 20);

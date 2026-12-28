@@ -4601,13 +4601,16 @@ fn slip_said(s: Slip, summed: bool) -> str {
 // likely they only describe what was to be made, what it may have passed over, and whether it is an old memory told as now
 struct Judged { left: f64, told: Told, only_words: f64, slip: Slip, from_memory: f64 }
 
-fn judged(asked: str, before: str, out: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool) -> Judged uses Model, Alloc {
+fn judged(outcome: str, before: str, out: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool) -> Judged uses Model, Alloc {
+    let asked = asked_after(outcome, before);
     let left = if whole { decide_start(left_question(), left_asked(asked, done_short(did), words)) } else { 0 };
+    let single = if whole and kept_names(outcome, done_short(did)) { decide_start(one_thing_question(), outcome) } else { 0 };
     let true_ = classify_start(Told, evidence);
     let described = if idle and words.trim().len >= BRIEF_LEAST { decide_start(only_words_question(), only_words_asked(asked, before, out, words)) } else { 0 };
     let slip = if checked { classify_start(Slip, slip_asked(asked, kept, did, words)) } else { 0 };
     let memory = if checked and did.trim() == "" { decide_start(from_memory_question(), from_memory_asked(asked, kept, words)) } else { 0 };
-    let p = if left > 0 { decide_take(left) } else { 0.0 };
+    let undone = if left > 0 { decide_take(left) } else { 0.0 };
+    let p = if single > 0 and decide_take(single) >= ONE_THING_BAR { 0.0 } else { undone };
     let only = if described > 0 { decide_take(described) } else { 0.0 };
     return Judged { left: p, told: sure_told(classify_p_take(Told, true_, Told.Fine), idle), only_words: only,
         slip: if checked { sure_slip(classify_p_take(Slip, slip, Slip.NoSlip)) } else { Slip.NoSlip },
@@ -4933,6 +4936,26 @@ fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
   example left_undone("Forget the plant reminder and the Wifi note", "removed #26 (the event Water the plant); it can be brought back with undo [26]\nremoved #30 (the note Wifi); it can be brought back with undo [30]", "Both gone.") < 0.5
 {
     return decide(left_question(), left_asked(asked, did, reply));
+}
+
+// from this up, they asked for one thing. One thing asked, and kept, has no part left to do (ADR 0109). Asked so that a small
+// model with no answer (0) excuses nothing
+const ONE_THING_BAR: f64 = 0.6;
+fn one_thing_question() -> str { return "Is there only one thing for kin to do in all of this? One list with several things on it is one thing, and so is one event with its time, its place or its reason. Doing the same to several events, notes or people is more than one."; }
+
+// whether something they named is in what kin put or changed for them. Never by what was taken away: "clear Friday" may be
+// one thing removed of three. A yes or a go on names nothing: what it asks for is in what kin had said
+fn kept_names(asked: str, did: str) -> bool uses Alloc
+  example kept_names("done the pots", "changed #4: ticked clean the pots (3 on it now, 1 of them ticked)")
+  example kept_names("put the fence first", "keeps: list {\"items\": [{\"text\": \"fix the fence\"}]}\nchanged #4")
+  example not kept_names("yes, do both", "changed #4: put on olives")
+  example not kept_names("delete the gym ones", "removed #9 (the event Gym); it can be brought back with undo [9]")
+  example not kept_names("what's in the bank note?", "")
+{
+    if did.contains("removed #") or not (did.contains("changed #") or did.contains("stored #")) { return false; }
+    let kept = words_of(did);
+    for w in words_of(asked) { if kept.contains(w) { return true; } }
+    return false;
 }
 
 fn left_question() -> str { return "Is a part of what they asked for still not done, by the record of what kin did? The reply is not proof: a part it says is done, with nothing in the record for it, is not done. A question is another matter: it needs no record, and the reply giving its answer is that part done. No when all of it is in the record, or when the reply says plainly that the rest could not be done."; }
@@ -9462,7 +9485,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let unjudged = wrong != "" or t.unasked or words == "" or a_drawing or (not t.did and only_drawn(a));
     let has = if unjudged { "" } else { kept_now(d, t) };
     let looked = if unjudged { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, slip: Slip.NoSlip, from_memory: 0.0, } }
-        else { judged(asked, said_last(t), away_lines(d, t.out), did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did) };
+        else { judged(t.outcome, said_last(t), away_lines(d, t.out), did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did) };
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
         // the third time round only a promise is: one that says the rest is coming never ends a job half done
         else if looked.left >= LEFT_BAR and (only_promised(looked.told) or (t.misses < 2 and not told_last(t.talk, part_left()) and not going_round(t.talk, did))) { f"{part_left()}. What was done: {done_short(did)}. Do the rest now, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly" }
@@ -10091,7 +10114,7 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
         let has = kept_now(d, t);
-        let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
+        let looked = judged(t.outcome, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
         let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
         if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
             noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");

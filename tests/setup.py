@@ -41,7 +41,10 @@ class StandIn:
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
                 asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
-                if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
+                if self.path.endswith("/systemone"):
+                    time.sleep(it.decides_after)
+                    if it.decides is None: self.send_response(503); self.end_headers(); return
+                    return self.send({"answers": {"q": it.decides({**q["questions"]["q"], "state": q["state"]})}})
                 # a step asked for again whole, in the shape of an action
                 if it.whole and "'action'" in str(q.get("response_format")):
                     it.whole_at = time.time(); time.sleep(it.whole_after)
@@ -61,7 +64,8 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
-        self.decides_after = 0                                   # how long its decision model says nothing, before it fails
+        self.decides_after = 0                                   # how long its decision model says nothing, before it answers
+        self.decides = None                                      # what it decides of a question; None when it fails
         self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -376,6 +380,50 @@ def a_silent_decision_model():
     kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
     began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
+
+
+def taken_back():
+    """what kin did last is put back by kin itself when that is all they want: exactly, and with no model writing it out again"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    asked = []
+    def decides(q):
+        if q["type"] == "noul":
+            if "reverse the whole of that change" not in q["instructions"]: return {"type": "noul", "noul": 0.02}
+            asked.append(q["state"]); return {"type": "noul", "noul": 0.95 if "They now say: undo that" in q["state"] else 0.05}
+        fine = next((k for k, v in q["criteria"].items() if v.startswith("Fine")), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": fine, "confidence": 0.95, "probabilities": {k: 0.95 if k == fine else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    things = lambda *names: json.dumps({"title": "Shopping", "items": [{"text": n} for n in names]})
+    kept = lambda: [[i["text"] + (" (done)" if i.get("done") else "") for i in json.loads(b)["items"]] for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'list'")]
+    def says(ask, *replies):
+        kin.says[:] = [json.dumps(r) for r in replies]; kin.model.heard.clear()
+        return kin.ask(ask)["text"]
+    wrong = {"action": "say", "text": "The model wrote this."}
+    kin.open(); says("start a shopping list: lemons, honey", {"action": "put", "kind": "list", "body": things("lemons", "honey"), "text": "Started."})
+    doc = db.execute("SELECT id FROM docs WHERE kind = 'list'").fetchone()[0]
+    says("take the honey off", {"action": "put", "kind": "list", "doc": doc, "body": things("lemons"), "text": "Honey's off."})
+    got = says("undo that", wrong)
+    check("what was changed is as it was, and is shown", kept() == [["lemons", "honey"]] and "honey" in got and "The model" not in got, [kept(), got])
+    check("the question is told what was done", asked and "took off honey" in asked[-1], asked[-1:])
+    got = says("undo that", wrong)
+    check("what was put back is not undone again by itself", kept() == [["lemons", "honey"]] and "The model" in got, [kept(), got])
+    says("take the honey off", {"action": "put", "kind": "list", "doc": doc, "body": things("lemons"), "text": "Honey's off."})
+    got = says("take the lemons off as well", {"action": "say", "text": "Not yet."})
+    check("anything else is answered as ever", "Not yet." in got and kept() == [["lemons"]], got)
+    says("put honey on", {"action": "put", "kind": "list", "doc": doc, "body": things("lemons", "honey"), "text": "Honey's on."})
+    kin.door("list_tick", id=doc, item="honey", done=True)
+    got = says("undo that", wrong)
+    check("changed since by hand, it is not undone by itself", kept() == [["lemons", "honey (done)"]] and "The model" in got, [kept(), got])
+    says("forget the shopping list", {"action": "say", "text": "It's gone.", "forget": [doc]})
+    gone = kept()
+    says("undo that", wrong)
+    check("what was removed is back", gone == [] and kept() == [["lemons", "honey (done)"]], [gone, kept()])
+    says("start a camping list: tent", {"action": "put", "kind": "list", "body": json.dumps({"title": "Camping", "items": [{"text": "tent"}]}), "text": "Started."})
+    got = says("undo that", wrong)
+    check("what was made is gone again, and said to be", kept() == [["lemons", "honey (done)"]] and "Camping" in got, [kept(), got])
 
 
 def a_pin_looks():
@@ -883,7 +931,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, taken_back, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

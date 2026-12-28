@@ -7033,6 +7033,120 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
     };
 }
 
+// ---- taking back what was just done (ADR 0111) ----
+
+// what the last ask did to the person's things: each change to undo, newest first (twice for one changed twice), and what it
+// made, to take away. Both are empty when it did anything else besides, as then undoing these is not the whole of it
+struct LastDone { undo: List[i64], made: List[i64] }
+
+fn last_done(talk: List[str]) -> LastDone uses Alloc
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: took off soup (2 on it now)\\n#7 list: {}\"}"])).undo == list_of([7])
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"stored #7 list\"}", "{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).made == list_of([7])
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"stored #7 list\"}", "{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"say\\\", \\\"forget\\\": [9]}\"}", "{\"role\": \"user\", \"text\": \"removed #9 (the event Lunch); it can be brought back with undo [9]\"}"])).undo == list_of([9])
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: it was just so already\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"pin\\\": [{\\\"what\\\": \\\"tea\\\"}]}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"mac\\\"}\"}", "{\"role\": \"user\", \"text\": \"done\"}", "{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"user\", \"text\": \"put #7 back, 2 things, and so it is now: #7 list: {}\"}"])).undo.len == 0
+{
+    let none = LastDone { undo: list(i64), made: list(i64), };
+    var undo = list(i64);
+    var made = list(i64);
+    for i in 0..talk.len {
+        let text = json_str(talk[i], "text", "");
+        let refused = i + 1 < talk.len and json_str(talk[i + 1], "text", "").starts_with("refused");
+        if json_str(talk[i], "role", "") == "assistant" {
+            if refused { continue; }
+            if not among(json_str(text, "action", ""), "put,say,show,find") { return none; }
+            for k in ["about", "pin", "unpin", "refresh", "cue", "uncue", "undo", "point"] { if json_len(text, k) > 0 { return none; } }
+            for k in ["colour", "ink", "app"] { if json_str(text, k, "") != "" { return none; } }
+            if json_object(json_raw(text, "flock")) { return none; }
+            continue;
+        }
+        for l in text.split("\n") {
+            if l.starts_with("put #") or l.starts_with("changed app") or l.starts_with("kept data") or (l.starts_with("set ") and l.contains(" to run ")) { return none; }
+            let changed = l.starts_with("changed #") and not l.contains(already_so());
+            if not changed and not l.starts_with("stored #") and not l.starts_with("removed #") { continue; }
+            let id = parse_i64(l[l.find("#") + 1..l.len].replace(":", " ").words()[0], 0);
+            if l.starts_with("stored #") { made.push(id); } else if not among_ids(made, id) { undo.push(id); }
+        }
+    }
+    return LastDone { undo: undo, made: made, };
+}
+
+// whether the newest line about a thing is of kin's own change to it: one ticked by hand, or changed by an app, since then
+// is not as kin left it, and taking kin's change back would take theirs
+fn as_kin_left_it(line: str) -> bool
+  example as_kin_left_it("Changed the list “Films”: put on Heat")
+  example as_kin_left_it("Removed the event “Lunch”")
+  example not as_kin_left_it("Ticked eggs on Shopping")
+  example not as_kin_left_it("Changed the list “Films” (in Film night)")
+  example not as_kin_left_it("")
+{
+    return (line.starts_with("Changed ") or line.starts_with("Kept ") or line.starts_with("Removed ")) and not line.contains(" (in ");
+}
+
+fn among_ids(all: List[i64], id: i64) -> bool { for a in all { if a == id { return true; } } return false; }
+
+// what kin did last for them, in the record's words, a line each; "" when it is not all theirs to have back this way
+fn last_done_told(d: i64, done: LastDone) -> str uses Db(read), Alloc {
+    var out = list(str);
+    for ids in [done.undo, done.made] {
+        for id in ids {
+            let line = recorded_last(d, id);
+            let kind = json_str(get_doc(d, id), "kind", "");
+            if not as_kin_left_it(line) or (kind != "" and not thing_kind(kind)) { return ""; }
+            if not among_strs(out, line) { out.push(line); }
+        }
+    }
+    return join(out, "\n");
+}
+
+// how sure kin must be that this is all they want
+const BACK_BAR: f64 = 0.8;
+const BACK_WORDS: i64 = 16;
+fn back_question() -> str { return "kin, their assistant, just changed something they keep. Are they telling kin to reverse the whole of that change, so that it is exactly as it was before, and nothing else? yes: undo that, put it back, I didn't mean that, leave it how it was. no: another change (taking a thing off or putting one on is a new change), only part of it, something else besides or from before that, a question, a remark, or only letting it go."; }
+fn back_asked(done: str, said: str, typed: str) -> str uses Alloc { return f"What kin did last for them: {done}\nkin said: {clip(said, 300)}\nThey now say: {typed}"; }
+
+// the probability that all they want is what kin did last undone
+fn wants_back(done: str, said: str, typed: str) -> f64 uses Model, Alloc
+  example wants_back("Changed the list “Shopping”: took off honey", "Honey's off.", "undo that") > BACK_BAR
+  example wants_back("Removed the event “Lunch with Priya”", "Lunch with Priya is off.", "actually no, bring it back") > BACK_BAR
+  example wants_back("Changed the event “Lunch with Priya”: from Tuesday 29 December at 1pm to Tuesday 29 December at 1:30pm", "Lunch is at half past now.", "leave it how it was") > BACK_BAR
+  example wants_back("Changed the list “Shopping”: put on bread; put on eggs", "Bread and eggs are on.", "take the eggs off again") < BACK_BAR
+  example wants_back("Changed the list “Shopping”: took off honey", "Honey's off.", "undo that and add jam") < BACK_BAR
+  example wants_back("Kept the list “Camping”", "Camping is started: tent, stove, torch.", "how do I undo something in kin?") < BACK_BAR
+{
+    return decide(back_question(), back_asked(done, said, typed));
+}
+
+// that asked beside the other quick questions, when kin's last ask did something that can be had back whole; 0 when it did not
+fn back_start(d: i64, t: Thread, typed: str) -> i64 uses Db(read), Model, Alloc {
+    if t.active or typed == "" or carry_on(typed) or plain_words(typed).len > BACK_WORDS { return 0; }
+    let done = last_done_told(d, last_done(t.talk));
+    return if done == "" { 0 } else { decide_start(back_question(), back_asked(done, said_last(t), typed)) };
+}
+
+// it is all put back as it was, by kin itself: exact, where a model writes it out again from memory. What it says is what is so
+fn put_all_back(d: i64, mut t: Thread, done: LastDone) -> str uses Db, Model {
+    var gone = list(str);
+    for id in done.made { gone.push(thing_label(get_doc(d, id))); }
+    forget_ids(d, t, f"{{\"forget\": [{ids_json(done.made)}], \"undo\": [{ids_json(done.undo)}]}}");
+    var back = list(i64);
+    for id in done.undo { if not among_ids(back, id) and get_doc(d, id) != "" { back.push(id); } }
+    var parts = list(str);
+    if gone.len > 0 { parts.push(f"Undone: {join(gone, ", ")} {if gone.len == 1 { "is" } else { "are" }} gone again."); }
+    if back.len > 1 { parts.push("Back as they were:"); } else if back.len == 1 { parts.push("Back as it was:"); }
+    let words = join(parts, " ");
+    var shown = list(str);
+    for id in back { shown.push(thing_words(d, id, t.at)); }
+    let b = if back.len == 1 and json_str(get_doc(d, back[0]), "kind", "") == "list" { list_block(d, back[0], words, t.at) } else { say_block(if shown.len == 0 { words } else { f"{words}\n\n{join(shown, "\n\n")}" }) };
+    heard(t, json_str(b, "text", words));
+    t.screen = block_line(b);
+    t.active = false;
+    return f"[{b}]";
+}
+
 // asked only to see what is in front of them another way, it moves there and then, as it would under their own hand: nothing
 // has to be thought about, so the model is not asked (ADR 0095)
 const WAY_WORDS: i64 = 24;
@@ -8582,10 +8696,23 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // again only when they are
         let doubt = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
         var ahead = asked_ahead(d, t, typed, moves, clear, opened, not looking);
+        let back = if moves { back_start(d, t, typed) } else { 0 };
         look_ahead(d, t, typed, json_str(input, "now", ""), ahead, doubt > 0 or waits_on(ahead));
         // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
         // let go when one of them says it was something else (ADR 0099)
         let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input, ahead) } else { Early { t: t, out: "", asked: false, } };
+        // what kin did last, wanted back and nothing else: kin puts it back itself, and no model is waited for (ADR 0111)
+        if back > 0 and decide_take(back) >= BACK_BAR {
+            if early.asked { ahead.there = 0; }
+            let_ahead_go(ahead);
+            if doubt > 0 { let _a = classify_take(Ask, doubt, Ask.Task); }
+            let_early_go(d, early);
+            let done = last_done(t.talk);
+            begin(d, t, input, Following { asked: 0, heard: true, how: Follow.NewAsk, place: "", there: 0, });
+            let out = put_all_back(d, t, done);
+            put_state(d, thread_json(t));
+            return out;
+        }
         let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
         let about_it = not keeps_up(heard_as);
         // what the early beginning took is not there to take again

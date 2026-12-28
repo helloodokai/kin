@@ -182,7 +182,7 @@ fn grouped(lines: List[str], under: List[str], group: str) -> List[str] uses All
     return out;
 }
 
-fn among_strs(all: List[str], s: str) -> bool { for a in all { if a == s { return true; } } return false; }
+pub fn among_strs(all: List[str], s: str) -> bool { for a in all { if a == s { return true; } } return false; }
 
 // a thing as kin shows it: Markdown the page draws, opening with its name as a # title
 pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc

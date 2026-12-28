@@ -9306,12 +9306,49 @@ fn waits_for(mut t: Thread, app: str) -> str uses Alloc {
     return working(f"Waiting for {app}", "wait");
 }
 
+// a model that writes a list out again can leave things off it that nobody spoke of, and says nothing of it. Each is asked about
+// by itself, and from the list as it was: told what the model did, a small model finds a reason for it (ADR 0112)
+const ASIDE_BAR: f64 = 0.8;
+const ASIDE_MOST: i64 = 12;
+fn aside_question() -> str { return "Are their words about something other than this one thing, so that it is left just as it is? yes: they talk of other things on the list, of something new, or of the order. no: they mean this one too: taking it off, ticking it, swapping it, or a different amount of it, also when they mean everything on the list, all but some others, or a kind of thing it is."; }
+fn aside_asked(had: str, before: str, said: str, one: str) -> str uses Alloc {
+    var on = list(str);
+    for i in 0..json_len(had, "items") { on.push(item_words(had, i)); }
+    return f"A list of theirs, {json_str(had, "title", "")}: {join(on, ", ")}\nTheir assistant had just said: {clip(before, 300)}\nThey say: {said}\n\nThe one thing: {one}";
+}
+
+// how sure it is that what they said leaves this one thing on their list alone
+fn left_aside(had: str, before: str, said: str, one: str) -> f64 uses Model, Alloc
+  example left_aside("{\"title\": \"Camping\", \"items\": [\"tent\", \"stove\", \"torch\"]}", "Camping is started.", "add a kettle and take off the torch", "stove") > ASIDE_BAR
+  example left_aside("{\"title\": \"Garden\", \"items\": [\"fix the fence\", \"rake the leaves\", \"clean the pots\", \"order bulbs\"]}", "Four jobs.", "done the pots", "order bulbs") > ASIDE_BAR
+  example left_aside("{\"title\": \"Shopping\", \"items\": [\"milk\", \"cheddar\", \"yoghurt\", \"soap\"]}", "Four things.", "got all the dairy", "cheddar") < ASIDE_BAR
+  example left_aside("{\"title\": \"Shopping\", \"items\": [\"milk\", \"eggs\", \"bread\"]}", "Three things on it.", "clear it", "bread") < ASIDE_BAR
+{
+    return decide(aside_question(), aside_asked(had, before, said, one));
+}
+
+// a change to a list of theirs, with what they never spoke of still on it. What came and went within this ask is kin's own doing
+fn nothing_lost(d: i64, t: Thread, a: str) -> str uses Db(read), Model, Alloc {
+    let was = get_doc(d, json_i64(a, "doc", 0));
+    let now = json_str(a, "body", "");
+    if t.unasked or json_str(a, "action", "") != "put" or json_str(was, "kind", "") != "list" or not json_has(now, "items") { return a; }
+    let had = json_str(was, "body", "{}");
+    let gone = went_unnamed(had, now, t.outcome);
+    if gone.len == 0 or gone.len > ASIDE_MOST { return a; }
+    let did = came_of(t.talk);
+    var asked = list(i64);
+    for one in gone { asked.push(if did.contains(f"put on {one}") { 0 } else { decide_start(aside_question(), aside_asked(had, said_last(t), t.outcome, one)) }); }
+    var back = list(str);
+    for i in 0..gone.len { if asked[i] > 0 and decide_take(asked[i]) >= ASIDE_BAR { back.push(gone[i]); } }
+    return if back.len == 0 { a } else { set_field(a, "body", json_quote(with_back(had, now, back))) };
+}
+
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)
 fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     let named = if json_str(given, "text", "").contains("#") { set_field(given, "text", json_quote(with_names(d, json_str(given, "text", ""), shown_ids(t, known)))) } else { given };
-    let a = said_gone(d, as_app_says(show_whole(d, if yes { named } else { flock_asked(t, pins_asked(d, t, named)) }, t.talk), t.recent));
+    let a = nothing_lost(d, t, said_gone(d, as_app_says(show_whole(d, if yes { named } else { flock_asked(t, pins_asked(d, t, named)) }, t.talk), t.recent)));
     if a == "" {
         // up let its model go, or moved it, since this ask began: the step waits for it and is taken again
         if up_on(d) {

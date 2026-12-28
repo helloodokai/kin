@@ -36,6 +36,14 @@ out in words, modelling each thing apart and showing it a picture of its own wor
   and plainly lit, not in motes: in a cloud of white dots a violin has no bridge. It is 1000 dots across, the same as the
   numbers a place on it is told by, as models answer in either. And it says what is beside the place before saying where it
   is, which is what keeps it from the part next door. Ground is told which side is north.
+- **What is lit is the thing itself, not what is near it.** A ball of light round the place spilled over whatever was beside
+  it: of eight real models whose files name their parts, asked for 42 of those parts, it scored 0.23 (1 is all of the part
+  and nothing else), and only 0.28 with a perfect box. What holds together by its corners is one piece, so what is lit is
+  each piece the box is round. On a scan, all one piece, it is what is seen in the box, fading at the edge.
+- **kin looks twice.** On a sheet of four sides a small part is a few dozen dots, and was taken for the one beside it. So
+  they are taken to where it seemed to be, and it is lit once kin has looked again from closer by, with five times as much
+  round it as the first box, so that a wrong first look can still be put right. With both, the same model on the same 42
+  scored 0.57 to 0.63. It is one more small question for each line about a place. If the second look comes to nothing, the first stands.
 - **kin does not describe a photo it has not seen.** The words written while it is still being found are let go, and what is
   said there is said by looking. A photo that will not open after all makes way for the next one that was as good.
 - **The teller is told what the maker called it**: by its look alone, a hairspring was told as a mainspring.

@@ -372,6 +372,39 @@ const Solids = (() => {
   }
   const named = (m, tri) => { let name = ""; for (const [from, n] of m.names || []) { if (from > tri) break; name = n; } return name; };
 
+  // which piece of a surface each of its corners is on: what holds together by its corners is one piece, known by one of them.
+  // A maker's file gives each face corners of its own, so those in the same place are the same corner
+  function pieces(m) {
+    const { pos: P, idx: I } = m, n = P.length / 3, up = Int32Array.from({ length: n }, (_, k) => k), room = 2 ** Math.ceil(Math.log2(n * 2 + 1)), at = new Int32Array(room).fill(-1);
+    const top = (k) => { while (up[k] !== k) k = up[k] = up[up[k]]; return k; }, join = (a, b) => { up[top(b)] = top(a); };
+    let wide = 0; for (const v of P) wide = Math.max(wide, Math.abs(v));
+    const fine = 50000 / (wide || 1), cell = (k, h) => Math.round(P[k * 3 + h] * fine), same = (a, b) => cell(a, 0) === cell(b, 0) && cell(a, 1) === cell(b, 1) && cell(a, 2) === cell(b, 2);
+    for (let k = 0; k < n; k++) {
+      let h = (Math.imul(cell(k, 0), 73856093) ^ Math.imul(cell(k, 1), 19349663) ^ Math.imul(cell(k, 2), 83492791)) & (room - 1);
+      while (at[h] >= 0 && !same(at[h], k)) h = (h + 1) & (room - 1);
+      if (at[h] < 0) at[h] = k; else join(at[h], k);
+    }
+    for (let f = 0; f < I.length; f += 3) { join(I[f], I[f + 1]); join(I[f], I[f + 2]); }
+    return up.map((_, k) => top(k));
+  }
+
+  // what a box in a picture of a surface is round, of places on it: how much each is in it, 0 to 255, or null for nothing.
+  // x and y: where each is in the picture, 0 to 1 when it is in it; far: how far off; of: which piece it is on; deep: how far
+  // behind what is in front of it a place may be and still be seen. A piece mostly in the box is in it whole, round the back
+  // too, and so is one that is most of what is in the box, when a fair share of it is there: boxes are drawn a little off. Where the box is on some part of a larger piece, as on a scan, it is what is seen there, fading at the edge
+  const MOSTLY = 0.6, SHARE = 0.35, SOME = 0.3;
+  function ringed({ x, y, far, of }, [l, t, r, b], deep) {
+    const n = x.length, shown = (k) => x[k] >= 0 && x[k] < 1 && y[k] >= 0 && y[k] < 1; let many = 0; for (let k = 0; k < n; k++) if (shown(k)) many++;
+    const wide = Math.max(12, Math.min(256, Math.floor(Math.sqrt(many) / 3))), front = new Float32Array(wide * wide).fill(1 / 0), cell = (k) => Math.floor(x[k] * wide) + wide * Math.floor(y[k] * wide);
+    for (let k = 0; k < n; k++) if (shown(k)) front[cell(k)] = Math.min(front[cell(k)], far[k]);
+    const seen = (k) => shown(k) && far[k] < front[cell(k)] + deep, all = new Map(), boxed = new Map(), more = (m, k) => m.set(of[k], (m.get(of[k]) || 0) + 1);
+    for (let k = 0; k < n; k++) if (seen(k)) { more(all, k); if (x[k] >= l && x[k] <= r && y[k] >= t && y[k] <= b) more(boxed, k); }
+    const sum = [...boxed.values()].reduce((s, m) => s + m, 0), whole = new Set([...boxed].filter(([p, m]) => m >= all.get(p) * (m > sum / 2 ? SHARE : MOSTLY)).map(([p]) => p)), held = [...whole].reduce((s, p) => s + boxed.get(p), 0);
+    if (!sum) return null;
+    const out = (k) => Math.hypot((x[k] * 2 - l - r) / (r - l), (y[k] * 2 - t - b) / (b - t));
+    return Uint8Array.from({ length: n }, held > sum * SOME ? (_, k) => (whole.has(of[k]) ? 255 : 0) : (_, k) => (seen(k) ? 255 * (1 - smooth(0.85, 1.15, out(k))) : 0));
+  }
+
   // which way round it is best seen from first: the one that shows most of it, a little to one side so it has depth, and
   // from the front, as its maker has it, when that is as good. Of a thing with a picture on it, the side with most to see in it
   function side(m) {
@@ -398,5 +431,5 @@ const Solids = (() => {
     }
     return best;
   }
-  return { glb, apart, side, lie, outward, meets, named, tidy, opens, stood, ground, town, towns, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
+  return { glb, apart, side, pieces, ringed, lie, outward, meets, named, tidy, opens, stood, ground, town, towns, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
 })();

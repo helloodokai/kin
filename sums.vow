@@ -269,3 +269,79 @@ fn figure(mut r: Reading) -> f64 uses Alloc {
 }
 
 fn sign_at(r: Reading) -> str { return if r.at >= r.text.len { "" } else { r.text[r.at..r.at + 1] }; }
+
+// a figure they gave that what is about to be kept has only a slip of: one digit another (900 kept as 920), or broken by a
+// space (62 kept as "6 2"). "" when each is there, or left out, or what stands in its place was said or read elsewhere
+pub fn miskept(asked: str, kept: str, known: str) -> str uses Alloc
+  example miskept("rent 900, gas 62, phone 18", "[[\"Rent\", \"£920\"], [\"Gas\", \"£62\"], [\"Phone\", \"£18\"]]", "") == "they said 900, and you wrote 920"
+  example miskept("rent 900, gas 62", "[[\"Rent\", \"£900\"], [\"Gas\", \"£6 2\"]]", "") == "they said 62, and you wrote 6 2"
+  example miskept("rent 900, gas 62", "[[\"Rent\", 900], [\"Gas\", 62.00]]", "") == ""
+  example miskept("rent is 900 now", "[[\"Rent\", \"£920\"]]", "the rent goes to 920 in May") == ""
+  example miskept("the van was 1,450", "{\"text\": \"Van: £1450\"}", "") == ""
+  example miskept("the van was 1450", "{\"text\": \"Van: £1 450\"}", "") == ""
+  example miskept("Dev's number is 07700900123", "{\"phone\": \"07700 900123\"}", "") == ""
+  example miskept("dentist at 10:30 on 12/06", "{\"text\": \"Dentist 10:45, 12/07\"}", "") == ""
+  example miskept("20 off the 900 rent", "[[\"Rent\", 880]]", "") == ""
+  example miskept("add milk", "{\"items\": [\"milk\"]}", "") == ""
+{
+    let have = figures_of(kept);
+    for given in figures_of(asked) {
+        if given.len < 2 or has_figure(have, given) { continue; }
+        for i in 1..given.len {
+            let apart = f"{given[0..i]} {given[i..given.len]}";
+            if given.len < 5 and given.len - i != 3 and f" {spaced_figures(kept)} ".contains(f" {apart} ") { return f"they said {given}, and you wrote {apart}"; }
+        }
+        for other in have { if one_digit_off(given, other) and not has_figure(figures_of(f"{asked}\n{known}"), other) { return f"they said {given}, and you wrote {other}"; } }
+    }
+    return "";
+}
+
+// the figures in some words, their thousands unmarked; no part of a time or a date is one
+fn figures_of(text: str) -> List[str] uses Alloc
+  example join(figures_of("£1,450, 62.50. At 10:30 on 2026-12-28 or 12/06"), "|") == "1450|62.50"
+  example figures_of("none").len == 0
+{
+    var out = list(str);
+    for w in spaced_figures(text).split(" ") {
+        let bare = w.replace(",", "");
+        if bare != "" and bare.split(".").len < 3 and is_i64(bare.replace(".", "")) { out.push(bare); }
+    }
+    return out;
+}
+
+// some words with all that is no part of a figure, a time or a date made a space
+fn spaced_figures(text: str) -> str uses Alloc
+  example spaced_figures("Gas £6 2.").trim() == "6 2"
+  example spaced_figures("[\"\\u00a3920\"]").trim() == "920"
+{
+    var out = list(str);
+    var i = 0;
+    while i < text.len {
+        let c = text[i..i + 1];
+        // a sign written as its code (\u00a3 for a pound) is no figure
+        if c == "\\" and i + 6 <= text.len and text[i + 1..i + 2] == "u" { out.push(" "); i += 6; continue; }
+        let inside = i > 0 and i + 1 < text.len and ",.:/-".contains(c) and is_digit(text[i - 1..i]) and is_digit(text[i + 1..i + 2]);
+        out.push(if is_digit(c) or inside { c } else { " " });
+        i += 1;
+    }
+    return join(out, "");
+}
+
+fn is_digit(c: str) -> bool { return "0123456789".contains(c); }
+
+fn has_figure(all: List[str], figure: str) -> bool uses Alloc {
+    for f in all { if f == figure or parse_f64(f, -1.0) == parse_f64(figure, -2.0) { return true; } }
+    return false;
+}
+
+// whether two figures as long as each other, of three digits or more, differ in one digit alone
+fn one_digit_off(a: str, b: str) -> bool
+  example one_digit_off("900", "920")
+  example not one_digit_off("900", "880")
+  example not one_digit_off("62", "63")
+{
+    if a.len != b.len or a.len < 3 { return false; }
+    var off = 0;
+    for i in 0..a.len { if a[i] != b[i] { off += 1; } }
+    return off == 1;
+}

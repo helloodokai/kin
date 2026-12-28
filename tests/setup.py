@@ -378,6 +378,20 @@ def a_silent_decision_model():
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
 
 
+def their_figures():
+    """a table with a figure miswritten is put right before it is kept; one kin holds to is kept as it is, and not asked about again"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    table = lambda rent, gas: json.dumps({"action": "put", "kind": "table", "text": "Your bills.", "body": {"columns": ["Bill", "Monthly"], "rows": [["Rent", rent], ["Gas", gas]]}})
+    kept = lambda: [json.loads(b)["rows"] for (b,) in sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT body FROM docs WHERE kind = 'table' ORDER BY id")]
+    kin.says[:] = [table("£920", "£6 2"), table("£900", "£62")]
+    kin.ask("make a table of my monthly bills: rent 900, gas 62")
+    check("the figures kept are the ones they gave", kept() == [[["Rent", "£900"], ["Gas", "£62"]]], kept())
+    check("kin was told which was wrong", any("they said 900, and you wrote 920" in h for h in kin.model.heard), len(kin.model.heard))
+    kin.says[:] = [table("£1,250", "£48"), table("£1,250", "£48")]
+    kin.ask("and a new table for the other flat: rent 1150, gas 48")
+    check("one it holds to is kept, asked about the once", kept()[-1][0] == ["Rent", "£1,250"], kept())
+
+
 def a_pin_looks():
     """a pin looked up again is kin's own work: what it asks is not taken for something they said"""
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
@@ -883,7 +897,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, their_figures, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

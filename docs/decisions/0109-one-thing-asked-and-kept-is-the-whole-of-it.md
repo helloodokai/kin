@@ -16,6 +16,10 @@ Seven other ways of asking it were tried on 28 cases. None got under two finishe
 **A part can only be left where there was more than one.** Beside that question a second is asked, of their words alone: is there only one thing for kin to do?
 When there is, and something they named is in what kin put or changed, nothing is left.
 
+**Where the words settle it, no model is asked.** What they said is taken apart at its commas and its ands. When every part names something in what was changed
+("the sandals and the hat", "ticked sandals; ticked hat"), all of it is done, and neither question is put. A list's own name does not count: "go shopping" is not done by
+a thing put on Shopping.
+
 **It excuses only what is seen to be done.** What they named has to be in the record: a yes or a go on names nothing, so it is judged as before. So is anything taken
 away: "clear Friday" sounds like one thing and may be three.
 

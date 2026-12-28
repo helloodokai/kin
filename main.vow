@@ -4603,8 +4603,9 @@ struct Judged { left: f64, told: Told, only_words: f64, slip: Slip, from_memory:
 
 fn judged(outcome: str, before: str, out: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool) -> Judged uses Model, Alloc {
     let asked = asked_after(outcome, before);
-    let left = if whole { decide_start(left_question(), left_asked(asked, done_short(did), words)) } else { 0 };
-    let single = if whole and kept_names(outcome, done_short(did)) { decide_start(one_thing_question(), outcome) } else { 0 };
+    let named = whole and all_named(outcome, did);
+    let left = if whole and not named { decide_start(left_question(), left_asked(asked, done_short(did), words)) } else { 0 };
+    let single = if whole and not named and kept_names(outcome, done_short(did)) { decide_start(one_thing_question(), outcome) } else { 0 };
     let true_ = classify_start(Told, evidence);
     let described = if idle and words.trim().len >= BRIEF_LEAST { decide_start(only_words_question(), only_words_asked(asked, before, out, words)) } else { 0 };
     let slip = if checked { classify_start(Slip, slip_asked(asked, kept, did, words)) } else { 0 };
@@ -4942,6 +4943,58 @@ fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
 // model with no answer (0) excuses nothing
 const ONE_THING_BAR: f64 = 0.6;
 fn one_thing_question() -> str { return "Is there only one thing for kin to do in all of this? One list with several things on it is one thing, and so is one event with its time, its place or its reason. Doing the same to several events, notes or people is more than one."; }
+
+// whether every part of what they asked is named in what kin put or changed: "the sandals and the hat" in "ticked sandals; ticked
+// hat". A part is what stands between the commas and the ands, and is named when no more than one of its words (what to do) is
+// missing. A question is answered in the words, not in the record, so with one nothing can be told
+fn all_named(asked: str, did: str) -> bool uses Alloc
+  example all_named("packed the sandals and the hat", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked sandals; ticked hat (40 on it now)")
+  example all_named("done the pots", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked clean the pots (3 on it now)")
+  example all_named("take the candles off and put matches on", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles; put on matches (5 on it now)")
+  example all_named("start a list for the garden: rake the leaves, clean the pots", "keeps: list {\"title\": \"Garden\", \"items\": [{\"text\": \"rake the leaves\"}, {\"text\": \"clean the pots\"}]}\nstored #7 list")
+  example all_named("I've packed the passport and the umbrella", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked passport; ticked umbrella (12 on it now)")
+  example not all_named("done the pots and the fence", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked clean the pots (3 on it now)")
+  example not all_named("add olives and remind me to go shopping at 5", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on olives (9 on it now)")
+  example not all_named("take the candles off the shopping and add matches to the shopping", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles (9 on it now)")
+  example not all_named("add milk, and what's 15% of 80?", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on milk (9 on it now)")
+  example not all_named("take the candles off, add matches, and read me the list", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles; put on matches (5 on it now)")
+  example not all_named("delete the gym ones", "removed #9 (the event Gym); it can be brought back with undo [9]")
+  example not all_named("yes, do both", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on olives (9 on it now)")
+  example not all_named("put the dentist on Thursday and add floss to the shopping", "keeps: event {\"title\": \"Dentist\"}\nchanged #2: from Wednesday 30 December to Thursday 31 December")
+{
+    if asked.contains("?") or did.contains("removed #") { return false; }
+    let done = words_of(changes_in(did));
+    var plain = f"{asked.to_lower()} ".replace(" and ", ",");
+    for mark in [";", ":", ". ", "\n", " then ", " plus "] { plain = plain.replace(mark, ","); }
+    var named = 0;
+    for part in plain.split(",") {
+        var missing = 0;
+        var found = 0;
+        for w in words_of(part) { if done.contains(w) { found += 1; } else { missing += 1; } }
+        if found + missing == 0 { continue; }
+        if found == 0 or missing > 1 { return false; }
+        named += 1;
+    }
+    return named > 0;
+}
+
+// what was changed, of the record: what a thing changed from and to, or the whole of one put new, with what it is. Never the name of a list that
+// only had something put on it: "go shopping" is not done by a thing put on Shopping
+fn changes_in(did: str) -> str uses Alloc
+  example changes_in("keeps: list {\"title\": \"Shop\"}\nchanged #4: put on milk (9 on it now)") == "put on milk (9 on it now)"
+  example changes_in("keeps: list {\"title\": \"Shop\"}\nstored #4 list") == "list {\"title\": \"Shop\"}"
+  example changes_in("fetched https://a.example") == ""
+{
+    var out = list(str);
+    var kept = "";
+    for line in did.split("\n") {
+        if line.starts_with("keeps: ") { kept = line[7..line.len]; continue; }
+        if line.starts_with("stored #") { out.push(kept); }
+        let said = line.find(": ");
+        if line.starts_with("changed #") and said > 0 { out.push(line[said + 2..line.len]); }
+    }
+    return join(out, "\n");
+}
 
 // whether something they named is in what kin put or changed for them. Never by what was taken away: "clear Friday" may be
 // one thing removed of three. A yes or a go on names nothing: what it asks for is in what kin had said

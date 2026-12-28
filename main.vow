@@ -2202,6 +2202,7 @@ fn edited_text(body: str, edits: str) -> str uses Alloc
 // a list with only what changes written: an item ticked, renamed, taken off (new "") or added (no old), and every other just as
 // it was. "" when it names an item that is not there, or that could be two of them (ADR 0110)
 fn list_edited(body: str, edits: str) -> str uses Alloc
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\"}, {\"text\": \"jam\"}]}", "[{\"old\": \"eggs\", \"new\": \"jam\"}, {\"old\": \"jam\", \"new\": \"eggs\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"jam\"}, {\"text\": \"milk\"}, {\"text\": \"eggs\"}]}"
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\"}, {\"text\": \"jam\"}]}", "[{\"old\": \"jam\", \"first\": true}, {\"new\": \"tea\", \"first\": true}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"jam\"}, {\"text\": \"tea\"}, {\"text\": \"eggs\"}, {\"text\": \"milk\"}]}"
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"eggs\", \"done\": true}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": true}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}"
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"Oat milk\", \"new\": \"oat milk x2\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk x2\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}"
@@ -2212,41 +2213,37 @@ fn list_edited(body: str, edits: str) -> str uses Alloc
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[]") == ""
 {
     if not json_has(body, "items") or json_len(edits, "") < 1 { return ""; }
-    var items = list(str);
-    var firsts = 0;
-    for i in 0..json_len(body, "items") { items.push(json_raw(body, f"items.{i}")); }
+    var had = list(str);
+    var now = list(str);
+    for i in 0..json_len(body, "items") { had.push(json_raw(body, f"items.{i}")); now.push(had[i]); }
+    // each edit is of the list as it was, so two things may change places
+    var tops = list(str);
+    var ends = list(str);
+    var gone = list(i64);
     for e in 0..json_len(edits, "") {
         let edit = json_raw(edits, f"{e}");
         let old = json_str(edit, "old", "").trim();
         let new = json_str(edit, "new", "").trim();
+        let top = json_bool(edit, "first", false);
         if old == "" and new == "" { return ""; }
-        let first = json_bool(edit, "first", false);
         if old == "" {
-            items = put_in(items, item_done(f"{{\"text\": {json_quote(new)}}}", edit), if first { firsts } else { items.len });
-            if first { firsts += 1; }
+            let one = item_done(f"{{\"text\": {json_quote(new)}}}", edit);
+            if top { tops.push(one); } else { ends.push(one); }
             continue;
         }
-        let at = item_named(items, old);
+        let at = item_named(had, old);
         let renamed = json_has(edit, "new") and json_raw(edit, "new") != "null";
-        if at < 0 or (not renamed and not first and not json_has(edit, "done")) { return ""; }
-        let was = if json_object(items[at]) { items[at] } else { f"{{\"text\": {items[at]}}}" };
-        var rest = list(str);
-        for i in 0..items.len { if i != at { rest.push(items[i]); } }
-        items = if renamed and new == "" { rest } else { put_in(rest, item_done(if renamed { set_field(was, "text", json_quote(new)) } else { was }, edit), if first { firsts } else { at }) };
-        if first { firsts += 1; }
+        if at < 0 or (not renamed and not top and not json_has(edit, "done")) { return ""; }
+        let was = if json_object(had[at]) { had[at] } else { f"{{\"text\": {had[at]}}}" };
+        let one = item_done(if renamed { set_field(was, "text", json_quote(new)) } else { was }, edit);
+        now[at] = one;
+        if top or (renamed and new == "") { gone.push(at); }
+        if top and not (renamed and new == "") { tops.push(one); }
     }
+    var items = tops;
+    for i in 0..now.len { if not gone.contains(i) { items.push(now[i]); } }
+    for one in ends { items.push(one); }
     return set_field(body, "items", f"[{join(items, ", ")}]");
-}
-
-// a list with one more in it, at a place
-fn put_in(items: List[str], one: str, at: i64) -> List[str] uses Alloc
-  example put_in(list_of(["a", "b"]), "c", 0) == list_of(["c", "a", "b"])
-  example put_in(list_of(["a", "b"]), "c", 2) == list_of(["a", "b", "c"])
-{
-    var out = list(str);
-    for i in 0..items.len { if i == at { out.push(one); } out.push(items[i]); }
-    if at >= items.len { out.push(one); }
-    return out;
 }
 
 // an item as ticked, or not, as an edit has it

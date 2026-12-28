@@ -390,6 +390,16 @@ def said_as_kept():
     check("and stays once it is", "Snow kit is started" in got["text"], got)
     kept = sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT count(*) FROM docs WHERE kind = 'list'").fetchone()[0]
     check("the list is kept once", kept == 1, kept)
+    # words that could not be shown as they were written, for how the model wrote them, are there once they are whole
+    for how, reply, words in (("as named lines", "action: say\ntext: The sky scatters blue light most.", "The sky scatters blue light most."),
+                              ("in plain words that begin like one", "Two: the fence, and raking the leaves.", "Two: the fence, and raking the leaves."),
+                              ("beside what is learnt", json.dumps({"action": "put", "about": [{"fact": "Allergic to peanuts", "from": "told"}], "text": "Noted, no peanuts."}), "Noted, no peanuts."),
+                              ("with a sum in them", json.dumps({"action": "say", "text": "{= 64.50 * 0.18 : 2 =}"}), "11.61"),
+                              ("on a board", json.dumps({"action": "say", "layout": "board", "text": "## 1pm\nLunch\n\n## 2am\nDelivery"}), "## 1pm\nLunch\n\n## 2am\nDelivery")):
+        kin.says[:] = [reply]; kin.js("live = ''; return ''"); kin.ask(f"and what comes {how}?")
+        check(f"so are words written {how}", kin.js("return live") == words, kin.js("return live"))
+    kin.says[:] = [json.dumps({"action": "put", "forget": [1], "text": "That is forgotten."})]; kin.js("live = ''; return ''"); kin.ask("forget the snow kit")
+    check("but nothing is said to be gone before it is", kin.js("return live") == "", kin.js("return live"))
 
 
 def a_pin_looks():

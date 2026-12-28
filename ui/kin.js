@@ -173,7 +173,9 @@ async function go(input, pictures = [], before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || ((!liveEl || unsure()) && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
+        const heard = (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); };
+        for (const j of last.jobs) if (news.has(j)) heard(news.get(j));   // what came while the turn was still with kin
+        const back = await hear(last.jobs, heard, () => over() || ((!liveEl || unsure()) && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());

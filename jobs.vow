@@ -475,7 +475,29 @@ pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, 
     // what a site gives an app may be a picture or a sound, which no document holds as text
     let whole = if pieces { json_str(j, "text", "") } else if json_str(j, "for", "") == "web" { base64_encode(text) } else { text };
     db_exec(d, "UPDATE docs SET body = ? WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([set_field(set_field(set_field(set_field(j, "text", json_quote(whole)), "code", f"{code}"), "ok", if ok { "true" } else { "false" }), "done", "true"), f"{id}"]));
-    return f"{{\"job\": {id}, \"done\": true}}";
+    let over = f"{{\"job\": {id}, \"done\": true}}";
+    if not ok or json_str(j, "for", "") != "step" { return over; }
+    let said = said_at_last(whole);
+    return if said.words == "" { over } else { with_layout(set_field(over, "saying", json_quote(said.words)), said.layout) };
+}
+
+// the words of a whole reply that could not be read as it was written, for the way the model wrote it: there to read while
+// they are made sure of, as any answer is. None when they were shown already, or speak of something forgotten: that may be
+// asked about first
+struct SaidAtLast { words: str, layout: str }
+fn said_at_last(reply: str) -> SaidAtLast uses Alloc
+  example said_at_last("action: say\ntext: The sky scatters blue light.").words == "The sky scatters blue light."
+  example said_at_last("{\"action\": \"put\", \"about\": [{\"fact\": \"Likes tea\"}], \"text\": \"Noted.\"}").words == "Noted."
+  example said_at_last("{\"action\": \"say\", \"text\": \"Quito.\"}").words == ""
+  example said_at_last("{\"action\": \"put\", \"forget\": [4], \"text\": \"Gone.\"}").words == ""
+  example said_at_last("{\"action\": \"put\", \"kind\": \"list\", \"body\": {\"title\": \"Snow\"}, \"text\": \"Kept.\"}").words == ""
+  example said_at_last("{\"action\": \"search\", \"query\": \"tides\"}").words == ""
+{
+    let none = SaidAtLast { words: "", layout: "" };
+    if worked_so_far(saying(reply)) != "" { return none; }
+    let a = written_action(plain_marks(reply));
+    if json_str(a, "action", "") != "say" or json_len(a, "forget") > 0 { return none; }
+    return SaidAtLast { words: saying(f"{{\"action\": \"say\", \"text\": {json_quote(json_str(a, "text", ""))}}}"), layout: json_str(a, "layout", ""), };
 }
 
 fn now_ms() -> str { return "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"; }

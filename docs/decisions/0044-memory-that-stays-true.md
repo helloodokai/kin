@@ -44,3 +44,10 @@ reply to write.
   same breath.
 - A note is looked at only when its person or place is named: Home's note can still say who it was shared with.
 - Only what they type is settled. What kin sees while it watches changes nothing it was told.
+
+## What kin cannot do is not a lesson
+
+A note kin writes itself about how to do things ("learned") is about the world: an address that works, a site that refuses.
+After one failed search kin could write that it cannot show some kind of thing, and that note then steered every ask that
+shared a word with it. So each note is weighed once, before it is first gone by, and one about kin's own limits is let go
+of. Telling the model to try anyway was tried first, and the note still won.

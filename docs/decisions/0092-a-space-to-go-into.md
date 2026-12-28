@@ -36,3 +36,8 @@ mended them).
 
 On an M3 Max: 59 to 60 frames a second, 0.3 to 2 ms to draw one. A real heart is up 0.6 s after it is asked for. With GLM 5.3,
 from the asking, the first of it is usually seen in 7 to 17 s, and an imagined place is whole in about 20 to 30.
+
+## A thing to turn is never a page
+
+Asked for a real thing to spin or zoom into, a model may take it for an app to build. A page that would only be that is
+turned back, and the true one is found; when there is no true one, it may be made after all.

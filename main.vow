@@ -8019,7 +8019,15 @@ fn come_home_in(d: i64, id: i64) -> bool uses Db {
 }
 
 // how work they stopped is told of in the conversation, so kin never takes it for done
-fn stopped_by_them() -> str { return "stopped by them before it was finished: it is not done"; }
+// what they stopped is not done, but for what had been kept by then: that stands, and kin knows it does
+fn stopped_by_them(talk: List[str]) -> str uses Alloc
+  example stopped_by_them(list(str)) == "stopped by them before it was finished: it is not done"
+  example stopped_by_them(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #4: put on milk\\n#4 list: {}\"}"])) == "stopped by them, but this was done by then and stands: changed #4: put on milk"
+{
+    var stands = list(str);
+    for l in done_short(came_of(talk)).split("\n") { if l.starts_with("stored #") or l.starts_with("changed #") or l.starts_with("removed #") { stands.push(l); } }
+    return if stands.len == 0 { "stopped by them before it was finished: it is not done" } else { f"stopped by them, but this was done by then and stands: {join(stands, "; ")}" };
+}
 
 // they stopped everything (Escape): the page has let its offshoots go, and `own` says kin was on something in their
 // own thread, which ends here. kin may act in apps again when they next ask
@@ -8041,7 +8049,7 @@ fn stop_own_in(d: i64) -> bool uses Db {
     t.active = false;
     t.jobs = list(i64);
     t.held = "";
-    t.turns = turns_heard(t.turns, turn_entry(t.at, t.outcome, f"({stopped_by_them()})"));
+    t.turns = turns_heard(t.turns, turn_entry(t.at, t.outcome, f"({stopped_by_them(t.talk)})"));
     t.screen = "said: Stopped.";
     let_hand_go(d, t.outcome);
     let held = latest_doc(d, "growing");
@@ -8067,7 +8075,7 @@ fn stop_away_in(d: i64, id: i64) -> bool uses Db {
     let_hand_go(d, a.outcome);
     drop_doc(d, id);
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
-    let how = if a.active { stopped_by_them() } else { "finished, but they closed it without reading the answer" };
+    let how = if a.active { stopped_by_them(a.talk) } else { "finished, but they closed it without reading the answer" };
     t.turns = turns_heard(t.turns, turn_entry(t.at, a.outcome, f"({how})"));
     if t.active { noted(t, f"other work you were doing for them, \"{clip(a.outcome, 200)}\", was {how}; leave it be"); }
     put_state(d, thread_json(t));

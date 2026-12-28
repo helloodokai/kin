@@ -48,8 +48,17 @@ fn one_meaning(o: str) -> str uses Alloc
   example json_str(one_meaning("{\"action\": \"say\", \"say\": \"I will ring the bell at five.\"}"), "text", "") == "I will ring the bell at five."
   example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"text\": \"Still to get: eggs, jam.\"}"), "action", "") == "say"
   example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"map\", \"text\": \"Bath, in Somerset.\"}"), "action", "") == "show"
+  example json_str(one_meaning("{\"action\": \"draw\", \"text\": \"The week:\", \"body\": {\"labels\": [\"Petrol\"], \"series\": [{\"name\": \"Spent\", \"values\": [42]}]}}"), "kind", "") == "chart"
+  example json_str(one_meaning("{\"action\": \"draw\", \"text\": \"The week:\", \"body\": {\"labels\": [\"Petrol\"], \"series\": [{\"name\": \"Spent\", \"values\": [42]}]}}"), "action", "") == "put"
+  example json_str(one_meaning("{\"action\": \"draw\", \"thing\": \"a hedgehog\", \"text\": \"Here.\"}"), "action", "") == "draw"
 {
     let act = json_str(o, "action", "");
+    // a chart or table given to draw is one to keep and show: drawing is the flock's, of a thing by its name
+    if act == "draw" {
+        let given = json_str(o, "body", json_raw(o, "body"));
+        let kind = if not json_object(given) { "" } else if json_has(given, "series") and drawable("chart", given) { "chart" } else if json_has(given, "columns") and drawable("table", given) { "table" } else { "" };
+        return if kind == "" { o } else { set_field(set_field(o, "action", "\"put\""), "kind", json_quote(kind)) };
+    }
     if act == "search" and json_str(o, "query", "").trim() == "" and json_len(o, "also") == 1 {
         return set_field(set_field(o, "query", json_quote(json_str(o, "also.0", ""))), "also", "null");
     }
@@ -143,7 +152,7 @@ pub fn action_fit(given: str) -> str uses Alloc
     let said = pins_named(links_beside(times_plain(nulls_out(kind_guessed(unwrapped(fitted(o5, json_schema(action_shape()))))))));
     let a = if drawing { set_field(said, "held", "true") } else { said };
     let text = json_str(a, "text", "");
-    let clean = undashed(unquoted(unsigned(without_workings(text))));
+    let clean = undashed(unquoted(unsigned(without_workings(out_of_json(text)))));
     let gesture = gesture_first(text.trim());
     let moved = if gesture != "" and json_str(a, "gesture", "") == "" { set_field(a, "gesture", json_quote(gesture)) } else { a };
     return if clean == text { moved } else { set_field(moved, "text", json_quote(clean)) };
@@ -179,6 +188,21 @@ fn fields_apart(o: str) -> str uses Alloc
         out = set_field(out, keys[i], if whole or re_test(v, "^(-?[0-9]+|true|false|null)$") { v } else { json_quote(v) });
     }
     return out;
+}
+
+// what is said, out of the JSON a model now and then writes it in ({"body": "Kept."}, or an edit of its own last words): JSON is
+// never what they are to read. As it was when it holds no words of its own
+fn out_of_json(text: str) -> str uses Alloc
+  example out_of_json("{\"body\": \"Kept: a list.\", \"put\": \"Kept: a list.\"}") == "Kept: a list."
+  example out_of_json(">{\"old\": \"Running late.\", \"new\": \"Hi Priya, sorry!\"}") == "Hi Priya, sorry!"
+  example out_of_json("{\"a\": 1}") == "{\"a\": 1}"
+  example out_of_json("Use {\"text\": \"hi\"} there") == "Use {\"text\": \"hi\"} there"
+{
+    let t = text.trim();
+    let o = if t.starts_with(">") { t[1..t.len].trim() } else { t };
+    if not json_object(o) { return text; }
+    for f in ["text", "new", "body", "say"] { if json_str(o, f, "").trim() != "" and not json_object(json_str(o, f, "")) { return json_str(o, f, ""); } }
+    return text;
 }
 
 // what is said, out of the quote marks a model now and then puts round all of it. Marks round a part stay; one not closed

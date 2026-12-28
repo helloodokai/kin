@@ -23,3 +23,6 @@ A say with no words is not given any.
 
 A layout with no parts loses the layout and keeps the words. A table, chart or list to show that is not there is left out, and the words with it are said,
 unless they lead into it ("Here it is:").
+
+A chart or table given to draw is kept and shown: drawing is for the flock, of a thing by its name. Words that come as JSON are read out of it, as
+JSON is never what they are to see.

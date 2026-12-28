@@ -1262,6 +1262,29 @@ fn nearer_ahead(gone: str, day: str) -> bool uses Alloc
     return ago > 0 and ago < 367 and days_since_1970(year_on(gone)) - days_since_1970(day) < ago;
 }
 
+// an event on a day gone by moved to the same one next year, where a day of the week in the words fits that one and not the
+// one gone by: "Saturday" is 2 January 2027, never 2 January 2026. As it was when nothing settles it
+pub fn year_turned(body: str, day: str, words: str) -> str uses Alloc
+  example json_str(year_turned("{\"title\": \"Theo\", \"at\": \"2026-01-02T12:00\"}", "2026-12-28", "Ruth's bringing Theo on Saturday"), "at", "") == "2027-01-02T12:00"
+  example json_str(year_turned("{\"title\": \"Theo\", \"at\": \"2026-01-02T12:00\"}", "2026-12-28", "Ruth's bringing Theo on 2 January"), "at", "") == "2026-01-02T12:00"
+  example json_str(year_turned("{\"title\": \"Theo\", \"at\": \"2026-01-02T12:00\"}", "2026-12-28", "we saw Theo on Friday 2 January"), "at", "") == "2026-01-02T12:00"
+  example json_str(year_turned("{\"title\": \"Theo\", \"at\": \"2026-01-02T12:00\", \"past\": true}", "2026-12-28", "Saturday"), "at", "") == "2026-01-02T12:00"
+{
+    if year_gone(body, day, words) == "" { return body; }
+    let at = json_str(body, "at", "");
+    let next = year_on(at[0..10]);
+    let said = words.to_lower();
+    if not said.contains(weekday_name(next).to_lower()) or said.contains(weekday_name(at[0..10]).to_lower()) { return body; }
+    return set_text(body, "at", f"{next}{at[10..at.len]}");
+}
+
+fn weekday_name(day: str) -> str uses Alloc
+  example weekday_name("2027-01-02") == "Saturday"
+{
+    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    return days[day_of_week(day)];
+}
+
 // an event put on a day gone by when the next one is nearer: a model writes the year it is in for a day in the next. Said
 // with the day it should be; "" when the date is right, they said the year themselves, or it is marked as past
 pub fn year_gone(body: str, day: str, said: str) -> str uses Alloc
@@ -1276,8 +1299,7 @@ pub fn year_gone(body: str, day: str, said: str) -> str uses Alloc
     if at.len < 10 or day.len < 10 or json_has(body, "past") or json_str(body, "every", "") != "" or said.contains(at[0..4]) { return ""; }
     if not nearer_ahead(at[0..10], day) { return ""; }
     let next = year_on(at[0..10]);
-    let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    return f"{at[0..10]} has gone by: the next one is {next}, a {days[day_of_week(next)]}. Put it then, and say that day; only if they truly mean the one gone by, put it as it was with \"past\": true in the body";
+    return f"{at[0..10]} has gone by: the next one is {next}, a {weekday_name(next)}. Put it then, and say that day; only if they truly mean the one gone by, put it as it was with \"past\": true in the body";
 }
 
 fn on_date(y: i64, m: i64, d: i64) -> str uses Alloc

@@ -9152,8 +9152,27 @@ fn grown_from(was: str, now: str) -> bool uses Alloc
     return had.len > 1 and same > 1 and same * 3 >= had.len * 2;
 }
 
+// the newest list by a name, whatever its case; 0 when there is none
+fn list_called(d: i64, title: str) -> i64 uses Db(read), Alloc {
+    if title.trim() == "" { return 0; }
+    return json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'list' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) ORDER BY id DESC LIMIT 1", list_of([title.trim()])), "0.id", 0);
+}
+
+// whether everything on a list is on it still, as it is given again
+fn all_still_on(was: str, now: str) -> bool uses Alloc
+  example all_still_on("{\"items\": [{\"text\": \"Eggs\"}]}", "{\"items\": [{\"text\": \"eggs\", \"done\": true}, {\"text\": \"jam\"}]}")
+  example not all_still_on("{\"items\": [{\"text\": \"eggs\"}, {\"text\": \"jam\"}]}", "{\"items\": [{\"text\": \"eggs\"}]}")
+  example not all_still_on("{\"items\": []}", "{\"items\": [{\"text\": \"eggs\"}]}")
+{
+    var on = list(str);
+    for i in 0..json_len(now, "items") { on.push(json_str(now, f"items.{i}.text", "").trim().to_lower()); }
+    for i in 0..json_len(was, "items") { if not on.contains(json_str(was, f"items.{i}.text", "").trim().to_lower()) { return false; } }
+    return json_len(was, "items") > 0;
+}
+
 // an event put as new that is in the diary already (its name, at its time) is that one changed: a second would stay
-// when they cancel the first. So is a chart or table given again with more in it
+// when they cancel the first. So is a chart or table given again with more in it, and a list by the name of one they have with
+// all of that one on it
 fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
     if json_str(a, "action", "") != "put" or json_i64(a, "doc", 0) > 0 { return a; }
     let body = json_str(a, "body", "");
@@ -9165,6 +9184,10 @@ fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
             if grown_from(json_str(get_doc(d, id), "body", "{}"), body) { return set_field(a, "doc", f"{id}"); }
         }
         return a;
+    }
+    if json_str(a, "kind", "") == "list" {
+        let had = list_called(d, json_str(body, "title", ""));
+        return if had > 0 and all_still_on(json_str(get_doc(d, had), "body", "{}"), body) { set_field(a, "doc", f"{had}") } else { a };
     }
     if json_str(a, "kind", "") != "event" { return a; }
     if json_str(body, "title", "") == "" { return a; }
@@ -9179,6 +9202,9 @@ example "an event put again is the one kept" {
     let again = "{\"action\": \"put\", \"doc\": null, \"kind\": \"event\", \"body\": \"{\\\"title\\\": \\\"dentist\\\", \\\"at\\\": \\\"2026-12-26T11:30\\\", \\\"done\\\": true}\"}";
     check json_i64(of_kept(d, again), "doc", 0) == id;
     check json_i64(of_kept(d, again.replace("11:30", "12:30")), "doc", 0) == 0;
+    let shop = put_doc(d, "list", "{\"title\": \"Shopping\", \"items\": [{\"text\": \"eggs\"}]}");
+    check json_i64(of_kept(d, "{\"action\": \"put\", \"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"shopping\\\", \\\"items\\\": [{\\\"text\\\": \\\"eggs\\\"}, {\\\"text\\\": \\\"jam\\\"}]}\"}"), "doc", 0) == shop;
+    check json_i64(of_kept(d, "{\"action\": \"put\", \"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"Shopping\\\", \\\"items\\\": [{\\\"text\\\": \\\"jam\\\"}]}\"}"), "doc", 0) == 0;
     let kg = put_doc(d, "chart", "{\"labels\": [\"11 Dec\", \"18 Dec\"], \"series\": [{\"name\": \"Weight\", \"values\": [82.3, 81.6]}]}");
     check json_i64(of_kept(d, "{\"action\": \"put\", \"kind\": \"chart\", \"body\": \"{\\\"labels\\\": [\\\"11 Dec\\\", \\\"18 Dec\\\", \\\"25 Dec\\\"], \\\"series\\\": [{\\\"values\\\": [82.3, 81.6, 81.2]}]}\"}"), "doc", 0) == kg;
     db_close(d);
@@ -9198,8 +9224,11 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
     // several things put at once are kept one after another, in the one step
     var all = list(str);
     for one in puts_in(drawn_not_said(a)) {
-        let timed = json_str(one, "action", "") == "put" and json_i64(one, "doc", 0) == 0 and among(json_str(one, "kind", ""), "event,when") and json_valid(json_str(one, "body", ""));
-        all.push(if timed { set_field(one, "body", json_quote(from_now(json_str(one, "body", ""), if t.at.len == 16 { t.at } else { minute_of(now_local()) }))) } else { one });
+        let dated = json_str(one, "action", "") == "put" and among(json_str(one, "kind", ""), "event,when") and json_valid(json_str(one, "body", ""));
+        if not dated { all.push(one); continue; }
+        let now = if t.at.len == 16 { t.at } else { minute_of(now_local()) };
+        let body = year_turned(json_str(one, "body", ""), now[0..10], f"{t.outcome}\n{json_str(one, "text", "")}");
+        all.push(set_field(one, "body", json_quote(if json_i64(one, "doc", 0) == 0 { from_now(body, now) } else { body })));
     }
     for i in 0..all.len - 1 { carry_out(d, t, of_kept(d, fact_not_put(all[i])), false); }
     let b = blank_is_forgotten(of_kept(d, fact_not_put(all[all.len - 1])));
@@ -10234,8 +10263,8 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str, today: str) -> str 
     // a second list by the same name is a copy of the first: the one they have is changed
     if k == "put" and changes == 0 and json_str(a, "kind", "") == "list" {
         let title = json_str(json_str(a, "body", ""), "title", "").trim();
-        let had = json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'list' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) ORDER BY id DESC LIMIT 1", list_of([title])), "0.id", 0);
-        if title != "" and had > 0 { return f"they have a list called {title} already, document #{had}: {clip(json_str(get_doc(d, had), "body", ""), 600)}. Put it with doc {had} to change it, everything else on it kept; only when they want another beside it, give the new one its own title"; }
+        let had = list_called(d, title);
+        if had > 0 { return f"they have a list called {title} already, document #{had}: {clip(json_str(get_doc(d, had), "body", ""), 600)}. Put it with doc {had} to change it, everything else on it kept; only when they want another beside it, give the new one its own title"; }
     }
     if k == "put" and internal_kind(json_str(a, "kind", "")) and not among(json_str(a, "kind", ""), "quiet,run") {
         return f"{json_str(a, "kind", "")} is not a kind of thing to keep";

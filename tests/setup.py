@@ -4,7 +4,7 @@ real key: the model is a stand-in, and a HOME of its own with a keychain of its 
 
   python3 tests/setup.py [pictures DIR | 2/3]     # the scenarios run side by side, each with a kin and a stand-in of its own; 2/3: the second third
 """
-import json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time
+import hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,6 +27,7 @@ class StandIn:
         self.heard = heard = []   # what kin's steps asked it
         self.busy = busy = []     # one taken for each of kin's steps that finds the model too busy
         self.dead = dead = []     # one taken for each that is let in and never told anything
+        self.asked = asked = []   # everything a model was asked, small questions too: how each begins
         class Asked(BaseHTTPRequestHandler):
             def send(self, o):
                 self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(o).encode())
@@ -38,7 +39,13 @@ class StandIn:
             def do_POST(self):
                 q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
+                asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
+                if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
+                # a step asked for again whole, in the shape of an action
+                if it.whole and "'action'" in str(q.get("response_format")):
+                    it.whole_at = time.time(); time.sleep(it.whole_after)
+                    return self.send({"choices": [{"message": {"role": "assistant", "content": it.whole}, "finish_reason": "stop"}]})
                 if not q.get("stream"): return self.send({"choices": [{"message": {"role": "assistant", "content": "Hello."}, "finish_reason": "stop"}]})
                 heard.append(json.dumps(q)); time.sleep(it.slow)      # how long it thinks
                 said = pages if pages and "You make one page" in str(q["messages"][0]) else says
@@ -54,6 +61,8 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
+        self.decides_after = 0                                   # how long its decision model says nothing, before it fails
+        self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{server.server_port}"
@@ -341,6 +350,58 @@ def a_silent_model():
     check("a model gone quiet is said to be, and asked again", took < 45 and "Lima." in got["text"] and any(t.startswith("Waiting for the model") for t in told), [took, got, told])
 
 
+def a_garbled_reply():
+    """a reply that is broken JSON is asked for again whole, and kin is free meanwhile"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open()
+    kin.says[:] = ['{"action": "say", "text": "Qui']
+    kin.model.whole, kin.model.whole_after = json.dumps({"action": "say", "text": "Quito, up in the Andes."}), 6
+    kin.js("go({ text: 'What is the capital of Ecuador?' }); return ''")
+    for _ in range(80):
+        if kin.model.whole_at: break
+        time.sleep(0.1)
+    held = float(kin.js("const at = performance.now(); await vow.gist(0); return String(performance.now() - at)"))
+    check("while a garbled reply is asked for again, nothing else is held up", kin.model.whole_at and held < 1000, [kin.model.whole_at, held])
+    kin.wait("return String(document.getElementById('stage').textContent.includes('Quito, up in the Andes.'))", "true")
+    check("and what comes of it is the answer", "Quito, up in the Andes." in kin.stage()["text"], kin.stage())
+
+
+def a_silent_decision_model():
+    """a decision model that has stopped answering holds an answer up for seconds, not a minute"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    for p in ("openai", "ollama-cloud"): kin.door("set_address", provider=p, url=f"{kin.url}/v1")
+    kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
+    began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
+    check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
+
+
+def a_pin_looks():
+    """a pin looked up again is kin's own work: what it asks is not taken for something they said"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open()
+    now = kin.js("return clock().now")
+    there = json.dumps({"data": [{"id": "gpt-6.2-sol"}]})     # what the stand-in has at any address
+    source = {"action": "fetch", "method": "GET", "url": f"{kin.url}/now", "headers": [], "saw": hashlib.sha256(there.encode()).hexdigest()}
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    for pin in ({"what": "now playing", "ask": "what is playing on my Mac right now", "value": "Light", "every": 3600, "at": now, "worded": now, "source": source},
+                {"what": "tide", "ask": "when is high tide at Whitby today", "value": "4:10", "every": 3600, "at": now, "worded": now}):
+        db.execute("INSERT INTO docs (kind, body) VALUES ('pin', ?)", (json.dumps(pin),))
+    db.commit()
+    kin.says[:] = [json.dumps({"action": "say", "text": "High tide is at 4:10.", "pin": [{"what": "tide", "value": "4:10"}]})]
+    def looked(what):
+        kin.model.asked.clear()
+        kin.js(f"const p = JSON.parse(await vow.pins(clock().now)).find((p) => p.what === '{what}'); await freshen(p, true); await new Promise((r) => setTimeout(r, 1500)); return ''")
+        return list(kin.model.asked)
+    got = looked("now playing"); check("a pin with nothing new where it looks asks no model anything", got == [], got)
+    got = looked("tide"); check("one found afresh asks only for its reading", any("You are kin" in q for q in got) and all("You are kin" in q or "'input'" in q for q in got), got)
+    kept = [k for (k,) in db.execute("SELECT kind FROM docs WHERE kind IN ('settling', 'about', 'trail', 'recipe')")]
+    check("and nothing of it is kept as something they said", kept == [], kept)
+
+
 def a_long_list():
     """the main model is a box to type in: words narrow the list, the arrows and Enter choose, leaving it changes nothing"""
     kin = Kin(models=[{"name": n, "size": 8_100_000_000, "capabilities": ["completion"]} for n in ["gemma4:12b", *[f"model-{i}:{i}b" for i in range(10, 60)], "glm-5.3-flash:20b"]]).open()
@@ -556,6 +617,9 @@ def apps_proved():
     kin.js("Made.close(); return ''"); time.sleep(1)
     told, *_ = opened(kin, "Cup log", works.replace("kin.check(", "(() => {})("), works, 9)
     check("one with no checks of its own is not kept from them, and is asked for them once it is open", len(told) == 1 and "no checks" in told[0], told and told[0][-300:])
+    garbled = works.replace('"one cup is left"); });', '""); return false;}, ""); });')
+    told, frame, kept = opened(kin, "Mug log", garbled, works, 9)
+    check("a check that cannot be read never stops the app: it opens, and only its checks are asked for again", len(told) == 1 and "could not be read" in told[0] and frame == "there", told and told[0][told[0].index("Your page was run"):][:400])
     n = app_in(kin, "Full log", works, looked=False); kin.doors.call("app_save", id=n, data='{"cups": 7}')
     kin.model.heard.clear(); kin.js(f"openApp({n}); return ''"); kin.wait("return String(!!Made.front() && !Made.coming())", "true", 60)
     check("its checks begin with nothing kept, whatever they have put in theirs", not [m for m in kin.model.heard if "Your page was run" in m] and '7' in kin.js(f"return await vow.app_data({n})"), kin.js(f"return await vow.app_data({n})"))
@@ -819,7 +883,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

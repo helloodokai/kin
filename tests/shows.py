@@ -259,10 +259,20 @@ try:
     print(f"{'ok  ' if got == ['Breathe in', 0, False, False] else 'FAIL'} a rhythm ends with the next answer" + ("" if got == ["Breathe in", 0, False, False] else f": {got}"))
     if got != ["Breathe in", 0, False, False]:
         failed.append("rhythm")
-    # what kin said stays while something is still being made to go with it, and recedes once that waits or is stopped
+    # words the ring is to stand in front of are there long enough to read first, and nothing is suggested meanwhile
+    got = json.loads(page.js("""const after = (ms) => new Promise((r) => setTimeout(r, ms)); composing.value = "";
+        await present([{ type: "say", text: "You will be alright. Breathe with me, slow and even, and I will keep the count for us both.\\n\\nNothing else needs doing for now.\\n\\nJust this.", rhythm: [{ word: "In", seconds: 4, flock: "opens" }, { word: "Out", seconds: 6, flock: "closes" }], rounds: 4 }]);
+        const asked = suggesting; await after(3500); const read = !stage.classList.contains("behind") && !document.querySelector(".beat-word"); await after(8000);
+        const keeps = stage.classList.contains("behind") && !!document.querySelector(".beat-word.on"), quiet = suggesting === asked;
+        outOfTime(); await after(900); return JSON.stringify([read, keeps, quiet, suggesting - asked]);"""))
+    print(f"{'ok  ' if got == [True, True, True, 1] else 'FAIL'} what is said before a rhythm can be read, and nothing is suggested until it is over" + ("" if got == [True, True, True, 1] else f": {got}"))
+    if got != [True, True, True, 1]:
+        failed.append("read")
+    # what kin said stays while something is still being made to go with it, and recedes once that waits or is stopped. By then
+    # what was made may have come home by itself, into the empty screen
     got = json.loads(page.js("""const after = (ms) => new Promise((r) => setTimeout(r, ms)), left = async () => { untouched(); clearTimeout(idle); await after(900); return stage.textContent; };
         await present([{ type: "say", text: "It grows on itself." }]); const s = sprout(-77, "Thinking it through", "composing");
-        const during = await left(); s.blocks = []; const waits = await left(); leaves(-77);
+        const during = await left(); s.blocks = []; const waits = await left(); if (offshoots.has(-77)) leaves(-77);
         return JSON.stringify([during, waits]);"""))
     want = ["It grows on itself.", ""]
     print(f"{'ok  ' if got == want else 'FAIL'} an answer stays while what goes with it is made" + ("" if got == want else f": {got}"))

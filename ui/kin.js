@@ -365,7 +365,8 @@ async function present(blocks, pictures = []) {
   else if (alone) showAlone(drawn);
   else if (drawn) stillWords().then(() => showHeld(drawn, openPlace())); else aside();
   picturesCame().catch((e) => console.warn("kin could not look at what came:", String(e && e.message || e)));
-  suggest(3200);
+  // nothing is suggested to someone keeping time: it waits until they are done
+  if (timed) forget(); else suggest(3200);
   keepGist();
   keepCues(true);
   keepPins();
@@ -1912,7 +1913,7 @@ async function unasked(event) {
     }
   } catch (_) { blocks = []; }
   // looked at again once they are drawn: what came up meanwhile, a question most of all, is never swept away
-  const late = () => !free() || (event === "opened" && stage.childElementCount);
+  const late = () => !free() || (event === "opened" && (stage.childElementCount || onItsWay() || inFront()));
   if (!blocks.length || late()) return;
   const drawn = await Promise.all(blocks.map(draw));
   if (late()) return;
@@ -3067,27 +3068,31 @@ function letDrawingGo() {
   kin.form(null);
 }
 // a rhythm (ADR 0070): the flock is a ring that opens, holds and closes in time with them, the word for each beat standing
-// inside it. The answer steps back to a line above; a key, a click, asking anything else (aloud, say) or its last round ends
-// it, and the answer is there again
+// inside it. The answer steps back to a line above, or out of the ring's way once there has been time to read it; a key, a
+// click, asking anything else (aloud, say) or its last round ends it, and the answer is there again
 let outOfTime = () => {};
-const RING_ACROSS = 380, SHUT = 0.5, GATHER = 1600;
+const RING_ACROSS = 380, SHUT = 0.5, GATHER = 1600, WORD_READ = 280, MOST_READ = 8000;
 const eased = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
 async function keepTime({ rhythm, rounds }) {
   const words = stage.getBoundingClientRect(), foot = document.getElementById("composer").getBoundingClientRect().top;
   const across = Math.min(RING_ACROSS, innerWidth * 0.6, foot - 120), x = innerWidth / 2, y = Math.min(innerHeight / 2, foot - across / 2 - 30);
+  outOfTime();
+  const over = new AbortController(), end = outOfTime = () => over.abort();
+  for (const e of ["keydown", "pointerdown"]) addEventListener(e, end, { capture: true, signal: over.signal });
+  const until = (ms) => new Promise((go) => { const t = setTimeout(go, ms); over.signal.addEventListener("abort", () => { clearTimeout(t); go(); }, { once: true }); });
+  const behind = words.bottom > y - across / 2 - 10;
+  aside();
+  if (behind) await until(Math.min(MOST_READ, stage.textContent.trim().split(/\s+/).length * WORD_READ));
+  if (over.signal.aborted) return;
   clearTimeout(forming); clearTimeout(noticing); kin.attend(null); kin.tend(null);
-  // the line stays when it is clear of the ring; anything longer steps back
-  stage.classList.toggle("behind", words.bottom > y - across / 2 - 10);
+  stage.classList.toggle("behind", behind);
   const word = Blocks.el("div", "beat-word"); word.setAttribute("role", "status");
   Object.assign(word.style, { left: `${x}px`, top: `${y}px` });
   document.body.append(word);
   // how open it is at the start of each beat: opening ends open, closing ends shut, a hold stays as it was left
   const ends = { opens: 1, closes: SHUT };
   let from = rhythm.some((b) => b.flock === "opens") ? SHUT : 1, to = from, at = performance.now(), ms = 1;
-  outOfTime();
   kin.form(Formations.ring(x, y, across), (now) => from + (to - from) * eased((now - at) / ms));
-  const over = new AbortController(), end = outOfTime = () => over.abort();
-  for (const e of ["keydown", "pointerdown"]) addEventListener(e, end, { capture: true, signal: over.signal });
   // it lets go of the flock as it ends, not after: what comes next may be forming already
   over.signal.addEventListener("abort", () => {
     word.classList.remove("on"); setTimeout(() => word.remove(), 700);
@@ -3095,7 +3100,6 @@ async function keepTime({ rhythm, rounds }) {
     stage.classList.remove("behind");
     aside();
   }, { once: true });
-  const until = (ms) => new Promise((go) => { const t = setTimeout(go, ms); over.signal.addEventListener("abort", () => { clearTimeout(t); go(); }, { once: true }); });
   await until(GATHER);
   for (let round = 0; round < rounds && !over.signal.aborted; round++) for (const beat of rhythm) {
     if (over.signal.aborted) break;
@@ -3105,6 +3109,7 @@ async function keepTime({ rhythm, rounds }) {
     await until(ms);
   }
   end();
+  if (free()) suggest(1200);
 }
 // the words come to rest, or have had long enough to: a place beside them is only known then
 async function stillWords() {

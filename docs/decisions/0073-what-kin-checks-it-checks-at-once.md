@@ -24,6 +24,12 @@ full store that was a second or more of nothing but waiting.
 - **A tool call is the action it means.** Some models answer one time in five by calling an action as a tool, though they are
   given none, and a stream carries nothing of it: an empty reply. They are told an action is written, not called, and one
   that still comes empty is asked whole, its call read as the action (`called_whole()`).
+- **A quick question is given up on in seconds** (added for 0.54.1). A model that had stopped answering held kin still for up
+  to a minute at each. One made for them has 4 seconds, a chat model 10, and one on this Mac or a machine of theirs as long
+  as an answer has (`quick_seconds()`). One given up on counts as not settled, as one that failed always did.
+- **A garbled reply is asked for again in the background** (added for 0.54.1), as the step was. Kin stood still while it
+  waited for that second reply, Stop too. The empty reply above is still waited for: only a call that waits can carry a
+  tool call.
 - Nothing is skipped to be quick: the same questions are asked, in the same words, with the same bars. The recordings
   made for them one at a time still replay.
 

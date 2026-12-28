@@ -2199,6 +2199,64 @@ fn edited_text(body: str, edits: str) -> str uses Alloc
     return if text == "" { "" } else { set_field(body, "text", json_quote(text)) };
 }
 
+// a list with only what changes written: an item ticked, renamed, taken off (new "") or added (no old), and every other just as
+// it was. "" when it names an item that is not there, or that could be two of them (ADR 0110)
+fn list_edited(body: str, edits: str) -> str uses Alloc
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"eggs\", \"done\": true}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": true}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"Oat milk\", \"new\": \"oat milk x2\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk x2\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"soya\", \"new\": \"\"}, {\"new\": \"jam\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"jam\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"milk\", \"new\": \"\"}]") == ""
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"tea\", \"done\": true}]") == ""
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"eggs\"}]") == ""
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[]") == ""
+{
+    if not json_has(body, "items") or json_len(edits, "") < 1 { return ""; }
+    var items = list(str);
+    for i in 0..json_len(body, "items") { items.push(json_raw(body, f"items.{i}")); }
+    for e in 0..json_len(edits, "") {
+        let edit = json_raw(edits, f"{e}");
+        let old = json_str(edit, "old", "").trim();
+        let new = json_str(edit, "new", "").trim();
+        if old == "" and new == "" { return ""; }
+        if old == "" { items.push(item_done(f"{{\"text\": {json_quote(new)}}}", edit)); continue; }
+        let at = item_named(items, old);
+        let renamed = json_has(edit, "new") and json_raw(edit, "new") != "null";
+        if at < 0 or (not renamed and not json_has(edit, "done")) { return ""; }
+        var after = list(str);
+        for i in 0..items.len {
+            if i != at { after.push(items[i]); continue; }
+            if renamed and new == "" { continue; }
+            let whole = if json_object(items[i]) { items[i] } else { f"{{\"text\": {items[i]}}}" };
+            after.push(item_done(if renamed { set_field(whole, "text", json_quote(new)) } else { whole }, edit));
+        }
+        items = after;
+    }
+    return set_field(body, "items", f"[{join(items, ", ")}]");
+}
+
+// an item as ticked, or not, as an edit has it
+fn item_done(item: str, edit: str) -> str uses Alloc {
+    return if json_has(edit, "done") and json_raw(edit, "done") != "null" { set_field(item, "done", if json_bool(edit, "done", false) { "true" } else { "false" }) } else { item };
+}
+
+// which of a list's items goes by a name: the one with those very words, or else the only one with them in it; -1 when none
+// does, or more than one
+fn item_named(items: List[str], name: str) -> i64 uses Alloc
+  example item_named(list_of(["\"milk\"", "{\"text\": \"Oat milk\"}"]), "Milk") == 0
+  example item_named(list_of(["\"eggs\"", "{\"text\": \"Oat milk\"}"]), "milk") == 1
+  example item_named(list_of(["\"soya milk\"", "{\"text\": \"Oat milk\"}"]), "milk") == -1
+{
+    let want = name.trim().to_lower();
+    var within = -1;
+    var many = false;
+    for i in 0..items.len {
+        let text = json_str(f"[{items[i]}]", if json_object(items[i]) { "0.text" } else { "0" }, "").trim().to_lower();
+        if text == want { return i; }
+        if text.contains(want) { many = within >= 0; within = i; }
+    }
+    return if many { -1 } else { within };
+}
+
 // a network error without how long it took ("after 3 ms"), which says nothing to the person and would make the
 // same failure read differently each time
 fn without_timing(error: str) -> str uses Alloc
@@ -9155,8 +9213,12 @@ fn grown_from(was: str, now: str) -> bool uses Alloc
 // an event put as new that is in the diary already (its name, at its time) is that one changed: a second would stay
 // when they cancel the first. So is a chart or table given again with more in it
 fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
-    if json_str(a, "action", "") != "put" or json_i64(a, "doc", 0) > 0 { return a; }
+    if json_str(a, "action", "") != "put" { return a; }
     let body = json_str(a, "body", "");
+    if json_i64(a, "doc", 0) > 0 {
+        let whole = if body == "" and json_len(a, "edits") > 0 { list_edited(json_str(get_doc(d, json_i64(a, "doc", 0)), "body", ""), json_raw(a, "edits")) } else { "" };
+        return if whole == "" { a } else { set_field(set_field(a, "body", json_quote(whole)), "edits", "null") };
+    }
     if json_str(a, "kind", "") == "person" { return of_known(d, a, body); }
     if json_str(a, "kind", "") == "chart" or json_str(a, "kind", "") == "table" {
         let all = docs_of_kind(d, json_str(a, "kind", ""), 20);

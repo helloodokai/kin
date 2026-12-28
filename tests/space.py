@@ -68,7 +68,7 @@ CLOCK = glb([{"name": "case", "at": [0, 0, 0], "size": [2, 3, 1]}, {"name": "bel
 HEART = glb([{"name": "VH_F_left_valve", "at": [-1, 0, 0], "size": [1, 1, 1]}, {"name": "VH_F_right_valve", "at": [1, 0, 0], "size": [1, 1, 1]}])
 
 
-def made(uid, licence): return {"uid": uid, "name": f"A clock ({licence})", "description": "Its *hammer* strikes the [bell](https://a.example/bell).", "faceCount": 5000, "license": {"label": licence}, "user": {"displayName": "Ada"}, "archives": {"glb": {"size": 9000}}, "thumbnails": {"images": [{"width": 256, "url": f"https://media.sketchfab.com/models/{uid}/small.jpeg"}]}}
+def made(uid, licence, name="", likes=0): return {"uid": uid, "likeCount": likes, "name": name or f"A clock ({licence})", "description": "Its *hammer* strikes the [bell](https://a.example/bell).", "faceCount": 5000, "license": {"label": licence}, "user": {"displayName": "Ada"}, "archives": {"glb": {"size": 9000}}, "thumbnails": {"images": [{"width": 256, "url": f"https://media.sketchfab.com/models/{uid}/small.jpeg"}]}}
 
 
 def shot(k, licence): return {"title": f"File:Field {k}.jpg", "index": k, "imageinfo": [{"mime": "image/jpeg", "width": 4000, "height": 2500, "thumburl": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/1280px-{k}.jpg", "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a href='#'>Grace</a>"}}}]}
@@ -91,6 +91,9 @@ TOWNS = [("Little Wick", "town", 45.8, 7.4), ("Great Wick", "city", 46.2, 7.9), 
 def places(): return {"elements": [{"type": "node", "id": k, "lat": lat, "lon": lon, "tags": {"name": name, "place": kind, "population": "20000"}} for k, (name, kind, lat, lon) in enumerate(TOWNS)]}
 
 
+# what a library has of one station: a scan of it, one more people liked, one under its short name, and only a clock from it
+STATION = [made("f758b979f7cc4405bfa07d3bd181e698", "CC Attribution", "Wick Moor Station, 3D scan", 3), made("9f21755c637a40eeb2f62529822a65c3", "CC Attribution", "Wick Moor Station", 90), made("813f5b296e584c26bf386ca39de6c3d4", "CC Attribution", "A station clock", 900)]
+SHORT = [made("8fccda739b464719b32fffda5b1fb328", "CC Attribution", "WMS", 200)]
 asked, answers, busy, jobs, says = [], {}, set(), itertools.count(1), {"q": ["clock", "bell"], "within": True}
 WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart", "sex": "Female", "object": {"file": "https://cdn.humanatlas.io/digital-objects/ref-organ/heart.glb"}}]).encode()),
          ("https://cdn.humanatlas.io/", lambda u: HEART),
@@ -98,7 +101,7 @@ WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart"
          ("https://overpass-api.de/", lambda u: json.dumps(places() if "place" in u else {"elements": []}).encode()),
          ("https://s3.amazonaws.com/elevation-tiles-prod/", lambda u: slope()),
          ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
-         ("https://api.sketchfab.com/", lambda u: json.dumps({"results": [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
+         ("https://api.sketchfab.com/", lambda u: json.dumps({"results": SHORT if "q=WMS" in u else STATION if "tation" in u else [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
          ("https://huggingface.co/", lambda u: CLOCK),
          ("https://commons.wikimedia.org/w/api.php?format=json&action=query&titles=", lambda u: json.dumps({"query": {"pages": {"1": kept_small()}}}).encode()),
          ("https://commons.wikimedia.org/", lambda u: json.dumps({"query": {"pages": {str(k): shot(k, "CC BY-SA 4.0") for k in range(1, 11)}}}).encode()),
@@ -208,6 +211,10 @@ try:
     check("it is first seen from the side with most drawn on it", """const n = 24, pos = [], idx = [], light = []; for (const z of [1, -1]) for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) { pos.push(x / n * 2 - 1, y / n * 2 - 1, z * 0.1); light.push(z < 0 && x % 2 ? 1 : 0.5); }
         for (const z of [0, 1]) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = z * (n + 1) ** 2 + y * (n + 1) + x, b = a + 1, c = a + n + 1, d = c + 1; idx.push(...(z ? [a, c, b, b, c, d] : [a, b, c, b, d, c])); }
         const m = { ...S.solid(pos, idx), light, painted: true }; return JSON.stringify(Math.cos(S.side(m)) < -0.5);""", True)
+    says["q"], says["within"] = ["Wick Moor Station", "WMS", "station"], False
+    page.js("await Seek.what({ find: 'the Wick Moor Station', part: 'station' }, 0, () => false); return '1'")
+    check("what is truly it comes first, by any name it goes by, the best liked of those before the rest", lambda: says["titles"].split("\n"), ["1. Wick Moor Station (liked by 90)", "2. WMS (liked by 200)", "3. Wick Moor Station, 3D scan (liked by 3)", "4. A station clock (liked by 900)"])
+    says["q"], says["within"] = ["clock", "bell"], True
     clock = keep("A clock", {"find": "a clock", "part": "clock"})
     page.js("""window.pieces = [JSON.stringify({ step: 'The bell on top.', box: [440, 80, 560, 270] })]; return '1'""")
     check("a true model is found", up(clock, "A clock", {"find": "a clock", "part": "clock"}) + HERE_IT_IS + " return JSON.stringify([Space.on(), body.contains('formed'), is().parts, is().from]);",

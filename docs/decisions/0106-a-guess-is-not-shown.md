@@ -15,7 +15,11 @@ memory, its words are never shown, and kin searches at once for what they asked,
 year. A model that asks to search, or fetches a page, does as it likes: its own query is the better one.
 
 It is asked only when kin has somewhere of its own to search, and says no for what is about them, their things or people they
-know, and for words that lean on what was said before. So nothing private goes to a search that the model did not send there.
+know, and for words that lean on what was said before.
+
+**Whatever that question says, words that name someone or something of theirs are never searched for unasked**: a person they keep, or a name in what
+they keep or have asked in this talk. "Where does Sam live now?" sounds like a lookup. Tried live, a friend's name went to a web search, and a
+right answer from what kin had just been told was thrown away. The names are matched in code, before the question is asked.
 
 ## What it came to
 

@@ -7031,7 +7031,7 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
         place: place,
         there: if place == "" { 0 } else { decide_start(there_question(), there_asked(typed, place)) },
-        lookup: if clear and place == "" and not carry_on(typed) and plain_words(typed).len <= LOOKUP_WORDS and may_search(d) { decide_start(lookup_question(), lookup_asked(typed)) } else { 0 },
+        lookup: if clear and place == "" and not carry_on(typed) and plain_words(typed).len <= LOOKUP_WORDS and may_search(d) and not names_theirs(d, t, typed) { decide_start(lookup_question(), lookup_asked(typed)) } else { 0 },
     };
 }
 
@@ -7063,6 +7063,37 @@ fn or_looks(a: str, asked: str, at: str) -> str uses Alloc
     let now = if day.len == 4 { f" {day[2]} {day[3]}" } else { "" };
     return f"{{\"action\": \"search\", \"query\": {json_quote(f"{asked}{now}")}}}";
 }
+// whether their words name someone or something of theirs: one they keep, or spoke of in this talk. Those are never looked
+// for on the web unasked, whatever the words sound like: "where does Sam live now?" is a thing kin was told
+fn names_theirs(d: i64, t: Thread, said: str) -> bool uses Db(read), Alloc {
+    let spoken = join(turn_asks(t.turns), "\n");
+    for name in names_said(said.replace("?", " ").replace("!", " ")) {
+        if not named_within(said, name) { continue; }     // "What" has its capital from where it stands
+        if has_word(spoken, name) or holding(d, list_of([name]), list(i64)) != "" { return true; }
+    }
+    // typed without its capital, a name is only known by the people they keep
+    let words = plain_words(said);
+    let people = db_query(d, "SELECT json_extract(body, '$.name') AS name FROM docs WHERE kind = 'person' AND json_valid(body)", list(str));
+    for i in 0..json_len(people, "") {
+        for part in plain_words(json_str(people, f"{i}.name", "")) { if part.len > 2 and words.contains(part) { return true; } }
+    }
+    return false;
+}
+
+example "what names someone of theirs is not looked for on the web unasked" {
+    let d = store_open(":memory:");
+    put_doc(d, "person", "{\"name\": \"Ruth Marsh\"}");
+    put_doc(d, "about", "{\"fact\": \"Sam Quill has moved to Leeds\"}");
+    var t = load_thread("{}");
+    t.turns = list_of([turn_entry("", "What time is Theo coming on Saturday?", "At two.")]);
+    check names_theirs(d, t, "where does Sam Quill live now?");
+    check names_theirs(d, t, "where does ruth work these days?");
+    check names_theirs(d, t, "who's Theo?");
+    check not names_theirs(d, t, "who's the monarch of Denmark these days?");
+    check not names_theirs(d, t, "What time does Kew Gardens open?");
+    db_close(d);
+}
+
 fn lookup_question() -> str { return "Typed just as it is into a web search, would these words find the answer, and is a search the way to answer them: something public that changes with time or has to be looked up (results, prices, opening times, what is on, the latest of something, who holds a post, a place or product to pick)? No when they lean on what was said before (it, those, the first) or on where they are (near me), when it is about the person's own things, life, plans or people they know, when it is well known and never changes, when it asks for something to be made, written or done, and for the weather or exchange rates."; }
 fn lookup_asked(said: str) -> str uses Alloc { return f"They said to kin, a helper on their Mac: {said}"; }
 

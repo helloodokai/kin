@@ -42,24 +42,39 @@ fn one_meaning(o: str) -> str uses Alloc
   example json_str(json_str(one_meaning("{\"action\": \"put\", \"kind\": \"event\", \"title\": \"Ring Mum\", \"at\": \"2026-12-30T20:30\", \"body\": {}, \"text\": \"Set.\"}"), "body", ""), "at", "") == "2026-12-30T20:30"
   example json_str(json_str(one_meaning("{\"action\": \"put\", \"kind\": \"event\", \"title\": \"Ring Mum\", \"at\": \"2026-12-30T20:30\", \"body\": {}, \"text\": \"Set.\"}"), "body", ""), "text", "none") == "none"
   example json_str(one_meaning("{\"action\": \"put\", \"kind\": \"event\", \"title\": \"Ring Mum\", \"body\": {\"title\": \"Mum\"}}"), "body.title", "") == "Mum"
+  example json_str(json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"body\": {\"kind\": \"table\", \"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"]]}}}"), "body", ""), "columns.0", "") == "Planet"
+  example json_str(json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": {\"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"]]}}}"), "body", ""), "columns.0", "") == "Planet"
+  example json_i64(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": {\"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"]]}}}"), "doc", 0) == 0
+  example json_str(one_meaning("{\"action\": \"say\", \"say\": \"I will ring the bell at five.\"}"), "text", "") == "I will ring the bell at five."
+  example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"text\": \"Still to get: eggs, jam.\"}"), "action", "") == "say"
+  example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"map\", \"text\": \"Bath, in Somerset.\"}"), "action", "") == "show"
 {
     let act = json_str(o, "action", "");
     if act == "search" and json_str(o, "query", "").trim() == "" and json_len(o, "also") == 1 {
         return set_field(set_field(o, "query", json_quote(json_str(o, "also.0", ""))), "also", "null");
     }
+    // its words under say
+    if act == "say" and json_str(o, "text", "").trim() == "" and json_str(o, "say", "").trim() != "" { return set_field(set_field(o, "text", json_raw(o, "say")), "say", "null"); }
     if act == "say" and laid_out(json_str(o, "layout", "")) and not in_parts(json_str(o, "text", "")) { return set_field(o, "layout", "null"); }
     if act != "put" and act != "show" { return o; }
     let whole = thing_given(o);
     // a table or chart shown with its figures and no number is one to keep and show
     let kind = json_str(o, "show_kind", "");
-    if act == "show" { return if json_i64(o, "doc", 0) <= 0 and among(kind, "table,chart") and drawable(kind, whole) { set_field(set_field(set_field(o, "action", "\"put\""), "kind", json_quote(kind)), "body", json_quote(whole)) } else { o }; }
+    if act == "show" {
+        if json_i64(o, "doc", 0) > 0 { return o; }
+        if among(kind, "table,chart") and drawable(kind, whole) { return set_field(set_field(set_field(set_field(o, "action", "\"put\""), "kind", json_quote(kind)), "body", json_quote(whole)), "doc", "null"); }
+        // nothing to show, and words that stand by themselves: words that lead into something ("Here it is:") do not
+        let words = json_str(o, "text", "").trim();
+        return if among(kind, "table,chart,list") and whole == "" and words != "" and not words.ends_with(":") { set_field(o, "action", "\"say\"") } else { o };
+    }
     return if whole != "" and (json_raw(o, "body") == "" or json_raw(o, "body").trim() == "{}") { set_field(o, "body", json_quote(whole)) } else { o };
 }
 
-// the thing itself in a put or a show: its body, or what is under thing, or for one of their things what is written beside its kind
+// the thing itself in a put or a show: its body, what is under thing, or what is where its number goes, or for one of their things what is written beside its kind
 fn thing_given(o: str) -> str uses Alloc {
-    for f in ["body", "thing"] {
-        let v = json_str(o, f, json_raw(o, f));
+    for f in ["body", "thing", "doc"] {
+        let given = json_str(o, f, json_raw(o, f));
+        let v = if wrapped(given) { thing_in(given) } else if json_raw(given, "body").trim().starts_with("{") { json_raw(given, "body") } else { given };
         if json_object(v) and json_keys(v, "").len > 0 { return v; }
     }
     if json_str(o, "kind", "") != "event" or json_str(o, "title", "").trim() == "" or json_str(o, "at", "") == "" { return ""; }

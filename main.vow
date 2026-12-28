@@ -9405,7 +9405,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let made_up = if unfound != "" and json_len(find_content(d, list_of([unfound]), 1), "") == 0 { unfound } else { "" };
     let rows = if act == "put" and among(json_str(a, "kind", ""), "table,chart") { json_str(a, "body", "").replace("\"", " ") } else { "" };
     let dated = f"{json_str(a, "text", "")}\n{json_str(json_str(a, "body", "{}"), "about", "")}\n{rows}";
-    let beside = wrong_weekday(dated, day_of(t.now, now_local()));
+    let beside = wrong_weekday(dated, day_of(t.now, now_local()), f"{t.outcome}\n{said_before(t)}");
     let off_day = if beside != "" or not is_block(a) or t.misses >= 2 { beside } else { misdated(dated, day_of(t.now, now_local())) };
     // a drawing is what they asked for, with a few words under it: there is nothing it could have left undone or got wrong
     let a_drawing = t.drawing and json_bool(a, "held", false);

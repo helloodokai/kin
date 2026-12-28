@@ -815,21 +815,22 @@ pub fn day_said(at: str, now: str) -> str uses Alloc
 
 // a weekday put beside a date it is not ("4 March, which falls on a Monday"), said with the right one; "" when every
 // one is right. A date with no year is the last one or the next: the last one's weekday will do too, unless the next is
-// nearer (in December "Monday 12 January" is last January's weekday, for a day three weeks off)
-pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
-  example wrong_weekday("{ columns : [ Date , Sky ],  rows : [[ Sat 25 Dec , Clear ], [ Sun 26 Dec , Fog ]]}", "2026-12-26") != ""
-  example wrong_weekday("{ rows : [[ Fri 25 Dec , Clear ], [ Sat 26 Dec , Fog ]]}", "2026-12-26") == ""
-  example wrong_weekday("4 March, which falls on a Monday, in 71 days", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
-  example wrong_weekday("Monday the 4th of March", "2026-12-23") == "4 March 2027 is a Thursday, not a Monday"
-  example wrong_weekday("Thursday 4 March, and Monday 28 December", "2026-12-23") == ""
-  example wrong_weekday("It was Thursday 17 December", "2026-12-23") == ""
-  example wrong_weekday("Your doctor's appointment is on Monday, 12 January", "2026-12-25") == "12 January 2027 is a Tuesday, not a Monday"
-  example wrong_weekday("They married on Saturday 5 June 1967", "2026-12-23") == "5 June 1967 is a Monday, not a Saturday"
-  example wrong_weekday("On Monday I'll remind you about 4 March", "2026-12-23") == ""
-  example wrong_weekday("You may have 31 on Monday", "2026-12-23") == ""
+// nearer (in December "Monday 12 January" is last January's weekday, for a day three weeks off). around: what was asked, which
+// may be where the month is said
+pub fn wrong_weekday(text: str, day: str, around: str) -> str uses Alloc
+  example wrong_weekday("{ columns : [ Date , Sky ],  rows : [[ Sat 25 Dec , Clear ], [ Sun 26 Dec , Fog ]]}", "2026-12-26", "") != ""
+  example wrong_weekday("{ rows : [[ Fri 25 Dec , Clear ], [ Sat 26 Dec , Fog ]]}", "2026-12-26", "") == ""
+  example wrong_weekday("4 March, which falls on a Monday, in 71 days", "2026-12-23", "") == "4 March 2027 is a Thursday, not a Monday"
+  example wrong_weekday("Monday the 4th of March", "2026-12-23", "") == "4 March 2027 is a Thursday, not a Monday"
+  example wrong_weekday("Thursday 4 March, and Monday 28 December", "2026-12-23", "") == ""
+  example wrong_weekday("It was Thursday 17 December", "2026-12-23", "") == ""
+  example wrong_weekday("Your doctor's appointment is on Monday, 12 January", "2026-12-25", "") == "12 January 2027 is a Tuesday, not a Monday"
+  example wrong_weekday("They married on Saturday 5 June 1967", "2026-12-23", "") == "5 June 1967 is a Monday, not a Saturday"
+  example wrong_weekday("On Monday I'll remind you about 4 March", "2026-12-23", "") == ""
+  example wrong_weekday("You may have 31 on Monday", "2026-12-23", "") == ""
 {
     if day.len < 10 { return ""; }
-    let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    let months = month_names();
     let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     let w = plain_words(text);
     let this_year = parse_i64(day[0..4], 0);
@@ -858,16 +859,40 @@ pub fn wrong_weekday(text: str, day: str) -> str uses Alloc
         let name = months[m - 1];
         return f"{n} {name[0..1].to_upper()}{name[1..name.len]} {year} is a {days[right]}, not a {days[said]}";
     }
-    return wrong_nth(w, day);
+    return wrong_nth(w, day, plain_words(f"{around}\n{text}"));
 }
 
-// "Saturday the 3rd", with no month: last month's, this month's or the next's, whichever fits; else the next 3rd's own day
-fn wrong_nth(w: List[str], day: str) -> str uses Alloc
-  example wrong_nth(plain_words("Mum's birthday on Saturday the 3rd"), "2026-12-28") == "the 3rd, 2027-01-03, is a Sunday, not a Saturday"
-  example wrong_nth(plain_words("Dentist moved to Thursday the 31st at 3"), "2026-12-28") == ""
-  example wrong_nth(plain_words("Gym on Friday, for the 3rd time"), "2026-12-28") == ""
-  example wrong_nth(plain_words("It was Thursday the 3rd"), "2026-12-28") == ""
+fn month_names() -> List[str] uses Alloc { return list_of(["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]); }
+
+// the months named in some words, each as a day in the one now or to come. "may" is a word before it is a month, so it is
+// not taken for one
+fn months_ahead(words: List[str], day: str) -> List[str] uses Alloc
+  example months_ahead(plain_words("the 3rd of February"), "2026-12-28") == list_of(["2027-02-01"])
+  example months_ahead(plain_words("later in December, or may I?"), "2026-12-28") == list_of(["2026-12-01"])
 {
+    var out = list(str);
+    let year = parse_i64(day[0..4], 0);
+    let now = parse_i64(day[5..7], 0);
+    let months = month_names();
+    for w in words {
+        for k in 0..12 { if w == months[k] and w != "may" { out.push(on_date(if k + 1 < now { year + 1 } else { year }, k + 1, 1)); } }
+    }
+    return out;
+}
+
+// "Saturday the 3rd", with no month: last month's, this month's or the next's, or that of any month they are speaking of
+// ("what day is the 3rd of February?"), whichever fits; else the next 3rd's own day, in the month they speak of
+fn wrong_nth(w: List[str], day: str, around: List[str]) -> str uses Alloc
+  example wrong_nth(plain_words("Mum's birthday on Saturday the 3rd"), "2026-12-28", list(str)) == "the 3rd, 2027-01-03, is a Sunday, not a Saturday"
+  example wrong_nth(plain_words("Dentist moved to Thursday the 31st at 3"), "2026-12-28", list(str)) == ""
+  example wrong_nth(plain_words("Gym on Friday, for the 3rd time"), "2026-12-28", list(str)) == ""
+  example wrong_nth(plain_words("It was Thursday the 3rd"), "2026-12-28", list(str)) == ""
+  example wrong_nth(plain_words("Wednesday the 3rd."), "2026-12-28", plain_words("what day is the 3rd of February?")) == ""
+  example wrong_nth(plain_words("That's Monday the 1st."), "2026-12-28", plain_words("and the first Monday in March?")) == ""
+  example wrong_nth(plain_words("Friday the 3rd."), "2026-12-28", plain_words("what day is the 3rd of February?")) == "the 3rd, 2027-02-03, is a Wednesday, not a Friday"
+  example wrong_nth(plain_words("Saturday the 3rd."), "2026-12-28", plain_words("may I bring Theo?")) == "the 3rd, 2027-01-03, is a Sunday, not a Saturday"
+{
+    let named = months_ahead(around, day);
     let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     for i in 1..w.len {
         let n = day_number(w[i]);
@@ -875,7 +900,8 @@ fn wrong_nth(w: List[str], day: str) -> str uses Alloc
         let said = weekday_of(if w[i - 1] == "the" and i > 1 { w[i - 2] } else { w[i - 1] });
         if said < 0 { continue; }
         var fits = false;
-        var next = "";
+        var next = if named.len > 0 { month_day(named[0], n) } else { "" };
+        for month in named { if day_of_week(month_day(month, n)) == said { fits = true; } }
         for k in 0..3 {
             let on = month_day(add_months(day, k - 1), n);
             if day_of_week(on) == said { fits = true; }

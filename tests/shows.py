@@ -215,7 +215,7 @@ try:
     over = page.js("""await present([]); document.body.classList.add("busy"); const [cx] = [innerWidth / 2]; kin.dash(cx, innerHeight * 0.55); await new Promise((r) => setTimeout(r, 900));
         speakLive("The harbour was quiet.", ""); await new Promise((r) => setTimeout(r, 1500));
         // it has gone aside once it is still: a Mac with much else to do draws fewer of its steps in that time
-        for (let last = [0, 0], n = 0; n < 40 && Math.hypot(kin.at()[0] - last[0], kin.at()[1] - last[1]) > 2; n++) { last = kin.at(); await new Promise((r) => setTimeout(r, 150)); }
+        for (let last = kin.at(), still = 0, n = 0; still < 20 && n < 600; n++) { await new Promise(requestAnimationFrame); still = Math.hypot(kin.at()[0] - last[0], kin.at()[1] - last[1]) < 0.5 ? still + 1 : 0; last = kin.at(); }
         const [x, y] = kin.at(), [wide, tall] = kin.reach(); let words = "The harbour was quiet."; const on = [];
         for (let n = 0; n < 9; n++) { words += "\\n\\nThe harbour was quiet that morning, and the boats lay still."; speakLive(words, ""); await new Promise((r) => setTimeout(r, 60)); const b = stage.firstElementChild.getBoundingClientRect(); on.push(clearOf(x, y, wide, tall, b) < 1); }
         const stays = Math.hypot(kin.at()[0] - x, kin.at()[1] - y) < 80; clearLive(); document.body.classList.remove("busy"); return JSON.stringify([on.filter(Boolean).length, stays])""")

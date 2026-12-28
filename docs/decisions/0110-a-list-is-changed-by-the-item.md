@@ -19,4 +19,6 @@ Edits are all of the list as it was, so two things can change places.
 
 **Edits win.** A model often writes some of the list beside them, or an empty one: what it says changes is what changes.
 
+**One answer can change two lists.** "Move the bulbs to my shopping" is an edit of one and an edit, or the whole, of the other: each is kept as a thing of its own (`puts_in`).
+
 Sorting a list, or putting it in groups, is still the whole of it written out.

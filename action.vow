@@ -312,6 +312,10 @@ fn thing_in(b: str) -> str uses Alloc
 // several things put at once (a body that is a list, each with its kind), as a put of each: what is said with them goes
 // with the last. Any other action is itself
 pub fn puts_in(a: str) -> List[str] uses Alloc
+  example json_raw(puts_in("{\"action\": \"put\", \"text\": \"All in.\", \"body\": \"[{\\\"kind\\\": \\\"list\\\", \\\"doc\\\": 9, \\\"edits\\\": [{\\\"new\\\": \\\"tea\\\"}]}, {\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\"}")[0], "edits") == "[{\"new\": \"tea\"}]"
+  example json_i64(puts_in("{\"action\": \"put\", \"text\": \"All in.\", \"body\": \"[{\\\"kind\\\": \\\"list\\\", \\\"body\\\": {\\\"doc\\\": 9, \\\"edits\\\": [{\\\"new\\\": \\\"tea\\\"}]}}, {\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\"}")[0], "doc", 0) == 9
+  example json_len(puts_in("{\"action\": \"put\", \"text\": \"All in.\", \"body\": \"[{\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\", \"doc\": 9, \"edits\": [{\"new\": \"tea\"}]}")[1], "edits") < 1
+  example json_len(puts_in("{\"action\": \"put\", \"text\": \"All in.\", \"body\": \"[{\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\", \"doc\": 9, \"edits\": [{\"new\": \"tea\"}]}")[0], "edits") == 1
   example puts_in("{\"action\": \"say\", \"text\": \"Hi\"}").len == 1
   example puts_in("{\"action\": \"put\", \"kind\": \"table\", \"body\": \"[{\\\"kind\\\": \\\"tea\\\"}]\"}").len == 1
   example puts_in("{\"action\": \"put\", \"text\": \"Both in.\", \"body\": \"[{\\\"kind\\\": \\\"event\\\", \\\"body\\\": {\\\"title\\\": \\\"Bank\\\", \\\"at\\\": \\\"2026-12-29 10:00\\\"}}, {\\\"kind\\\": \\\"note\\\", \\\"body\\\": {\\\"title\\\": \\\"Wifi\\\"}}]\"}").len == 2
@@ -321,21 +325,50 @@ pub fn puts_in(a: str) -> List[str] uses Alloc
   example puts_in("{\"action\": \"put\", \"doc\": [{\"kind\": \"event\", \"body\": {\"title\": \"Bank\"}}, {\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}]}").len == 2
 {
     // the things given under doc, the field beside it, or docs, are the body
-    let b = if json_str(a, "body", "") != "" { json_str(a, "body", "") } else if json_len(a, "doc") > 0 { json_raw(a, "doc") } else { json_raw(a, "docs") };
+    let b = if json_str(a, "body", "") != "" { edits_first(a, json_str(a, "body", "")) } else if json_len(a, "doc") > 0 { json_raw(a, "doc") } else { json_raw(a, "docs") };
     if json_str(a, "action", "") == "put" and among(json_str(a, "kind", ""), "event,when") and json_valid(b) and json_len(b, "at") > 0 { return each_time(a, b); }
     let n = if json_str(a, "action", "") == "put" and b.trim().starts_with("[") and json_valid(b) { json_len(b, "") } else { 0 };
     let kind = json_str(a, "kind", "");
     var out = list(str);
     for i in 0..n {
         let one = of_kind(json_raw(b, f"{i}"), kind);
-        if not wrapped(one) { return list_of([a]); }
-        let base = if i == n - 1 { set_field(a, "doc", "null") } else { "{\"action\": \"put\"}" };
+        let change = edits_in(one);
+        if change == "" and not wrapped(one) { return list_of([a]); }
+        let base = if i == n - 1 { set_field(if json_has(a, "edits") { set_field(a, "edits", "null") } else { a }, "doc", "null") } else { "{\"action\": \"put\"}" };
         let mine = links_of(a, b, i);
         let bare = if json_len(a, "links") > 0 { set_field(base, "links", if mine == "" { "null" } else { mine }) } else { base };
+        if change != "" { out.push(set_field(set_field(set_field(bare, "body", "null"), "doc", json_raw(change, "doc")), "edits", json_raw(change, "edits"))); continue; }
         let doc = json_i64(one, "doc", 0);
         out.push(links_beside(times_plain(unwrapped(set_field(if doc > 0 { set_field(bare, "doc", f"{doc}") } else { bare }, "body", json_quote(one))))));
     }
     return if out.len == 0 { list_of([a]) } else { out };
+}
+
+// one of several things that is only a change to one of theirs (its number and the edits, beside its kind or in its body). "" when
+// it is a whole thing
+fn edits_in(one: str) -> str uses Alloc
+  example edits_in("{\"kind\": \"list\", \"doc\": 9, \"edits\": [{\"new\": \"tea\"}]}") == "{\"kind\": \"list\", \"doc\": 9, \"edits\": [{\"new\": \"tea\"}]}"
+  example edits_in("{\"kind\": \"list\", \"body\": {\"doc\": 9, \"edits\": [{\"new\": \"tea\"}]}}") == "{\"doc\": 9, \"edits\": [{\"new\": \"tea\"}]}"
+  example edits_in("{\"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}}") == ""
+  example edits_in("\"eggs\"") == ""
+{
+    if json_i64(one, "doc", 0) > 0 and json_len(one, "edits") > 0 { return one; }
+    if json_i64(one, "body.doc", 0) > 0 and json_len(one, "body.edits") > 0 { return json_raw(one, "body"); }
+    return "";
+}
+
+// edits to one of their things, given beside several others in the body, are the first of the several: in place of that same
+// thing written out
+fn edits_first(a: str, body: str) -> str uses Alloc
+  example edits_first("{\"doc\": 4, \"edits\": [{\"old\": \"bulbs\", \"new\": \"\"}]}", "[{\"kind\": \"list\", \"doc\": 9}, {\"kind\": \"list\", \"doc\": 4}]") == "[{\"doc\": 4, \"edits\": [{\"old\": \"bulbs\", \"new\": \"\"}]}, {\"kind\": \"list\", \"doc\": 9}]"
+  example edits_first("{\"doc\": 4}", "[{\"kind\": \"list\", \"doc\": 9}]") == "[{\"kind\": \"list\", \"doc\": 9}]"
+  example edits_first("{\"doc\": 4, \"edits\": [{\"new\": \"tea\"}]}", "{\"title\": \"Shop\"}") == "{\"title\": \"Shop\"}"
+{
+    let doc = json_i64(a, "doc", 0);
+    if doc < 1 or json_len(a, "edits") < 1 or not body.trim().starts_with("[") or not json_valid(body) { return body; }
+    var out = list_of([f"{{\"doc\": {doc}, \"edits\": {json_raw(a, "edits")}}}"]);
+    for i in 0..json_len(body, "") { if json_i64(body, f"{i}.doc", 0) != doc { out.push(json_raw(body, f"{i}")); } }
+    return f"[{join(out, ", ")}]";
 }
 
 // of the links given beside several things, those of the one at i: one to somebody (or somewhere) by name goes with the things

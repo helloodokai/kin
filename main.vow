@@ -2220,6 +2220,13 @@ fn list_edited(body: str, edits: str) -> str uses Alloc
   example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"ice\", \"new\": \"\"}, {\"new\": \"ice\", \"after\": \"balloons\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"ice\"}, {\"text\": \"cake\"}]}"
   example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"new\": \"tea\", \"after\": \"hat\"}]") == ""
   example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[]") == ""
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"balloons\", \"new\": \"paper cups\", \"after\": \"balloons\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"paper cups\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"new\": \"plates\", \"before\": \"cake\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"plates\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"balloons\", \"new\": \"ten balloons\", \"after\": \"balloons\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"ten balloons\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"done\": true}, {\"old\": \"cake\", \"first\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"cake\", \"done\": true}, {\"text\": \"balloons\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"first\": true}, {\"old\": \"cake\", \"done\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"cake\", \"done\": true}, {\"text\": \"balloons\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"new\": \"big cake\"}, {\"old\": \"cake\", \"done\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"big cake\", \"done\": true}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"done\": true}, {\"old\": \"cake\", \"new\": \"\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}]}"
 {
     if not json_has(body, "items") or json_len(edits, "") < 1 { return ""; }
     var had = list(str);
@@ -2232,8 +2239,7 @@ fn list_edited(body: str, edits: str) -> str uses Alloc
     // those that go beside another: which, and where (2n is just before the nth of them, 2n + 1 just after)
     var beside = list(str);
     var places = list(i64);
-    for e in 0..json_len(edits, "") {
-        let edit = moved_there(had, json_raw(edits, f"{e}"));
+    for edit in one_each(had, edits) {
         let old = json_str(edit, "old", "").trim();
         let new = json_str(edit, "new", "").trim();
         let top = json_bool(edit, "first", false);
@@ -2271,16 +2277,40 @@ fn list_edited(body: str, edits: str) -> str uses Alloc
     return set_field(body, "items", f"[{join(items, ", ")}]");
 }
 
+// the edits, no more than one of them for each item: what is said of one item in two goes on it together. One taken off and put
+// somewhere has been moved
+fn one_each(had: List[str], edits: str) -> List[str] uses Alloc {
+    var out = list(str);
+    var of = list(i64);
+    for e in 0..json_len(edits, "") {
+        let edit = moved_there(had, json_raw(edits, f"{e}"));
+        let old = json_str(edit, "old", "").trim();
+        let at = if old == "" { -1 } else { item_named(had, old) };
+        var before = -1;
+        for k in 0..of.len { if at >= 0 and of[k] == at { before = k; } }
+        if before < 0 { out.push(edit); of.push(at); continue; }
+        var both = out[before];
+        let moved = (is_off(both) and is_placed(edit)) or (is_off(edit) and is_placed(both));
+        for f in ["new", "done", "first", "after", "before"] { if json_has(edit, f) and json_raw(edit, f) != "null" { both = set_field(both, f, json_raw(edit, f)); } }
+        out[before] = if moved { set_field(both, "new", "null") } else { both };
+    }
+    return out;
+}
+
+// whether an edit takes its item off, and whether it says where one goes
+fn is_off(edit: str) -> bool uses Alloc { return json_has(edit, "new") and json_raw(edit, "new") != "null" and json_str(edit, "new", "").trim() == ""; }
+fn is_placed(edit: str) -> bool uses Alloc { return json_bool(edit, "first", false) or json_str(edit, "after", json_str(edit, "before", "")).trim() != ""; }
+
 // an edit that puts one thing first by naming another ("old": "balloons", "new": "paper cups", "first": true) has only said what was
-// first: the one it names stays, and the new one goes there. One reworded shares a word with what it was. And one given a place that
+// first: the one it names stays, and the new one goes there; so has one that goes just after or before the very one it names. One reworded shares a word with what it was. And one given a place that
 // is on the list already is moved there, never on it twice
 fn moved_there(had: List[str], edit: str) -> str uses Alloc {
     let old = json_str(edit, "old", "").trim();
     let new = json_str(edit, "new", "").trim();
-    let top = json_bool(edit, "first", false);
-    if new == "" or (old != "" and (not top or shares_a_word(old, new))) { return edit; }
-    let placed = top or json_str(edit, "after", "") != "" or json_str(edit, "before", "") != "";
-    let there = if placed { item_named(had, new) } else { -1 };
+    let next_to = json_str(edit, "after", json_str(edit, "before", "")).trim();
+    let by_itself = old != "" and next_to != "" and item_named(had, next_to) >= 0 and item_named(had, next_to) == item_named(had, old);
+    if new == "" or (old != "" and ((not json_bool(edit, "first", false) and not by_itself) or shares_a_word(old, new))) { return edit; }
+    let there = if is_placed(edit) { item_named(had, new) } else { -1 };
     if there >= 0 and item_text(had[there]) == new.to_lower() { return set_field(set_field(edit, "old", json_quote(new)), "new", "null"); }
     return if old == "" { edit } else { set_field(edit, "old", "null") };
 }
@@ -9285,8 +9315,12 @@ fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
     let about = if json_i64(a, "doc", 0) == 0 and json_len(a, "edits") > 0 { list_in_focus(d, a) } else { 0 };
     if about > 0 { return of_kept(d, set_field(a, "doc", f"{about}")); }
     if json_i64(a, "doc", 0) > 0 {
-        let whole = if json_len(a, "edits") > 0 { list_edited(json_str(get_doc(d, json_i64(a, "doc", 0)), "body", ""), json_raw(a, "edits")) } else { "" };
-        return if whole == "" { a } else { set_field(set_field(a, "body", json_quote(whole)), "edits", "null") };
+        if json_len(a, "edits") < 1 { return a; }
+        let was = get_doc(d, json_i64(a, "doc", 0));
+        let whole = list_edited(json_str(was, "body", ""), json_raw(a, "edits"));
+        if whole != "" { return set_field(set_field(a, "body", json_quote(whole)), "edits", "null"); }
+        // edits that fit nothing on a list change nothing: what was written beside them is seldom all of it, and never takes its place
+        return if json_str(was, "kind", "") == "list" or (among(json_str(was, "kind", ""), "note,person,place,event,table,chart") and thing_problem(json_str(was, "kind", ""), body) != "") { set_field(a, "body", "null") } else { a };
     }
     if json_str(a, "kind", "") == "person" { return of_known(d, a, body); }
     if json_str(a, "kind", "") == "chart" or json_str(a, "kind", "") == "table" {
@@ -9315,6 +9349,19 @@ fn list_in_focus(d: i64, a: str) -> i64 uses Db(read), Alloc {
         found = id;
     }
     return found;
+}
+
+example "an edit that fits nothing never leaves what was written beside it in the list's place" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "list", "{\"title\": \"Shopping\", \"items\": [{\"text\": \"oat milk\"}, {\"text\": \"soya milk\"}, {\"text\": \"eggs\"}]}");
+    for beside in ["{}", "{\"title\": \"Shopping\", \"items\": []}", "{\"items\": [{\"text\": \"milk\", \"done\": true}]}"] {
+        let a = of_kept(d, f"{{\"action\": \"put\", \"kind\": \"list\", \"doc\": {id}, \"edits\": [{{\"old\": \"milk\", \"done\": true}}], \"body\": {json_quote(beside)}, \"text\": \"Ticked.\"}}");
+        check refusal(d, a, "", "", "got the milk", "2026-12-28").starts_with("an edit's old text is not in");
+    }
+    let note = put_doc(d, "note", "{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}");
+    let b = of_kept(d, f"{{\"action\": \"put\", \"kind\": \"note\", \"doc\": {note}, \"edits\": [{{\"old\": \"Grey\", \"new\": \"Blue\"}}], \"body\": \"{{}}\"}}");
+    check json_str(b, "body", "") == "" and refusal(d, b, "", "", "it's blue", "2026-12-28") == "";
+    db_close(d);
 }
 
 example "edits without a number are to the one list the work is about" {

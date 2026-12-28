@@ -109,6 +109,7 @@ class Kin:
             return got if isinstance(got, str) else json.dumps(got)
         self.doors.call = call
         self.logs = []
+        self.by = threading.get_ident()
         Kin.all.append(self)
         self.page = None
 
@@ -1233,13 +1234,16 @@ def what_kin_knows():
 def played(scenario):
     try: scenario()
     except Exception as e: check(scenario.__name__.replace("_", " "), False, repr(e))
+    # its windows go with it: each draws a flock of its own, and thirty at once make the whole Mac slow
+    for k in [k for k in Kin.all if k.by == threading.get_ident()]:
+        Kin.all.remove(k); wrong.extend(l for l in k.logs if str(l).startswith("error")); k.close()
 
 
+wrong = []
 built()     # once, before they start together
 SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, their_figures,  a_plan_used_up,  back_after_a_while,  list_claims,  nothing_lost,  taken_back, a_guess_is_not_shown, one_thing_done, said_as_kept, another_way, begun_once, a_stall_is_short, a_pin_looks, changed_by_the_item, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong
-    for k in Kin.all: print("\n".join(f"     a page said {l}" for l in k.logs if str(l).startswith("error")))
-for k in Kin.all: k.close()
+    for l in wrong: print(f"     a page said {l}")
 sys.exit(1 if failed else 0)

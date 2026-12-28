@@ -16,7 +16,7 @@ answer waited for all of them, every time, though nearly always each says the sa
   but for what was said before, so the answer goes on, and is kept in the conversation it turned out to belong to: a new
   one of its own, begun by what they said.
 - **When one says it is something else altogether, it is let go** before a word of it is heard, and the answer is begun again as it
-  always was: they are back in a talk from earlier and need its words, they correct kin, they want a thing drawn, or what is in front
+  always was: they are back in a talk from earlier and need its words, they want a thing drawn, or what is in front
   of them moved. Nothing they see or kin keeps comes of the first.
 - **Only where beginning changes nothing that must be put back**: plain words, in a conversation at rest, with nothing
   open in front of them, that no recipe has steps for (most only say it was asked before), and that are not likely to be about what kin itself keeps. A photo or a
@@ -41,3 +41,7 @@ in a row, made up, on GLM 5.3 flash, that was 15 of them, and the answer that wa
 the one thrown away. Letting those stand, and showing a reply in plain words as it is written, as one in kin's own shape
 always was, was then tried on 29 more that nothing had been fitted to: the first words came in 1.3 seconds where they
 had taken 2.8, with 42 whole asks of the model in place of 50, and as many right.
+
+Later, over 235 more, a good answer was still let go in some 12: "make it half past" because it corrects, and "done the pots" because the small model
+said, one third sure of five things it could be, that they ask what kin knows of them. Every such reading under 0.6 sure was wrong, and every one that was right was 0.68 or more. So one
+under 0.6 counts for nothing (`ASK_BAR`), and an answer to a correction stands: it has already put the thing right.

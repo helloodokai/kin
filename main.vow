@@ -5045,10 +5045,14 @@ fn asks(said: str) -> Ask uses Model, Alloc
 {
     // most requests are plainly things to do: only words that could be about kin itself are worth a model call
     if not about_kin(said) { return Ask.Task; }
-    return ask_meant(said, classify(Ask, said, Ask.Task));
+    return ask_meant(said, sure_ask(classify_p(Ask, said, Ask.Task)));
 }
 // the same, asked while other questions are (the examples above go with it); 0 when it is not worth a model call
 fn asks_start(said: str) -> i64 uses Model, Alloc { return if about_kin(said) { classify_start(Ask, said) } else { 0 }; }
+// how sure it must be that they speak of kin itself. Under it they want something done, as nearly always: "done the pots" is not
+// a question of what kin knows about them
+const ASK_BAR: f64 = 0.6;
+fn sure_ask(a: Classified[Ask]) -> Ask { return if a.p < ASK_BAR { Ask.Task } else { a.label }; }
 fn ask_meant(said: str, a: Ask) -> Ask uses Alloc {
     // a change names what to undo; telling kin something new is a task, however a model reads it
     match a {
@@ -8580,13 +8584,13 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         let moves = clear and not json_has(input, "form") and json_len(input, "given") == 0;
         // words that may be about kin itself mostly are not: the rest is asked beside that, as for something to do, and asked
         // again only when they are
-        let doubt = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
+        let kin_meant = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
         var ahead = asked_ahead(d, t, typed, moves, clear, opened, not looking);
-        look_ahead(d, t, typed, json_str(input, "now", ""), ahead, doubt > 0 or waits_on(ahead));
+        look_ahead(d, t, typed, json_str(input, "now", ""), ahead, kin_meant > 0 or waits_on(ahead));
         // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
         // let go when one of them says it was something else (ADR 0099)
-        let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input, ahead) } else { Early { t: t, out: "", asked: false, } };
-        let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
+        let early = if not (kin_meant > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input, ahead) } else { Early { t: t, out: "", asked: false, } };
+        let heard_as = if kin_meant > 0 { ask_meant(typed, sure_ask(classify_p_take(Ask, kin_meant, Ask.Task))) } else { Ask.Task };
         let about_it = not keeps_up(heard_as);
         // what the early beginning took is not there to take again
         if early.asked { ahead.there = 0; }
@@ -8635,8 +8639,10 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
         // moved on, the same answer begins a conversation of its own; back in one from earlier, it needs that one's words
-        let simply = early.out != "" and plain and not about_it and (t.began == before.began or t.turns.len == 0) and way == "" and not drawn and not corrects(following.how);
+        let simply = early.out != "" and plain and not about_it and (t.began == before.began or t.turns.len == 0) and way == "" and not drawn;
         if simply {
+            // the answer puts right what they say was wrong, and what kin got wrong is doubted all the same
+            if corrects(following.how) { doubt(d, before.outcome); }
             let talk = load_thread(thread_json(t));
             t = early.t;
             joins(t, talk);

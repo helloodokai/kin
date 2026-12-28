@@ -387,26 +387,29 @@ def begun_once():
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
     kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
     kin.door("set_address", provider="ollama", url=kin.url); kin.door("set_decide", decide="ollama:clef-flash")
-    meant = {"moved": 0.02, "follow": "NewAsk"}
+    meant = {"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95}
     def decides(q):
         if q["type"] == "noul": return {"type": "noul", "noul": meant["moved"] if q["instructions"].startswith("Two people") else 0.02}
-        picked = next((k for k, v in q["criteria"].items() if v.startswith(meant["follow"])), list(q["criteria"])[-1])
-        return {"type": "choice", "choice": picked, "confidence": 0.95, "probabilities": {k: 0.95 if k == picked else 0.01 for k in q["criteria"]}}
+        picked = next((k for k, v in q["criteria"].items() if v.startswith((meant["follow"], meant["ask"]))), list(q["criteria"])[-1])
+        sure = meant["sure"] if q["criteria"][picked].startswith(meant["ask"]) else 0.95
+        return {"type": "choice", "choice": picked, "confidence": sure, "probabilities": {k: sure if k == picked else 0.01 for k in q["criteria"]}}
     kin.model.decides = decides; kin.model.decides_after = 0.3
     kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima.", "gist": "Peru"})]
     def steps(words, **what):
-        meant.update({"moved": 0.02, "follow": "NewAsk", **what}); kin.model.heard.clear()
+        meant.update({"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95, **what}); kin.model.heard.clear()
         got = kin.ask(words)["text"]
         return got, sum(f"They say: {words}" in json.loads(h)["messages"][-1]["content"] for h in kin.model.heard)
     steps("What is the capital of Peru?")
     got = steps("and how many live there?"); check("the next thing is asked for once", got[1] == 1, got)
     got = steps("just the number please", follow="Restyle"); check("so is the last answer another way", got[1] == 1, got)
+    got = steps("actually make it the metro area", follow="Correct"); check("and one put right", got[1] == 1, got)
+    got = steps("done my usual walk", ask="Recall", sure=0.36); check("a guess that it is about kin itself is no reason to begin again", got[1] == 1, got)
     got = steps("why is the sky blue?", moved=0.98); check("and so is something else altogether", got[1] == 1 and "Lima." in got[0], got)
     db = sqlite3.connect(kin.doors.dir / "kin.db")
     now = json.loads(db.execute("SELECT body FROM docs WHERE kind = 'state' ORDER BY id DESC").fetchone()[0])
     check("which begins a conversation of its own", now["began"] == "why is the sky blue?" and len(now["turns"]) == 1, [now["began"], now["turns"]])
     past = [json.loads(b) for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'past'")]
-    check("and leaves the last one whole", [p["began"] for p in past] == ["What is the capital of Peru?"] and len(past[0]["turns"]) == 3, past)
+    check("and leaves the last one whole", [p["began"] for p in past] == ["What is the capital of Peru?"] and len(past[0]["turns"]) == 5, past)
 
 
 def a_stall_is_short():

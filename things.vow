@@ -182,7 +182,7 @@ fn grouped(lines: List[str], under: List[str], group: str) -> List[str] uses All
     return out;
 }
 
-fn among_strs(all: List[str], s: str) -> bool { for a in all { if a == s { return true; } } return false; }
+pub fn among_strs(all: List[str], s: str) -> bool { for a in all { if a == s { return true; } } return false; }
 
 // a thing as kin shows it: Markdown the page draws, opening with its name as a # title
 pub fn thing_text(kind: str, body: str, year: str) -> str uses Alloc
@@ -570,6 +570,22 @@ pub fn list_change(was: str, now: str) -> str uses Alloc
     return join(out, "; ");
 }
 
+// what a list had that it no longer has, neither named in what they said nor there in another form ("tent" as "tent for four")
+pub fn went_unnamed(was: str, now: str, said: str) -> List[str] uses Alloc
+  example went_unnamed("{\"items\": [\"tent\", \"stove\", \"torch\"]}", "{\"items\": [\"kettle\"]}", "add a kettle and take off the torch") == list_of(["tent", "stove"])
+  example went_unnamed("{\"items\": [\"tent\", \"stove\"]}", "{\"items\": [\"Tent for four\", \"stove\"]}", "there are four of us").len == 0
+  example went_unnamed("{\"items\": [\"clean the pots\", \"stove\"]}", "{\"items\": [\"stove\"]}", "scrap \"Clean the pots\"").len == 0
+{
+    var out = list(str);
+    for i in 0..json_len(was, "items") {
+        let word = item_words(was, i);
+        var there = word == "" or said.to_lower().contains(word.to_lower());
+        for j in 0..json_len(now, "items") { if item_words(now, j).to_lower().contains(word.to_lower()) { there = true; } }
+        if not there { out.push(word); }
+    }
+    return out;
+}
+
 // whether what kin says is lines off this list, word for word: "what's left?" answered with what is not ticked. Two or more,
 // so a single line that happens to be on it is only a line
 pub fn read_off(list: str, said: str) -> bool uses Alloc
@@ -613,7 +629,7 @@ pub fn how_many(body: str) -> str uses Alloc
 
 pub fn item_words(items: str, i: i64) -> str uses Alloc { return json_str(items, f"items.{i}.text", json_str(items, f"items.{i}", "")).trim(); }
 
-fn item_at(items: str, word: str) -> i64 uses Alloc {
+pub fn item_at(items: str, word: str) -> i64 uses Alloc {
     for i in 0..json_len(items, "items") { if item_words(items, i) == word { return i; } }
     return -1;
 }

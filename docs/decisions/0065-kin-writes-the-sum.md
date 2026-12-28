@@ -25,3 +25,7 @@ said about 45,200; it is 46,109. A figure that looks right and is wrong is worse
 
 - A calculator kin calls as a step: a second model call for every sum, seconds each.
 - Working out sums found in plain words: it cannot tell a sum from a date or a score.
+
+28 December 2026: a time of day is worked out too. "When do I leave?" was answered "Leave at 74:10": `{= 07:10 - 2h - 1h =}` was read as 7 with "10 - 2h - 1h" for its decimal places, and
+the model had put its own 4:10 after it. A time with hours and minutes added or taken off is a time, and one time less another is how long it is between them. What follows the colon and is not a
+number of places makes it no sum, so it goes back. `date_days("2027-03-14")`, which some models write, is that day as a number.

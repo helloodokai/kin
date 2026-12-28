@@ -84,9 +84,44 @@ fn step_system() -> str uses Alloc {
 pub fn start_stir(d: i64) -> i64 uses Model, Db, Alloc {
     let was = model_setting("extra");
     let short = model_set("extra", set_field(if was == "" { "{}" } else { was }, "max_tokens", "1"));
+    read_now(d, model_setting("model"));
     let id = put_stream(d, chat_stream(chat_add(chat_new(step_system()), "user", "Nothing yet. Be quiet.")), "stir", "");
     let back = model_set("extra", was);
     return id;
+}
+
+// how many minutes Ollama Cloud keeps kin's own words read: they were still there after 45, and gone after 90 (ADR 0114)
+const KEPT_READ: i64 = 45;
+
+// the model has been given kin's own words now: noted for one that keeps them, by its name, under a number of its own so it
+// takes none from what is theirs (-1 is what kin holds, -2 what an ask is like)
+fn read_now(d: i64, name: str) uses Db, Alloc {
+    if model_provider(name) != "ollama-cloud" { return; }
+    db_exec(d, "INSERT OR REPLACE INTO docs(id, kind, body) VALUES (-3, 'stirred', ?)", list_of([name]));
+}
+
+// whether a model in the cloud has let go of kin's own words, or never had them. Only one that keeps them and does not charge
+// by the word is worth giving them ahead of an ask that may not come
+pub fn has_forgotten(d: i64, name: str) -> bool uses Db(read), Alloc {
+    return model_provider(name) == "ollama-cloud"
+        and db_query(d, "SELECT id FROM docs WHERE kind = 'stirred' AND body = ? AND at > datetime('now', '-' || ? || ' minutes')", list_of([name, f"{KEPT_READ}"])) == "[]";
+}
+
+example "a model in the cloud has kin's own words for a while after it was given them" {
+    let d = store_open(":memory:");
+    let cloud = "ollama-cloud:glm-5.3-flash";
+    put_doc(d, "model", cloud);
+    db_exec(d, "INSERT INTO docs(id, kind, body) VALUES (-1, 'held', 'the easel')", list(str));
+    check has_forgotten(d, cloud);
+    read_now(d, cloud);
+    check not has_forgotten(d, cloud);
+    check json_str(latest_doc(d, "held"), "body", "") == "the easel";
+    check put_doc(d, "note", "{}") == 2;
+    check has_forgotten(d, "ollama-cloud:glm-5.4");
+    db_exec(d, "UPDATE docs SET at = datetime('now', '-50 minutes') WHERE kind = 'stirred'", list(str));
+    check has_forgotten(d, cloud);
+    check not has_forgotten(d, "openai:gpt-6.2-sol");
+    db_close(d);
 }
 
 // how much a model can be asked to think: as its provider last said, or what kin knows before it has
@@ -134,23 +169,37 @@ fn read_once(chat: str, name: str) -> str uses Alloc
     return set_field(chat, "system", f"[{{\"type\": \"text\", \"text\": {json_raw(chat, "system")}, \"cache_control\": {{\"type\": \"ephemeral\"}}}}]");
 }
 
+// the shape of a reply is said at the start, some 80 KB before what they ask, and a small model forgets it by then four
+// times in ten: its words come bare, with no feeling, gesture or gist. Said again beside the question, it does not (ADR 0104)
+fn in_shape(messages: List[str]) -> List[str] uses Alloc
+  example json_str(in_shape(list_of(["{\"role\": \"user\", \"text\": \"Hi\"}"]))[0], "text", "") == "Hi\n\n(Your reply is one JSON object, action first.)"
+  example in_shape(list_of(["{\"text\": \"Hi\"}", "{\"text\": \"Ho\"}"]))[0] == "{\"text\": \"Hi\"}"
+{
+    var out = list(str);
+    for i in 0..messages.len {
+        out.push(if i < messages.len - 1 { messages[i] } else { set_field(messages[i], "text", json_quote(f"{json_str(messages[i], "text", "")}\n\n(Your reply is one JSON object, action first.)")) });
+    }
+    return out;
+}
+
 // a step's model call, as a stream: the conversation so far as a chat; its reply builds up in the job's document
 // with extra, this one call is made with that in place of the model's own extra setting: without thinking
 pub fn start_step(d: i64, messages: List[str], extra: str) -> i64 uses Model, Db, Alloc {
     var c = chat_new(step_system());
-    for x in messages { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
+    for x in in_shape(messages) { c = chat_add(c, json_str(x, "role", "user"), json_str(x, "text", "")); }
     return step_begun(d, read_once(c, model_setting("model")), chat_text(messages), extra, false);
 }
 
 // the same with a picture in view, at a path of kin's own: asked of eyes, the model that can see it. It goes with what is
 // asked now, the last of the messages
-pub fn start_seeing(d: i64, messages: List[str], extra: str, eyes: str, picture: str) -> i64 uses Model, Db, Fs(read, "making"), Alloc {
+pub fn start_seeing(d: i64, said: List[str], extra: str, eyes: str, picture: str) -> i64 uses Model, Db, Fs(read, "making"), Alloc {
+    let messages = in_shape(said);
     var c = chat_model(chat_new(step_system()), eyes);
     for i in 0..messages.len {
         let text = json_str(messages[i], "text", "");
         c = if i == messages.len - 1 { chat_add_image(c, picture, text) } else { chat_add(c, json_str(messages[i], "role", "user"), text) };
     }
-    return step_begun(d, read_once(c, eyes), chat_text(messages), extra, true);
+    return step_begun(d, read_once(c, eyes), chat_text(said), extra, true);
 }
 
 fn step_begun(d: i64, c: str, told: str, extra: str, sees: bool) -> i64 uses Model, Db, Alloc {
@@ -159,6 +208,7 @@ fn step_begun(d: i64, c: str, told: str, extra: str, sees: bool) -> i64 uses Mod
     if extra != "" { let set = model_set("extra", extra); }
     let run = chat_stream(c);
     if extra != "" { let back = model_set("extra", was); }
+    if not sees { read_now(d, model_setting("model")); }
     let id = put_stream(d, run, "step", "");
     let whole = extra == "" or sees;
     keep_chat(d, id, if whole { c } else { "" }, told);
@@ -191,30 +241,43 @@ example "what a step was asked is kept beside its job, and goes with it" {
 
 // ---- a step slow to speak is asked a second time beside the first (ADR 0094) ----
 
-// The same model, asked the same at the same level, thinks forty times as long one time as another. Past twice what it
-// mostly takes, the odds are that a second asking speaks before the first; whichever does is the one kept.
-const BESIDE_LEAST: i64 = 4000;
-const PACE_UNKNOWN: i64 = 2500;
+// How long the model takes to its first word, and how far from that it is as a rule, in ms; 0 until it has been heard. One
+// that always begins in a second is stuck when it has said nothing for two; one that thinks for one second or for ten is not
+pub struct Pace { usual: i64, spread: i64 }
+pub fn pace_unknown() -> Pace { return Pace { usual: 0, spread: 0, }; }
 
-// how long the model mostly takes to its first word, once one more was heard
-pub fn pace_after(pace: i64, took: i64) -> i64
-  example pace_after(0, 0) == PACE_UNKNOWN
-  example pace_after(0, 40000) > pace_after(0, 1000)
-  example pace_after(2000, 6000) == 3000
-  example pace_after(2000, 0) == 2000
+pub fn pace_after(p: Pace, took: i64) -> Pace
+  example pace_after(pace_unknown(), 0).usual == 0
+  example pace_after(pace_unknown(), 800).usual == 800
+  example pace_after(Pace { usual: 800, spread: 100, }, 1600).usual == 900
+  example pace_after(Pace { usual: 800, spread: 100, }, 1600).spread == 275
 {
-    let was = if pace > 0 { pace } else { PACE_UNKNOWN };
-    return if took > 0 { (was * 3 + took) / 4 } else { was };
+    if took <= 0 { return p; }
+    if p.usual == 0 { return Pace { usual: took, spread: took / 2, }; }
+    let off = if took > p.usual { took - p.usual } else { p.usual - took };
+    return Pace { usual: (p.usual * 7 + took) / 8, spread: (p.spread * 3 + off) / 4, };
 }
 
-// the steps that have said nothing for twice that long, and are still asked only once
-fn slow_to_speak(d: i64, pace: i64) -> List[i64] uses Db(read), Alloc {
-    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.beside') IS NULL AND json_extract(body, '$.whole') AND {now_ms()} - json_extract(body, '$.job') > {max(BESIDE_LEAST, pace_after(pace, 0) * 2)}", list(str));
+// how long it may say nothing before it is asked beside: longer than it nearly ever takes, or twice what it mostly does
+const BESIDE_LEAST: i64 = 1500;
+const BESIDE_UNSURE: i64 = 4000;
+fn slow_at(p: Pace) -> i64
+  example slow_at(pace_unknown()) == BESIDE_UNSURE
+  example slow_at(Pace { usual: 860, spread: 80, }) == BESIDE_LEAST
+  example slow_at(Pace { usual: 860, spread: 400, }) == 2460
+  example slow_at(Pace { usual: 4500, spread: 3000, }) == 9000
+{
+    return if p.usual == 0 { BESIDE_UNSURE } else { max(BESIDE_LEAST, min(p.usual + 4 * p.spread, max(BESIDE_UNSURE, 2 * p.usual))) };
+}
+
+// the steps that have said nothing for that long, and are still asked only once
+fn slow_to_speak(d: i64, pace: Pace) -> List[i64] uses Db(read), Alloc {
+    let rows = db_query(d, f"SELECT json_extract(body, '$.job') AS n FROM docs WHERE kind = 'job' AND NOT json_extract(body, '$.done') AND json_extract(body, '$.for') = 'step' AND json_extract(body, '$.heard') IS NULL AND json_extract(body, '$.beside') IS NULL AND json_extract(body, '$.whole') AND {now_ms()} - json_extract(body, '$.job') > {slow_at(pace)}", list(str));
     var out = list(i64);
     for i in 0..json_len(rows, "") { out.push(json_i64(rows, f"{i}.n", 0)); }
     return out;
 }
-pub fn ask_beside(d: i64, pace: i64) uses Model, Db, Alloc {
+pub fn ask_beside(d: i64, pace: Pace) uses Model, Db, Alloc {
     for id in slow_to_speak(d, pace) {
         let run = chat_stream(json_str(chat_kept(d, id), "chat", ""));
         db_exec(d, "UPDATE docs SET body = json_set(body, '$.beside', CAST(? AS INTEGER)) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{run}", f"{id}"]));
@@ -254,13 +317,13 @@ example "a step slow to speak is asked beside, and goes on with whichever speaks
     let d = store_open(":memory:");
     let id = put_stream(d, 3, "step", "");
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.whole', json('true')) WHERE kind = 'job'", list(str));
-    check slow_to_speak(d, 0).len == 0;
+    check slow_to_speak(d, pace_unknown()).len == 0;
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.job', json_extract(body, '$.job') - 9000) WHERE kind = 'job'", list(str));
     let late = id - 9000;
-    check slow_to_speak(d, 0) == list_of([late]);
-    check slow_to_speak(d, 10000).len == 0;            // from a model that mostly takes so long, that is not slow
+    check slow_to_speak(d, pace_unknown()) == list_of([late]);
+    check slow_to_speak(d, Pace { usual: 10000, spread: 9000, }).len == 0;            // from a model that mostly takes so long, that is not slow
     db_exec(d, "UPDATE docs SET body = json_set(body, '$.beside', 5) WHERE kind = 'job'", list(str));
-    check slow_to_speak(d, 0).len == 0;
+    check slow_to_speak(d, pace_unknown()).len == 0;
     check stream_job(d, 3) == late and stream_job(d, 5) == late;
     check goes_on(d, late, 3);
     check stream_job(d, 5) == late and stream_job(d, 3) == 0;
@@ -308,11 +371,13 @@ pub fn job_piece(d: i64, id: i64, piece: str) -> str uses Db, Alloc {
     if kind != "step" { return ""; }
     // words that come with a change to the app they have open are of work not done yet
     let change = json_str(begun(text), "action", "") == "make" and json_i64(json_str(latest_doc(d, "state"), "body", "{}"), "front", 0) > 0;
-    let said = if change { "" } else { worked_so_far(saying(text)) };
+    let unsure = json_bool(j, "unsure", false);
+    let said = if change or unsure { "" } else { worked_so_far(saying(text)) };
     if said != "" { return with_layout(f"{{\"job\": {id}, \"saying\": {json_quote(said)}}}", saying_layout(text)); }
     let a = begun(text);
     if a == "" { return ""; }
     let k = json_str(a, "action", "");
+    if unsure and k == "say" { return ""; }
     if begun(before) == "" {
         return f"{{\"job\": {id}, \"doing\": {json_quote(k)}, \"text\": {json_quote(doing(a))}, \"app\": {json_quote(json_str(a, "app", "").trim())}}}";
     }
@@ -468,14 +533,38 @@ example "what they told kin is settled once the answer is over, or before long" 
 
 // a job is over: a fetch's answer, or the end of a stream (its text, if not ok, says why); the page is told
 pub fn job_end(d: i64, id: i64, ok: bool, code: i64, text: str) -> str uses Db, Alloc {
-    let j = job_body(d, id);
+    var j = job_body(d, id);
     if j == "" { return ""; }
     // a stream's text has come in pieces; a fetch's comes whole
     let pieces = json_str(j, "line", "") == "stream" and (ok or json_str(j, "for", "") == "step");
+    // why a stream failed is kept beside what had come of it
+    if pieces and not ok { j = set_field(j, "why", json_quote(text)); }
     // what a site gives an app may be a picture or a sound, which no document holds as text
     let whole = if pieces { json_str(j, "text", "") } else if json_str(j, "for", "") == "web" { base64_encode(text) } else { text };
     db_exec(d, "UPDATE docs SET body = ? WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([set_field(set_field(set_field(set_field(j, "text", json_quote(whole)), "code", f"{code}"), "ok", if ok { "true" } else { "false" }), "done", "true"), f"{id}"]));
-    return f"{{\"job\": {id}, \"done\": true}}";
+    let over = f"{{\"job\": {id}, \"done\": true}}";
+    if not ok or json_str(j, "for", "") != "step" { return over; }
+    let said = said_at_last(whole);
+    return if said.words == "" { over } else { with_layout(set_field(over, "saying", json_quote(said.words)), said.layout) };
+}
+
+// the words of a whole reply that could not be read as it was written, for the way the model wrote it: there to read while
+// they are made sure of, as any answer is. None when they were shown already, or speak of something forgotten: that may be
+// asked about first
+struct SaidAtLast { words: str, layout: str }
+fn said_at_last(reply: str) -> SaidAtLast uses Alloc
+  example said_at_last("action: say\ntext: The sky scatters blue light.").words == "The sky scatters blue light."
+  example said_at_last("{\"action\": \"put\", \"about\": [{\"fact\": \"Likes tea\"}], \"text\": \"Noted.\"}").words == "Noted."
+  example said_at_last("{\"action\": \"say\", \"text\": \"Quito.\"}").words == ""
+  example said_at_last("{\"action\": \"put\", \"forget\": [4], \"text\": \"Gone.\"}").words == ""
+  example said_at_last("{\"action\": \"put\", \"kind\": \"list\", \"body\": {\"title\": \"Snow\"}, \"text\": \"Kept.\"}").words == ""
+  example said_at_last("{\"action\": \"search\", \"query\": \"tides\"}").words == ""
+{
+    let none = SaidAtLast { words: "", layout: "" };
+    if worked_so_far(saying(reply)) != "" { return none; }
+    let a = written_action(plain_marks(reply));
+    if json_str(a, "action", "") != "say" or json_len(a, "forget") > 0 { return none; }
+    return SaidAtLast { words: saying(f"{{\"action\": \"say\", \"text\": {json_quote(json_str(a, "text", ""))}}}"), layout: json_str(a, "layout", ""), };
 }
 
 fn now_ms() -> str { return "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"; }
@@ -680,6 +769,22 @@ pub fn stop_lines(j: str) uses Model {
     if json_has(j, "beside") { chat_stream_stop(json_i64(j, "beside", 0)); }
 }
 
+// a step asked something its model cannot know without looking: words that come from it are not shown
+pub fn unsure_job(d: i64, id: i64) uses Db, Alloc {
+    db_exec(d, "UPDATE docs SET body = json_set(body, '$.unsure', json('true')) WHERE kind = 'job' AND json_extract(body, '$.job') = CAST(? AS INTEGER)", list_of([f"{id}"]));
+}
+
+example "what a model says from memory of a thing it cannot know is not shown, and a look for it is" {
+    let d = store_open(":memory:");
+    let id = put_stream(d, 1, "step", "who's top?");
+    unsure_job(d, id);
+    check job_piece(d, id, "Arsenal are top of the league by four points") == "";
+    let other = put_stream(d, 2, "step", "who's top?");
+    unsure_job(d, other);
+    check json_str(job_piece(d, other, "{\"action\": \"search\", \"query\": \"league\"}"), "doing", "") == "search";
+    db_close(d);
+}
+
 // what a job left, as its document's body ("" if there is none), and the job is let go
 pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     let j = job_body(d, id);
@@ -689,9 +794,10 @@ pub fn take_job(d: i64, id: i64) -> str uses Model, Db, Alloc {
     return j;
 }
 
-// what a step came to: the action, "" when none came; or the job of the same step asked again whole
-pub struct CameTo { action: str, again: i64 }
-fn came_to(action: str) -> CameTo { return CameTo { action: action, again: 0, }; }
+// what a step came to: the action, "" when none came, and what its provider said was wrong; or the job of the same step asked
+// again whole
+pub struct CameTo { action: str, again: i64, why: str }
+fn came_to(action: str) -> CameTo { return CameTo { action: action, again: 0, why: "", }; }
 
 // the step's reply, as one action. Plain words are a say, as the model meant (asking again whole cost seconds and
 // said the same); a reply that is broken JSON is asked for again whole, in the shape, in the background as the step was.
@@ -703,17 +809,19 @@ pub fn step_action(d: i64, id: i64) -> CameTo uses Model, Db, Alloc {
     let a = written_action(plain_marks(json_str(j, "text", "")));
     if a != "" { return came_to(a); }
     let p = json_str(was, "told", json_str(j, "about", ""));
-    if p == "" or not json_bool(j, "ok", true) { return came_to(""); }
+    if p == "" or not json_bool(j, "ok", true) { return CameTo { action: "", again: 0, why: json_str(j, "why", ""), }; }
     // what was asked with a picture is asked again with it
     let whole = json_str(was, "chat", "");
     if json_str(j, "text", "").trim() == "" or whole.contains("\"image") { return came_to(called_whole(if whole != "" { whole } else { chat_add(chat_new(step_system()), "user", p) })); }
-    return CameTo { action: "", again: put_question(d, ask_json_start(system_prompt(), p, action_shape()), "whole", ""), };
+    return CameTo { action: "", again: put_question(d, ask_json_start(system_prompt(), p, action_shape()), "whole", ""), why: "", };
 }
 
 // the action a reply is, in any of the ways models write one; "" when it is none
 fn written_action(raw: str) -> str uses Alloc
   example json_str(written_action("{\"action\": \"say\", \"text\": \"Quito.\"}"), "text", "") == "Quito."
   example json_str(written_action("Quito."), "action", "") == "say"
+  example json_bool(written_action("Quito."), "bare", false)
+  example not json_bool(written_action("{\"action\": \"say\", \"text\": \"Quito.\"}"), "bare", false)
   example written_action("{\"action\": \"say\", \"text\": \"Qui") == ""
   example written_action("") == ""
 {
@@ -733,7 +841,9 @@ fn written_action(raw: str) -> str uses Alloc
     // a sentence on what it is about to do, then the action written under it: the action is what it meant
     let led = action_of(action_after_words(text));
     if led != "" { return led; }
-    return plain_say(text);
+    // bare words are taken for the answer, and now and then they are only the model's note to itself on one (ADR 0103)
+    let bare = plain_say(text);
+    return if bare == "" { "" } else { set_field(bare, "bare", "true") };
 }
 
 // a step whose reply came with nothing in it, asked again whole: some models call an action as a tool though they are
@@ -1178,6 +1288,7 @@ fn trailing_fields(t: str) -> str uses Alloc
   example json_str(trailing_fields("It's 36.\n\nfeel: bright\n\ngist: Ruth's visit"), "text", "") == "It's 36."
   example json_str(trailing_fields("It's 36.\n\nfeel: bright\n\ngist: Ruth's visit"), "gist", "") == "Ruth's visit"
   example json_str(trailing_fields("It's 36.\n\nfeel: bright"), "feel", "") == "bright"
+  example json_str(trailing_fields("See you soon!\n\nYour gist: a note to Priya"), "text", "") == "See you soon!"
   example json_str(trailing_fields("Two things:\nfirst: the bread"), "text", "") == "Two things:\nfirst: the bread"
 {
     let keys = json_keys(json_schema(action_shape()), "properties");
@@ -1189,7 +1300,8 @@ fn trailing_fields(t: str) -> str uses Alloc
         if l == "" { end = end - 1; continue; }
         let colon = l.find(": ");
         if colon < 1 { break; }
-        let k = l[0..colon].to_lower();
+        let named = l[0..colon].to_lower();
+        let k = if named.starts_with("your ") { named[5..named.len] } else { named };
         var known = false;
         for key in keys { if key == k and key != "text" and key != "action" { known = true; } }
         if not known { break; }
@@ -1402,6 +1514,19 @@ pub fn saying_layout(reply: str) -> str uses Alloc
 // whether the words that come with something to make are an explanation to read, not a line on what kin is doing
 pub fn explains(text: str) -> bool { return text.trim().len >= 120; }
 
+// a reply that is only words, as far as its whole words have come: "" until there are enough of them to tell that it is not
+// an action written out, and "" for one that may be. The last is left out, as it may be half written, and so are the fields
+// some write after their words
+fn saying_plainly(reply: str) -> str uses Alloc {
+    let fields = reply.find("{\"");
+    var end = if fields < 0 { reply.len } else { fields };
+    while end > 0 and reply[end - 1] != 32u8 and reply[end - 1] != 10u8 { end -= 1; }
+    let whole = reply[0..end].trim();
+    if plain_words(whole).len < PLAIN_LEAST or whole.split(" ")[0].ends_with(":") or action_after_words(reply) != "" { return ""; }
+    return json_str(plain_say(whole), "text", "");
+}
+const PLAIN_LEAST: i64 = 3;
+
 // the words of a say, as far as they have come: "" until the reply is known to be a say, and "" while they
 // are, or may yet be, an action written out as words (it is refused, so never formed)
 pub fn saying(reply: str) -> str uses Alloc
@@ -1419,11 +1544,18 @@ pub fn saying(reply: str) -> str uses Alloc
   example saying("{\"action\": \"say\", \"text\": \"acti") == ""
   example saying("{\"action\": \"say\", \"text\": \"action: make\\ntitle: X") == ""
   example saying("{\"action\": \"say\", \"text\": \"Act now") == "Act now"
+  example saying("Four to five min") == "Four to five"
+  example saying("Four to") == ""
+  example saying("fetch: url: https://a.b gist: lunch, then more") == ""
+  example saying("saygist: answering your egg question") == ""
+  example saying("I'll look that up now.\n\nfetch: url: https://a.b") == ""
+  example saying("## Lemon pasta\nParmesan and lemons are alr") == "## Lemon pasta\nParmesan and lemons are"
+  example saying("Ruth is visiting on Tuesday.\n\n{\"gist\": \"Ruth\", ") == "Ruth is visiting on Tuesday."
   example saying("{\"action\": \"make\", \"text\": \"Making your quiz") == ""
   example saying("{\"action\": \"make\", \"text\": \"A tide is the sea following the moon. The moon pulls hardest on the side of the Earth that faces it, and the water there").starts_with("A tide is")
 {
     let k = reply.find("\"action\"");
-    if k < 0 { return ""; }
+    if k < 0 { return saying_plainly(reply); }
     let rest = reply[k + 8..reply.len];
     let q = rest.find("\"");
     let making = q >= 0 and rest[q..rest.len].starts_with("\"make\"");

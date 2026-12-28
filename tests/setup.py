@@ -41,7 +41,11 @@ class StandIn:
                 if self.path == "/api/show": return self.send(next((m for m in models if m["name"] == q["model"]), {}))
                 asked.append(str(q.get("messages", [q])[0])[:200])
                 if busy: busy.pop(); self.send_response(503); self.end_headers(); return
-                if self.path.endswith("/systemone"): time.sleep(it.decides_after); self.send_response(503); self.end_headers(); return
+                if it.spent: self.send_response(429); self.end_headers(); self.wfile.write(json.dumps({"error": {"message": it.spent}}).encode()); return
+                if self.path.endswith("/systemone"):
+                    time.sleep(it.decides_after)
+                    if it.decides is None: self.send_response(503); self.end_headers(); return
+                    return self.send({"answers": {"q": it.decides({**q["questions"]["q"], "state": q["state"]})}})
                 # a step asked for again whole, in the shape of an action
                 if it.whole and "'action'" in str(q.get("response_format")):
                     it.whole_at = time.time(); time.sleep(it.whole_after)
@@ -61,7 +65,9 @@ class StandIn:
 
             def log_message(self, *a): pass
         it, self.slow, self.thinks, self.lists_after = self, 0, 0, 0       # lists_after: how long it takes to say what it has
-        self.decides_after = 0                                   # how long its decision model says nothing, before it fails
+        self.spent = ""                                          # what it says to everything, when the plan has run out
+        self.decides_after = 0                                   # how long its decision model says nothing, before it answers
+        self.decides = None                                      # what it decides of a question; None when it fails
         self.whole, self.whole_after, self.whole_at = "", 0, 0   # what a step asked again whole is answered, after how long, and when it was asked
         server = ThreadingHTTPServer(("127.0.0.1", 0), Asked)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -346,7 +352,8 @@ def a_silent_model():
     got, told = kin.ask("and of Chile?"), json.loads(kin.js("return JSON.stringify(waitedOn)"))
     check("while the model thinks, kin says so", any(t.startswith("Thinking it through") for t in told) and "Lima." in got["text"], told)
     kin.model.thinks = 0; kin.model.dead[:] = [1, 1]; kin.js("waitedOn.length = 0; return ''")
-    began = time.time(); got = kin.ask("and of Bolivia?"); took = time.time() - began; told = json.loads(kin.js("return JSON.stringify(waitedOn)"))
+    # on a busy Mac the second ask comes back after half a minute, when it has gone to the side: it comes to them from there
+    began = time.time(); kin.ask("and of Bolivia?"); kin.wait("return String(document.getElementById('stage').textContent.includes('Lima.'))", "true"); got = kin.stage(); took = time.time() - began; told = json.loads(kin.js("return JSON.stringify(waitedOn)"))
     check("a model gone quiet is said to be, and asked again", took < 45 and "Lima." in got["text"] and any(t.startswith("Waiting for the model") for t in told), [took, got, told])
 
 
@@ -376,6 +383,352 @@ def a_silent_decision_model():
     kin.ask("What is the capital of Peru?"); kin.model.decides_after = 30
     began = time.time(); got = kin.ask("and what is it like to live there?"); took = time.time() - began
     check("a decision model gone quiet is waited for only a few seconds", "Lima." in got["text"] and took < 15, [took, got])
+
+
+def begun_once():
+    """an answer begun early stands when they turn out to have moved on, or to want the last one another way: it is asked for once"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama", url=kin.url); kin.door("set_decide", decide="ollama:clef-flash")
+    meant = {"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95, "alone": 0.02, "look": 0.02}
+    def decides(q):
+        if q["type"] == "noul":
+            if q["instructions"].startswith("Two people"): return {"type": "noul", "noul": meant["moved"].pop(0) if isinstance(meant["moved"], list) else meant["moved"]}
+            if q["instructions"].startswith("Typed just as it is into a web search"): return {"type": "noul", "noul": meant["look"]}
+            return {"type": "noul", "noul": meant["alone"] if q["instructions"].startswith("Their assistant knows") else 0.02}
+        picked = next((k for k, v in q["criteria"].items() if v.startswith((meant["follow"], meant["ask"]))), list(q["criteria"])[-1])
+        sure = meant["sure"] if q["criteria"][picked].startswith(meant["ask"]) else 0.95
+        return {"type": "choice", "choice": picked, "confidence": sure, "probabilities": {k: sure if k == picked else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides; kin.model.decides_after = 0.3
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima.", "gist": "Peru"})]
+    def steps(words, **what):
+        meant.update({"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95, "alone": 0.02, "look": 0.02, **what}); kin.model.heard.clear()
+        got = kin.ask(words)["text"]
+        return got, sum(f"They say: {words}" in json.loads(h)["messages"][-1]["content"] for h in kin.model.heard)
+    steps("What is the capital of Peru?")
+    got = steps("and how many live there?"); check("the next thing is asked for once", got[1] == 1, got)
+    got = steps("just the number please", follow="Restyle"); check("so is the last answer another way", got[1] == 1, got)
+    got = steps("actually make it the metro area", follow="Correct"); check("and one put right", got[1] == 1, got)
+    got = steps("done my usual walk", ask="Recall", sure=0.36); check("a guess that it is about kin itself is no reason to begin again", got[1] == 1, got)
+    got = steps("why is the sky blue?", moved=0.98); check("and so is something else altogether", got[1] == 1 and "Lima." in got[0], got)
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    now = json.loads(db.execute("SELECT body FROM docs WHERE kind = 'state' ORDER BY id DESC").fetchone()[0])
+    check("which begins a conversation of its own", now["began"] == "why is the sky blue?" and len(now["turns"]) == 1, [now["began"], now["turns"]])
+    past = [json.loads(b) for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'past'")]
+    check("and leaves the last one whole", [p["began"] for p in past] == ["What is the capital of Peru?"] and len(past[0]["turns"]) == 5, past)
+    # back in one from earlier: words that stand on their own are answered already, and words that lean on it are not
+    got = steps("how high is the capital of Peru?", moved=[0.98, 0.02], alone=0.9)
+    now = json.loads(db.execute("SELECT body FROM docs WHERE kind = 'state' ORDER BY id DESC").fetchone()[0])
+    check("words that stand on their own go back to an earlier conversation with their answer", got[1] == 1 and "Lima." in got[0], got)
+    check("which goes on from where it was", now["began"] == "What is the capital of Peru?" and len(now["turns"]) == 6, [now["began"], len(now["turns"])])
+    steps("why is the sky blue?", moved=0.98)
+    got = steps("is the capital of Peru near it?", moved=[0.98, 0.02]); check("words that lean on it are asked for again, with it", got[1] == 2, got)
+    # its words may be written before it is known whether they must be looked up: shown if not, never if so
+    kin.js("""window.live = ""; window.speakLive = ((was) => (words, layout) => { live = live || words; return was(words, layout); })(speakLive); return ''""")
+    kin.says[:] = [json.dumps({"action": "say", "text": "Ottawa."})]; steps("what is the capital of Canada?")
+    check("words written before the turn is back are there to read", kin.js("return live") == "Ottawa.", kin.js("return live"))
+    # (kin takes it that it has a key to search with; there is none, so nothing is sent)
+    db.execute("DELETE FROM docs WHERE kind = 'held'"); db.execute("""INSERT INTO docs (kind, body) VALUES ('held', '{"OLLAMA_API_KEY": true}')"""); db.commit()
+    for how, reply in (("as they come", json.dumps({"action": "say", "text": "Rovers."})), ("once they are whole", "action: say\ntext: Rovers.")):
+        kin.says[:] = [reply, json.dumps({"action": "say", "text": "United."})]; kin.js("live = ''; return ''"); got = steps(f"who won the cup last night, {how}?", look=0.95)
+        check(f"but a guess at what has to be looked up is not, {how}", kin.js("return live") == "United." and "United." in got[0], [kin.js("return live"), got])
+
+
+def a_stall_is_short():
+    """a model that always begins at once, and one time says nothing, is asked again long before it would be missed"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    for words in ("What is the capital of Peru?", "and how many live there?"): kin.ask(words)
+    kin.model.dead.append(1)
+    began = time.time(); got = kin.ask("what do they eat there?"); took = time.time() - began
+    check("a model stuck once is asked again within a few seconds", "Lima." in got["text"] and not kin.model.dead and took < 4.5, [took, got])
+
+
+def said_as_kept():
+    """what kin says of a thing it keeps is there to read as soon as it is kept, while the words are still being made sure of"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    for p in ("openai", "ollama-cloud"): kin.door("set_address", provider=p, url=f"{kin.url}/v1")
+    kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    kin.open(); kin.says[:] = [json.dumps({"action": "put", "kind": "list", "body": {"title": "Snow kit", "items": [{"text": "gloves"}]}, "text": "Snow kit is started, with gloves on it."})]
+    kin.js("""window.live = ""; window.speakLive = ((was) => (words, layout) => { live = live || words; return was(words, layout); })(speakLive); return ''""")
+    got = kin.ask("start a list called snow kit with gloves on it")
+    check("it is there to read before it is made sure of", "Snow kit is started" in kin.js("return live"), kin.js("return live"))
+    check("and stays once it is", "Snow kit is started" in got["text"], got)
+    kept = sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT count(*) FROM docs WHERE kind = 'list'").fetchone()[0]
+    check("the list is kept once", kept == 1, kept)
+    # words that could not be shown as they were written, for how the model wrote them, are there once they are whole
+    for how, reply, words in (("as named lines", "action: say\ntext: The sky scatters blue light most.", "The sky scatters blue light most."),
+                              ("in plain words that begin like one", "Two: the fence, and raking the leaves.", "Two: the fence, and raking the leaves."),
+                              ("beside what is learnt", json.dumps({"action": "put", "about": [{"fact": "Allergic to peanuts", "from": "told"}], "text": "Noted, no peanuts."}), "Noted, no peanuts."),
+                              ("with a sum in them", json.dumps({"action": "say", "text": "{= 64.50 * 0.18 : 2 =}"}), "11.61"),
+                              ("on a board", json.dumps({"action": "say", "layout": "board", "text": "## 1pm\nLunch\n\n## 2am\nDelivery"}), "## 1pm\nLunch\n\n## 2am\nDelivery")):
+        kin.says[:] = [reply]; kin.js("live = ''; return ''"); kin.ask(f"and what comes {how}?")
+        check(f"so are words written {how}", kin.js("return live") == words, kin.js("return live"))
+    kin.says[:] = [json.dumps({"action": "put", "forget": [1], "text": "That is forgotten."})]; kin.js("live = ''; return ''"); kin.ask("forget the snow kit")
+    check("but nothing is said to be gone before it is", kin.js("return live") == "", kin.js("return live"))
+
+
+def another_way():
+    """what is in front of them, shown again just as it was, is no answer to wanting it another way"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    follow = ["Restyle"]
+    def decides(q):
+        if q["type"] == "noul": return {"type": "noul", "noul": 0.02}
+        picked = next((k for k, v in q["criteria"].items() if v.startswith(follow[0])), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": picked, "confidence": 0.95, "probabilities": {k: 0.95 if k == picked else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides
+    tall = {"labels": ["Everest", "K2", "Makalu"], "series": [{"name": "Metres", "values": [8849, 8611, 8485]}]}
+    kin.open(); kin.says[:] = [json.dumps({"action": "put", "kind": "chart", "body": tall})]
+    kin.ask("chart the three tallest mountains")
+    doc = sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT id FROM docs WHERE kind = 'chart'").fetchone()[0]
+    kin.says[:] = [json.dumps({"action": "show", "show_kind": "chart", "doc": doc})]; kin.model.heard.clear()
+    kin.ask("just the top two")
+    check("the model hears that it is there like that already", any("in front of them just like that already" in h for h in kin.model.heard), len(kin.model.heard))
+    follow[0] = "NewAsk"; kin.model.heard.clear()
+    kin.ask("show me the chart")
+    check("asked to see it, it is simply shown", not any("in front of them just like that already" in h.split("show me the chart")[-1] for h in kin.model.heard), len(kin.model.heard))
+
+
+def one_thing_done():
+    """one thing asked for, and kept, is the whole of it, whatever a small model makes of what is still on their list"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    one = [0.95]
+    def decides(q):
+        if q["type"] == "noul":
+            shown = "showed them the whole list" in str(q["state"]) and "and show me" in str(q["state"])
+            if "show them the whole list" in q["instructions"]: return {"type": "noul", "noul": 0.95 if "and show me" in str(q["state"]) else 0.02}
+            return {"type": "noul", "noul": 0.02 if shown else 0.97 if "still not done" in q["instructions"] else one[0] if "only one thing" in q["instructions"] else 0.02}
+        fine = next((k for k, v in q["criteria"].items() if v.startswith("Fine")), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": fine, "confidence": 0.95, "probabilities": {k: 0.95 if k == fine else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides
+    jobs = lambda *done: json.dumps({"title": "Garden", "items": [{"text": x, "done": x in done} for x in ("fix the fence", "rake the leaves", "clean the pots")]})
+    kin.open(); kin.says[:] = [json.dumps({"action": "put", "kind": "list", "body": jobs()})]
+    kin.ask("start a garden list: fix the fence, rake the leaves, clean the pots")
+    doc = sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT id FROM docs WHERE kind = 'list'").fetchone()[0]
+    def sent_back(ask, done):
+        kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs(*done), "text": "Ticked. Just the rest to go."})]; kin.model.heard.clear()
+        kin.ask(ask)
+        return any("a part of what they asked is not done yet" in h for h in kin.model.heard)
+    check("one thing asked and done is the end of it", not sent_back("done the pots", ["clean the pots"]), len(kin.model.heard))
+    one[0] = 0.0     # as it is when the small model has no answer, too
+    check("of two things, the one not done is gone back for", sent_back("done the pots and the fence", ["clean the pots", "rake the leaves"]), len(kin.model.heard))
+    # a list they asked to see is about to be shown, whether the words lead into it or only the small model says they want it
+    for how, words in (("its words lead into it", "Ticked. The rest:"), ("it goes with the words", "Ticked. Just the rest to go.")):
+        kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs("clean the pots"), "text": words})]; kin.ask("something else"); kin.model.heard.clear()
+        kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs("clean the pots", "rake the leaves"), "text": words})]
+        got = kin.ask("done the pots, tidy the leaves and show me")["text"]
+        check(f"a list shown is no part left when {how}", "fix the fence" in got and not any("a part of what they asked is not done yet" in h for h in kin.model.heard), got)
+    # the stand-in says the last of these again for as long as it is asked
+    kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs("fix the fence"), "text": "Fence ticked."}), json.dumps({"action": "say", "text": "The fence is ticked, and that is all of it."})]; kin.model.heard.clear()
+    got = kin.ask("done the fence and the leaves")["text"]
+    steps = [h for h in kin.model.heard if "They say: done the fence and the leaves" in h]
+    check("told once, and with nothing more to do, what it says stands", len(steps) == 2 and "all of it" in got, [len(steps), got])
+
+
+def changed_by_the_item():
+    """a list is changed by its items alone, and two lists in one answer are both changed"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open()
+    for title, items in (("Garden", ["fix the fence", "order bulbs"]), ("Shopping", ["eggs"])):
+        kin.says[:] = [json.dumps({"action": "put", "kind": "list", "body": {"title": title, "items": [{"text": x, "done": False} for x in items]}, "text": f"{title} is started."})]
+        kin.ask(f"start a {title} list: {', '.join(items)}")
+    db = lambda: sqlite3.connect(kin.doors.dir / "kin.db")
+    ids = {json.loads(b)["title"]: i for i, b in db().execute("SELECT id, body FROM docs WHERE kind = 'list'")}
+    def lists(ask, **put):
+        kin.says[:] = [json.dumps({"action": "put", "text": "That is done.", **put})]; kin.ask(ask)
+        return {t: [x["text"] for x in json.loads(db().execute("SELECT body FROM docs WHERE id = ?", (i,)).fetchone()[0])["items"]] for t, i in ids.items()}
+    got = lists("add milk to the shopping", doc=ids["Shopping"], edits=[{"new": "milk"}])
+    check("a thing is added with only that written", got["Shopping"] == ["eggs", "milk"], got)
+    got = lists("move the bulbs to the shopping", doc=ids["Garden"], edits=[{"old": "order bulbs", "new": ""}],
+        body=[{"kind": "list", "doc": ids["Shopping"], "body": {"title": "Shopping", "items": [{"text": x} for x in ("eggs", "milk", "order bulbs")]}}])
+    check("a change to one list, with another beside it, is both", got == {"Garden": ["fix the fence"], "Shopping": ["eggs", "milk", "order bulbs"]}, got)
+    got = lists("put the bulbs back on the garden", body=[{"kind": "list", "doc": ids["Shopping"], "edits": [{"old": "order bulbs", "new": ""}]}, {"kind": "list", "doc": ids["Garden"], "edits": [{"new": "order bulbs"}]}])
+    check("so are two changes", got == {"Garden": ["fix the fence", "order bulbs"], "Shopping": ["eggs", "milk"]}, got)
+
+
+def a_guess_is_not_shown():
+    """words of an answer that has to be looked up first are a guess: they are never shown, whenever they come"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.open(); kin.js("""window.live = ""; window.speakLive = ((was) => (words, layout) => { live = live || words; return was(words, layout); })(speakLive); return ''""")
+    for guess, there in ((False, "Rovers."), (True, "")):
+        kin.instead["turn"] = [{"type": "working", "text": "", "doing": "think", "jobs": [7], "unsure": guess}]
+        kin.js("live = ''; window.went = go({ text: 'who won the cup?' }); return ''"); time.sleep(1.5)
+        kin.js("for (const w of [...waiters]) w({ job: 7, saying: 'Rovers.' }); return ''")
+        check(f"words that come {'of a guess are not shown' if guess else 'of an answer are shown'}", kin.js("return live") == there, kin.js("return live"))
+        kin.instead["turn"] = [{"type": "say", "text": "United."}]; kin.js("news.set(7, { job: 7, done: true }); await went; return ''")
+
+
+def taken_back():
+    """what kin did last is put back by kin itself when that is all they want: exactly, and with no model writing it out again"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    asked = []
+    def decides(q):
+        if q["type"] == "noul":
+            if "reverse the whole of that change" not in q["instructions"]: return {"type": "noul", "noul": 0.02}
+            asked.append(q["state"]); return {"type": "noul", "noul": 0.95 if "They now say: undo that" in q["state"] else 0.05}
+        fine = next((k for k, v in q["criteria"].items() if v.startswith("Fine")), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": fine, "confidence": 0.95, "probabilities": {k: 0.95 if k == fine else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    things = lambda *names: json.dumps({"title": "Shopping", "items": [{"text": n} for n in names]})
+    kept = lambda: [[i["text"] + (" (done)" if i.get("done") else "") for i in json.loads(b)["items"]] for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'list'")]
+    def says(ask, *replies):
+        kin.says[:] = [json.dumps(r) for r in replies]; kin.model.heard.clear()
+        return kin.ask(ask)["text"]
+    wrong = {"action": "say", "text": "The model wrote this."}
+    kin.open(); says("start a shopping list: lemons, honey", {"action": "put", "kind": "list", "body": things("lemons", "honey"), "text": "Started."})
+    doc = db.execute("SELECT id FROM docs WHERE kind = 'list'").fetchone()[0]
+    says("take the honey off", {"action": "put", "kind": "list", "doc": doc, "body": things("lemons"), "text": "Honey's off."})
+    got = says("undo that", wrong)
+    check("what was changed is as it was, and is shown", kept() == [["lemons", "honey"]] and "honey" in got and "The model" not in got, [kept(), got])
+    check("the question is told what was done", asked and "took off honey" in asked[-1], asked[-1:])
+    got = says("undo that", wrong)
+    check("what was put back is not undone again by itself", kept() == [["lemons", "honey"]] and "The model" in got, [kept(), got])
+    says("take the honey off", {"action": "put", "kind": "list", "doc": doc, "body": things("lemons"), "text": "Honey's off."})
+    got = says("take the lemons off as well", {"action": "say", "text": "Not yet."})
+    check("anything else is answered as ever", "Not yet." in got and kept() == [["lemons"]], got)
+    says("put honey on", {"action": "put", "kind": "list", "doc": doc, "body": things("lemons", "honey"), "text": "Honey's on."})
+    kin.door("list_tick", id=doc, item="honey", done=True)
+    got = says("undo that", wrong)
+    check("changed since by hand, it is not undone by itself", kept() == [["lemons", "honey (done)"]] and "The model" in got, [kept(), got])
+    says("forget the shopping list", {"action": "say", "text": "It's gone.", "forget": [doc]})
+    gone = kept()
+    says("undo that", wrong)
+    check("what was removed is back", gone == [] and kept() == [["lemons", "honey (done)"]], [gone, kept()])
+    says("start a camping list: tent", {"action": "put", "kind": "list", "body": json.dumps({"title": "Camping", "items": [{"text": "tent"}]}), "text": "Started."})
+    got = says("undo that", wrong)
+    says("lunch with Priya on Tuesday at 1", {"action": "put", "kind": "event", "body": json.dumps({"title": "Lunch with Priya", "at": "2030-01-01T13:00"}), "text": "Lunch is in."})
+    lunch = db.execute("SELECT id FROM docs WHERE kind = 'event'").fetchone()[0]
+    says("make it half past", {"action": "put", "kind": "event", "doc": lunch, "body": json.dumps({"title": "Lunch with Priya", "at": "2030-01-01T13:30"}), "text": "Half past it is."})
+    line = says("undo that", wrong)
+    check("an event is back at its time, said in a line", "T13:00" in db.execute("SELECT body FROM docs WHERE kind = 'event'").fetchone()[0] and line.startswith("Back as it was: Lunch with Priya, Tuesday 1 January") and line.endswith("1pm."), line)
+    check("what was made is gone again, and said to be", kept() == [["lemons", "honey (done)"]] and "Camping" in got, [kept(), got])
+
+
+def nothing_lost():
+    """what goes from a list is what they meant to go: a thing they never spoke of stays, however a model writes the list out"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    asked, aside = [], [0.95]
+    def decides(q):
+        if q["type"] == "noul":
+            if "left just as it is" not in q["instructions"]: return {"type": "noul", "noul": 0.02}
+            asked.append(q["state"].split("The one thing: ")[-1]); return {"type": "noul", "noul": aside[0]}
+        fine = next((k for k, v in q["criteria"].items() if v.startswith("Fine")), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": fine, "confidence": 0.95, "probabilities": {k: 0.95 if k == fine else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    camp = lambda *names: json.dumps({"title": "Camping", "items": [{"text": n} for n in names]})
+    kept = lambda: [i["text"] for i in json.loads(db.execute("SELECT body FROM docs WHERE kind = 'list'").fetchone()[0])["items"]]
+    def says(ask, body, doc=0):
+        asked.clear(); kin.says[:] = [json.dumps({"action": "put", "kind": "list", "body": body, "text": "Done.", **({"doc": doc} if doc else {})})]
+        return kin.ask(ask)["text"]
+    kin.open(); says("start a camping list: tent, stove, torch", camp("tent", "stove", "torch"))
+    doc = db.execute("SELECT id FROM docs WHERE kind = 'list'").fetchone()[0]
+    says("add a kettle and take off the torch", camp("kettle"), doc)
+    check("what they never spoke of is still on the list, where it was", kept() == ["tent", "stove", "kettle"], kept())
+    check("what they named is not asked about", sorted(asked) == ["stove", "tent"], asked)
+    says("there are four of us now", camp("tent for four", "stove", "kettle"), doc)
+    check("nor is one that is there in another form", kept() == ["tent for four", "stove", "kettle"] and asked == [], [kept(), asked])
+    aside[0] = 0.03
+    says("clear it", camp(), doc)
+    check("a list they want cleared is cleared", kept() == [], [kept(), asked])
+
+
+def list_claims():
+    """a list kin says it changed is one it changed: told of one nothing touched, it is sent back to do it, and that one is named"""
+    kin = Kin(OPENAI_API_KEY="sk-not-a-real-key", VOW_DECIDE_KEY="not-a-real-key")
+    kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_decide", decide="ollama-cloud:clef:27b")
+    asked = []
+    def decides(q):
+        if q["type"] == "noul":
+            if "Only this list counts" not in q["instructions"]: return {"type": "noul", "noul": 0.02}
+            asked.append(q["state"].split("The one list to judge: ")[-1]); return {"type": "noul", "noul": 0.95 if "off the garden" in q["state"] else 0.04}
+        fine = next((k for k, v in q["criteria"].items() if v.startswith("Fine")), list(q["criteria"])[-1])
+        return {"type": "choice", "choice": fine, "confidence": 0.95, "probabilities": {k: 0.95 if k == fine else 0.01 for k in q["criteria"]}}
+    kin.model.decides = decides
+    db = sqlite3.connect(kin.doors.dir / "kin.db")
+    a_list = lambda title, *names: json.dumps({"title": title, "items": [{"text": n} for n in names]})
+    kept = lambda doc: [i["text"] for i in json.loads(db.execute("SELECT body FROM docs WHERE id = ?", (doc,)).fetchone()[0])["items"]]
+    put = lambda body, text, doc=0: {"action": "put", "kind": "list", "body": body, "text": text, **({"doc": doc} if doc else {})}
+    def says(ask, *replies):
+        asked.clear(); kin.model.heard.clear(); kin.says[:] = [json.dumps(r) for r in replies]
+        return kin.ask(ask)["text"]
+    kin.open(); says("start a shopping list: lemons", put(a_list("Shopping", "lemons"), "Started."))
+    says("start a garden list: rake the leaves, bulbs", put(a_list("Garden", "rake the leaves", "bulbs"), "Started."))
+    shopping, garden = (db.execute("SELECT id FROM docs WHERE kind = 'list' AND body LIKE ?", (f"%{t}%",)).fetchone()[0] for t in ("Shopping", "Garden"))
+    got = says("move the bulbs to shopping", put(a_list("Shopping", "lemons", "bulbs"), "Bulbs are on Shopping, and off the garden one.", shopping), put(a_list("Garden", "rake the leaves"), "Moved over.", garden))
+    check("a list said to be changed is changed", kept(garden) == ["rake the leaves"] and kept(shopping) == ["lemons", "bulbs"] and "Moved over" in got, [kept(garden), kept(shopping), got])
+    check("it is told which list, by its number", any(f"the list Garden (#{garden})" in h for h in kin.model.heard), len(kin.model.heard))
+    check("one that was changed is not asked about", "Shopping" not in asked and "Garden" in asked, asked)
+    got = says("add jam to shopping", put(a_list("Shopping", "lemons", "bulbs", "jam"), "Jam's on. Your garden list is as it was.", shopping), {"action": "say", "text": "A second go."})
+    check("a list only spoken of is no matter", "Jam's on" in got, got)
+    got = says("is there anything else to do outside?", {"action": "say", "text": "No, I took the raking off the garden list."}, {"action": "say", "text": "Only the raking, on your garden list."})
+    check("so with words alone", "Only the raking" in got, got)
+
+
+def back_after_a_while():
+    """the first letter typed after a long quiet has the cloud model read kin's own words, so the answer does not wait for that"""
+    kin = Kin(OLLAMA_API_KEY="not-a-real-key")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_model", name="ollama-cloud:glm-5.3-flash", thinking="low")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    read = lambda: [q for q in map(json.loads, kin.model.heard) if q.get("max_tokens") == 1]
+    db = lambda q: (lambda c: (c.execute(q), c.commit(), c.close()))(sqlite3.connect(kin.doors.dir / "kin.db"))
+    typed = lambda: kin.js("composing.value = 'x'; composing.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1200)); composing.value = ''; return String(document.body.textContent.includes('Waking my model'))")
+    def count(n):     # how many it was asked, once there are so many or a while has gone by
+        began = time.time()
+        while len(read()) < n and time.time() - began < 15: time.sleep(0.1)
+        return len(read())
+    typed(); check("the first letter of all has it read", count(1) == 1, len(read()))
+    kin.ask("What is the capital of Peru?"); typed()
+    check("just answered, nothing is read ahead", len(read()) == 1, len(read()))
+    db("UPDATE docs SET at = datetime('now', '-50 minutes') WHERE kind = 'stirred'")
+    said = typed(); count(2); got = read()[1:]
+    check("after a long quiet it reads as they begin to type", len(got) == 1, len(got))
+    check("and is told nothing of what they type", got and [m["content"] for m in got[0]["messages"][1:]] == ["Nothing yet. Be quiet."], got and got[0]["messages"][1:])
+    check("nothing is said to be waking", said == "false", said)
+    typed(); check("once is enough", len(read()) == 2, len(read()))
+    check("and the answer comes as ever", "Lima." in kin.ask("and what is it like to live there?")["text"], kin.stage())
+
+
+def a_plan_used_up():
+    """a provider that says the plan has run out is not asked again and again, and kin says that, not that its model is busy"""
+    kin = Kin(OLLAMA_API_KEY="not-a-real-key")
+    kin.door("set_address", provider="ollama-cloud", url=f"{kin.url}/v1"); kin.door("set_model", name="ollama-cloud:glm-5.3-flash", thinking="low")
+    kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima."})]
+    kin.ask("What is the capital of Peru?"); step = str(json.loads(next(h for h in kin.model.heard if "What is the capital of Peru?" in h))["messages"][0])[:200]
+    kin.model.asked.clear(); kin.model.spent = "you have reached your monthly usage limit, add usage credits"
+    got = kin.ask("and of Chile?")
+    check("it says the plan has run out, and what to do", "no usage left" in got["text"] and "Settings" in got["text"], got)
+    check("having asked the once", kin.model.asked.count(step) == 1, kin.model.asked)
+    check("and nothing about its key, or being busy", "key" not in got["text"] and "busy" not in got["text"], got)
+    kin.model.spent = ""; got = kin.ask("go on")
+    check("and answers once there is some again", "Lima." in got["text"], got)
+
+
+def their_figures():
+    """a table with a figure miswritten is put right before it is kept; one kin holds to is kept as it is, and not asked about again"""
+    kin = Kin(models=[{"name": "gemma4:12b", "size": 8_100_000_000, "capabilities": ["completion"]}]).open()
+    table = lambda rent, gas: json.dumps({"action": "put", "kind": "table", "text": "Your bills.", "body": {"columns": ["Bill", "Monthly"], "rows": [["Rent", rent], ["Gas", gas]]}})
+    kept = lambda: [json.loads(b)["rows"] for (b,) in sqlite3.connect(kin.doors.dir / "kin.db").execute("SELECT body FROM docs WHERE kind = 'table' ORDER BY id")]
+    kin.says[:] = [table("£920", "£6 2"), table("£900", "£62")]
+    kin.ask("make a table of my monthly bills: rent 900, gas 62")
+    check("the figures kept are the ones they gave", kept() == [[["Rent", "£900"], ["Gas", "£62"]]], kept())
+    check("kin was told which was wrong", any("they said 900, and you wrote 920" in h for h in kin.model.heard), len(kin.model.heard))
+    kin.says[:] = [table("£1,250", "£48"), table("£1,250", "£48")]
+    kin.ask("and a new table for the other flat: rent 1150, gas 48")
+    check("one it holds to is kept, asked about the once", kept()[-1][0] == ["Rent", "£1,250"], kept())
 
 
 def a_pin_looks():
@@ -873,7 +1226,7 @@ def what_kin_knows():
     kin.js("document.querySelector('[data-theme=light]').click(); await new Promise((r) => setTimeout(r, 900)); return ''"); kin.shot("20-memory-light")
     kin.model.heard.clear(); kin.js("Settings.close && Settings.close(); return ''"); kin.ask("a recipe for flapjacks")
     said = json.loads(kin.model.heard[0])["messages"][-1]["content"] if kin.model.heard else ""
-    check("every rule goes with what they say, right before it", "metric amounts" in said and "Keep answers short" in said and said.index("metric amounts") > said.index("About the person") and said.rstrip().endswith("They say: a recipe for flapjacks"), said[-900:])
+    check("every rule goes with what they say, right before it", "metric amounts" in said and "Keep answers short" in said and said.index("metric amounts") > said.index("About the person") and "documents" not in said[said.index("metric amounts"):].lower() and "They say: a recipe for flapjacks\n\n(Your reply is one JSON object" in said, said[-900:])
     check("only the nearest of what kin knows goes too, whole, with the way to the rest", said.count("Has been to") + said.count("Likes jazz") == 12 and "(1 more kept about them" in said, said[:1500])
 
 
@@ -883,7 +1236,7 @@ def played(scenario):
 
 
 built()     # once, before they start together
-SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, a_pin_looks, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
+SCENARIOS = [no_model, what_kin_knows, on_this_mac, with_a_key, all_there, levels, a_silent_model, a_garbled_reply, a_silent_decision_model, their_figures,  a_plan_used_up,  back_after_a_while,  list_claims,  nothing_lost,  taken_back, a_guess_is_not_shown, one_thing_done, said_as_kept, another_way, begun_once, a_stall_is_short, a_pin_looks, changed_by_the_item, a_long_list, an_offshoot_and_an_app, apps_opening, ready_when_it_says_so, questions_stay, presses_land, apps_proved, checks_press, apps_use_models, not_working, an_offshoot_tells, a_page_with_nothing_in_it, keys_saved, first_opening, getting_this_mac, no_environment_keys]
 part, parts = (int(n) for n in (sys.argv[1] if "/" in (sys.argv[1:2] or [""])[0] else "1/1").split("/"))     # 2/3: the second third of them
 with ThreadPoolExecutor(5 if parts == 1 else 2) as all_: list(all_.map(played, SCENARIOS[part - 1::parts]))
 if failed:     # what the pages themselves said went wrong

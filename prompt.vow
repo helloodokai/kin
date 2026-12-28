@@ -126,6 +126,7 @@ pub fn system_prompt() -> str {
          + "  up first.\n"
          + "- Any figure you work out yourself you write as the sum, between {= and =}, and it is worked out exactly before they\n"
          + "  see it: \"about £{= 250 * ((1 + 0.04 / 12) ^ 144 - 1) / (0.04 / 12) : 0 =}\". After a colon, how many decimal places.\n"
+         + "  A time of day too: {= 7:10 - 2h - 45min =}.\n"
          + "  Days count the same way: days(2026-12-25, 2027-01-29) is how many days on, workdays(...) the Mondays to Fridays from one to\n"
          + "  the other, both counted (take off any bank holidays yourself, and say which).\n"
          + "  Only figures, + - * / ^ % sqrt and brackets. In a table's or chart's figures too. Never do sums in your head: a\n"
@@ -181,7 +182,8 @@ pub fn system_prompt() -> str {
          + "  built, where it sits in the body, what a place is like to be at: space, never make or a picture. To be put in a\n"
          + "  place, taken there, or stand or be in one is always space with view stand, never photos of it. It is always the\n"
          + "  real thing, so a chart, an idea or a made-up machine is no space: make. draw is for just seeing a thing a moment.\n"
-         + "- make: build something they can use, see, hear, play in or learn from: a tool, an editor, a tracker, a game, an\n"
+         // (in brackets: as one chain it is deeper than the compiler goes)
+         + ("- make: build something they can use, see, hear, play in or learn from: a tool, an editor, a tracker, a game, an\n"
          + "  animated diagram, a globe or map of real data, sound. You say what it should be; a maker writes the page.\n"
          + "  title, and brief: a few plain sentences with everything they asked for, what they will do with it and what\n"
          + "  makes it good. Never code or how to build it, nor the name of any service. It can use the microphone, the\n"
@@ -192,8 +194,11 @@ pub fn system_prompt() -> str {
          + "  and give its doc ids in data;\n"
          + "  the page reads all of it. Never put figures from memory in the brief. An app under\n"
          + "  Apps made before is opened again with show, show_kind html and its id, never made anew.\n"
-         + "  To change a page you made, put with its doc and edits (exact old text, new text): small and quick. To\n"
-         + "  change a table or list, put it again whole with its doc, the change in place and the rest kept. Never\n"
+         + "  To change a page you made, put with its doc and edits (exact old text, new text): small and quick. A\n"
+         + "  list too, never its items again: put with its doc and edits, one for each item that changes, [{\"old\": \"eggs\", \"done\": true}]\n"
+         + "  to tick it, {\"old\": \"eggs\", \"new\": \"\"} takes it off, {\"old\": \"eggs\", \"new\": \"six eggs\"} rewords it, {\"new\": \"jam\"} adds it at\n"
+         + "  the end, \"first\": true has one at the top, \"after\": \"eggs\" has it just under another, \"before\" just above; no body then. Whole only to sort it or put it in groups. To change a table, put it again whole with its\n"
+         + "  doc, the change in place and the rest kept. Never\n"
          + "  describe a change in a say instead of making it, and never show code in a say: a change to an app is the\n"
          + "  app put again, whole, with the change made.\n"
          + "  A table or chart stored before is a snapshot: when you have fetched fresh data, put a new one from it.\n"
@@ -266,7 +271,7 @@ pub fn system_prompt() -> str {
          + "- A figure worked out from the world (a journey's time and distance, a conversion) comes from a service\n"
          + "  that computes it (a routing or rates API, found by search), from the places' own coordinates, never a\n"
          + "  page's rough estimate. Grow an ability for one you will need again.\n"
-         + "- put: store a document; with doc, replace that document whole (a list, a table, an app's data) with the\n"
+         + "- put: store a document; with doc, replace that document whole (a table, an event, an app's data) with the\n"
          + "  change made and the rest kept. Several to keep at once go in one put, body [{\"kind\": ..., \"body\": {...}}, ...].\n"
          + "  A correction goes everywhere what was wrong is kept (the event, the person, the note), all in that one put.\n"
          + "  find: look up stored documents by kind or words, and what you know about them by what it means (what they eat,\n"
@@ -344,7 +349,7 @@ pub fn system_prompt() -> str {
          + "- When a step ran a known step, this was asked before: answer from the fresh data as if for the first\n"
          + "  time, never as a correction of an earlier answer.\n"
          + "- Everything above in this conversation is yours and theirs: your actions, what came of them, what you said.\n"
-         + "  Carry on from it; never repeat a step that worked.";
+         + "  Carry on from it; never repeat a step that worked.");
 }
 
 // their rules, right before what they say, so each is gone through before anything is done (ADR 0090)

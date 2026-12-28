@@ -586,10 +586,12 @@ pub fn went_unnamed(was: str, now: str, said: str) -> List[str] uses Alloc
     return out;
 }
 
-// a list with these things of its own back on it, each after what it came after
+// a list with these things of its own back on it, each after what it came after. One that was first goes behind what is first
+// now, when that was on the list too: it may be there because they asked for it
 pub fn with_back(was: str, now: str, back: List[str]) -> str uses Alloc
   example with_back("{\"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"torch\"}]}", "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"kettle\"}]}", list_of(["stove"])) == "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"kettle\"}]}"
   example with_back("{\"items\": [\"tent\", \"stove\"]}", "{\"items\": [\"kettle\"]}", list_of(["tent", "stove"])) == "{\"items\": [\"tent\", \"stove\", \"kettle\"]}"
+  example with_back("{\"items\": [\"leaves\", \"fence\", \"pots\"]}", "{\"items\": [\"fence\", \"pots\"]}", list_of(["leaves"])) == "{\"items\": [\"fence\", \"leaves\", \"pots\"]}"
 {
     var words = list(str);
     var items = list(str);
@@ -597,7 +599,7 @@ pub fn with_back(was: str, now: str, back: List[str]) -> str uses Alloc
     for i in 0..json_len(was, "items") {
         if not among_strs(back, item_words(was, i)) { continue; }
         // the nearest before it that is on the list still
-        var at = 0;
+        var at = if words.len > 0 and item_at(was, words[0]) > i { 1 } else { 0 };
         for h in 0..i { for j in 0..words.len { if words[j] == item_words(was, h) { at = j + 1; } } }
         var then = list(str);
         var said = list(str);

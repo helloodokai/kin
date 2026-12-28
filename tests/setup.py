@@ -391,7 +391,7 @@ def one_thing_done():
     def decides(q):
         if q["type"] == "noul":
             return {"type": "noul", "noul": 0.97 if "still not done" in q["instructions"] else one[0] if "only one thing" in q["instructions"] else 0.02}
-        fine = next((k for k in q["criteria"] if k == "Fine"), list(q["criteria"])[-1])
+        fine = next((k for k, v in q["criteria"].items() if v.startswith("Fine")), list(q["criteria"])[-1])
         return {"type": "choice", "choice": fine, "confidence": 0.95, "probabilities": {k: 0.95 if k == fine else 0.01 for k in q["criteria"]}}
     kin.model.decides = decides
     jobs = lambda *done: json.dumps({"title": "Garden", "items": [{"text": x, "done": x in done} for x in ("fix the fence", "rake the leaves", "clean the pots")]})
@@ -405,6 +405,11 @@ def one_thing_done():
     check("one thing asked and done is the end of it", not sent_back("done the pots", ["clean the pots"]), len(kin.model.heard))
     one[0] = 0.0     # as it is when the small model has no answer, too
     check("of two things, the one not done is gone back for", sent_back("done the pots and the fence", ["clean the pots", "rake the leaves"]), len(kin.model.heard))
+    # the stand-in says the last of these again for as long as it is asked
+    kin.says[:] = [json.dumps({"action": "put", "kind": "list", "doc": doc, "body": jobs("fix the fence"), "text": "Fence ticked."}), json.dumps({"action": "say", "text": "The fence is ticked, and that is all of it."})]; kin.model.heard.clear()
+    got = kin.ask("done the fence and the leaves")["text"]
+    steps = [h for h in kin.model.heard if "They say: done the fence and the leaves" in h]
+    check("told once, and with nothing more to do, what it says stands", len(steps) == 2 and "all of it" in got, [len(steps), got])
 
 
 def a_pin_looks():

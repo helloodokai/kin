@@ -26,4 +26,7 @@ thing went, it is done.
 
 **No answer excuses nothing.** A small model that fails is read as 0, so the question is asked the way round where 0 keeps the check.
 
+**Told once, it stands.** A model told that a part is left, and with nothing more to do, has looked and found none. That was already meant, but what it had just said was taken for the last
+thing kin told it, so it never held: ten of the fourteen asks sent back were sent back again.
+
 Both questions go at once, so nobody waits longer.

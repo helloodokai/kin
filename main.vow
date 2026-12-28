@@ -4966,6 +4966,7 @@ fn all_named(asked: str, did: str) -> bool uses Alloc
   example all_named("take the candles off and put matches on", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles; put on matches (5 on it now)")
   example all_named("start a list for the garden: rake the leaves, clean the pots", "keeps: list {\"title\": \"Garden\", \"items\": [{\"text\": \"rake the leaves\"}, {\"text\": \"clean the pots\"}]}\nstored #7 list")
   example all_named("I've packed the passport and the umbrella", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked passport; ticked umbrella (12 on it now)")
+  example not all_named("done the fence and the leaves", "changed #4: ticked fix the fence; unticked rake the leaves (3 on it now)")
   example not all_named("done the pots and the fence", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked clean the pots (3 on it now)")
   example not all_named("add olives and remind me to go shopping at 5", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on olives (9 on it now)")
   example not all_named("take the candles off the shopping and add matches to the shopping", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles (9 on it now)")
@@ -4996,10 +4997,11 @@ fn all_named(asked: str, did: str) -> bool uses Alloc
 }
 
 // what was changed, of the record: what a thing changed from and to, or the whole of one put new, with what it is. Never the name of a list that
-// only had something put on it: "go shopping" is not done by a thing put on Shopping
+// only had something put on it: "go shopping" is not done by a thing put on Shopping. Nor what was unticked, which is no longer done
 fn changes_in(did: str) -> str uses Alloc
   example changes_in("keeps: list {\"title\": \"Shop\"}\nchanged #4: put on milk (9 on it now)") == "put on milk (9 on it now)"
   example changes_in("keeps: list {\"title\": \"Shop\"}\nstored #4 list") == "list {\"title\": \"Shop\"}"
+  example changes_in("changed #4: ticked fix the fence; unticked rake the leaves (3 on it now)") == "ticked fix the fence"
   example changes_in("fetched https://a.example") == ""
 {
     var out = list(str);
@@ -5008,7 +5010,8 @@ fn changes_in(did: str) -> str uses Alloc
         if line.starts_with("keeps: ") { kept = line[7..line.len]; continue; }
         if line.starts_with("stored #") { out.push(kept); }
         let said = line.find(": ");
-        if line.starts_with("changed #") and said > 0 { out.push(line[said + 2..line.len]); }
+        if not line.starts_with("changed #") or said < 1 { continue; }
+        for one in line[said + 2..line.len].split("; ") { if not one.starts_with("unticked ") { out.push(one); } }
     }
     return join(out, "\n");
 }
@@ -7554,7 +7557,7 @@ fn already_so() -> str { return "it was just so already"; }
 fn part_left() -> str { return "a part of what they asked is not done yet"; }
 
 // whether kin was told this just now, with nothing done since: told a part is left, a model that then only speaks has
-// looked and found none
+// looked and found none (the talk without what it says now)
 fn told_last(talk: List[str], words: str) -> bool uses Alloc
   example told_last(list_of(["{\"role\": \"user\", \"text\": \"a part is left\"}"]), "a part is left")
   example not told_last(list_of(["{\"role\": \"user\", \"text\": \"a part is left\"}", "{\"role\": \"assistant\", \"text\": \"{}\"}", "{\"role\": \"user\", \"text\": \"stored #4 note\"}"]), "a part is left")
@@ -9558,7 +9561,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else { judged(t.outcome, said_last(t), away_lines(d, t.out), did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did) };
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
         // the third time round only a promise is: one that says the rest is coming never ends a job half done
-        else if looked.left >= LEFT_BAR and (only_promised(looked.told) or (t.misses < 2 and not told_last(t.talk, part_left()) and not going_round(t.talk, did))) { f"{part_left()}. What was done: {done_short(did)}. Do the rest now, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly" }
+        else if looked.left >= LEFT_BAR and (only_promised(looked.told) or (t.misses < 2 and not told_last(before_this(t.talk), part_left()) and not going_round(t.talk, did))) { f"{part_left()}. What was done: {done_short(did)}. Do the rest now, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly" }
         else if looked.only_words >= ONLY_WORDS_BAR and t.misses < 2 { "they asked you to make it, and you only put it in words: nothing was made. Make it now (action make, its title, and what you described as its brief; for a picture or a diagram, what goes where in it, with those words as text for them to read meanwhile)" }
         else if untrue(looked.told, did, t.did or new_look(a), t.misses) != "" { untrue(looked.told, did, t.did or new_look(a), t.misses) }
         else if t.misses < 1 and looked.from_memory >= FROM_MEMORY_BAR { "that changes as time passes and you looked nothing up, so what you remember may be out of date: search for it now, then answer from what you find, and say where it is from" }

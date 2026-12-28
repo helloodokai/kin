@@ -86,7 +86,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const ink = read("var(--ink)"), dark = S.lightness(...ink) > 0.5, was = tones && tones.dark;
     tones = { dark, ink, accent: read("var(--accent)") };
     probe.remove();
-    if (stands && was !== dark) laid();
+    if (stands && was !== dark) opens(stands).catch(() => {});
   }
 
   // ---- the space that is up ----
@@ -100,33 +100,14 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   let spot = { at: [0, 0, 0], r: 0, wide: 0, tall: 0, on: 0, to: 0 };      // a place spoken of that has no name, and how far it goes; r: in a photo, how far round it is brought out
 
   const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  function extent({ pos }) {
-    const lo = [1 / 0, 1 / 0, 1 / 0], hi = [-1 / 0, -1 / 0, -1 / 0];
-    for (let k = 0; k < pos.length; k += 3) for (let h = 0; h < 3; h++) { const v = pos[k + h]; if (v < lo[h]) lo[h] = v; if (v > hi[h]) hi[h] = v; }
-    return { mid: lo.map((v, h) => (v + hi[h]) / 2), half: lo.map((v, h) => (hi[h] - v) / 2), r: Math.hypot(...lo.map((v, h) => hi[h] - v)) / 2 };
-  }
   // a wide window has more to fill: as many motes as cover it like a small one, as far as a Mac can turn them
-  const amount = () => Math.round(motes * S.clamp(innerWidth * innerHeight / USUAL, 1, MOST_ROOM));
-  // lies: where its motes go, when that is not simply all over it
-  function add(b, lies = null) {
-    const { mesh } = b, all = bodies.reduce((s, o) => s + (o.dies ? 0 : o.area), 0);
-    Object.assign(b, { part: String(b.part), says: String(b.says || ""), turn: turnNo, born: now(), dies: 0, ...extent(mesh) });
-    b.area = Math.max(1e-12, S.lie(mesh, 1, false).area) * (b.faint ? 0.5 : 1) * (b.weight || 1);
-    // the more of it there is beside the rest, the more it may need; what is first or alone may need it all. A plain thing
-    // is known by its corners; the ground is not
-    const many = Math.round(Math.min(amount(), Math.max(b.least || 3000, 1.6 * amount() * Math.sqrt(b.area / (all + b.area))))), edged = !mesh.light && !mesh.wild;
-    // what is solid has them where they are seen from outside; those in it are only drawn to someone who has gone in
-    b.lies = lies || (b.clear || b.within || mesh.wild ? S.lie(mesh, many, edged) : S.outward(mesh, S.lie(mesh, Math.round(many * 1.6), edged), many));
-    const { tri, a, b: c, seen = 1, out = tri.length } = b.lies;
-    b.area *= seen; b.count = tri.length; b.out = out; b.picture = !!lies;
-    const pos = b.pos = new Float32Array(b.count * 3), nor = new Float32Array(b.count * 3), of = new Float32Array(b.count * 2), { pos: P, nor: N, idx: I, light: L } = mesh, names = mesh.names || [];
-    for (let k = 0; k < b.count; k++) {
-      const f = tri[k] * 3, A = I[f], B = I[f + 1], C = I[f + 2], y = a[k], z = c[k], x = 1 - y - z;
-      for (let h = 0; h < 3; h++) { pos[k * 3 + h] = P[A * 3 + h] * x + P[B * 3 + h] * y + P[C * 3 + h] * z; nor[k * 3 + h] = N[A * 3 + h] * x + N[B * 3 + h] * y + N[C * 3 + h] * z; }
-      of[k * 2] = L ? L[A] * x + L[B] * y + L[C] * z : 1; of[k * 2 + 1] = f < (mesh.hides ?? I.length) ? -1 : -2;
-      if (names.length) { let lo = 0, hi = names.length; while (lo < hi) { const m = (lo + hi) >> 1; if (names[m][0] <= tri[k]) lo = m + 1; else hi = m; } of[k * 2 + 1] = lo - 1; }
-    }
-    const kept = (to, what) => { const x = gl.createBuffer(); gl.bindBuffer(to, x); gl.bufferData(to, what, gl.STATIC_DRAW); b.bufs.push(x); }, given = (k, what, w) => { kept(gl.ARRAY_BUFFER, what); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, w, gl.FLOAT, false, 0, 0); };
+  const amount = (m = motes) => Math.round(m * S.clamp(innerWidth * innerHeight / USUAL, 1, MOST_ROOM));
+  const beside = () => bodies.reduce((s, o) => s + (o.dies ? 0 : o.area), 0), room_for = (m) => ({ amount: amount(m), beside: beside() });
+  // lies: its motes, laid beside (Beside, S.spread), never here: the flock would stand still for as long as that took
+  function add({ lies, ...b }) {
+    const { mesh } = b, { pos: P, idx: I, light: L } = mesh, { pos, nor, of } = lies;
+    Object.assign(b, lies, { part: String(b.part), says: String(b.says || ""), turn: turnNo, born: now(), dies: 0, picture: !!b.on, on: null });
+    const kept = (to, what) => { const x = sent.get(what); sent.delete(what); gl.bindBuffer(to, x); b.bufs.push(x); }, given = (k, what, w) => { kept(gl.ARRAY_BUFFER, what); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, w, gl.FLOAT, false, 0, 0); };
     b.bufs = [];
     b.vao = gl.createVertexArray(); gl.bindVertexArray(b.vao); given(0, pos, 3); given(1, nor, 3); given(2, of, 2);
     if (!b.clear) { b.wall = gl.createVertexArray(); gl.bindVertexArray(b.wall); given(0, P, 3); if (L) given(1, L, 1); kept(gl.ELEMENT_ARRAY_BUFFER, I); }
@@ -137,6 +118,25 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     there(); wake();
     return b;
   }
+  // what is to be drawn is worked out beside, and handed to the graphics a little at a time: all at once, a large one would
+  // hold the flock up for as long as that took
+  const PIECE = 1e6, AT_ONCE = 5, sent = new WeakMap();     // numbers at a time; ms at a time; those handed over, each with its buffer
+  async function made(what, given) {
+    const mine = id, out = await Beside.ask(what, given); let since = performance.now();
+    for (const { mesh, lies, clear } of out ? out.bodies : []) {
+      for (const all of [lies.pos, lies.nor, lies.of, ...(clear ? [] : [mesh.pos, mesh.light, mesh.idx])]) if (all) {
+        const to = all === mesh.idx ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER, x = gl.createBuffer(), held = () => { gl.bindVertexArray(null); gl.bindBuffer(to, x); };
+        held(); gl.bufferData(to, all.byteLength, gl.STATIC_DRAW);
+        for (let at = 0; at < all.length; at += PIECE) {
+          if (performance.now() - since > AT_ONCE) { await new Promise((r) => setTimeout(r, 8)); if (id !== mine) return null; since = performance.now(); held(); }
+          gl.bufferSubData(to, at * all.BYTES_PER_ELEMENT, all, at, Math.min(PIECE, all.length - at)); gl.finish();     // taken in before there is more, or the next frame would wait for all of it
+        }
+        sent.set(all, x);
+      }
+    }
+    return out;
+  }
+  const laid = async (list) => (await made("spread", { list, room: room_for() }) || { bodies: [] }).bodies;
   // these motes of it are the place spoken of: how much each is, 0 to 255
   function brings(b, lit) {
     gl.bindVertexArray(b.vao);
@@ -200,7 +200,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   const find = (name) => finds(name)[0] || null;
   function piece({ mesh: m }, k) {                    // where one named piece of a surface is, and how large
     const to = m.names[k + 1] ? m.names[k + 1][0] * 3 : m.idx.length, at = []; for (let f = m.names[k][0] * 3; f < to; f++) for (let h = 0; h < 3; h++) at.push(m.pos[m.idx[f] * 3 + h]);
-    const { mid, half } = extent({ pos: at });
+    const { mid, half } = S.extent({ pos: at });
     return { mid, wide: Math.hypot(half[0], half[2]), tall: half[1] };
   }
   const where = (it) => (it.k < 0 ? bounds(up_().filter((b) => same(b.part, it.name))) : piece(it.b, it.k));
@@ -225,9 +225,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   // someone who has gone into something clear stands between walls: it is laid again, thick and solid, for as long as they are in it
   function within({ b, k }) {
     if (!b.clear || k >= 0 || bodies.some((o) => o.within === b.part && !o.dies)) return;
-    leave(); add({ part: b.part, within: b.part, mesh: b.mesh, least: motes });
+    leave();
+    const mark = goneIn;
+    laid([{ part: b.part, within: b.part, mesh: b.mesh, least: motes }]).then((all) => { if (goneIn === mark) all.forEach(add); }).catch((e) => console.warn("it was not gone into:", e.message));
   }
-  const leave = () => { for (const b of bodies) if (b.within && !b.dies) b.dies = now(); };
+  let goneIn = 0;      // counts each time they go in or out
+  const leave = () => { goneIn++; for (const b of bodies) if (b.within && !b.dies) b.dies = now(); };
   // what holds all the rest is never brought out: it would only cover it
   const holds = (name) => { const b = up_().find((o) => same(o.part, name)); return !!b && b.clear && !b.least && bodies.length > 3 && b.r > goal.r * 0.7; };
   // lit is what is brought out: [{b, k: which named piece of it or -1 for the whole, name}]
@@ -263,15 +266,15 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   };
   // each lies about what is in view, where it is seen whatever its size: one round its foot, one over its side, one at its
   // shoulder; standing in a picture, on the ground before them
-  function point(name) {
+  function pointer(name) {
     const line = (n, f) => Array.from({ length: n }, (_, k) => f(k / (n - 1) * 2 - 1)), up = (stands ? 3 : goal.d) * Math.tan(SIGHT) * 0.9, side = up * innerWidth / level.tall * 0.85;
-    if (stands) { const low = Opened.EYES - up * 0.72; return void add({ part: `way ${name}`, way: name, clear: true, accent: true, weight: 6, mesh: arrow(name === "near" ? line(2, (u) => [0, low, -3 - u * 0.5]) : line(17, (u) => [Math.sin(u * 0.45) * 3, low, -Math.cos(u * 0.45) * 3]), 0.009) }); }
+    if (stands) { const low = Opened.EYES - up * 0.72; return { part: `way ${name}`, way: name, clear: true, accent: true, weight: 6, mesh: arrow(name === "near" ? line(2, (u) => [0, low, -3 - u * 0.5]) : line(17, (u) => [Math.sin(u * 0.45) * 3, low, -Math.cos(u * 0.45) * 3]), 0.009) }; }
     const wide = Math.min(side, up * 1.5, (bounds(up_()) || { wide: up }).wide * 1.12), { x } = see(cam), y = [0, 1, 0], z = S.cross(x, y), sin = Math.sin(cam.pitch), cos = Math.cos(cam.pitch);
     const at = (a, b, c) => S.add(S.add(S.add(goal.p, x, a), y, b), z, c), foot = (sin * wide - up * (1 - wide * cos / goal.d)) / Math.max(0.3, cos);
     const made = name === "turn" ? line(17, (u) => at(Math.sin(u * 0.75) * wide, foot, Math.cos(u * 0.75) * wide))
       : name === "tip" ? line(13, (u) => at(Math.min(side, wide * 1.12), Math.sin(u * 0.8) * up * 0.6, Math.cos(u * 0.8) * up * 0.6))
       : line(2, (u) => at(-wide * 0.98 - u * up * 0.1, (0.62 + u * 0.1) * up, 0));
-    add({ part: `way ${name}`, way: name, clear: true, accent: true, weight: 6, mesh: arrow(made, goal.d * 0.0022) }).born -= 0.6;
+    return { part: `way ${name}`, way: name, clear: true, accent: true, weight: 6, mesh: arrow(made, goal.d * 0.0022) };
   }
   const hush = () => { for (const b of bodies) if (b.way && !b.dies) b.dies = now(); };
   function drift(at) {
@@ -281,7 +284,8 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     }
     if (!ways) {
       if (bodies.some((b) => !b.dies && at - b.born < 1.7)) return true;
-      const done = known(); ways = { left: Object.keys(WAYS).filter((w) => !done[w] && !(stands && w === "tip")), at, from: at }; for (const w of ways.left) point(w);
+      const done = known(); ways = { left: Object.keys(WAYS).filter((w) => !done[w] && !(stands && w === "tip")), at, from: at };
+      const mine = ways; if (mine.left.length) laid(mine.left.map(pointer)).then((all) => { if (ways === mine && mine.left.length) for (const b of all) add(b).born -= 0.6; }).catch(() => {});
     }
     let since = at - ways.at - 0.9;
     for (const name of ways.left) {
@@ -482,7 +486,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   addEventListener("keyup", (ev) => keys.delete(ev.key), true);
   addEventListener("blur", () => keys.clear());
   let resized = 0;
-  addEventListener("resize", () => { level = null; said_ = null; clearTimeout(resized); if (stands) resized = setTimeout(() => { if (stands) opens(stands); }, 300); wake(); });
+  addEventListener("resize", () => { level = null; said_ = null; clearTimeout(resized); if (stands) resized = setTimeout(() => { if (stands) opens(stands).catch(() => {}); }, 300); wake(); });
 
   // ---- what is said of it: its steps, one after another, each going to what it is about ----
   let step = -1, until = 0, saidAt = "", answers = false;     // answers: the lines are an answer to them, not kin taking them round
@@ -529,7 +533,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const told = steps = Lines.of(text).map((step, k) => ({ step, go: k ? "" : go })); step = 0; until = 0; answers = true; theirs = false; lit = null; spot.to = 0;
     if (ways) { ways.left = []; hush(); }
     wake();
-    const named = up_().length > 1 || up_().some((b) => (b.mesh.names || []).length), views = named ? [] : stands ? [{ ...cam, p: [...cam.p] }] : round_(), shown = named ? "" : stands ? shot(views) : sheet(views);
+    const named = up_().length > 1 || up_().some((b) => (b.mesh.names || []).length), views = named ? [] : stands ? [{ ...cam, p: [...cam.p] }] : round_(), shown = named ? "" : stands ? await shot(views) : await sheet(views); if (stop()) return;
     await Lines.find(told.map((s) => s.step), (asked) => vow.space_point(mine, asked, shown, views.length, false), (l) => placed(l, views, stop), stop);
     // nowhere in it was come to, or somewhere that is not in it was asked for: kin looks at what came of its words (ADR 0097)
     const lost = told.filter((s) => s.go && !find(s.go)).map((s) => s.go);
@@ -545,7 +549,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     return [what, all.length > 1 ? `Named on it: ${all.slice(0, MOST_NAMED).join(", ")}${all.length > MOST_NAMED ? ` and ${all.length - MOST_NAMED} more` : ""}` : "", on ? `Picked out on it for them: ${on}` : "No one part of it is picked out for them", lost.length ? `They were to be taken to ${lost.join(", ")}, which is not on it, so they were not` : ""].filter(Boolean).join(". ");
   }
   const MOST_NAMED = 60;
-  const looks = (mine, lost) => lands(seen(lost), stands ? stands.jpeg : asShown(), () => id === mine);
+  const looks = async (mine, lost) => { const said = seen(lost), shown = stands ? stands.jpeg : await asShown(); if (id === mine) await lands(said, shown, () => id === mine); };
   const NEARER = 0.6;
   // moved because they asked for that and no more: what was lit stays lit when they only go nearer to it or away
   function moved(how) {
@@ -572,38 +576,29 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   const saying = (s) => steps[(step < 0 ? steps.length : step) - 1] === s;
   const MOST = 0.35;      // a box round more of one side's picture than this is round the thing, not a part of it
   // a line is about what a box in a picture of it is round: one side of it, or its four, two by two
-  function located(s, box, views, frame, stop) {
+  async function located(s, box, views, frame, stop) {
     const [l, t, r, b] = (Array.isArray(box) ? box : []).map((v) => S.clamp(Number(v) / 1000)); if (!(r > l) || !(b > t)) return;
     if (stands) { const at = Opened.spot(stands.mesh, (l + r) / 2, (t + b) / 2); Object.assign(s, { spot: at, r: Math.abs(at[2]) * 0.3 }); return; }
     if ((r - l) * (b - t) * views.length > MOST) { s.all = true; return; }
     // which side's picture it is in, and where in that
-    const each = Math.sqrt(views.length), across = Math.floor((l + r) / 2 * each), down = Math.floor((t + b) / 2 * each), from = views[down * each + across], at = [l * each - across, t * each - down, r * each - across, b * each - down], found = boxed(at, from, frame);
-    if (found) { Object.assign(s, found, { from, lit: null }); nearer(s, found, Math.max(at[2] - at[0], at[3] - at[1]), stop); }
+    const each = Math.sqrt(views.length), across = Math.floor((l + r) / 2 * each), down = Math.floor((t + b) / 2 * each), from = views[down * each + across], at = [l * each - across, t * each - down, r * each - across, b * each - down], found = await boxed(at, from, frame);
+    if (found && !stop()) { Object.assign(s, found, { from, lit: null }); if (saying(s)) aim(s); nearer(s, found, Math.max(at[2] - at[0], at[3] - at[1]), stop); }
   }
   // a small part of it is only a few dots in a picture of all of it, and is taken for the one beside it. So they are taken
   // there, and it is lit once kin has looked again from closer by, with enough round it to put a wrong first look right
   const ROUND_IT = 5;
   async function nearer(s, first, size, stop) {
-    const from = { ...s.from, p: first.spot, d: Math.max(near(), s.from.d * Math.min(1, size * ROUND_IT)) }; let sure = first;
-    await Lines.find([s.step], (asked) => vow.space_point(id, asked, sheet([from]), 1, true), ({ box }) => { if (Array.isArray(box)) sure = boxed(box.map((v) => S.clamp(Number(v) / 1000)), from, framed()) || sure; }, stop);
-    if (stop()) return;
-    Object.assign(s, sure); if (saying(s)) aim(s);
+    const from = { ...s.from, p: first.spot, d: Math.max(near(), s.from.d * Math.min(1, size * ROUND_IT)) }; let sure = null;
+    const shown = sheet([from]);
+    await Lines.find([s.step], async (asked) => vow.space_point(id, asked, await shown, 1, true), ({ box }) => { if (Array.isArray(box)) sure = boxed(box.map((v) => S.clamp(Number(v) / 1000)), from, framed()); }, stop);
+    const it = await sure || first; if (stop()) return;
+    Object.assign(s, it); if (saying(s)) aim(s);
   }
   // what of it a box in a picture of it seen from there is round
-  function boxed(box, from, frame) {
-    const b = up_()[0]; b.of = b.of || ((p) => Int32Array.from(b.lies.tri, (t) => p[b.mesh.idx[t * 3]]))(S.pieces(b.mesh));
-    const lit = S.ringed({ ...seenAt(b, from, frame), of: b.of }, box, goal.r * 0.03); if (!lit) return null;
-    const pos = []; lit.forEach((v, k) => { if (v > 127) pos.push(b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]); });
-    const at = bounds([{ count: pos.length / 3, pos }]); return at && { spot: at.mid, wide: at.wide, tall: at.tall, lit };
-  }
-  // where each mote of it is in a picture of it seen from there, and how far off. frame: what of the window the picture is of
-  function seenAt(b, from, { x, y, w, h }) {
-    const s = see(from), e = eye(from), l = lens(), at = { x: new Float32Array(b.count), y: new Float32Array(b.count), far: new Float32Array(b.count) };
-    for (let k = 0; k < b.count; k++) {
-      const v = [b.pos[k * 3] - e[0], b.pos[k * 3 + 1] - e[1], b.pos[k * 3 + 2] - e[2]], z = at.far[k] = -S.dot(v, s.z);
-      at.x[k] = z > 0 ? ((S.dot(v, s.x) * l.x / z + 1) / 2 * innerWidth - x) / w : -1; at.y[k] = ((1 - S.dot(v, s.y) * l.y / z - l.up) / 2 * innerHeight - y) / h;
-    }
-    return at;
+  async function boxed(box, from, { x, y, w, h }) {
+    const { pos, whole: of } = up_()[0]; if (!of) return null;
+    const found = await Beside.ask("boxed", { pos, of, box, deep: goal.r * 0.03, from: { ...see(from), eye: eye(from), lens: lens(), wide: innerWidth, tall: innerHeight, frame: { x, y, w, h } } }).catch(() => null);
+    const at = found && bounds([{ count: found.pos.length / 3, pos: found.pos }]); return at && { spot: at.mid, wide: at.wide, tall: at.tall, lit: found.lit };
   }
   // the square of the window it is drawn in for its own picture, about where it stands
   function framed() { const mid = (1 - lens().up) / 2 * innerHeight, half = Math.min(mid, innerHeight - mid, innerWidth / 2); return { x: innerWidth / 2 - half, y: mid - half, w: half * 2, h: half * 2 }; }
@@ -613,7 +608,6 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   function round_() { const all = bounds(up_()), d = all.r * 1.12 * lens().y * innerHeight / framed().h; return [0, 1, 2, 3].map((k) => ({ ...cam, p: [...all.mid], d, yaw: rest.yaw + k * Math.PI / 2, pitch: rest.pitch })); }
 
   // ---- what it is, brought ----
-  const surface = (part, mesh, more) => ({ part, mesh, ...more });
   const sought = (g) => !g || !!(g.find || g.stand && !g.by || g.place && g.lat === undefined);     // still to be found, not brought back
   // the line that says what it is: something to find, or what was found. True once it stands there
   async function bring(g, line, mine) {
@@ -630,16 +624,13 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   const names = async (list) => { const all = [...new Set(list.filter(Boolean))].slice(0, 300); if (all.length > 1) await vow.space_holds(id, all).catch(() => {}); };
   const WHOSE = /^(vh|allen|sbu|nih|uchi)( [fm])? /;     // an organ's names begin with whose scan it was
   async function model(g, mine) {
-    const mesh = await S.glb(await Seek.bytes(g.file), picture, unpack), part = String(g.part || title);
+    const it = await made("model", { bytes: await Seek.bytes(g.file), part: String(g.part || title), clear: !!g.clear, whose: WHOSE, amount: amount(), fine: amount(MOTES_PLACE) });
     if (id !== mine) return false;
-    // an atlas names every piece truly; what else is in the names of a model someone made is only their own notes
-    mesh.names = g.clear ? mesh.names.map(([from, n]) => [from, n.replace(WHOSE, "")]) : [];
-    const pieces = g.clear ? S.apart(mesh, part) : [[part, mesh]];
-    if (mesh.painted) motes = MOTES_PLACE;      // what is painted on it is told by its motes, so it is given more and finer ones
-    if (!theirs) { const { half } = extent(mesh), lies = S.clamp(1 - half[1] / Math.max(half[0], half[2]) / 0.4); goal.yaw = g.clear ? -0.5 : S.side(mesh) + 0.32; goal.pitch = g.clear ? 0.2 : 0.2 + 0.75 * lies; rest = { yaw: goal.yaw, pitch: goal.pitch }; }     // what lies flat is seen from above
-    for (const [name, m] of pieces) add(surface(name, m, { clear: g.clear, least: g.clear ? S.clamp(Math.round(300000 / pieces.length), 500, 3000) : 0 }));
+    if (it.painted) motes = MOTES_PLACE;      // what is painted on it is told by its motes, so it is given more and finer ones
+    if (!theirs) { const { half } = it, lies = S.clamp(1 - half[1] / Math.max(half[0], half[2]) / 0.4); goal.yaw = g.clear ? -0.5 : it.yaw + 0.32; goal.pitch = g.clear ? 0.2 : 0.2 + 0.75 * lies; rest = { yaw: goal.yaw, pitch: goal.pitch }; }     // what lies flat is seen from above
+    it.bodies.forEach(add);
     fit();
-    await names(pieces.map(([name]) => name));
+    await names(it.bodies.map((b) => b.part));
     return true;
   }
   // a photo opened up around them: the Mac judges how far off each place in it is. There may be others to walk on to, each
@@ -655,8 +646,9 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     }
     credit(s.by || "");
     motes = Opened.MOTES + MOTES; goal.r = cam.r = 25; goal.d = cam.d = 0.02;
+    if (!await opens(s)) return false;
     Object.assign(goal, { p: [0, Opened.EYES, 0], yaw: 0, pitch: 0 }); Object.assign(cam, { p: [0, Opened.EYES, 0.8], yaw: 0, pitch: 0 });
-    opens(s); ready(1, mine).catch(() => {});
+    ready(1, mine).catch(() => {});
     return true;
   }
   function ready(k, mine) {
@@ -665,23 +657,19 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     return walks.ready.get(k);
   }
   async function prepared(g, mine) {
-    const p = await Seek.pictured(g.photo), k = Math.min(1, 1280 / Math.max(p.width, p.height)), c = document.createElement("canvas"); c.width = Math.round(p.width * k); c.height = Math.round(p.height * k);
-    c.getContext("2d").drawImage(p, 0, 0, c.width, c.height);
-    const jpeg = c.toDataURL("image/jpeg", 0.88).split(",")[1], { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height), light = new Float32Array(c.width * c.height); for (let o = 0; o < light.length; o++) light[o] = S.lightness(data[o * 4], data[o * 4 + 1], data[o * 4 + 2]) / 255;
-    const deep = await depth(jpeg, () => id !== mine); if (id !== mine || !deep) return null;
-    const raw = atob(deep.near), near = new Float32Array(deep.w * deep.h); for (let o = 0; o < near.length; o++) near[o] = (raw.charCodeAt(o * 2) + raw.charCodeAt(o * 2 + 1) * 256) / 65535;
-    return { part: title, by: g.by, deep: { ...deep, near }, jpeg, picture: { width: c.width, height: c.height, light }, inside: !!g.inside, room: g.inside ? ROOM.inside : ROOM.outside };
+    const { jpeg, picture } = await Beside.ask("photo", { image: await Seek.pictured(g.photo), most: 1280 }), deep = await depth(jpeg, () => id !== mine); if (id !== mine || !deep) return null;
+    return { part: title, by: g.by, deep, jpeg, picture, inside: !!g.inside, room: g.inside ? ROOM.inside : ROOM.outside };
   }
   // they walk on past the end of a picture, or back out of its near side: the next one along comes in as this one goes
   async function onward(way_) {
     const mine = id, on = walks, k = on.at + way_; if (on.going || !on.all[k]) return;
     on.going = true;
     const s = await ready(k, mine).catch(() => null);
-    if (id !== mine || walks !== on) return;
-    on.going = false; if (!s) return void on.all.splice(k, 1);     // one that did not come is walked past
+    const up = s && id === mine && walks === on && await opens(s).catch(() => false); if (id !== mine || walks !== on) return;
+    on.going = false; if (!up) return void on.all.splice(k, 1);     // one that did not come is walked past
     on.at = k; steps = []; step = -1; spot.to = 0; turnNo++; credit(s.by || "");
     const from = way_ > 0 ? s.room.behind : -s.room.ahead * 0.9;
-    opens(s); Object.assign(goal, { p: [0, Opened.EYES, from * 0.3], yaw: 0, pitch: 0 }); Object.assign(cam, { p: [0, Opened.EYES, from], yaw: 0, pitch: 0 });
+    Object.assign(goal, { p: [0, Opened.EYES, from * 0.3], yaw: 0, pitch: 0 }); Object.assign(cam, { p: [0, Opened.EYES, from], yaw: 0, pitch: 0 });
     says.replaceChildren(); saidAt = ""; wordsIn = null; wake();
     ready(k + way_, mine).catch(() => {});
     tour(mine, "");
@@ -691,16 +679,17 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     for (const till = now() + 40; now() < till && !stop(); await new Promise((r) => setTimeout(r, 40))) { const it = await vow.see_came(n); if (it) { const said = JSON.parse(it); return said.near ? said : null; } }
     return null;
   }
-  // it fills the window and a little over, whatever its shape
-  function opens(s) {
-    const { tall } = LEVEL(), up = Math.tan(SIGHT) * innerHeight / tall, shape = s.picture.width / s.picture.height, wide = Math.max(Math.tan(SIGHT) * innerWidth / tall * 1.12, up * shape * 1.02);
-    stands = { ...s, mesh: Opened.surface(s.deep, s.inside, wide, wide / shape) };
-    laid();
-  }
-  function laid() {
+  // it fills the window and a little over, whatever its shape. True once it is what they stand in, and not another since
+  async function opens(s) {
+    const { tall } = LEVEL(), up = Math.tan(SIGHT) * innerHeight / tall, shape = s.picture.width / s.picture.height, wide = Math.max(Math.tan(SIGHT) * innerWidth / tall * 1.12, up * shape * 1.02), mark = ++openings;
+    const { part, deep, inside, picture } = s, it = await made("opened", { b: { part }, deep, inside, wide, high: wide / shape, picture, dark: tones.dark, room: room_for() });
+    if (openings !== mark) return false;
+    stands = { ...s, mesh: it.bodies[0].mesh };
     for (const b of bodies) if (b.picture) b.dies = b.dies || now();
-    add({ part: stands.part, mesh: stands.mesh }, Opened.lies(stands.mesh, stands.picture, tones.dark));
+    it.bodies.forEach(add);
+    return true;
   }
+  let openings = 0;
   // a museum's scan, whole: every piece it was taken in, standing as its curators show it, with the places on it they name
   const said = (t, most) => { const w = String(t && (typeof t === "string" ? t : t.EN || Object.values(t)[0]) || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(); return w.length <= most ? w : (w.slice(0, most).match(/^.*[.!?](?=\s)/) || [`${w.slice(0, most).replace(/\s+\S*$/, "")}…`])[0]; };
   async function scan(g, mine) {
@@ -711,18 +700,18 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const eyes = seen(0, 0, 1), X = S.unit(S.cross(Y, S.sub(eyes, Y.map((v) => v * S.dot(eyes, Y))))), Z = S.cross(X, Y), upright = (v) => [S.dot(v, X), S.dot(v, Y), S.dot(v, Z)];
     const best = (m) => { const all = (m.derivatives || []).filter((d) => d.usage === "Web3D" || d.usage === "App3D").map((d) => ({ rank: ["Low", "Medium", "AR", "High", "Highest"].indexOf(d.quality), file: d.assets.map((a) => a.uri).find((u) => /\.glb$/i.test(u)) })).filter((d) => d.file && d.rank >= 0); return all.sort((a, b) => a.rank - b.rank)[0]; };
     const nodes = (doc.nodes || []).filter((n) => n.model !== undefined && best(doc.models[n.model])).slice(0, 12), marks = [];
-    let near = 0;
+    let near = 0, turn = Promise.resolve();
     if (!theirs) { goal.yaw = 0; goal.pitch = 0.16; }
     await Promise.all(nodes.map(async (n) => {
-      const m = doc.models[n.model], mesh = S.stood(await S.glb(await Seek.bytes(g.scan + best(m).file), picture, unpack), m.rotation, m.translation);
-      if (n.rotation || n.translation) S.stood(mesh, n.rotation, n.translation);
-      for (const v of [mesh.pos, mesh.nor]) for (let k = 0; k < v.length; k += 3) { const q = upright([v[k], v[k + 1], v[k + 2]]); v[k] = q[0]; v[k + 1] = q[1]; v[k + 2] = q[2]; }
+      const m = doc.models[n.model], bytes = await Seek.bytes(g.scan + best(m).file);
+      // one after another, so each knows how much there is beside it
+      await (turn = turn.then(async () => { if (id !== mine) return; const it = await made("scan", { bytes, part: nodes.length > 1 && S.tidy(n.name) || part, stands: [m, n].map(({ rotation, translation }) => ({ rotation, translation })), ways: [X, Y, Z], room: room_for() }); if (id === mine) { near = Math.max(near, add(it.bodies[0]).r); fit(); } }));
       if (id !== mine) return;
-      near = Math.max(near, add(surface(nodes.length > 1 && S.tidy(n.name) || part, mesh)).r); fit();
       for (const a of m.annotations || []) marks.push({ part: said(a.titles || a.title, 60), says: said(a.leads || a.lead, LINE), at: a.position && upright(S.stood({ pos: [...a.position], nor: [] }, n.rotation, n.translation).pos) });
     }));
     if (id !== mine || !near) return false;
-    for (const m of marks.filter((m) => m.part && m.at).slice(0, 40)) add(surface(m.part, S.ball(m.at, near * 0.009), { says: m.says, accent: true, mark: true }));
+    const pins = await laid(marks.filter((m) => m.part && m.at).slice(0, 40).map((m) => ({ part: m.part, mesh: S.ball(m.at, near * 0.009), says: m.says, accent: true, mark: true }))); if (id !== mine) return false;
+    pins.forEach(add);
     await names([...bodies.filter((b) => b.mark), ...bodies.filter((b) => !b.mark && !b.way)].map((b) => b.part));
     return true;
   }
@@ -730,28 +719,25 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   async function place(g, mine) {
     const at = { lat: Number(g.lat), lon: Number(g.lon) }, across = S.clamp(Number(g.across) || 1500, 300, 2500000), country = across > COUNTRY;
     const wide = ROUND * Math.cos(at.lat * Math.PI / 180), z = Math.min(15, Math.max(1, Math.floor(Math.log2(wide / across)) + (country ? 2 : 1))), n = 2 ** z;
-    const X = (lon) => (lon + 180) / 360 * n, Y = (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n, half = across / wide * n / 2, x = X(at.lon), y = Y(at.lat), tiles = new Map(), asks = [];
-    for (let a = Math.floor(x - half); a <= Math.floor(x + half); a++) for (let b = Math.floor(y - half); b <= Math.floor(y + half); b++) asks.push(Seek.bytes(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${((a % n) + n) % n}/${b}.png`).then((d) => picture(new Uint8Array(d), "image/png")).then((p) => tiles.set(`${a},${b}`, p)).catch(() => {}));
-    const streets = across > STREETS ? null : Seek.json(streetsOf(at, across)).catch(() => null), placed = across > STREETS ? Seek.json(townsOf(at, across)).catch(() => null) : null;
+    const x = (at.lon + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(at.lat * Math.PI / 180)) / Math.PI) / 2 * n, half = across / wide * n / 2, tiles = [], asks = [], far = across > STREETS;
+    for (let a = Math.floor(x - half); a <= Math.floor(x + half); a++) for (let b = Math.floor(y - half); b <= Math.floor(y + half); b++) asks.push(Seek.bytes(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${((a % n) + n) % n}/${b}.png`).then((d) => tiles.push([`${a},${b}`, d])).catch(() => {}));
+    const streets = far ? null : Seek.bytes(streetsOf(at, across)).catch(() => null), placed = far ? Seek.bytes(townsOf(at, across)).catch(() => null) : null;
     await Promise.all(asks);
-    if (id !== mine || !tiles.size) return false;
-    const one = (a, b) => { const p = tiles.get(`${Math.floor(a / 256)},${Math.floor(b / 256)}`); if (!p) return 0; const o = ((((b % 256) + 256) % 256) * 256 + (((a % 256) + 256) % 256)) * 4; return p.data[o] * 256 + p.data[o + 1] + p.data[o + 2] / 256 - 32768; };
-    const heights = (lat, lon) => { const a = X(lon) * 256 - 0.5, b = Y(lat) * 256 - 0.5, i = Math.floor(a), j = Math.floor(b), p = a - i, q = b - j; return S.mix(S.mix(one(i, j), one(i + 1, j), p), S.mix(one(i, j + 1), one(i + 1, j + 1), p), q); };
-    const land = S.ground(at, across, heights, country), highs = land.mesh.pos.filter((_, k) => k % 3 === 1), rises = highs.reduce((m, v) => Math.max(m, v), -1 / 0) - highs.reduce((m, v) => Math.min(m, v), 1 / 0), flat = rises < across * 0.006;
+    if (id !== mine || !tiles.length) return false;
+    const land = await made("ground", { tiles, n, at, across, country, far: far && !country, flat: 0.006, b: { part: streets ? "the ground" : title, faint: !!streets }, amount: amount(MOTES_PLACE) });
+    if (id !== mine) return false;
     // land as flat as that shows nothing from so far off: what is there is what was built on it
-    if (flat && across > STREETS && !country) return place({ ...g, across: STREETS * 0.6 }, mine);
-    high = land.high; round = across / 2; motes = MOTES_PLACE; rest = { yaw: 0, pitch: country ? 0.85 : across > STREETS ? 0.38 : 0.5 }; if (!theirs) goal.pitch = rest.pitch; land.mesh.wild = true;
-    add(surface(streets ? "the ground" : title, land.mesh, { faint: !!streets })); fit();
-    const towns = placed && await placed, homes = towns && id === mine ? S.towns(towns, at, across, high) : null;
-    if (homes) { add(surface("towns", homes, { weight: 1.4, mark: true })); await names(homes.named); }
-    const map = streets && await streets, t = map ? S.town(map, at, across, high) : {};
+    if (!land.bodies.length) return place({ ...g, across: STREETS * 0.6 }, mine);
+    high = S.between(land.heights); round = across / 2; motes = MOTES_PLACE; rest = { yaw: 0, pitch: country ? 0.85 : far ? 0.38 : 0.5 }; if (!theirs) goal.pitch = rest.pitch;
+    land.bodies.forEach(add); fit();
+    const towns = await placed, homes = towns && id === mine ? await made("towns", { map: towns, b: { part: "towns", weight: 1.4, mark: true }, room: room_for() }).catch(() => null) : null;
+    if (homes && id === mine) { homes.bodies.forEach(add); await names(homes.named); }
+    const map = await streets, t = map && id === mine ? await made("streets", { map, roads: { part: "the streets", faint: true, weight: 0.8 }, buildings: { part: "buildings", weight: 1.6 }, room: room_for() }).catch(() => null) : null;
     if (id !== mine) return false;
     // open sea, or a plain with nothing on it, says nothing of what it is like to be there
-    if (!t.roads && !t.buildings && !homes && flat) return false;
-    if (t.roads) { t.roads.wild = true; add(surface("the streets", t.roads, { faint: true, weight: 0.8 })); }
-    if (t.buildings) add(surface("buildings", t.buildings, { weight: 1.6 }));
+    if (!(t && t.bodies.length) && !homes && land.plain) return false;
     // what is named there is told to kin, so it can go to any of it
-    if (t.named) await names(t.named.map((x) => x.name));
+    if (t) { t.bodies.forEach(add); await names(t.named); }
     return true;
   }
   const boxed_ = (at, across) => { const d = across / 2 / 111320, e = d / Math.cos(at.lat * Math.PI / 180); return [at.lat - d, at.lon - e, at.lat + d, at.lon + e].map((v) => v.toFixed(5)).join(","); };
@@ -759,14 +745,6 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   // the wider the country, the larger a place must be to be marked on it
   const townsOf = (at, across) => mapped(`[out:json][timeout:20];node["place"~"^(city${across < 600000 ? "|town" : ""}${across < COUNTRY * 2 ? "|village" : ""})$"](${boxed_(at, across)});out;`);
   const streetsOf = (at, across) => { const box = boxed_(at, across); return mapped(`[out:json][timeout:20];(way["building"](${box});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|pedestrian|unclassified|living_street)$"](${box}););out geom tags;`); };
-  // a picture as its bytes of colour, no larger than motes can show
-  async function picture(bytes, type) {
-    const b = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), k = Math.min(1, 1024 / Math.max(b.width, b.height)), c = new OffscreenCanvas(Math.round(b.width * k), Math.round(b.height * k)), x = c.getContext("2d", { willReadFrequently: true });
-    x.drawImage(b, 0, 0, c.width, c.height);
-    return x.getImageData(0, 0, c.width, c.height);
-  }
-  let opener = null;
-  const unpack = () => (opener = opener || Seek.script("lib/draco.js").then(() => DracoDecoderModule()).then((D) => S.opens(D)));
   // whose it is, for as long as it is up: what is real was made by someone
   const credit = (whose) => { whose_.textContent = whose; said_ = null; };
 
@@ -811,7 +789,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   // kin takes them round it: by what is named in it, or by a look at it when nothing is
   async function tour(mine, want) {
     const named = bodies.filter((b) => !b.way).length > 1; let seen = "", from = null;
-    if (!named) { if (!stands) await new Promise((r) => setTimeout(r, 1900)); if (id !== mine) return; from = stands || high ? { ...cam, p: [...cam.p] } : all_(); seen = stands ? stands.jpeg : shot([from]); }
+    if (!named) { if (!stands) await new Promise((r) => setTimeout(r, 1900)); if (id !== mine) return; from = stands || high ? { ...cam, p: [...cam.p] } : all_(); seen = stands ? stands.jpeg : await shot([from]); if (id !== mine) return; }
     turnNo++; answers = false;
     const mark = turnNo, stop = () => id !== mine || turnNo !== mark, ask = () => vow.space_tour(mine, want, seen, high ? SIDES[((Math.round((from || cam).yaw / (Math.PI / 4)) % 8) + 8) % 8] : "");
     const heard = Lines.heard((s) => { if (!s.step) return; steps.push(s.from ? { step: s.step, from: s.from } : pointed(s, from, stop)); if (step < 0) { step = 0; until = now() + 0.4; } wake(); });
@@ -833,12 +811,12 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     on.imageSmoothingQuality = "high"; on.fillStyle = css.getPropertyValue("--bg"); on.fillRect(0, 0, c.width, c.height);
     views.forEach((v, n) => { Object.assign(cam, v); draw(now(), plain); on.drawImage(canvas, x * k, y * k, w * k, h * k, n % across * wide, Math.floor(n / across) * tall, wide, tall); });
     Object.assign(cam, was[0]); lit = was[1]; spot.on = was[2]; draw(now());
-    return c.toDataURL("image/jpeg", 0.88).split(",")[1];
+    return createImageBitmap(c).then((image) => Beside.ask("jpeg", image)).catch(() => "");     // closed while it was being made: no one is waiting for it
   }
   function close(quiet = false) {
     if (!id) return false;
     if (waiting && stages) stages("");
-    id = 0; for (const b of bodies) free(b); bodies = []; stands = null; walks = null; steps = []; step = -1; lit = null; asleep = true; keys.clear(); tip.classList.remove("on");
+    id = 0; openings++; goneIn++; Beside.leave(); for (const b of bodies) free(b); bodies = []; stands = null; walks = null; steps = []; step = -1; lit = null; asleep = true; keys.clear(); tip.classList.remove("on");
     if (quiet) return true;
     room.inert = true; document.body.classList.remove("space", "formed"); if (!Made.front() && !Easel.on()) document.body.classList.remove("app");
     dispatchEvent(new Event("front"));

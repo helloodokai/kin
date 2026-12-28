@@ -113,6 +113,7 @@ and now and then **drifts** to another open place while you are still (`aside()`
 | **pointed at** | a place with no name that a line is about, brought out by what is round it | `pointed()`, `lights()`, `spot` in space.js |
 | **no true one** | nothing real was found, or (**later**) no library answered: the space closes and kin says which, and shows it flat | `nospace` in `turn_itself()`, `space_none()` |
 | **parts** (of kin) | what it is built with that is too large for the repository, fetched and checked | `parts.sh`, `deep.mlpackage`, `ui/lib/models.js` |
+| **beside** | the thread of its own where what a space takes long to work out is worked out, so the flock never stands still | `Beside` in beside.js, `WORK` in beside-work.js |
 | **solids** | what every surface is made of and found by, whatever it came from | `Solids` in solids.js |
 | **the ways it moves** | arrows of motes, each shown until they have moved it that way | `WAYS`, `point()`, `drift()`; `kin-ways` in localStorage |
 | **the way back** | the flock ringing and pressing the cross, until they have left that way twice | `WayBack` in kin.js, `body.way-back`; `kin-way-back` in localStorage |

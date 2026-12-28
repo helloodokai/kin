@@ -65,6 +65,8 @@ LANDS = glb([{"name": "sea", "at": [-1, 0, 0], "size": [1, 1, 1], "made": PAINT(
 WRAPPED = {over: glb([{"name": "sea", "at": [-1, 0, 0], "size": [2, 2, 2], "made": PAINT(0.1, 0.42, 0.75, 1)}, {"name": "land", "at": [1, 0, 0], "size": [2, 2, 2], "made": PAINT(0.45, 0.4, 0.1, 1)},
                       {"name": "over", "at": [0, 0, 0], "size": [4.1, 2.1, 2.1], "made": PAINT(1, 1, 1, over, alphaMode="BLEND")}]) for over in (0.5, 1)}
 CLOCK = glb([{"name": "case", "at": [0, 0, 0], "size": [2, 3, 1]}, {"name": "bell", "at": [0, 2, 0], "size": [0.6, 0.6, 0.6]}])
+# as much to work out as in a detailed model
+CROWD = glb([{"name": f"tile {k}", "at": [k % 60 * 1.5, k // 60 * 1.5, (k * 7 % 11) / 4], "size": [1, 1, 1]} for k in range(3600)])
 HEART = glb([{"name": "VH_F_left_valve", "at": [-1, 0, 0], "size": [1, 1, 1]}, {"name": "VH_F_right_valve", "at": [1, 0, 0], "size": [1, 1, 1]}])
 
 
@@ -102,7 +104,7 @@ WORLD = [("https://apps.humanatlas.io/", lambda u: json.dumps([{"label": "heart"
          ("https://s3.amazonaws.com/elevation-tiles-prod/", lambda u: slope()),
          ("https://3d-api.si.edu/", lambda u: b'{"rows": []}'),
          ("https://api.sketchfab.com/", lambda u: json.dumps({"results": SHORT if "q=WMS" in u else STATION if "tation" in u else [made("0" * 32, "CC Attribution")] + ([made(UID, "CC Attribution-NonCommercial")] if "q=bell" in u else [])}).encode()),
-         ("https://huggingface.co/", lambda u: CLOCK),
+         ("https://huggingface.co/", lambda u: CROWD if "crowd" in u else CLOCK),
          ("https://commons.wikimedia.org/w/api.php?format=json&action=query&titles=", lambda u: json.dumps({"query": {"pages": {"1": kept_small()}}}).encode()),
          ("https://commons.wikimedia.org/", lambda u: json.dumps({"query": {"pages": {str(k): shot(k, "CC BY-SA 4.0") for k in range(1, 11)}}}).encode()),
          ("https://media.sketchfab.com/", lambda u: FIELD), ("https://thumb.wikimedia.org/", lambda u: FIELD)]
@@ -172,6 +174,10 @@ def check(name, js, want=True):
 
 
 HERE_IT_IS = " for (let k = 0; k < 80 && !is().parts.length; k++) await after(50); await after(2200);"
+# the longest the page went without drawing, which is how long the flock stood still, once this has been done; true when no one would see it
+def flows(js): return "let longest = 0, was = performance.now(), on = true; const beat = () => { const n = performance.now(); longest = Math.max(longest, n - was); was = n; if (on) requestAnimationFrame(beat); }; requestAnimationFrame(beat); " + js + " on = false; return JSON.stringify(longest < 200 || Math.round(longest));"
+
+
 POINT = """const c = document.querySelector('#space canvas'), send = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, bubbles: true, button: 0, buttons: 1, isPrimary: true }));
     const drag = async (by) => { send('pointerdown', 400, 300); for (let k = 1; k <= 15; k++) send('pointermove', 400 + by * k / 15, 300); send('pointerup', 400 + by, 300); await after(900); }; """
 try:
@@ -302,6 +308,8 @@ try:
     lost = keep("A pier", {"stand": "a pier"})
     check("with the libraries out of reach, that is what is said", up(lost, "A pier", {"stand": "a pier"}) + " for (let k = 0; k < 100 && window.flat !== " + str(lost) + "; k++) await after(50); return JSON.stringify([Space.on(), window.later]);", [0, True])
     says["down"] = False
+    for what, line in (("a model", {"file": "https://huggingface.co/crowd.glb", "part": "crowd"}), ("a photo to stand in", {"stand": "a field"}), ("a place", {"place": "the Fell", "across": 12000})):
+        check(f"the flock never stands still while {what} comes", flows(up(keep("A wonder", line), "A wonder", line) + HERE_IT_IS))
     check("the flock is asked for as something else, and this is let go", up(clock, "A clock", kept(clock)["lines"]) + HERE_IT_IS + " present([{ type: 'say', text: 'A key.', thing: 'key', formation: '🔑', held: true }]); await after(600); const on = Space.on(); stage.replaceChildren(); return JSON.stringify(on);", 0)
     check("kin puts it away", up(clock, "A clock", kept(clock)["lines"]) + " await after(300); present([{ type: 'close' }]); await after(400); return JSON.stringify([Space.on(), body.contains('space')]);", [0, False])
     check("gone, it holds on to no window of pixels", "await after(1100); const c = document.querySelector('#space canvas'); return JSON.stringify([c.width, c.height]);", [1, 1])

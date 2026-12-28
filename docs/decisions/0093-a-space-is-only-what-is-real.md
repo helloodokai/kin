@@ -59,6 +59,10 @@ out in words, modelling each thing apart and showing it a picture of its own wor
   on. It is only shown to them, on their own Mac, as a search would, so it may be any that can be had. What may be done with
   it anywhere else is for them to find out first.
 
+- **The flock never stands still for it.** Opening a file, laying its motes, making the ground and finding what a box is round
+  take up to some seconds, and kin's flock is drawn on the page's own thread. So all of that is done on a thread beside it
+  (`Beside` in beside.js, the work itself in beside-work.js), and the page is only handed what it is to draw.
+
 What stays from before: the ground and streets of real places, the ways it moves, the race against a slow start, the way back.
 
 ## What it costs

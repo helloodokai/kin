@@ -25,4 +25,4 @@ A layout with no parts loses the layout and keeps the words. A table, chart or l
 unless they lead into it ("Here it is:").
 
 A chart or table given to draw is kept and shown: drawing is for the flock, of a thing by its name. Words that come as JSON are read out of it, as
-JSON is never what they are to see.
+JSON is never what they are to see. Words under "say" beside a put or a show are its words. A put of a thing it forgets in the same breath, with no body, only forgets it.

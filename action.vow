@@ -28,7 +28,7 @@ fn thing_of(gist: str) -> str uses Alloc
 
 // a reply with a part in the wrong place or a word for another, that can only mean one thing, as what it means: asking the
 // model again would come to the same a second or two later (ADR 0108). What could mean two things is left as it came
-fn one_meaning(o: str) -> str uses Alloc
+fn one_meaning(given: str) -> str uses Alloc
   example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"], [\"Earth\", \"1\"]]}}"), "action", "") == "put"
   example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"], [\"Earth\", \"1\"]]}}"), "kind", "") == "table"
   example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": 7, \"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"], [\"Earth\", \"1\"]]}}"), "action", "") == "show"
@@ -46,24 +46,29 @@ fn one_meaning(o: str) -> str uses Alloc
   example json_str(json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": {\"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"]]}}}"), "body", ""), "columns.0", "") == "Planet"
   example json_i64(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": {\"body\": {\"columns\": [\"Planet\", \"Moons\"], \"rows\": [[\"Mars\", \"2\"]]}}}"), "doc", 0) == 0
   example json_str(one_meaning("{\"action\": \"say\", \"say\": \"I will ring the bell at five.\"}"), "text", "") == "I will ring the bell at five."
+  example json_str(one_meaning("{\"action\": \"put\", \"doc\": 5, \"edits\": [{\"new\": \"kettle\"}], \"say\": {\"text\": \"Kettle on.\"}}"), "text", "") == "Kettle on."
+  example json_str(one_meaning("{\"action\": \"put\", \"kind\": \"event\", \"body\": {\"title\": \"Bank\"}, \"say\": \"Kept.\"}"), "text", "") == "Kept."
+  example json_str(one_meaning("{\"action\": \"put\", \"kind\": \"event\", \"text\": \"In.\", \"say\": \"Kept.\"}"), "text", "") == "In."
+  example json_str(one_meaning("{\"action\": \"search\", \"query\": \"tides\", \"say\": \"Looking.\"}"), "text", "") == ""
   example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"table\", \"text\": \"Still to get: eggs, jam.\"}"), "action", "") == "say"
   example json_str(one_meaning("{\"action\": \"show\", \"show_kind\": \"map\", \"text\": \"Bath, in Somerset.\"}"), "action", "") == "show"
   example json_str(one_meaning("{\"action\": \"draw\", \"text\": \"The week:\", \"body\": {\"labels\": [\"Petrol\"], \"series\": [{\"name\": \"Spent\", \"values\": [42]}]}}"), "kind", "") == "chart"
   example json_str(one_meaning("{\"action\": \"draw\", \"text\": \"The week:\", \"body\": {\"labels\": [\"Petrol\"], \"series\": [{\"name\": \"Spent\", \"values\": [42]}]}}"), "action", "") == "put"
   example json_str(one_meaning("{\"action\": \"draw\", \"thing\": \"a hedgehog\", \"text\": \"Here.\"}"), "action", "") == "draw"
 {
-    let act = json_str(o, "action", "");
+    let act = json_str(given, "action", "");
+    // its words under say, when what it does comes with words. One that goes to look has none to give yet
+    let words = json_str(given, "say.text", json_str(given, "say", "")).trim();
+    let o = if among(act, "say,put,show") and json_str(given, "text", "").trim() == "" and words != "" { set_field(set_field(given, "text", json_quote(words)), "say", "null") } else { given };
     // a chart or table given to draw is one to keep and show: drawing is the flock's, of a thing by its name
     if act == "draw" {
-        let given = json_str(o, "body", json_raw(o, "body"));
-        let kind = if not json_object(given) { "" } else if json_has(given, "series") and drawable("chart", given) { "chart" } else if json_has(given, "columns") and drawable("table", given) { "table" } else { "" };
+        let thing = json_str(o, "body", json_raw(o, "body"));
+        let kind = if not json_object(thing) { "" } else if json_has(thing, "series") and drawable("chart", thing) { "chart" } else if json_has(thing, "columns") and drawable("table", thing) { "table" } else { "" };
         return if kind == "" { o } else { set_field(set_field(o, "action", "\"put\""), "kind", json_quote(kind)) };
     }
     if act == "search" and json_str(o, "query", "").trim() == "" and json_len(o, "also") == 1 {
         return set_field(set_field(o, "query", json_quote(json_str(o, "also.0", ""))), "also", "null");
     }
-    // its words under say
-    if act == "say" and json_str(o, "text", "").trim() == "" and json_str(o, "say", "").trim() != "" { return set_field(set_field(o, "text", json_raw(o, "say")), "say", "null"); }
     if act == "say" and laid_out(json_str(o, "layout", "")) and not in_parts(json_str(o, "text", "")) { return set_field(o, "layout", "null"); }
     if act != "put" and act != "show" { return o; }
     let whole = thing_given(o);
@@ -73,8 +78,8 @@ fn one_meaning(o: str) -> str uses Alloc
         if json_i64(o, "doc", 0) > 0 { return o; }
         if among(kind, "table,chart") and drawable(kind, whole) { return set_field(set_field(set_field(set_field(o, "action", "\"put\""), "kind", json_quote(kind)), "body", json_quote(whole)), "doc", "null"); }
         // nothing to show, and words that stand by themselves: words that lead into something ("Here it is:") do not
-        let words = json_str(o, "text", "").trim();
-        return if among(kind, "table,chart,list") and whole == "" and words != "" and not words.ends_with(":") { set_field(o, "action", "\"say\"") } else { o };
+        let alone = json_str(o, "text", "").trim();
+        return if among(kind, "table,chart,list") and whole == "" and alone != "" and not alone.ends_with(":") { set_field(o, "action", "\"say\"") } else { o };
     }
     return if whole != "" and (json_raw(o, "body") == "" or json_raw(o, "body").trim() == "{}") { set_field(o, "body", json_quote(whole)) } else { o };
 }
@@ -317,18 +322,25 @@ fn pins_named(a: str) -> str uses Alloc
 }
 
 // a put of nothing, that says something and forgets, undoes, pins or learns with it, is a say that does
-fn put_or_said(o: str) -> str uses Alloc
+fn put_or_said(given: str) -> str uses Alloc
   example json_str(put_or_said("{\"action\": \"put\", \"forget\": [43], \"text\": \"Gone.\"}"), "action", "") == "say"
   example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"pin\", \"pin\": [{\"what\": \"time\"}], \"text\": \"Pinned.\"}"), "action", "") == "say"
   example json_str(put_or_said("{\"action\": \"put\", \"forget\": [43]}"), "action", "") == "say"
+  example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"event\", \"doc\": 43, \"forget\": [43], \"text\": \"Off.\"}"), "action", "") == "say"
+  example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"event\", \"doc\": 44, \"forget\": [43], \"text\": \"Off.\"}"), "action", "") == "put"
+  example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"event\", \"doc\": 43, \"forget\": [43], \"body\": {\"title\": \"Bank\"}}"), "action", "") == "put"
+  example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"delete\", \"forget\": [43], \"text\": \"Off.\"}"), "action", "") == "say"
   example json_str(put_or_said("{\"action\": \"put\", \"text\": \"Kept.\"}"), "action", "") == "put"
   example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"list\", \"text\": \"Kept.\", \"cue\": [{\"what\": \"books\"}]}"), "action", "") == "put"
   example json_str(put_or_said("{\"action\": \"put\", \"kind\": \"note\", \"body\": {\"title\": \"Wifi\"}, \"text\": \"Kept.\", \"forget\": [4]}"), "action", "") == "put"
 {
-    if json_str(o, "action", "") != "put" or (json_str(o, "text", "").trim() == "" and json_len(o, "forget") == 0) or not among(json_str(o, "kind", ""), ",pin,cue,about") { return o; }
-    for f in "body,doc,docs,edits,items,event,note,list,person".split(",") { if json_raw(o, f) != "" and json_raw(o, f) != "null" { return o; } }
+    // the one thing it names to put is the one it forgets, so there is nothing to put
+    let gone = json_i64(given, "doc", 0) > 0 and json_len(given, "forget") == 1 and json_i64(given, "forget.0", 0) == json_i64(given, "doc", 0);
+    let o = if gone { set_field(given, "doc", "null") } else { given };
+    if json_str(o, "action", "") != "put" or (json_str(o, "text", "").trim() == "" and json_len(o, "forget") == 0) or not (gone or among(json_str(o, "kind", ""), ",pin,cue,about,delete")) { return given; }
+    for f in "body,doc,docs,edits,items,event,note,list,person".split(",") { if json_raw(o, f) != "" and json_raw(o, f) != "null" { return given; } }
     for f in "forget,undo,pin,unpin,cue,uncue,about".split(",") { if json_len(o, f) > 0 { return set_field(o, "action", "\"say\""); } }
-    return o;
+    return given;
 }
 
 // an action whose fields are under its own name ({"action": "search", "search": {"query": ...}}) has them beside it; for a

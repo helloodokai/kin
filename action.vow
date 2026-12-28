@@ -86,17 +86,18 @@ fn thing_given(o: str) -> str uses Alloc {
 // whether words are written in parts, each under a name
 fn in_parts(text: str) -> bool uses Alloc { return f"\n{text}".split("\n#").len >= 3; }
 
-// what is left empty in an event or a timed ask (null) is left out of it, as a put gives the whole of one. Only its about is
+// what is left empty in an event or a timed ask (null, or "") is left out of it, as a put gives the whole of one. Only its about is
 // left as it came: one left out is carried over from before
 fn nulls_out(a: str) -> str uses Alloc
   example json_str(nulls_out("{\"action\": \"put\", \"body\": \"{\\\"title\\\": \\\"Dentist\\\", \\\"at\\\": \\\"2026-12-30T11:30\\\", \\\"remind\\\": null}\"}"), "body", "") == "{\"title\": \"Dentist\", \"at\": \"2026-12-30T11:30\"}"
   example nulls_out("{\"action\": \"put\", \"body\": \"{\\\"at\\\": \\\"2026-12-30T11:30\\\", \\\"about\\\": null}\"}") == "{\"action\": \"put\", \"body\": \"{\\\"at\\\": \\\"2026-12-30T11:30\\\", \\\"about\\\": null}\"}"
+  example json_str(nulls_out("{\"action\": \"put\", \"body\": \"{\\\"at\\\": \\\"2026-12-30T11:30\\\", \\\"follow\\\": \\\"\\\", \\\"about\\\": \\\"\\\"}\"}"), "body", "") == "{\"at\": \"2026-12-30T11:30\", \"about\": \"\"}"
   example nulls_out("{\"action\": \"put\", \"body\": \"{\\\"score\\\": null}\"}") == "{\"action\": \"put\", \"body\": \"{\\\"score\\\": null}\"}"
 {
     let body = json_str(a, "body", "");
     if json_str(a, "action", "") != "put" or not json_object(body) or not json_has(body, "at") { return a; }
     var out = "{}";
-    for k in json_keys(body, "") { if json_raw(body, k).trim() != "null" or k == "about" { out = set_field(out, k, json_raw(body, k)); } }
+    for k in json_keys(body, "") { if k == "about" or not among(json_raw(body, k).trim(), "null,\"\"") { out = set_field(out, k, json_raw(body, k)); } }
     return if json_keys(out, "").len == json_keys(body, "").len { a } else { set_field(a, "body", json_quote(out)) };
 }
 

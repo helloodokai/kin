@@ -9152,11 +9152,12 @@ fn grown_from(was: str, now: str) -> bool uses Alloc
     return had.len > 1 and same > 1 and same * 3 >= had.len * 2;
 }
 
-// a thing of theirs changed, by its number: it is still the kind of thing it was, and an event moved with no word of its name, or
+// a thing of theirs changed, by its number: it is still the kind of thing it was, a list keeps its name, and an event moved with no word of its name, or
 // renamed with none of its time, has the ones it had
 fn still_itself(a: str, was: str, had: str) -> str uses Alloc
   example json_str(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"at\\\": \\\"2026-12-30T10:30\\\"}\"}", "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30T11:30\"}"), "body", ""), "title", "") == "Dentist"
   example json_str(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"title\\\": \\\"Hygienist\\\"}\"}", "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30T11:30\"}"), "body", ""), "at", "") == "2026-12-30T11:30"
+  example json_str(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"items\\\": []}\"}", "list", "{\"title\": \"Shop\", \"items\": []}"), "body", ""), "title", "") == "Shop"
   example json_str(still_itself("{\"action\": \"put\", \"kind\": \"note\", \"doc\": 4, \"body\": \"{\\\"name\\\": \\\"Ruth\\\"}\"}", "person", "{\"name\": \"Ruth\"}"), "kind", "") == "person"
   example json_str(still_itself("{\"action\": \"put\", \"kind\": \"data\", \"doc\": 4, \"body\": \"{\\\"score\\\": 3}\"}", "app", "{}"), "kind", "") == "data"
 {
@@ -9164,9 +9165,9 @@ fn still_itself(a: str, was: str, had: str) -> str uses Alloc
     if was == "" or not json_object(body) { return a; }
     let said = json_str(a, "kind", "");
     let kind = if said != "" and said != was and thing_problem(said, body) != "" and thing_problem(was, body) == "" { set_field(a, "kind", json_quote(was)) } else { a };
-    if was != "event" or not among(json_str(kind, "kind", ""), ",event") { return kind; }
+    if not among(was, "event,list") or not among(json_str(kind, "kind", ""), f",{was}") { return kind; }
     var whole = body;
-    for f in ["title", "at"] { if not json_has(whole, f) and json_has(had, f) { whole = set_field(whole, f, json_raw(had, f)); } }
+    for f in if was == "event" { list_of(["title", "at"]) } else { list_of(["title"]) } { if not json_has(whole, f) and json_has(had, f) { whole = set_field(whole, f, json_raw(had, f)); } }
     return if whole == body { kind } else { set_field(kind, "body", json_quote(whole)) };
 }
 

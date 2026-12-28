@@ -384,6 +384,19 @@ const Solids = (() => {
     const piece = clear || within || on || names.length ? null : pieces(mesh);
     return { ...extent(mesh), area: area * seen, count, out, pos, nor, of, whole: piece && Int32Array.from(tri, (t) => piece[I[t * 3]]) };
   }
+  // what of a surface hides what is behind it, in blocks of no more than `most` corners each: a large one drawn as one
+  // block has to be made room for all at once
+  function blocks(m, most = 3e6) {
+    const end = m.hides ?? m.idx.length; if (end <= most) return [{ pos: m.pos, light: m.light, idx: m.idx, count: end }];
+    const out = [], at = new Int32Array(m.pos.length / 3).fill(-1);
+    for (let from = 0; from < end; from += most) {
+      const idx = m.idx.slice(from, Math.min(end, from + most)), had = []; for (let k = 0; k < idx.length; k++) { const v = idx[k]; if (at[v] < 0) { at[v] = had.length; had.push(v); } idx[k] = at[v]; }
+      const pos = new Float32Array(had.length * 3), light = m.light && new Float32Array(had.length);
+      had.forEach((v, k) => { for (let h = 0; h < 3; h++) pos[k * 3 + h] = m.pos[v * 3 + h]; if (light) light[k] = m.light[v]; at[v] = -1; });
+      out.push({ pos, light, idx, count: idx.length });
+    }
+    return out;
+  }
   // where each mote is in a picture of it seen from there, and how far off. x, y, z: the ways of that view; frame: what of the
   // window, wide by tall, the picture is of
   function seenFrom(pos, { eye, x: X, y: Y, z: Z, lens, wide, tall, frame }) {
@@ -476,5 +489,5 @@ const Solids = (() => {
     }
     return best;
   }
-  return { glb, apart, side, extent, spread, seenFrom, gridded, between, pieces, ringed, lie, outward, meets, named, tidy, opens, stood, ground, town, towns, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
+  return { glb, apart, side, extent, spread, blocks, seenFrom, gridded, between, pieces, ringed, lie, outward, meets, named, tidy, opens, stood, ground, town, towns, joined, facing, solid, ball, tube, lightness, unit, cross, sub, add, dot, clamp, mix, smooth };
 })();

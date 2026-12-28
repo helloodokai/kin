@@ -104,13 +104,13 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   const amount = (m = motes) => Math.round(m * S.clamp(innerWidth * innerHeight / USUAL, 1, MOST_ROOM));
   const beside = () => bodies.reduce((s, o) => s + (o.dies ? 0 : o.area), 0), room_for = (m) => ({ amount: amount(m), beside: beside() });
   // lies: its motes, laid beside (Beside, S.spread), never here: the flock would stand still for as long as that took
-  function add({ lies, ...b }) {
-    const { mesh } = b, { pos: P, idx: I, light: L } = mesh, { pos, nor, of } = lies;
+  function add({ lies, hides, ...b }) {
+    const { pos, nor, of } = lies;
     Object.assign(b, lies, { part: String(b.part), says: String(b.says || ""), turn: turnNo, born: now(), dies: 0, picture: !!b.on, on: null });
     const kept = (to, what) => { const x = sent.get(what); sent.delete(what); gl.bindBuffer(to, x); b.bufs.push(x); }, given = (k, what, w) => { kept(gl.ARRAY_BUFFER, what); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, w, gl.FLOAT, false, 0, 0); };
     b.bufs = [];
     b.vao = gl.createVertexArray(); gl.bindVertexArray(b.vao); given(0, pos, 3); given(1, nor, 3); given(2, of, 2);
-    if (!b.clear) { b.wall = gl.createVertexArray(); gl.bindVertexArray(b.wall); given(0, P, 3); if (L) given(1, L, 1); kept(gl.ELEMENT_ARRAY_BUFFER, I); }
+    b.walls = hides.map(({ pos, light, idx, count }) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); given(0, pos, 3); if (light) given(1, light, 1); kept(gl.ELEMENT_ARRAY_BUFFER, idx); return { vao, count }; });
     gl.bindVertexArray(null);
     // where it comes from is where kin's flock is, as far off as what it is becoming
     b.from = kin ? back(...kin.at()) : goal.p; b.fromR = cam.d * 0.05;
@@ -123,9 +123,9 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   const PIECE = 1e6, AT_ONCE = 5, sent = new WeakMap();     // numbers at a time; ms at a time; those handed over, each with its buffer
   async function made(what, given) {
     const mine = id, out = await Beside.ask(what, given); let since = performance.now();
-    for (const { mesh, lies, clear } of out ? out.bodies : []) {
-      for (const all of [lies.pos, lies.nor, lies.of, ...(clear ? [] : [mesh.pos, mesh.light, mesh.idx])]) if (all) {
-        const to = all === mesh.idx ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER, x = gl.createBuffer(), held = () => { gl.bindVertexArray(null); gl.bindBuffer(to, x); };
+    for (const { lies, hides } of out ? out.bodies : []) {
+      for (const all of [lies.pos, lies.nor, lies.of, ...hides.flatMap((h) => [h.pos, h.light, h.idx])]) if (all) {
+        const to = all instanceof Uint32Array ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER, x = gl.createBuffer(), held = () => { gl.bindVertexArray(null); gl.bindBuffer(to, x); };
         held(); gl.bufferData(to, all.byteLength, gl.STATIC_DRAW);
         for (let at = 0; at < all.length; at += PIECE) {
           if (performance.now() - since > AT_ONCE) { await new Promise((r) => setTimeout(r, 8)); if (id !== mine) return null; since = performance.now(); held(); }
@@ -143,7 +143,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     if (!b.lit) { b.bufs.push(b.lit = gl.createBuffer()); gl.bindBuffer(gl.ARRAY_BUFFER, b.lit); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, true, 0, 0); }
     gl.bindBuffer(gl.ARRAY_BUFFER, b.lit); gl.bufferData(gl.ARRAY_BUFFER, lit, gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
   }
-  function free(b) { for (const x of b.bufs) gl.deleteBuffer(x); gl.deleteVertexArray(b.vao); if (b.wall) gl.deleteVertexArray(b.wall); }
+  function free(b) { for (const x of b.bufs) gl.deleteBuffer(x); gl.deleteVertexArray(b.vao); for (const w of b.walls) gl.deleteVertexArray(w.vao); }
 
   // ---- how it is seen ----
   const LEVEL = () => { const top = 70, foot = innerHeight - (document.getElementById("composer").getBoundingClientRect().top || innerHeight - 120) + 70; return { mid: (top + innerHeight - foot) / 2, tall: Math.max(160, innerHeight - foot - top) }; };
@@ -362,9 +362,10 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     gl.viewport(0, 0, W, H); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const common = ({ p, at: u }) => { gl.useProgram(p); gl.uniformMatrix3fv(u.uSee, false, M); gl.uniform3fv(u.uEye, e); gl.uniform4f(u.uLens, l.x, l.y, 0, l.up); gl.uniform1f(u.uFar, far); };
     // what is solid first, unseen, so that motes behind it stay behind it
-    const solid = plain && up_().length && up_().every((b) => b.wall);
+    const solid = plain && up_().length && up_().every((b) => b.walls.length);
     common(walls); if (!solid) gl.colorMask(false, false, false, false);
-    for (const b of bodies) if (b.wall && !b.dies && (solid || at - b.born > 1.2)) { gl.bindVertexArray(b.wall); gl.drawElements(gl.TRIANGLES, b.mesh.hides ?? b.mesh.idx.length, gl.UNSIGNED_INT, 0); }
+    // one block more each frame: the first time a block is drawn takes the longest
+    for (const b of bodies) if (!b.dies && (solid || at - b.born > 1.2)) for (const w of solid ? b.walls : b.walls.slice(0, b.stood = (b.stood || 0) + 1)) { gl.bindVertexArray(w.vao); gl.drawElements(gl.TRIANGLES, w.count, gl.UNSIGNED_INT, 0); }
     if (solid) return void gl.bindVertexArray(null);
     gl.colorMask(true, true, true, true); gl.depthMask(false);
     common(points); const u = points.at, about = bodies.find((b) => b.within && !b.dies), others = lit && bodies.some((b) => !b.dies && isLit(b));
@@ -614,7 +615,7 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
     const got = sought(g) ? await Seek.what(g, mine, () => id !== mine) : g;
     if (id !== mine || !got) return false;
     brought = got;
-    credit(got.by || ""); stages("bringing");
+    credit(got.by || ""); stages(got.file ? "gathering" : "bringing");
     const up = got.photo ? await photo(got, mine) : got.scan ? await scan(got, mine) : got.place ? await place(got, mine) : await model(got, mine);
     if (id !== mine || !up) return false;
     // what it turned out to be is kept, so it is never looked for twice
@@ -624,7 +625,9 @@ void main() { vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt))), to = normalize(uE
   const names = async (list) => { const all = [...new Set(list.filter(Boolean))].slice(0, 300); if (all.length > 1) await vow.space_holds(id, all).catch(() => {}); };
   const WHOSE = /^(vh|allen|sbu|nih|uchi)( [fm])? /;     // an organ's names begin with whose scan it was
   async function model(g, mine) {
-    const it = await made("model", { bytes: await Seek.bytes(g.file), part: String(g.part || title), clear: !!g.clear, whose: WHOSE, amount: amount(), fine: amount(MOTES_PLACE) });
+    const bytes = await Seek.bytes(g.file); if (id !== mine) return false;
+    stages("bringing");
+    const it = await made("model", { bytes, part: String(g.part || title), clear: !!g.clear, whose: WHOSE, amount: amount(), fine: amount(MOTES_PLACE) });
     if (id !== mine) return false;
     if (it.painted) motes = MOTES_PLACE;      // what is painted on it is told by its motes, so it is given more and finer ones
     if (!theirs) { const { half } = it, lies = S.clamp(1 - half[1] / Math.max(half[0], half[2]) / 0.4); goal.yaw = g.clear ? -0.5 : it.yaw + 0.32; goal.pitch = g.clear ? 0.2 : 0.2 + 0.75 * lies; rest = { yaw: goal.yaw, pitch: goal.pitch }; }     // what lies flat is seen from above

@@ -16,7 +16,7 @@ async function picture(bytes, type) {
 }
 const written = async (c) => new FileReaderSync().readAsDataURL(await c.convertToBlob({ type: "image/jpeg", quality: 0.88 })).split(",")[1];
 // each with its motes laid, knowing how much there is beside it: room is {amount, beside} (S.spread)
-function laid(list, { amount, beside }) { return list.map((b) => { const lies = S.spread(b, { amount, beside }); beside += lies.area; return { ...b, lies }; }); }
+function laid(list, { amount, beside }) { return list.map((b) => { const lies = S.spread(b, { amount, beside }); beside += lies.area; return { ...b, lies, hides: b.clear ? [] : S.blocks(b.mesh) }; }); }
 
 const WORK = {
   bytes: (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer,
@@ -73,9 +73,9 @@ const WORK = {
   },
 };
 
-// every block of numbers in it, to be handed over rather than copied
-const blocks = (it) => (it instanceof ArrayBuffer ? [it] : ArrayBuffer.isView(it) ? [it.buffer] : it && typeof it === "object" ? Object.values(it).flatMap(blocks) : []);
+// all the numbers in it, to be handed over rather than copied
+const numbers = (it) => (it instanceof ArrayBuffer ? [it] : ArrayBuffer.isView(it) ? [it.buffer] : it && typeof it === "object" ? Object.values(it).flatMap(numbers) : []);
 onmessage = async ({ data: { n, what, given } }) => {
-  try { const out = await WORK[what](given); postMessage({ n, out }, [...new Set(blocks(out))]); }
+  try { const out = await WORK[what](given); postMessage({ n, out }, [...new Set(numbers(out))]); }
   catch (e) { postMessage({ n, wrong: String(e && e.message || e) }); }
 };

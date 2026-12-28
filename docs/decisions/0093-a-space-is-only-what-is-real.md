@@ -61,7 +61,8 @@ out in words, modelling each thing apart and showing it a picture of its own wor
 
 - **The flock never stands still for it.** Opening a file, laying its motes, making the ground and finding what a box is round
   take up to some seconds, and kin's flock is drawn on the page's own thread. So all of that is done on a thread beside it
-  (`Beside` in beside.js, the work itself in beside-work.js), and the page is only handed what it is to draw.
+  (`Beside` in beside.js, the work itself in beside-work.js), and the page is only handed what it is to draw, a little at a time. One thing cannot be moved off it: a large file
+  lands on the page in one lump. So until it has, the flock is gathered into a round, so still that a moment without it is not seen.
 
 What stays from before: the ground and streets of real places, the ways it moves, the race against a slow start, the way back.
 

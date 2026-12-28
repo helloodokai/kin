@@ -207,6 +207,8 @@ try:
         return JSON.stringify(out);""", [True] * 4)
     toned = f"const file = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, g = await S.glb(file('{base64.b64encode(LANDS).decode()}')), of = (k) => g.light[k * 24]; "
     check("a sea and a land as light as each other are told apart", toned + "return JSON.stringify([Math.abs(of(0) - of(1)) > 0.35, g.painted]);", [True, True])
+    check("a surface handed over in blocks is the same surface", toned + """const corners = (m) => [...m.idx].flatMap((v) => [m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2], m.light[v]]), all = S.blocks(g, 12), whole = S.blocks(g);
+        return JSON.stringify([all.length, all.every((b) => b.count === b.idx.length && b.count <= 12), JSON.stringify(all.flatMap(corners)) === JSON.stringify(corners(g).slice(0, g.hides * 4)), whole.length, whole[0].count]);""", [6, True, True, 1, 72])
     check("cloud all round a thing hides nothing painted on it; a body as thick as any other does", f"const file = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, hides = async (b) => (await S.glb(file(b))).hides ?? 'all'; return JSON.stringify([await hides('{base64.b64encode(WRAPPED[0.5]).decode()}'), await hides('{base64.b64encode(WRAPPED[1]).decode()}')]);", [72, "all"])
     check("it is turned to where land and sea meet, not to a sea with wisps on it", """const pos = [], idx = [], light = [], W = 96, H = 48;
         for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) { const round = (x / W - 0.5) * 2 * Math.PI, up = (0.5 - y / H) * Math.PI; pos.push(Math.sin(round) * Math.cos(up), Math.sin(up), Math.cos(round) * Math.cos(up)); light.push(Math.abs(round) < 1.6 ? (x % 8 || y % 8 ? 0 : 0.5) : x % 16 < 8 ? 1 : 0); }
@@ -310,6 +312,8 @@ try:
     says["down"] = False
     for what, line in (("a model", {"file": "https://huggingface.co/crowd.glb", "part": "crowd"}), ("a photo to stand in", {"stand": "a field"}), ("a place", {"place": "the Fell", "across": 12000})):
         check(f"the flock never stands still while {what} comes", flows(up(keep("A wonder", line), "A wonder", line) + HERE_IT_IS))
+    check("each stage of finding it is a picture the flock can become", "return JSON.stringify(Object.values(FINDS).filter(([, picture]) => { try { return !Formations.signal(picture).length; } catch (_) { return true; } }).map(([, picture]) => picture));", [])
+    check("the flock is gathered, and still, until its file is in hand; then it makes it", up(keep("A mob", {"file": "https://huggingface.co/crowd.glb?mob", "part": "mob"}), "A mob", {"file": "https://huggingface.co/crowd.glb?mob", "part": "mob"}).replace("present(", "window.stages = []; present(", 1) + HERE_IT_IS + " return JSON.stringify(window.stages);", ["looking", "gathering", "bringing", ""])
     again = {"file": "https://huggingface.co/crowd.glb", "part": "crowd"}
     twice = keep("A crowd", again)
     check("closed and opened again while it was still coming, it comes", "window.flat = 0; const ask = Beside.ask, begun = new Promise((r) => { Beside.ask = (what, given) => { if (what === 'model') { Beside.ask = ask; r(); } return ask(what, given); }; }); " + up(twice, "A crowd", again) + " await begun; Space.close(); " + up(twice, "A crowd", again) + HERE_IT_IS + " return JSON.stringify([is().parts, window.flat]);", [["crowd"], 0])

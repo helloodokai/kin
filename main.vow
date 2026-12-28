@@ -9461,9 +9461,12 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let with = if cued { does_with(a) } else { join(list_of([does_with(set_field(a, "cue", "[]")), not_held()]), "\n").trim() };
     let unjudged = wrong != "" or t.unasked or words == "" or a_drawing or (not t.did and only_drawn(a));
     let has = if unjudged { "" } else { kept_now(d, t) };
+    let claims = if unjudged { Claims { ids: list(i64), asked: list(i64), } } else { claims_start(d, t.outcome, f"{did}\n{with}", words) };
     let looked = if unjudged { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, slip: Slip.NoSlip, from_memory: 0.0, } }
         else { judged(asked, said_last(t), away_lines(d, t.out), did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did) };
+    let claimed = claims_not_so(d, t.talk, claims);
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
+        else if claimed != "" { claimed }
         // the third time round only a promise is: one that says the rest is coming never ends a job half done
         else if looked.left >= LEFT_BAR and (only_promised(looked.told) or (t.misses < 2 and not told_last(t.talk, part_left()) and not going_round(t.talk, did))) { f"{part_left()}. What was done: {done_short(did)}. Do the rest now, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly" }
         else if looked.only_words >= ONLY_WORDS_BAR and t.misses < 2 { "they asked you to make it, and you only put it in words: nothing was made. Make it now (action make, its title, and what you described as its brief; for a picture or a diagram, what goes where in it, with those words as text for them to read meanwhile)" }
@@ -9951,6 +9954,70 @@ example "a tick by hand is kept, can be taken off, and is only ever on a list" {
     check list_read_off(d, "Still to get:\n- eggs\n- milk") == id and list_read_off(d, "- eggs\n- flour") == 0;
 }
 
+// ---- a list kin says it changed (ADR 0113) ----
+
+// how sure it is that a reply tells of a change to one list of theirs. Asked only of a list it names that nothing touched, so a
+// yes is a claim that is not so: the check on all of its words at once is unsure of a small thing among true ones
+const CLAIM_BAR: f64 = 0.8;
+fn claim_question() -> str { return "By this reply, is something on this list different now, or the list new, because of what kin just did? Only this list counts, by its name, and not another the reply also speaks of. yes: something was put on it, taken or moved off it, ticked or sorted on it. no: it is only mentioned: what is on it, what could be done to it, that it is as it was, or what was done to it another day."; }
+fn claim_asked(said: str, words: str, title: str) -> str uses Alloc { return f"They said: {said}\nkin replied: {clip(words, 600)}\n\nThe one list to judge: {title}"; }
+fn says_it_changed(said: str, words: str, title: str) -> f64 uses Model, Alloc
+  example says_it_changed("move the bulbs to my shopping list", "Bulbs are on your shopping list now, and off the garden one.", "Garden") > CLAIM_BAR
+  example says_it_changed("plan a lasagne for Saturday and put what I need on my shopping list", "Lasagne is in for Saturday. Added ricotta, spinach and passata to your shopping list.", "Shopping") > CLAIM_BAR
+  example says_it_changed("make it for eight", "It's for eight now. I've left the shopping list as it is.", "Shopping") < CLAIM_BAR
+  example says_it_changed("delete the packing list", "Packing is gone. Camping is still there.", "Camping") < CLAIM_BAR
+{
+    return decide(claim_question(), claim_asked(said, words, title));
+}
+
+// whether what was done speaks of a thing by its number
+fn names_id(did: str, id: i64) -> bool uses Alloc
+  example names_id("changed #28: put on tea", 28)
+  example names_id("holds on to it: [{\"what\": \"#28\"}]", 28)
+  example names_id("removed #28", 28)
+  example not names_id("changed #289: put on tea", 28)
+{
+    for after in [":", " ", "\"", ")", ",", "]", "\n"] { if f"{did}\n".contains(f"#{id}{after}") { return true; } }
+    return false;
+}
+
+// the lists of theirs a reply names that nothing in this ask touched, each with its question
+struct Claims { ids: List[i64], asked: List[i64] }
+
+fn claims_start(d: i64, said: str, did: str, words: str) -> Claims uses Db(read), Model, Alloc {
+    var ids = list(i64);
+    var asked = list(i64);
+    let rows = docs_of_kind(d, "list", LISTS_NEAR);
+    var touched = list(str);
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        if names_id(did, id) { touched.push(list_title(d, id)); }
+    }
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let title = list_title(d, id);
+        // two by one name: the other may be the one it means
+        if title.len < 3 or touched.contains(title) or not words.to_lower().contains(title) { continue; }
+        ids.push(id);
+        asked.push(decide_start(claim_question(), claim_asked(said, words, json_str(json_str(get_doc(d, id), "body", "{}"), "title", ""))));
+    }
+    return Claims { ids: ids, asked: asked, };
+}
+
+fn list_title(d: i64, id: i64) -> str uses Db(read), Alloc { return json_str(json_str(get_doc(d, id), "body", "{}"), "title", "").trim().to_lower(); }
+
+fn untouched() -> str { return "nothing on it did"; }
+
+// what a reply says was changed and was not, for the model to put right; "" when there is none, or it was told that already
+fn claims_not_so(d: i64, talk: List[str], c: Claims) -> str uses Db(read), Model, Alloc {
+    var not_so = list(str);
+    for i in 0..c.ids.len {
+        if decide_take(c.asked[i]) < CLAIM_BAR or was_told(talk, untouched()) { continue; }
+        not_so.push(f"you say something changed on {thing_label(get_doc(d, c.ids[i]))} (#{c.ids[i]}), and {untouched()}. If they want that done, do it now: put it with doc {c.ids[i]}, with that change. Then say what was done; what is not wanted there, leave out of what you say");
+    }
+    return join(not_so, "; ");
+}
+
 // the list newly made in this ask, by what came of its steps, or 0
 fn made_list(came: str) -> i64 uses Alloc
   example made_list("keeps: list {}\nstored #9 list") == 9
@@ -10091,8 +10158,11 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
         let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
         let has = kept_now(d, t);
+        let claims = claims_start(d, t.outcome, kept_so_far, words_with);
         let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
         let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
+        let claimed = claims_not_so(d, t.talk, claims);
+        if claimed != "" { noted(t, f"that is done, but {claimed}"); return working(doing(a), k); }
         if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
             noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");
             return working(doing(a), k);

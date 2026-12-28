@@ -387,16 +387,18 @@ def begun_once():
     kin = Kin(OPENAI_API_KEY="sk-not-a-real-key")
     kin.door("set_address", provider="openai", url=f"{kin.url}/v1"); kin.door("set_model", name="openai:gpt-6.2-sol", thinking="low")
     kin.door("set_address", provider="ollama", url=kin.url); kin.door("set_decide", decide="ollama:clef-flash")
-    meant = {"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95}
+    meant = {"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95, "alone": 0.02}
     def decides(q):
-        if q["type"] == "noul": return {"type": "noul", "noul": meant["moved"] if q["instructions"].startswith("Two people") else 0.02}
+        if q["type"] == "noul":
+            if q["instructions"].startswith("Two people"): return {"type": "noul", "noul": meant["moved"].pop(0) if isinstance(meant["moved"], list) else meant["moved"]}
+            return {"type": "noul", "noul": meant["alone"] if q["instructions"].startswith("Their assistant knows") else 0.02}
         picked = next((k for k, v in q["criteria"].items() if v.startswith((meant["follow"], meant["ask"]))), list(q["criteria"])[-1])
         sure = meant["sure"] if q["criteria"][picked].startswith(meant["ask"]) else 0.95
         return {"type": "choice", "choice": picked, "confidence": sure, "probabilities": {k: sure if k == picked else 0.01 for k in q["criteria"]}}
     kin.model.decides = decides; kin.model.decides_after = 0.3
     kin.open(); kin.says[:] = [json.dumps({"action": "say", "text": "Lima.", "gist": "Peru"})]
     def steps(words, **what):
-        meant.update({"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95, **what}); kin.model.heard.clear()
+        meant.update({"moved": 0.02, "follow": "NewAsk", "ask": "Task", "sure": 0.95, "alone": 0.02, **what}); kin.model.heard.clear()
         got = kin.ask(words)["text"]
         return got, sum(f"They say: {words}" in json.loads(h)["messages"][-1]["content"] for h in kin.model.heard)
     steps("What is the capital of Peru?")
@@ -410,6 +412,13 @@ def begun_once():
     check("which begins a conversation of its own", now["began"] == "why is the sky blue?" and len(now["turns"]) == 1, [now["began"], now["turns"]])
     past = [json.loads(b) for (b,) in db.execute("SELECT body FROM docs WHERE kind = 'past'")]
     check("and leaves the last one whole", [p["began"] for p in past] == ["What is the capital of Peru?"] and len(past[0]["turns"]) == 5, past)
+    # back in one from earlier: words that stand on their own are answered already, and words that lean on it are not
+    got = steps("how high is the capital of Peru?", moved=[0.98, 0.02], alone=0.9)
+    now = json.loads(db.execute("SELECT body FROM docs WHERE kind = 'state' ORDER BY id DESC").fetchone()[0])
+    check("words that stand on their own go back to an earlier conversation with their answer", got[1] == 1 and "Lima." in got[0], got)
+    check("which goes on from where it was", now["began"] == "What is the capital of Peru?" and len(now["turns"]) == 6, [now["began"], len(now["turns"])])
+    steps("why is the sky blue?", moved=0.98)
+    got = steps("is the capital of Peru near it?", moved=[0.98, 0.02]); check("words that lean on it are asked for again, with it", got[1] == 2, got)
 
 
 def a_stall_is_short():

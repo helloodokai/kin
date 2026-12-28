@@ -8280,28 +8280,50 @@ fn keeps_up(a: Ask) -> bool {
 // back to, or a new one. The one they leave is kept whole; what is on screen stays in kin's sight
 // whether they may have moved on at all: not in the middle of something, nor at the start
 fn may_move(t: Thread, said: str) -> bool uses Alloc { return said != "" and not carry_on(said) and not t.active and not t.unasked and t.turns.len > 0; }
-fn keep_up(d: i64, t: Thread, said: str, now: str, moved: f64) -> Thread uses Db, Model, Alloc {
-    if moved < MOVE_BAR { return t; }
+fn keep_up(d: i64, t: Thread, said: str, now: str, moved: f64) -> KeptUp uses Db, Model, Alloc {
+    if moved < MOVE_BAR { return KeptUp { t: t, alone: true, }; }
     put_away(d, t);
     let back = talk_returned_to(d, said, t.began, now);
-    var next = load_thread(if back > 0 { json_str(get_doc(d, back), "body", "{}") } else { "{}" });
-    if back > 0 { drop_doc(d, back); }
+    var next = load_thread(if back.id > 0 { json_str(get_doc(d, back.id), "body", "{}") } else { "{}" });
+    if back.id > 0 { drop_doc(d, back.id); }
     next.screen = t.screen;
-    return next;
+    return KeptUp { t: next, alone: back.id == 0 or back.alone, };
 }
+
+// the conversation they are in now, and whether what they said is understood without what was said in it before
+struct KeptUp { t: Thread, alone: bool }
+
+// a conversation gone back to (its id, or 0), and whether what they said stands on its own there. Unsure is no: kin then
+// answers with that conversation in front of it
+struct GoneBack { id: i64, alone: bool }
+const ALONE_BAR: f64 = 0.6;
+fn stands_alone(said: str) -> f64 uses Model, Alloc
+  example stands_alone("pin the camping list") > 0.6
+  example stands_alone("compare oak and ash for a table top") > 0.6
+  example stands_alone("which of those had the pool?") < 0.5
+  example stands_alone("make the second one vegan") < 0.5
+{
+    return decide(alone_question(), alone_asked(said));
+}
+fn alone_question() -> str { return "Their assistant knows their lists, people, plans and projects, but has heard nothing said before this. Would it know what is wanted? yes: the words name what they are about (a list, a person, a day, a project, themselves) or ask something whole. no: they point back at what was just said (it, that, them, there, the other one, the second), or are only half a question."; }
+fn alone_asked(said: str) -> str uses Alloc { return f"They said: {said}"; }
 
 // the conversation from the last day that what they say goes back to, or 0: the one whose words come nearest, when
 // what they say is plainly part of it
-fn talk_returned_to(d: i64, said: str, leaving: str, now: str) -> i64 uses Db, Model, Alloc {
-    if now.len < 16 { return 0; }
+fn talk_returned_to(d: i64, said: str, leaving: str, now: str) -> GoneBack uses Db, Model, Alloc {
+    let nowhere_back = GoneBack { id: 0, alone: false, };
+    if now.len < 16 { return nowhere_back; }
     for b in nearest_said(d, asked_vec(d, said), said, f"{minus_minutes(now, 24 * 60)} {now}", 6) {
         let began = json_str(b, "talk", "");
         let id = if began == leaving { 0 } else { past_of(d, began) };
         if id == 0 { continue; }
         let p = load_thread(json_str(get_doc(d, id), "body", "{}"));
-        return if new_subject(said, p.gist, f"{last_said(p)}{given_said(d, p.focus)}") <= RETURN_BAR { id } else { 0 };
+        let alone = decide_start(alone_question(), alone_asked(said));   // beside the other, so nobody waits longer for it
+        let new = new_subject(said, p.gist, f"{last_said(p)}{given_said(d, p.focus)}");
+        let stands = decide_take(alone) >= ALONE_BAR;
+        return if new <= RETURN_BAR { GoneBack { id: id, alone: stands, } } else { nowhere_back };
     }
-    return 0;
+    return nowhere_back;
 }
 
 // one hand on their Mac: two pieces of work in one app would each move it from under the other, so the one that
@@ -8627,7 +8649,12 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             ahead = asked_ahead(d, t, typed, keeps_up(ask) and moves, clear, opened, not looking);
             look_ahead(d, t, typed, json_str(input, "now", ""), ahead, waits_on(ahead));
         }
-        if ahead.moved > 0 { t = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved)); }
+        var alone = true;
+        if ahead.moved > 0 {
+            let now_in = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved));
+            t = now_in.t;
+            alone = now_in.alone;
+        }
         let meant = if ahead.way > 0 { way_of(classify_take(Way, ahead.way, Way.Another)) } else { "" };
         // a picture has no other side to go round to: asked for one, kin says so
         let way = if looking and (meant == "around" or meant == "above" or meant == "below") { "here" } else { meant };
@@ -8638,8 +8665,9 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
-        // moved on, the same answer begins a conversation of its own; back in one from earlier, it needs that one's words
-        let simply = early.out != "" and plain and not about_it and (t.began == before.began or t.turns.len == 0) and way == "" and not drawn;
+        // moved on, the same answer begins a conversation of its own; back in one from earlier, it goes on from there, unless
+        // what they said leans on what was said in it
+        let simply = early.out != "" and plain and not about_it and alone and way == "" and not drawn;
         if simply {
             // the answer puts right what they say was wrong, and what kin got wrong is doubted all the same
             if corrects(following.how) { doubt(d, before.outcome); }

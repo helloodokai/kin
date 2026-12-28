@@ -16,7 +16,7 @@ answer waited for all of them, every time, though nearly always each says the sa
   but for what was said before, so the answer goes on, and is kept in the conversation it turned out to belong to: a new
   one of its own, begun by what they said.
 - **When one says it is something else altogether, it is let go** before a word of it is heard, and the answer is begun again as it
-  always was: they are back in a talk from earlier and need its words, they want a thing drawn, or what is in front
+  always was: they are back in a talk from earlier and what they said leans on its words, they want a thing drawn, or what is in front
   of them moved. Nothing they see or kin keeps comes of the first.
 - **Only where beginning changes nothing that must be put back**: plain words, in a conversation at rest, with nothing
   open in front of them, that no recipe has steps for (most only say it was asked before), and that are not likely to be about what kin itself keeps. A photo or a
@@ -45,3 +45,8 @@ had taken 2.8, with 42 whole asks of the model in place of 50, and as many right
 Later, over 235 more, a good answer was still let go in some 12: "make it half past" because it corrects, and "done the pots" because the small model
 said, one third sure of five things it could be, that they ask what kin knows of them. Every such reading under 0.6 sure was wrong, and every one that was right was 0.68 or more. So one
 under 0.6 counts for nothing (`ASK_BAR`), and an answer to a correction stands: it has already put the thing right.
+
+Back in a talk from earlier, the answer was always begun again. In 31 of these over 1,016 made-up asks ("pin the camping list", "what can't I eat?") the first
+answer was right in 30, the second never better, and it came 1.6 seconds later. So whether their words stand on their own is asked beside the
+question that finds the talk, and when they do, the answer goes back there with them (`stands_alone`). On 32 asks that stand on their own it said so of 27, and of none
+of 36 that lean on what was said ("which of those had the pool?").

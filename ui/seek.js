@@ -79,7 +79,7 @@ const Seek = (() => {
       const { kept, picture } = await sheet(list.slice(from, from + SHEET), w, h); if (stop()) return null;
       if (!kept.length) continue;
       stages("choosing");
-      const said = await asked(() => vow.space_choose(mine, kept.map((it, k) => `${k + 1}. ${it.title}${it.photo ? ` (${it.by})` : ""}`).join("\n"), picture, within), stop), it = kept[Number(said.n) - 1];
+      const said = await asked(() => vow.space_choose(mine, kept.map((it, k) => `${k + 1}. ${it.title}${it.photo ? ` (${it.by})` : it.liked ? ` (liked by ${it.liked})` : ""}`).join("\n"), picture, within), stop), it = kept[Number(said.n) - 1];
       if (it) return { ...it, inside: !!said.inside, on: [...new Set([said.on || []].flat().map((n) => kept[Number(n) - 1]))].filter((o) => o && o !== it) };
       if (stop()) return null;
     }
@@ -105,7 +105,7 @@ const Seek = (() => {
     for (const r of results) {
       const small = [...((r.thumbnails || {}).images || [])].sort((a, b) => Math.abs(a.width - 256) - Math.abs(b.width - 256))[0], licence = String((r.license || {}).label || ""), size = (((r.archives || {}).glb) || {}).size || 0;
       if (!small || r.isAgeRestricted || size > LARGEST || !(r.faceCount > 2000 && r.faceCount < 600000)) continue;
-      const at = await file(r.uid); if (at) out.push({ title: r.name, small: small.url, file: at, by: `${r.name} by ${(r.user || {}).displayName || "its maker"}, ${licence.replace("CC Attribution", "CC BY")}, Sketchfab`, about: bare(plainer(r.description), 500) });
+      const at = await file(r.uid); if (at) out.push({ title: r.name, liked: r.likeCount, small: small.url, file: at, by: `${r.name} by ${(r.user || {}).displayName || "its maker"}, ${licence.replace("CC Attribution", "CC BY")}, Sketchfab`, about: bare(plainer(r.description), 500) });
     }
     return out;
   }
@@ -121,10 +121,13 @@ const Seek = (() => {
     for (const r of rows) { const [home] = String((r.content || {}).uri).match(/^https:\/\/3d-api\.si\.edu\/.*3d_package:[-\w]+\//) || []; if (home && r.content.usage === "Web3D") homes.set(home, r.title); }
     return [...homes].slice(0, 4).map(([scan, title]) => ({ title: `${title} (a museum's own scan)`, small: `${scan}scene-image-thumb.jpg`, scan, by: `${title}, Smithsonian` }));
   }
-  // those whose titles have the most of what was asked for first, so what only shares a word with it does not fill the sheet
-  function closest(list, said) {
-    const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [], want = new Set(words(said)), has = new Map(list.map((it) => [it, new Set(words(it.title).filter((w) => want.has(w))).size]));
-    return [...list].sort((a, b) => has.get(b) - has.get(a));
+  // those that are truly it first: the ones with most of a name it goes by in their titles ("ISS" as much as "International
+  // Space Station"), and of two alike the one more people liked. A word that is only part of a longer name is no name of it
+  function ranked(lists, named) {
+    const words = (t) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)), all = named.map(words), part = (a, b) => a.size < b.size && [...a].every((w) => b.has(w));
+    const names = all.filter((n, k) => n.size && (!k || !all.some((o) => part(n, o)))), fit = (it) => { const has = words(it.title); return Math.max(0, ...names.map((n) => [...n].filter((w) => has.has(w)).length / n.size)); };
+    const best = lists.map((l) => [...l].sort((a, b) => fit(b) - fit(a) || (b.liked || 0) - (a.liked || 0)));
+    return dealt(best, (m) => m.scan || m.file, 8 * SHEET).sort((a, b) => fit(b) - fit(a));
   }
   async function thing(g, mine, stop) {
     const known = await organ(g.find); if (known || stop()) return known && { part: g.part, ...known };
@@ -132,7 +135,7 @@ const Seek = (() => {
     // a museum shows how a thing is, seldom how it works
     const { lists, missed } = await all([...(within ? [] : [scans(g.find)]), ...[...new Set([...q.slice(0, 3).map(String), g.find])].map(models)]);
     if (!lists.length && missed) throw new Error(BUSY);
-    const it = await chosen(mine, closest(dealt(lists, (m) => m.scan || m.file, 8 * SHEET), [g.find, ...q].join(" ")), 256, 192, stop, within);
+    const it = await chosen(mine, ranked(lists, [g.find.replace(/^(the|an?) /i, ""), ...q.map(String)]), 256, 192, stop, within);
     return it && { part: g.part, ...(it.scan ? { scan: it.scan } : { file: it.file, about: it.about }), by: it.by };
   }
 

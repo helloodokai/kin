@@ -386,14 +386,19 @@ def back_after_a_while():
     read = lambda: [q for q in map(json.loads, kin.model.heard) if q.get("max_tokens") == 1]
     db = lambda q: (lambda c: (c.execute(q), c.commit(), c.close()))(sqlite3.connect(kin.doors.dir / "kin.db"))
     typed = lambda: kin.js("composing.value = 'x'; composing.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1200)); composing.value = ''; return String(document.body.textContent.includes('Waking my model'))")
-    kin.ask("What is the capital of Peru?"); before = len(read()); typed()
-    check("just answered, nothing is read ahead", len(read()) == before, len(read()))
+    def count(n):     # how many it was asked, once there are so many or a while has gone by
+        began = time.time()
+        while len(read()) < n and time.time() - began < 15: time.sleep(0.1)
+        return len(read())
+    typed(); check("the first letter of all has it read", count(1) == 1, len(read()))
+    kin.ask("What is the capital of Peru?"); typed()
+    check("just answered, nothing is read ahead", len(read()) == 1, len(read()))
     db("UPDATE docs SET at = datetime('now', '-50 minutes') WHERE kind = 'stirred'")
-    said = typed(); got = read()[before:]
+    said = typed(); count(2); got = read()[1:]
     check("after a long quiet it reads as they begin to type", len(got) == 1, len(got))
     check("and is told nothing of what they type", got and [m["content"] for m in got[0]["messages"][1:]] == ["Nothing yet. Be quiet."], got and got[0]["messages"][1:])
     check("nothing is said to be waking", said == "false", said)
-    typed(); check("once is enough", len(read()) == before + 1, len(read()))
+    typed(); check("once is enough", len(read()) == 2, len(read()))
     check("and the answer comes as ever", "Lima." in kin.ask("and what is it like to live there?")["text"], kin.stage())
 
 

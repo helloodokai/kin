@@ -114,7 +114,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
     timer_every(1000);
     let_go_of_earlier(d);
     var ticks = 0;
-    var pace = 0;       // how long the model mostly takes to its first word, in ms; 0 until it has been heard
+    var pace = pace_unknown();   // how long the model takes to its first word
     // Escape stops what kin is doing, never kin (Vow would end the program otherwise)
     stop_events();
     // kin looks at nothing, and macOS asks for nothing, until it has a model to think about it with
@@ -169,7 +169,7 @@ fn main() uses Ui, Screen, Control, Notify, Model, Net, Secret, Db, Clock, Env, 
 }
 
 // a piece of a reply is here: how long this model mostly takes to its first word, now
-fn word_came(d: i64, run: i64, text: str, pace: i64) -> i64 uses Db, Model, Ui, Alloc {
+fn word_came(d: i64, run: i64, text: str, pace: Pace) -> Pace uses Db, Model, Ui, Alloc {
     let j = stream_job(d, run);
     let now = pace_after(pace, speaks_first(d, j, run));
     tell(job_piece(d, j, text));
@@ -187,7 +187,7 @@ fn line_ended(d: i64, j: i64, run: i64, why: str) -> bool uses Db, Env, Model, S
 
 // a step with no word yet is looked in on: a model at its thoughts sends none of them, only that it is thinking, and one
 // that is not there sends nothing. The page tells them which it is waiting for (ADR 0102)
-fn listen_in(d: i64, pace: i64) -> i64 uses Db, Env, Model, Secret, Ui, Alloc {
+fn listen_in(d: i64, pace: Pace) -> Pace uses Db, Env, Model, Secret, Ui, Alloc {
     for j in unheard_steps(d) {
         var thinks = false;
         for run in lines_of(job_body(d, j)) {
@@ -2192,11 +2192,184 @@ pub fn film_play(url: str, top: i64, side: i64, bottom: i64) -> bool uses Fs(rea
 fn edited_text(body: str, edits: str) -> str uses Alloc
   example json_str(edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- boots\", \"new\": \"- socks\\n- boots\"}]"), "text", "") == "- socks\n- boots"
   example edited_text("{\"title\": \"Trip\", \"text\": \"- boots\"}", "[{\"old\": \"- hat\", \"new\": \"x\"}]") == ""
+  example json_str(edited_text("{\"title\": \"Plan\", \"text\": \"Plan\\nMonday: gym\"}", "[{\"old\": \"\\nMonday: gym\", \"new\": \"\\nMonday: swim\"}]"), "text", "") == "Plan\nMonday: swim"
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"\\nSkirting: white\"}]"), "text", "") == "Harbour Grey\nSkirting: white"
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"For the hall:\\n\"}]"), "text", "") == "For the hall:\nHarbour Grey"
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"old\": \"Harbour Grey\", \"new\": \"\\nHarbour Grey, 5 litres\"}]"), "text", "") == "\nHarbour Grey, 5 litres"
+  example json_str(edited_text("{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}", "[{\"new\": \"Skirting: white\"}]"), "text", "") == "Harbour Grey\nSkirting: white"
   example edited_text("{\"title\": \"Books\", \"items\": []}", "[{\"old\": \"a\", \"new\": \"b\"}]") == ""
 {
     if not json_has(body, "text") { return ""; }
-    let text = apply_edits(json_str(body, "text", ""), edits);
-    return if text == "" { "" } else { set_field(body, "text", json_quote(text)) };
+    var text = json_str(body, "text", "");
+    for i in 0..json_len(edits, "") {
+        text = apply_edits(text, f"[{added_to(text, json_raw(edits, f"{i}"))}]");
+        if text == "" { return ""; }
+    }
+    return if json_len(edits, "") < 1 { "" } else { set_field(body, "text", json_quote(text)) };
+}
+
+// an edit whose new text is a line to go under the old one, or over it, keeps the old: only what it is beside was said. With no
+// old it goes at the end
+fn added_to(text: str, edit: str) -> str uses Alloc {
+    let old = json_str(edit, "old", "");
+    let new = json_str(edit, "new", "");
+    if old == "" and new != "" and text != "" { return set_field(set_field(edit, "old", json_quote(text)), "new", json_quote(f"{text}\n{new.trim()}")); }
+    if old == "" or new.trim() == "" or new.contains(old) { return edit; }
+    if new.starts_with("\n") and not old.starts_with("\n") { return set_field(edit, "new", json_quote(f"{old}{new}")); }
+    return if new.ends_with("\n") and not old.ends_with("\n") { set_field(edit, "new", json_quote(f"{new}{old}")) } else { edit };
+}
+
+// a list with only what changes written: an item ticked, renamed, taken off (new "") or added (no old), and every other just as
+// it was. One goes at the top, or just before or after another. "" when it names an item that is not there, or that could be two
+// of them (ADR 0110)
+fn list_edited(body: str, edits: str) -> str uses Alloc
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\"}, {\"text\": \"jam\"}]}", "[{\"old\": \"eggs\", \"new\": \"jam\"}, {\"old\": \"jam\", \"new\": \"eggs\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"jam\"}, {\"text\": \"milk\"}, {\"text\": \"eggs\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\"}, {\"text\": \"milk\"}, {\"text\": \"jam\"}]}", "[{\"old\": \"jam\", \"first\": true}, {\"new\": \"tea\", \"first\": true}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"jam\"}, {\"text\": \"tea\"}, {\"text\": \"eggs\"}, {\"text\": \"milk\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"eggs\", \"done\": true}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": true}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"Oat milk\", \"new\": \"oat milk x2\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk x2\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"soya\", \"new\": \"\"}, {\"new\": \"jam\"}]") == "{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"jam\"}]}"
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"milk\", \"new\": \"\"}]") == ""
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"tea\", \"done\": true}]") == ""
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[{\"old\": \"eggs\"}]") == ""
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"new\": \"paper cups\", \"after\": \"balloons\"}, {\"new\": \"plates\", \"after\": \"paper cups\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"paper cups\"}, {\"text\": \"plates\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"ice\", \"before\": \"cake\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"ice\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"balloons\", \"new\": \"paper cups\", \"first\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"paper cups\"}, {\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"balloons\", \"new\": \"ice\", \"first\": true}, {\"old\": \"ice\", \"new\": \"\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"ice\"}, {\"text\": \"balloons\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"balloons\", \"new\": \"ten balloons\", \"first\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"ten balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"new\": \"Ice\", \"first\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"ice\"}, {\"text\": \"balloons\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"old\": \"ice\", \"new\": \"\"}, {\"new\": \"ice\", \"after\": \"balloons\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"ice\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}, {\"text\": \"ice\"}]}", "[{\"new\": \"tea\", \"after\": \"hat\"}]") == ""
+  example list_edited("{\"title\": \"Shop\", \"items\": [{\"text\": \"eggs\", \"done\": false}, {\"text\": \"oat milk\", \"group\": \"Food\"}, {\"text\": \"soya milk\"}]}", "[]") == ""
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"balloons\", \"new\": \"paper cups\", \"after\": \"balloons\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"paper cups\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"new\": \"plates\", \"before\": \"cake\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"plates\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"balloons\", \"new\": \"ten balloons\", \"after\": \"balloons\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"ten balloons\"}, {\"text\": \"cake\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"done\": true}, {\"old\": \"cake\", \"first\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"cake\", \"done\": true}, {\"text\": \"balloons\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"first\": true}, {\"old\": \"cake\", \"done\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"cake\", \"done\": true}, {\"text\": \"balloons\"}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"new\": \"big cake\"}, {\"old\": \"cake\", \"done\": true}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"big cake\", \"done\": true}]}"
+  example list_edited("{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}, {\"text\": \"cake\"}]}", "[{\"old\": \"cake\", \"done\": true}, {\"old\": \"cake\", \"new\": \"\"}]") == "{\"title\": \"Party\", \"items\": [{\"text\": \"balloons\"}]}"
+{
+    if not json_has(body, "items") or json_len(edits, "") < 1 { return ""; }
+    var had = list(str);
+    var now = list(str);
+    for i in 0..json_len(body, "items") { had.push(json_raw(body, f"items.{i}")); now.push(had[i]); }
+    // each edit is of the list as it was, so two things may change places
+    var tops = list(str);
+    var ends = list(str);
+    var gone = list(i64);
+    // those that go beside another: which, and where (2n is just before the nth of them, 2n + 1 just after)
+    var beside = list(str);
+    var places = list(i64);
+    for edit in one_each(had, edits) {
+        let old = json_str(edit, "old", "").trim();
+        let new = json_str(edit, "new", "").trim();
+        let top = json_bool(edit, "first", false);
+        let next_to = json_str(edit, "after", json_str(edit, "before", "")).trim();
+        if old == "" and new == "" { return ""; }
+        // beside one that this very change adds is where that one went
+        let near = if next_to == "" { -1 } else { item_named(had, next_to) };
+        let near_new = if next_to == "" or near >= 0 { -1 } else { item_named(beside, next_to) };
+        let last = near < 0 and near_new < 0 and next_to != "" and item_named(ends, next_to) >= 0;
+        if next_to != "" and near < 0 and near_new < 0 and not last { return ""; }
+        let place = if near >= 0 { near * 2 + (if json_str(edit, "after", "") != "" { 1 } else { 0 }) } else if near_new >= 0 { places[near_new] } else { -1 };
+        if old == "" {
+            let one = item_done(f"{{\"text\": {json_quote(new)}}}", edit);
+            if place >= 0 { beside.push(one); places.push(place); } else if top { tops.push(one); } else { ends.push(one); }
+            continue;
+        }
+        let at = item_named(had, old);
+        let renamed = json_has(edit, "new") and json_raw(edit, "new") != "null";
+        if at < 0 or (not renamed and not top and next_to == "" and not json_has(edit, "done")) { return ""; }
+        let was = if json_object(had[at]) { had[at] } else { f"{{\"text\": {had[at]}}}" };
+        let one = item_done(if renamed { set_field(was, "text", json_quote(new)) } else { was }, edit);
+        now[at] = one;
+        let off = renamed and new == "";
+        if off or top or next_to != "" { gone.push(at); }
+        if off { continue; }
+        if place >= 0 { beside.push(one); places.push(place); } else if last { ends.push(one); } else if top { tops.push(one); }
+    }
+    var items = tops;
+    for i in 0..now.len {
+        for k in 0..places.len { if places[k] == i * 2 { items.push(beside[k]); } }
+        if not gone.contains(i) { items.push(now[i]); }
+        for k in 0..places.len { if places[k] == i * 2 + 1 { items.push(beside[k]); } }
+    }
+    for one in ends { items.push(one); }
+    return set_field(body, "items", f"[{join(items, ", ")}]");
+}
+
+// the edits, no more than one of them for each item: what is said of one item in two goes on it together. One taken off and put
+// somewhere has been moved
+fn one_each(had: List[str], edits: str) -> List[str] uses Alloc {
+    var out = list(str);
+    var of = list(i64);
+    for e in 0..json_len(edits, "") {
+        let edit = moved_there(had, json_raw(edits, f"{e}"));
+        let old = json_str(edit, "old", "").trim();
+        let at = if old == "" { -1 } else { item_named(had, old) };
+        var before = -1;
+        for k in 0..of.len { if at >= 0 and of[k] == at { before = k; } }
+        if before < 0 { out.push(edit); of.push(at); continue; }
+        var both = out[before];
+        let moved = (is_off(both) and is_placed(edit)) or (is_off(edit) and is_placed(both));
+        for f in ["new", "done", "first", "after", "before"] { if json_has(edit, f) and json_raw(edit, f) != "null" { both = set_field(both, f, json_raw(edit, f)); } }
+        out[before] = if moved { set_field(both, "new", "null") } else { both };
+    }
+    return out;
+}
+
+// whether an edit takes its item off, and whether it says where one goes
+fn is_off(edit: str) -> bool uses Alloc { return json_has(edit, "new") and json_raw(edit, "new") != "null" and json_str(edit, "new", "").trim() == ""; }
+fn is_placed(edit: str) -> bool uses Alloc { return json_bool(edit, "first", false) or json_str(edit, "after", json_str(edit, "before", "")).trim() != ""; }
+
+// an edit that puts one thing first by naming another ("old": "balloons", "new": "paper cups", "first": true) has only said what was
+// first: the one it names stays, and the new one goes there; so has one that goes just after or before the very one it names. One reworded shares a word with what it was. And one given a place that
+// is on the list already is moved there, never on it twice
+fn moved_there(had: List[str], edit: str) -> str uses Alloc {
+    let old = json_str(edit, "old", "").trim();
+    let new = json_str(edit, "new", "").trim();
+    let next_to = json_str(edit, "after", json_str(edit, "before", "")).trim();
+    let by_itself = old != "" and next_to != "" and item_named(had, next_to) >= 0 and item_named(had, next_to) == item_named(had, old);
+    if new == "" or (old != "" and ((not json_bool(edit, "first", false) and not by_itself) or shares_a_word(old, new))) { return edit; }
+    let there = if is_placed(edit) { item_named(had, new) } else { -1 };
+    if there >= 0 and item_text(had[there]) == new.to_lower() { return set_field(set_field(edit, "old", json_quote(new)), "new", "null"); }
+    return if old == "" { edit } else { set_field(edit, "old", "null") };
+}
+
+fn shares_a_word(a: str, b: str) -> bool uses Alloc
+  example shares_a_word("3 bottles of prosecco", "Five bottles of prosecco")
+  example shares_a_word("jam", "plum jam")
+  example not shares_a_word("rake the leaves", "fix the fence")
+{
+    let one = a.to_lower();
+    let other = b.to_lower();
+    for w in one.split(" ") { if w.len > 3 and f" {other} ".contains(f" {w} ") { return true; } }
+    return one.contains(other) or other.contains(one);
+}
+
+// an item as ticked, or not, as an edit has it
+fn item_done(item: str, edit: str) -> str uses Alloc {
+    return if json_has(edit, "done") and json_raw(edit, "done") != "null" { set_field(item, "done", if json_bool(edit, "done", false) { "true" } else { "false" }) } else { item };
+}
+
+// what an item says, in small letters
+fn item_text(item: str) -> str uses Alloc { return json_str(f"[{item}]", if json_object(item) { "0.text" } else { "0" }, "").trim().to_lower(); }
+
+// which of a list's items goes by a name: the one with those very words, or else the only one with them in it; -1 when none
+// does, or more than one
+fn item_named(items: List[str], name: str) -> i64 uses Alloc
+  example item_named(list_of(["\"milk\"", "{\"text\": \"Oat milk\"}"]), "Milk") == 0
+  example item_named(list_of(["\"eggs\"", "{\"text\": \"Oat milk\"}"]), "milk") == 1
+  example item_named(list_of(["\"soya milk\"", "{\"text\": \"Oat milk\"}"]), "milk") == -1
+{
+    let want = name.trim().to_lower();
+    var within = -1;
+    var many = false;
+    for i in 0..items.len {
+        let text = item_text(items[i]);
+        if text == want { return i; }
+        if text.contains(want) { many = within >= 0; within = i; }
+    }
+    return if many { -1 } else { within };
 }
 
 // a network error without how long it took ("after 3 ms"), which says nothing to the person and would make the
@@ -2603,8 +2776,9 @@ fn waits_for_mind(mut t: Thread, now: str) -> str uses Fs(read, "up"), Fs(write,
     return working(if going == "" { "Waking my model" } else { going }, "wait");
 }
 
-// they have begun to type: a model on this Mac that has slept, or only just started, reads kin's own words now, so the
-// answer does not wait for it. Nothing waits on this, and what it says is let go
+// they have begun to type: a model on this Mac that has slept, or only just started, or one in the cloud that has let go of
+// them, reads kin's own words now, so the answer does not wait for it. Nothing they are typing goes with it, nothing waits on
+// it, and what it says is let go. True when it may be a while, which only one on this Mac is
 pub fn stir() -> bool uses Net, Clock, Fs(read, "up"), Fs(write, "up"), Db, Env, Model, Secret {
     let d = open();
     var stirring = false;
@@ -2616,7 +2790,10 @@ pub fn stir() -> bool uses Net, Clock, Fs(read, "up"), Fs(write, "up"), Db, Env,
             put_doc(d, "stirred", up_model(now));
             stirring = start_stir(d) > 0;
         }
-    } else { warm_embeddings(); }   // what matches by meaning goes to sleep too, and the answer would wait for it to wake
+    } else {
+        warm_embeddings();   // what matches by meaning goes to sleep too, and the answer would wait for it to wake
+        if has_forgotten(d, model_setting("model")) { let reading = start_stir(d); }
+    }
     db_close(d);
     return stirring;
 }
@@ -4597,21 +4774,43 @@ fn slip_said(s: Slip, summed: bool) -> str {
     }
 }
 
-// a reply looked at five ways at once: how likely a part of what they asked is left, whether its words are true, and how
-// likely they only describe what was to be made, what it may have passed over, and whether it is an old memory told as now
-struct Judged { left: f64, told: Told, only_words: f64, slip: Slip, from_memory: f64 }
+// how likely bare words are the model's note to itself on what sort of answer to give, and not the answer (ADR 0103)
+const NOTE_BAR: f64 = 0.75;
+fn note_question() -> str { return "An assistant was asked something, and wrote this. Is it stage directions: a note the assistant wrote to itself on what sort of answer to give (its tone, length, form, whether to look something up), with the answer itself still to be written? No when it is the answer, however short, or advice, instructions or a brief that they asked for."; }
+fn note_asked(asked: str, words: str) -> str uses Alloc { return f"They said: {clip(asked, 1000)}\n\nWritten in answer:\n{clip(words, 600)}"; }
+fn a_note(asked: str, words: str) -> f64 uses Model, Alloc
+  example a_note("I'm worn out", "warm line, gentle offer, no task push.") >= NOTE_BAR
+  example a_note("How tall is the Shard?", "Known fact, answer directly, one sentence, no lookup.") >= NOTE_BAR
+  example a_note("I'm worn out", "Then let the rest wait until morning.") < NOTE_BAR
+  example a_note("How tall is the Shard?", "310 metres.") < NOTE_BAR
+  example a_note("How should I answer Sam's angry email?", "Keep it short and warm. Say sorry once, give one date, and don't explain yourself.") < NOTE_BAR
+{
+    return decide(note_question(), note_asked(asked, words));
+}
+fn said_as_note() -> str { return "that is a note to yourself on how to answer them, and they would be left with it: say the answer itself now, in your words to them"; }
 
-fn judged(asked: str, before: str, out: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool) -> Judged uses Model, Alloc {
-    let left = if whole { decide_start(left_question(), left_asked(asked, done_short(did), words)) } else { 0 };
+// a reply looked at six ways at once: how likely a part of what they asked is left, whether its words are true, and how
+// likely they only describe what was to be made, what it may have passed over, whether it is an old memory told as now, and,
+// when it came as bare words, whether it is only a note on what to say
+struct Judged { left: f64, told: Told, only_words: f64, slip: Slip, from_memory: f64, note: f64 }
+
+fn judged(outcome: str, before: str, out: str, did: str, words: str, kept: str, evidence: str, idle: bool, whole: bool, checked: bool, bare: bool) -> Judged uses Model, Alloc {
+    let asked = asked_after(outcome, before);
+    let noted = if bare { decide_start(note_question(), note_asked(asked, words)) } else { 0 };
+    let named = whole and all_named(outcome, did);
+    let left = if whole and not named { decide_start(left_question(), left_asked(asked, done_short(did), words)) } else { 0 };
+    let single = if whole and not named and kept_names(outcome, done_short(did)) { decide_start(one_thing_question(), outcome) } else { 0 };
     let true_ = classify_start(Told, evidence);
     let described = if idle and words.trim().len >= BRIEF_LEAST { decide_start(only_words_question(), only_words_asked(asked, before, out, words)) } else { 0 };
     let slip = if checked { classify_start(Slip, slip_asked(asked, kept, did, words)) } else { 0 };
     let memory = if checked and did.trim() == "" { decide_start(from_memory_question(), from_memory_asked(asked, kept, words)) } else { 0 };
-    let p = if left > 0 { decide_take(left) } else { 0.0 };
+    let undone = if left > 0 { decide_take(left) } else { 0.0 };
+    let p = if single > 0 and decide_take(single) >= ONE_THING_BAR { 0.0 } else { undone };
     let only = if described > 0 { decide_take(described) } else { 0.0 };
     return Judged { left: p, told: sure_told(classify_p_take(Told, true_, Told.Fine), idle), only_words: only,
         slip: if checked { sure_slip(classify_p_take(Slip, slip, Slip.NoSlip)) } else { Slip.NoSlip },
-        from_memory: if memory > 0 { decide_take(memory) } else { 0.0 }, };
+        from_memory: if memory > 0 { decide_take(memory) } else { 0.0 },
+        note: if noted > 0 { decide_take(noted) } else { 0.0 }, };
 }
 
 // a kept thing's words for the evidence: a long one is cut, and says it was written whole. Never how long it is: "207
@@ -4666,8 +4865,30 @@ fn does_with(a: str) -> str uses Alloc
 // what a thing shown again holds, when nothing was done to it for this ask
 fn as_it_stands(d: i64, a: str, did: str) -> str uses Db(read), Alloc {
     let id = json_i64(a, "doc", 0);
-    if json_str(a, "action", "") != "show" or id <= 0 or f"{did} ".contains(f"#{id} ") { return ""; }
+    if json_str(a, "action", "") != "show" or id <= 0 or done_to(did, id) { return ""; }
     return clip(json_str(get_doc(d, id), "body", ""), 500);
+}
+
+// whether a step shows them the very thing that is in front of them, the same way
+fn just_as_it_was(a: str, screen: str) -> bool uses Alloc
+  example just_as_it_was("{\"action\": \"show\", \"show_kind\": \"chart\", \"doc\": 7}", "showing #7 as a chart")
+  example not just_as_it_was("{\"action\": \"show\", \"show_kind\": \"table\", \"doc\": 7}", "showing #7 as a chart")
+  example not just_as_it_was("{\"action\": \"show\", \"show_kind\": \"chart\", \"doc\": 8}", "showing #7 as a chart")
+  example not just_as_it_was("{\"action\": \"say\", \"text\": \"Hi\"}", "said: hi")
+{
+    let id = json_i64(a, "doc", 0);
+    return json_str(a, "action", "") == "show" and id > 0 and id == shown_doc(screen) and json_str(a, "show_kind", "") == shown_kind(screen);
+}
+
+// whether something was done to a thing for this ask: showing it is not that
+fn done_to(did: str, id: i64) -> bool uses Alloc
+  example done_to("changed #12: took off Makalu", 12)
+  example done_to("stored #12 chart\nshows them: #12", 12)
+  example not done_to("shows them: #12", 12)
+  example not done_to("", 12)
+{
+    let done = f"{did.replace("shows them: #", "")} ";
+    return done.contains(f"#{id} ") or done.contains(f"#{id}:");
 }
 
 // how sure it is that kin's words tell of another thing than the one it is about to show: one cut down, sorted or changed
@@ -4931,8 +5152,102 @@ fn left_undone(asked: str, did: str, reply: str) -> f64 uses Model, Alloc
   example left_undone("Email Rosa and note that lunch is at 1", "fetched https://api.mail.example: failed, 500\nkeeps: note {\"text\": \"lunch at 1\"}\nstored #9 note", "Noted lunch at 1. The email to Rosa wouldn't send, the server refused it.") < 0.5
   example left_undone("What is the newest file in my Downloads folder? Look in Finder", "Finder shows now, read afresh: the Downloads folder, newest first, with plan.pdf (today at 01:17) at the top.\nopened Finder", "The newest is plan.pdf, from 01:17 today.") < 0.5
   example left_undone("Forget the plant reminder and the Wifi note", "removed #26 (the event Water the plant); it can be brought back with undo [26]\nremoved #30 (the note Wifi); it can be brought back with undo [30]", "Both gone.") < 0.5
+  example left_undone("add olives and show me the list", "changed #289: put on olives (6 on it now)\nshowed them the whole list, as it is now", "Olives are on:") < 0.5
+  example left_undone("add olives, show me the list, and book a table for six", "changed #289: put on olives (6 on it now)\nshowed them the whole list, as it is now", "Olives are on. The list:") > 0.8
 {
     return decide(left_question(), left_asked(asked, did, reply));
+}
+
+// from this up, they asked for one thing. One thing asked, and kept, has no part left to do (ADR 0109). Asked so that a small
+// model with no answer (0) excuses nothing
+const ONE_THING_BAR: f64 = 0.6;
+fn one_thing_question() -> str { return "Is there only one thing for kin to do in all of this? One list with several things on it is one thing, and so is one event with its time, its place or its reason. Doing the same to several events, notes or people is more than one."; }
+
+// whether what they say is of one thing in front of them, and no more: "cancel it", "get rid of that"
+fn only_it(asked: str) -> bool uses Alloc
+  example only_it("get rid of that")
+  example only_it("Cancel it, please.")
+  example not only_it("cancel it and put it on Thursday instead")
+  example not only_it("cancel that, what else is on?")
+  example not only_it("cancel the dentist")
+{
+    let said = asked.to_lower().trim().replace(",", "").replace(".", "").replace("!", "").replace(" please", "").split(" ");
+    let last = said[said.len - 1];
+    return said.len <= 4 and (last == "it" or last == "that" or last == "this");
+}
+
+// whether every part of what they asked is named in what kin put or changed: "the sandals and the hat" in "ticked sandals; ticked
+// hat". A part is what stands between the commas and the ands, and is named when no more than one of its words (what to do) is
+// missing. A question is answered in the words, not in the record, so with one nothing can be told
+fn all_named(asked: str, did: str) -> bool uses Alloc
+  example all_named("packed the sandals and the hat", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked sandals; ticked hat (40 on it now)")
+  example all_named("done the pots", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked clean the pots (3 on it now)")
+  example all_named("take the candles off and put matches on", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles; put on matches (5 on it now)")
+  example all_named("start a list for the garden: rake the leaves, clean the pots", "keeps: list {\"title\": \"Garden\", \"items\": [{\"text\": \"rake the leaves\"}, {\"text\": \"clean the pots\"}]}\nstored #7 list")
+  example all_named("I've packed the passport and the umbrella", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked passport; ticked umbrella (12 on it now)")
+  example not all_named("done the fence and the leaves", "changed #4: ticked fix the fence; unticked rake the leaves (3 on it now)")
+  example not all_named("done the pots and the fence", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: ticked clean the pots (3 on it now)")
+  example not all_named("add olives and remind me to go shopping at 5", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on olives (9 on it now)")
+  example not all_named("take the candles off the shopping and add matches to the shopping", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles (9 on it now)")
+  example not all_named("add milk, and what's 15% of 80?", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on milk (9 on it now)")
+  example not all_named("take the candles off, add matches, and read me the list", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: took off candles; put on matches (5 on it now)")
+  example all_named("cancel it", "forget: [9]\nremoved #9 (the event Lunch); it can be brought back with undo [9]")
+  example not all_named("cancel it all", "removed #9 (the event Lunch); it can be brought back with undo [9]")
+  example not all_named("cancel it and tell Priya", "removed #9 (the event Lunch); it can be brought back with undo [9]")
+  example not all_named("delete the gym ones", "removed #9 (the event Gym); it can be brought back with undo [9]")
+  example not all_named("yes, do both", "keeps: list {\"title\": \"Shopping\"}\nchanged #4: put on olives (9 on it now)")
+  example not all_named("put the dentist on Thursday and add floss to the shopping", "keeps: event {\"title\": \"Dentist\"}\nchanged #2: from Wednesday 30 December to Thursday 31 December")
+{
+    if did.contains("removed #") { return only_it(asked) and did.split("removed #").len == 2; }
+    if asked.contains("?") { return false; }
+    let done = words_of(changes_in(did));
+    var plain = f"{asked.to_lower()} ".replace(" and ", ",");
+    for mark in [";", ":", ". ", "\n", " then ", " plus "] { plain = plain.replace(mark, ","); }
+    var named = 0;
+    for part in plain.split(",") {
+        var missing = 0;
+        var found = 0;
+        for w in words_of(part) { if done.contains(w) { found += 1; } else { missing += 1; } }
+        if found + missing == 0 { continue; }
+        if found == 0 or missing > 1 { return false; }
+        named += 1;
+    }
+    return named > 0;
+}
+
+// what was changed, of the record: what a thing changed from and to, or the whole of one put new, with what it is. Never the name of a list that
+// only had something put on it: "go shopping" is not done by a thing put on Shopping. Nor what was unticked, which is no longer done
+fn changes_in(did: str) -> str uses Alloc
+  example changes_in("keeps: list {\"title\": \"Shop\"}\nchanged #4: put on milk (9 on it now)") == "put on milk (9 on it now)"
+  example changes_in("keeps: list {\"title\": \"Shop\"}\nstored #4 list") == "list {\"title\": \"Shop\"}"
+  example changes_in("changed #4: ticked fix the fence; unticked rake the leaves (3 on it now)") == "ticked fix the fence"
+  example changes_in("fetched https://a.example") == ""
+{
+    var out = list(str);
+    var kept = "";
+    for line in did.split("\n") {
+        if line.starts_with("keeps: ") { kept = line[7..line.len]; continue; }
+        if line.starts_with("stored #") { out.push(kept); }
+        let said = line.find(": ");
+        if not line.starts_with("changed #") or said < 1 { continue; }
+        for one in line[said + 2..line.len].split("; ") { if not one.starts_with("unticked ") { out.push(one); } }
+    }
+    return join(out, "\n");
+}
+
+// whether something they named is in what kin put or changed for them. Never by what was taken away: "clear Friday" may be
+// one thing removed of three. A yes or a go on names nothing: what it asks for is in what kin had said
+fn kept_names(asked: str, did: str) -> bool uses Alloc
+  example kept_names("done the pots", "changed #4: ticked clean the pots (3 on it now, 1 of them ticked)")
+  example kept_names("put the fence first", "keeps: list {\"items\": [{\"text\": \"fix the fence\"}]}\nchanged #4")
+  example not kept_names("yes, do both", "changed #4: put on olives")
+  example not kept_names("delete the gym ones", "removed #9 (the event Gym); it can be brought back with undo [9]")
+  example not kept_names("what's in the bank note?", "")
+{
+    if did.contains("removed #") or not (did.contains("changed #") or did.contains("stored #")) { return false; }
+    let kept = words_of(did);
+    for w in words_of(asked) { if kept.contains(w) { return true; } }
+    return false;
 }
 
 fn left_question() -> str { return "Is a part of what they asked for still not done, by the record of what kin did? The reply is not proof: a part it says is done, with nothing in the record for it, is not done. A question is another matter: it needs no record, and the reply giving its answer is that part done. No when all of it is in the record, or when the reply says plainly that the rest could not be done."; }
@@ -5045,10 +5360,14 @@ fn asks(said: str) -> Ask uses Model, Alloc
 {
     // most requests are plainly things to do: only words that could be about kin itself are worth a model call
     if not about_kin(said) { return Ask.Task; }
-    return ask_meant(said, classify(Ask, said, Ask.Task));
+    return ask_meant(said, sure_ask(classify_p(Ask, said, Ask.Task)));
 }
 // the same, asked while other questions are (the examples above go with it); 0 when it is not worth a model call
 fn asks_start(said: str) -> i64 uses Model, Alloc { return if about_kin(said) { classify_start(Ask, said) } else { 0 }; }
+// how sure it must be that they speak of kin itself. Under it they want something done, as nearly always: "done the pots" is not
+// a question of what kin knows about them
+const ASK_BAR: f64 = 0.6;
+fn sure_ask(a: Classified[Ask]) -> Ask { return if a.p < ASK_BAR { Ask.Task } else { a.label }; }
 fn ask_meant(said: str, a: Ask) -> Ask uses Alloc {
     // a change names what to undo; telling kin something new is a task, however a model reads it
     match a {
@@ -6993,18 +7312,19 @@ fn may_follow(t: Thread, typed: str) -> bool uses Alloc {
 // what is asked about their words, all of it at once, so nothing waits its turn: whether they have moved on, how they
 // follow what is on screen, what they mean as numbers, whether they only want a thing drawn (never while something is
 // open: "show me the left side" is then of what is in front of them);
-// what the last thing said means as numbers, for the trail; and whether they only want what is in front of them moved. 0 is one not asked
-struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64, place: str, there: i64 }
+// what the last thing said means as numbers, for the trail; whether they only want what is in front of them moved; and
+// whether it has to be looked up. 0 is one not asked
+struct Ahead { moved: i64, follow: i64, meant: i64, drawing: i64, trail: i64, way: i64, place: str, there: i64, lookup: i64 }
 
 // answers no longer wanted, taken so none is left waiting
 fn let_ahead_go(a: Ahead) uses Model {
-    for q in [a.moved, a.drawing, a.there] { if q > 0 { let _p = decide_take(q); } }
+    for q in [a.moved, a.drawing, a.there, a.lookup] { if q > 0 { let _p = decide_take(q); } }
     if a.follow > 0 { let _f = classify_take(Follow, a.follow, Follow.NewAsk); }
     if a.way > 0 { let _w = classify_take(Way, a.way, Way.Another); }
 }
 
 // whether a quick question is out that the answer waits for
-fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way + a.there > 0; }
+fn waits_on(a: Ahead) -> bool { return a.moved + a.follow + a.drawing + a.way + a.there + a.lookup > 0; }
 
 // what their words mean, and while a quick question is out (waits), what was said before that bears on them: moved on, it is
 // looked for again
@@ -7015,7 +7335,7 @@ fn look_ahead(d: i64, t: Thread, typed: str, now: str, a: Ahead, waits: bool) us
 }
 
 fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: str, solid: bool) -> Ahead uses Db(read), Secret, Model, Screen, Alloc {
-    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, place: "", there: 0, }; }
+    if typed == "" or not has_mind(d) { return Ahead { moved: 0, follow: 0, meant: 0, drawing: 0, trail: 0, way: 0, place: "", there: 0, lookup: 0, }; }
     // told to go on, it is what they asked before that is gone on with, and its meaning is still kept
     let known = carry_on(typed) or json_str(json_str(latest_doc(d, "asked_vec"), "body", "{}"), "outcome", "") == typed;
     let last = json_str(latest_doc(d, "trail"), "body", "{}");
@@ -7030,7 +7350,220 @@ fn asked_ahead(d: i64, t: Thread, typed: str, keeps: bool, clear: bool, opened: 
         way: if opened != "" and plain_words(typed).len <= WAY_WORDS and not carry_on(typed) { classify_start(Way, way_asked(typed, opened, solid)) } else { 0 },
         place: place,
         there: if place == "" { 0 } else { decide_start(there_question(), there_asked(typed, place)) },
+        lookup: if clear and place == "" and not carry_on(typed) and plain_words(typed).len <= LOOKUP_WORDS and may_search(d) and not names_theirs(d, t, typed) { decide_start(lookup_question(), lookup_asked(typed)) } else { 0 },
     };
+}
+
+// what has to be looked up is never answered from memory: a model that does is not heard, and their own words are looked for
+// in its place, where its answer was shown, checked, and taken back seconds later (ADR 0106)
+const LOOKUP_WORDS: i64 = 24;
+const LOOKUP_BAR: f64 = 0.6;
+fn to_look_up(said: str) -> f64 uses Model, Alloc
+  example to_look_up("who won the last men's football world cup?") > 0.6
+  example to_look_up("what's on at the British Museum this month?") > 0.6
+  example to_look_up("find me a good veggie restaurant in Bristol") > 0.6
+  example to_look_up("which of those is free?") < 0.5
+  example to_look_up("my ex has a new girlfriend called Jo Harker, who is she?") < 0.5
+  example to_look_up("find me a good veggie restaurant near me") < 0.5
+  example to_look_up("when is Ruth's birthday?") < 0.5
+  example to_look_up("why is the sky blue?") < 0.5
+{
+    return decide(lookup_question(), lookup_asked(said));
+}
+// a reply to what has to be looked up: from memory it is a search instead, in their own words and as of now
+fn or_looks(a: str, asked: str, at: str) -> str uses Alloc
+  example or_looks("{\"action\": \"say\", \"text\": \"City.\"}", "who's top of the league?", "2026-12-27T21:40") == "{\"action\": \"search\", \"query\": \"who's top of the league? December 2026\"}"
+  example or_looks("{\"action\": \"fetch\", \"url\": \"https://a.example\"}", "who's top?", "2026-12-27T21:40") == "{\"action\": \"fetch\", \"url\": \"https://a.example\"}"
+  example json_str(or_looks("{\"action\": \"say\", \"text\": \"City.\"}", "who's top?", ""), "query", "") == "who's top?"
+  example or_looks("", "who's top?", "2026-12-27T21:40") == ""
+{
+    if json_str(a, "action", "") != "say" { return a; }
+    let day = when_words(clip(at, 10), "").split(" ");   // Sunday 27 December 2026
+    let now = if day.len == 4 { f" {day[2]} {day[3]}" } else { "" };
+    return f"{{\"action\": \"search\", \"query\": {json_quote(f"{asked}{now}")}}}";
+}
+// whether their words name someone or something of theirs: one they keep, or spoke of in this talk. Those are never looked
+// for on the web unasked, whatever the words sound like: "where does Sam live now?" is a thing kin was told
+fn names_theirs(d: i64, t: Thread, said: str) -> bool uses Db(read), Alloc {
+    let spoken = join(turn_asks(t.turns), "\n");
+    for name in names_said(said.replace("?", " ").replace("!", " ")) {
+        if not named_within(said, name) { continue; }     // "What" has its capital from where it stands
+        if has_word(spoken, name) or holding(d, list_of([name]), list(i64)) != "" { return true; }
+    }
+    // typed without its capital, a name is only known by the people they keep
+    let words = plain_words(said);
+    let people = db_query(d, "SELECT json_extract(body, '$.name') AS name FROM docs WHERE kind = 'person' AND json_valid(body)", list(str));
+    for i in 0..json_len(people, "") {
+        for part in plain_words(json_str(people, f"{i}.name", "")) { if part.len > 2 and words.contains(part) { return true; } }
+    }
+    return false;
+}
+
+example "what names someone of theirs is not looked for on the web unasked" {
+    let d = store_open(":memory:");
+    put_doc(d, "person", "{\"name\": \"Ruth Marsh\"}");
+    put_doc(d, "about", "{\"fact\": \"Sam Quill has moved to Leeds\"}");
+    var t = load_thread("{}");
+    t.turns = list_of([turn_entry("", "What time is Theo coming on Saturday?", "At two.")]);
+    check names_theirs(d, t, "where does Sam Quill live now?");
+    check names_theirs(d, t, "where does ruth work these days?");
+    check names_theirs(d, t, "who's Theo?");
+    check not names_theirs(d, t, "who's the monarch of Denmark these days?");
+    check not names_theirs(d, t, "What time does Kew Gardens open?");
+    db_close(d);
+}
+
+fn lookup_question() -> str { return "Typed just as it is into a web search, would these words find the answer, and is a search the way to answer them: something public that changes with time or has to be looked up (results, prices, opening times, what is on, the latest of something, who holds a post, a place or product to pick)? No when they lean on what was said before (it, those, the first) or on where they are (near me), when it is about the person's own things, life, plans or people they know, when it is well known and never changes, when it asks for something to be made, written or done, and for the weather or exchange rates."; }
+fn lookup_asked(said: str) -> str uses Alloc { return f"They said to kin, a helper on their Mac: {said}"; }
+
+// whether kin has somewhere of its own to search, with no model in between
+fn may_search(d: i64) -> bool uses Secret, Db(read), Alloc {
+    let choice = search_choice(d);
+    return choice != "off" and choice != "model" and (holds(d, "OLLAMA_API_KEY") or holds(d, "FIRECRAWL_API_KEY"));
+}
+
+
+// ---- taking back what was just done (ADR 0111) ----
+
+// what the last ask did to the person's things: each change to undo, newest first (twice for one changed twice), and what it
+// made, to take away. Both are empty when it did anything else besides, as then undoing these is not the whole of it
+struct LastDone { undo: List[i64], made: List[i64] }
+
+fn last_done(talk: List[str]) -> LastDone uses Alloc
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: took off soup (2 on it now)\\n#7 list: {}\"}"])).undo == list_of([7])
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"stored #7 list\"}", "{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).made == list_of([7])
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"stored #7 list\"}", "{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"say\\\", \\\"forget\\\": [9]}\"}", "{\"role\": \"user\", \"text\": \"removed #9 (the event Lunch); it can be brought back with undo [9]\"}"])).undo == list_of([9])
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: it was just so already\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\", \\\"pin\\\": [{\\\"what\\\": \\\"tea\\\"}]}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"mac\\\"}\"}", "{\"role\": \"user\", \"text\": \"done\"}", "{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #7: put on tea\"}"])).undo.len == 0
+  example last_done(list_of(["{\"role\": \"user\", \"text\": \"put #7 back, 2 things, and so it is now: #7 list: {}\"}"])).undo.len == 0
+{
+    let none = LastDone { undo: list(i64), made: list(i64), };
+    var undo = list(i64);
+    var made = list(i64);
+    for i in 0..talk.len {
+        let text = json_str(talk[i], "text", "");
+        let refused = i + 1 < talk.len and json_str(talk[i + 1], "text", "").starts_with("refused");
+        if json_str(talk[i], "role", "") == "assistant" {
+            if refused { continue; }
+            if not among(json_str(text, "action", ""), "put,say,show,find") { return none; }
+            for k in ["about", "pin", "unpin", "refresh", "cue", "uncue", "undo", "point"] { if json_len(text, k) > 0 { return none; } }
+            for k in ["colour", "ink", "app"] { if json_str(text, k, "") != "" { return none; } }
+            if json_object(json_raw(text, "flock")) { return none; }
+            continue;
+        }
+        for l in text.split("\n") {
+            if l.starts_with("put #") or l.starts_with("changed app") or l.starts_with("kept data") or (l.starts_with("set ") and l.contains(" to run ")) { return none; }
+            let changed = l.starts_with("changed #") and not l.contains(already_so());
+            if not changed and not l.starts_with("stored #") and not l.starts_with("removed #") { continue; }
+            let id = parse_i64(l[l.find("#") + 1..l.len].replace(":", " ").words()[0], 0);
+            if l.starts_with("stored #") { made.push(id); } else if not among_ids(made, id) { undo.push(id); }
+        }
+    }
+    return LastDone { undo: undo, made: made, };
+}
+
+// whether the newest line about a thing is of the very change kin was told it had made: one ticked by hand since, or changed by
+// an app, an ability or kin's own tidying up, is not as kin left it, and taking the newest change back would take that one
+fn as_kin_left_it(line: str, told: str) -> bool uses Alloc
+  example as_kin_left_it("Changed the list “Films”: put on Heat", "put on Heat (3 on it now)")
+  example as_kin_left_it("Changed the note “Paint”", "")
+  example as_kin_left_it("Removed the event “Lunch”", "")
+  example not as_kin_left_it("Ticked eggs on Shopping", "")
+  example not as_kin_left_it("Changed the list “Films” (in Film night)", "")
+  example not as_kin_left_it("Changed the event “Standup” (from Calendar)", "from 9am to 10am")
+  example not as_kin_left_it("Changed Ruth", "lives in Leeds")
+  example not as_kin_left_it("", "")
+{
+    if line.starts_with("Kept ") or line.starts_with("Removed ") { return not line.contains(" (in "); }
+    if not line.starts_with("Changed ") or line.ends_with(")") and told == "" { return false; }
+    let at = line.find(": ");
+    let what = if at < 0 { "" } else { line[at + 2..line.len] };
+    return if what == "" { told == "" } else { told.starts_with(if what.ends_with("...") { what[0..what.len - 3] } else { what }) };
+}
+
+// what kin was last told it had changed of a thing, "" when no more than that it had
+fn change_told(talk: List[str], id: i64) -> str uses Alloc
+  example change_told(list_of(["{\"role\": \"user\", \"text\": \"changed #7: put on tea\\n#7 list: {}\"}", "{\"role\": \"user\", \"text\": \"changed #7: took off jam\"}"]), 7) == "took off jam"
+  example change_told(list_of(["{\"role\": \"user\", \"text\": \"changed #7\"}"]), 7) == ""
+{
+    var told = "";
+    for m in talk { for l in json_str(m, "text", "").split("\n") { if l == f"changed #{id}" { told = ""; } else if l.starts_with(f"changed #{id}: ") { told = l[f"changed #{id}: ".len..l.len]; } } }
+    return told;
+}
+
+fn among_ids(all: List[i64], id: i64) -> bool { for a in all { if a == id { return true; } } return false; }
+
+// what kin did last for them, in the record's words, a line each; "" when it is not all theirs to have back this way
+fn last_done_told(d: i64, talk: List[str]) -> str uses Db(read), Alloc {
+    let done = last_done(talk);
+    var out = list(str);
+    for ids in [done.undo, done.made] {
+        for id in ids {
+            let line = recorded_last(d, id);
+            let kind = json_str(get_doc(d, id), "kind", "");
+            if not as_kin_left_it(line, change_told(talk, id)) or (kind != "" and not thing_kind(kind)) { return ""; }
+            if not among_strs(out, line) { out.push(line); }
+        }
+    }
+    return join(out, "\n");
+}
+
+// how sure kin must be that this is all they want
+const BACK_BAR: f64 = 0.8;
+const BACK_WORDS: i64 = 16;
+fn back_question() -> str { return "kin, their assistant, just changed something they keep. Are they telling kin to reverse the whole of that change, so that it is exactly as it was before, and nothing else? yes: undo that, put it back, I didn't mean that, leave it how it was. no: another change (taking a thing off or putting one on is a new change), only part of it, something else besides or from before that, a question, a remark, or only letting it go."; }
+fn back_asked(done: str, said: str, typed: str) -> str uses Alloc { return f"What kin did last for them: {done}\nkin said: {clip(said, 300)}\nThey now say: {typed}"; }
+
+// the probability that all they want is what kin did last undone
+fn wants_back(done: str, said: str, typed: str) -> f64 uses Model, Alloc
+  example wants_back("Changed the list “Shopping”: took off honey", "Honey's off.", "undo that") > BACK_BAR
+  example wants_back("Removed the event “Lunch with Priya”", "Lunch with Priya is off.", "actually no, bring it back") > BACK_BAR
+  example wants_back("Changed the event “Lunch with Priya”: from Tuesday 29 December at 1pm to Tuesday 29 December at 1:30pm", "Lunch is at half past now.", "leave it how it was") > BACK_BAR
+  example wants_back("Changed the list “Shopping”: put on bread; put on eggs", "Bread and eggs are on.", "take the eggs off again") < BACK_BAR
+  example wants_back("Changed the list “Shopping”: took off honey", "Honey's off.", "undo that and add jam") < BACK_BAR
+  example wants_back("Kept the list “Camping”", "Camping is started: tent, stove, torch.", "how do I undo something in kin?") < BACK_BAR
+{
+    return decide(back_question(), back_asked(done, said, typed));
+}
+
+// that asked beside the other quick questions, when kin's last ask did something that can be had back whole; 0 when it did not
+fn back_start(d: i64, t: Thread, typed: str) -> i64 uses Db(read), Model, Alloc {
+    if t.active or typed == "" or carry_on(typed) or plain_words(typed).len > BACK_WORDS { return 0; }
+    let done = last_done_told(d, t.talk);
+    return if done == "" { 0 } else { decide_start(back_question(), back_asked(done, said_last(t), typed)) };
+}
+
+// one of their things in a line, as it is now: an event with its time, what was spent with how much
+fn as_one_line(kind: str, body: str, year: str) -> str uses Alloc
+  example as_one_line("event", "{\"title\": \"Dentist\", \"at\": \"2026-12-18T09:30\", \"about\": \"I've a dentist on Friday\"}", "2026") == "Dentist, Friday 18 December at 9:30am"
+  example as_one_line("list", "{\"title\": \"Shopping\", \"items\": []}", "2026") == "the list Shopping"
+{
+    let told = thing_text(kind, body, year).split("\n\n");
+    if (kind == "event" or kind == "money") and told.len > 1 { return f"{told[0][2..told[0].len]}, {told[1]}"; }
+    return thing_label(f"{{\"kind\": {json_quote(kind)}, \"body\": {json_quote(body)}}}");
+}
+
+// it is all put back as it was, by kin itself: exact, where a model writes it out again from memory. What it says is what is so
+fn put_all_back(d: i64, mut t: Thread, done: LastDone) -> str uses Db, Model {
+    var gone = list(str);
+    for id in done.made { gone.push(thing_label(get_doc(d, id))); }
+    forget_ids(d, t, f"{{\"forget\": [{ids_json(done.made)}], \"undo\": [{ids_json(done.undo)}]}}");
+    var back = list(i64);
+    for id in done.undo { if not among_ids(back, id) and get_doc(d, id) != "" { back.push(id); } }
+    let a_list = back.len == 1 and json_str(get_doc(d, back[0]), "kind", "") == "list";
+    var lines = list(str);
+    for id in back { lines.push(as_one_line(json_str(get_doc(d, id), "kind", ""), json_str(get_doc(d, id), "body", ""), if t.at.len >= 4 { t.at[0..4] } else { "" })); }
+    var parts = list(str);
+    if gone.len > 0 { parts.push(f"Undone: {join(gone, ", ")} {if gone.len == 1 { "is" } else { "are" }} gone again."); }
+    if a_list { parts.push("Back as it was:"); } else if back.len > 0 { parts.push(f"Back as {if back.len == 1 { "it was" } else { "they were" }}: {join(lines, "; ")}."); }
+    let words = join(parts, " ");
+    let b = if a_list { list_block(d, back[0], words, t.at) } else { say_block(words) };
+    heard(t, json_str(b, "text", words));
+    t.screen = block_line(b);
+    t.active = false;
+    return f"[{b}]";
 }
 
 // asked only to see what is in front of them another way, it moves there and then, as it would under their own hand: nothing
@@ -7444,24 +7977,42 @@ fn times_told(talk: List[str], words: str) -> i64 uses Alloc
 }
 
 // what was done, short: each thing kept, changed or taken away, without the whole of it read back or what was refused on
-// the way. Cut from its start, the last things done went missing, and were asked for again
+// the way. Cut from its start, the last things done went missing, and were asked for again. A thing kept is told by its
+// change alone where kin has worked that out: beside a long list, "ticked passport" was taken for not done (ADR 0105)
 fn done_short(did: str) -> str uses Alloc
-  example done_short("keeps: event {}\nstored #9 event\n#9 event: {\"title\": \"Bank\"}\nrefused (they have a list called Shop already)\nkeeps: list {}\nchanged #4: put on milk") == "keeps: event {}\nstored #9 event\nkeeps: list {}\nchanged #4: put on milk"
+  example done_short("keeps: event {}\nstored #9 event\n#9 event: {\"title\": \"Bank\"}\nrefused (they have a list called Shop already)\nkeeps: list {}\nchanged #4: put on milk") == "keeps: event {}\nstored #9 event\nchanged #4: put on milk"
+  example done_short("keeps: list {}\nchanged #4: it was just so already") == "keeps: list {}\nchanged #4: it was just so already"
+  example done_short("keeps: note {}\nchanged #4") == "keeps: note {}\nchanged #4"
   example done_short("") == ""
 {
-    var out = list(str);
+    var done = list(str);
     for line in did.split("\n") {
         if line.trim() == "" or line.starts_with("#") or line.starts_with("refused (") or line.starts_with("that is done, but") { continue; }
-        out.push(clip(line, 220));
+        done.push(clip(line, 220));
+    }
+    var out = list(str);
+    for i in 0..done.len {
+        if not (done[i].starts_with("keeps: ") and i + 1 < done.len and tells_change(done[i + 1])) { out.push(done[i]); }
     }
     return tail_of(join(out, "\n"), 1500);
 }
 
+// whether a line of what was done says what is different now, not only that something is
+fn tells_change(line: str) -> bool uses Alloc
+  example tells_change("changed #4: put on milk (3 on it now)")
+  example not tells_change("changed #4")
+  example not tells_change("changed #4: it was just so already")
+  example not tells_change("stored #4 list")
+{
+    return line.starts_with("changed #") and line.contains(": ") and not line.contains(already_so());
+}
+
+fn showed_list() -> str { return "showed them the whole list, as it is now"; }
 fn already_so() -> str { return "it was just so already"; }
 fn part_left() -> str { return "a part of what they asked is not done yet"; }
 
 // whether kin was told this just now, with nothing done since: told a part is left, a model that then only speaks has
-// looked and found none
+// looked and found none (the talk without what it says now)
 fn told_last(talk: List[str], words: str) -> bool uses Alloc
   example told_last(list_of(["{\"role\": \"user\", \"text\": \"a part is left\"}"]), "a part is left")
   example not told_last(list_of(["{\"role\": \"user\", \"text\": \"a part is left\"}", "{\"role\": \"assistant\", \"text\": \"{}\"}", "{\"role\": \"user\", \"text\": \"stored #4 note\"}"]), "a part is left")
@@ -8019,7 +8570,15 @@ fn come_home_in(d: i64, id: i64) -> bool uses Db {
 }
 
 // how work they stopped is told of in the conversation, so kin never takes it for done
-fn stopped_by_them() -> str { return "stopped by them before it was finished: it is not done"; }
+// what they stopped is not done, but for what had been kept by then: that stands, and kin knows it does
+fn stopped_by_them(talk: List[str]) -> str uses Alloc
+  example stopped_by_them(list(str)) == "stopped by them before it was finished: it is not done"
+  example stopped_by_them(list_of(["{\"role\": \"assistant\", \"text\": \"{\\\"action\\\": \\\"put\\\"}\"}", "{\"role\": \"user\", \"text\": \"changed #4: put on milk\\n#4 list: {}\"}"])) == "stopped by them, but this was done by then and stands: changed #4: put on milk"
+{
+    var stands = list(str);
+    for l in done_short(came_of(talk)).split("\n") { if l.starts_with("stored #") or l.starts_with("changed #") or l.starts_with("removed #") { stands.push(l); } }
+    return if stands.len == 0 { "stopped by them before it was finished: it is not done" } else { f"stopped by them, but this was done by then and stands: {join(stands, "; ")}" };
+}
 
 // they stopped everything (Escape): the page has let its offshoots go, and `own` says kin was on something in their
 // own thread, which ends here. kin may act in apps again when they next ask
@@ -8041,7 +8600,7 @@ fn stop_own_in(d: i64) -> bool uses Db {
     t.active = false;
     t.jobs = list(i64);
     t.held = "";
-    t.turns = turns_heard(t.turns, turn_entry(t.at, t.outcome, f"({stopped_by_them()})"));
+    t.turns = turns_heard(t.turns, turn_entry(t.at, t.outcome, f"({stopped_by_them(t.talk)})"));
     t.screen = "said: Stopped.";
     let_hand_go(d, t.outcome);
     let held = latest_doc(d, "growing");
@@ -8067,7 +8626,7 @@ fn stop_away_in(d: i64, id: i64) -> bool uses Db {
     let_hand_go(d, a.outcome);
     drop_doc(d, id);
     var t = load_thread(json_str(latest_doc(d, "state"), "body", "{}"));
-    let how = if a.active { stopped_by_them() } else { "finished, but they closed it without reading the answer" };
+    let how = if a.active { stopped_by_them(a.talk) } else { "finished, but they closed it without reading the answer" };
     t.turns = turns_heard(t.turns, turn_entry(t.at, a.outcome, f"({how})"));
     if t.active { noted(t, f"other work you were doing for them, \"{clip(a.outcome, 200)}\", was {how}; leave it be"); }
     put_state(d, thread_json(t));
@@ -8276,28 +8835,50 @@ fn keeps_up(a: Ask) -> bool {
 // back to, or a new one. The one they leave is kept whole; what is on screen stays in kin's sight
 // whether they may have moved on at all: not in the middle of something, nor at the start
 fn may_move(t: Thread, said: str) -> bool uses Alloc { return said != "" and not carry_on(said) and not t.active and not t.unasked and t.turns.len > 0; }
-fn keep_up(d: i64, t: Thread, said: str, now: str, moved: f64) -> Thread uses Db, Model, Alloc {
-    if moved < MOVE_BAR { return t; }
+fn keep_up(d: i64, t: Thread, said: str, now: str, moved: f64) -> KeptUp uses Db, Model, Alloc {
+    if moved < MOVE_BAR { return KeptUp { t: t, alone: true, }; }
     put_away(d, t);
     let back = talk_returned_to(d, said, t.began, now);
-    var next = load_thread(if back > 0 { json_str(get_doc(d, back), "body", "{}") } else { "{}" });
-    if back > 0 { drop_doc(d, back); }
+    var next = load_thread(if back.id > 0 { json_str(get_doc(d, back.id), "body", "{}") } else { "{}" });
+    if back.id > 0 { drop_doc(d, back.id); }
     next.screen = t.screen;
-    return next;
+    return KeptUp { t: next, alone: back.id == 0 or back.alone, };
 }
+
+// the conversation they are in now, and whether what they said is understood without what was said in it before
+struct KeptUp { t: Thread, alone: bool }
+
+// a conversation gone back to (its id, or 0), and whether what they said stands on its own there. Unsure is no: kin then
+// answers with that conversation in front of it
+struct GoneBack { id: i64, alone: bool }
+const ALONE_BAR: f64 = 0.6;
+fn stands_alone(said: str) -> f64 uses Model, Alloc
+  example stands_alone("pin the camping list") > 0.6
+  example stands_alone("compare oak and ash for a table top") > 0.6
+  example stands_alone("which of those had the pool?") < 0.5
+  example stands_alone("make the second one vegan") < 0.5
+{
+    return decide(alone_question(), alone_asked(said));
+}
+fn alone_question() -> str { return "Their assistant knows their lists, people, plans and projects, but has heard nothing said before this. Would it know what is wanted? yes: the words name what they are about (a list, a person, a day, a project, themselves) or ask something whole. no: they point back at what was just said (it, that, them, there, the other one, the second), or are only half a question."; }
+fn alone_asked(said: str) -> str uses Alloc { return f"They said: {said}"; }
 
 // the conversation from the last day that what they say goes back to, or 0: the one whose words come nearest, when
 // what they say is plainly part of it
-fn talk_returned_to(d: i64, said: str, leaving: str, now: str) -> i64 uses Db, Model, Alloc {
-    if now.len < 16 { return 0; }
+fn talk_returned_to(d: i64, said: str, leaving: str, now: str) -> GoneBack uses Db, Model, Alloc {
+    let nowhere_back = GoneBack { id: 0, alone: false, };
+    if now.len < 16 { return nowhere_back; }
     for b in nearest_said(d, asked_vec(d, said), said, f"{minus_minutes(now, 24 * 60)} {now}", 6) {
         let began = json_str(b, "talk", "");
         let id = if began == leaving { 0 } else { past_of(d, began) };
         if id == 0 { continue; }
         let p = load_thread(json_str(get_doc(d, id), "body", "{}"));
-        return if new_subject(said, p.gist, f"{last_said(p)}{given_said(d, p.focus)}") <= RETURN_BAR { id } else { 0 };
+        let alone = decide_start(alone_question(), alone_asked(said));   // beside the other, so nobody waits longer for it
+        let new = new_subject(said, p.gist, f"{last_said(p)}{given_said(d, p.focus)}");
+        let stands = decide_take(alone) >= ALONE_BAR;
+        return if new <= RETURN_BAR { GoneBack { id: id, alone: stands, } } else { nowhere_back };
     }
-    return 0;
+    return nowhere_back;
 }
 
 // one hand on their Mac: two pieces of work in one app would each move it from under the other, so the one that
@@ -8580,13 +9161,26 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         let moves = clear and not json_has(input, "form") and json_len(input, "given") == 0;
         // words that may be about kin itself mostly are not: the rest is asked beside that, as for something to do, and asked
         // again only when they are
-        let doubt = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
+        let kin_meant = if typed != "" and not carry_on(typed) and not json_has(input, "form") { asks_start(typed) } else { 0 };
         var ahead = asked_ahead(d, t, typed, moves, clear, opened, not looking);
-        look_ahead(d, t, typed, json_str(input, "now", ""), ahead, doubt > 0 or waits_on(ahead));
+        let back = if moves { back_start(d, t, typed) } else { 0 };
+        look_ahead(d, t, typed, json_str(input, "now", ""), ahead, kin_meant > 0 or waits_on(ahead));
         // most of what they ask is simply the next thing: the answer to that is begun before the quick questions are back, and
         // let go when one of them says it was something else (ADR 0099)
-        let early = if not (doubt > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input, ahead) } else { Early { t: t, out: "", asked: false, } };
-        let heard_as = if doubt > 0 { ask_meant(typed, classify_take(Ask, doubt, Ask.Task)) } else { Ask.Task };
+        let early = if not (kin_meant > 0 and likely_kin(typed)) and may_begin_early(d, t, typed, input) { begun_early(d, t, input, ahead) } else { Early { t: t, out: "", asked: false, } };
+        // what kin did last, wanted back and nothing else: kin puts it back itself, and no model is waited for (ADR 0111)
+        if back > 0 and decide_take(back) >= BACK_BAR {
+            if early.asked { ahead.there = 0; }
+            let_ahead_go(ahead);
+            if kin_meant > 0 { let _a = classify_p_take(Ask, kin_meant, Ask.Task); }
+            let_early_go(d, early);
+            let done = last_done(t.talk);
+            begin(d, t, input, Following { asked: 0, heard: true, how: Follow.NewAsk, place: "", there: 0, });
+            let out = put_all_back(d, t, done);
+            put_state(d, thread_json(t));
+            return out;
+        }
+        let heard_as = if kin_meant > 0 { ask_meant(typed, sure_ask(classify_p_take(Ask, kin_meant, Ask.Task))) } else { Ask.Task };
         let about_it = not keeps_up(heard_as);
         // what the early beginning took is not there to take again
         if early.asked { ahead.there = 0; }
@@ -8623,7 +9217,12 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             ahead = asked_ahead(d, t, typed, keeps_up(ask) and moves, clear, opened, not looking);
             look_ahead(d, t, typed, json_str(input, "now", ""), ahead, waits_on(ahead));
         }
-        if ahead.moved > 0 { t = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved)); }
+        var alone = true;
+        if ahead.moved > 0 {
+            let now_in = keep_up(d, t, typed, json_str(input, "now", ""), decide_take(ahead.moved));
+            t = now_in.t;
+            alone = now_in.alone;
+        }
         let meant = if ahead.way > 0 { way_of(classify_take(Way, ahead.way, Way.Another)) } else { "" };
         // a picture has no other side to go round to: asked for one, kin says so
         let way = if looking and (meant == "around" or meant == "above" or meant == "below") { "here" } else { meant };
@@ -8634,8 +9233,18 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
         // always taken, so no answer is left waiting; what they give with it (a form, a file) is work, not a drawing, and so is
         // what is to be done in an app: "show me Lisbon", with Maps, is the map
         let drawn = ahead.drawing > 0 and decide_take(ahead.drawing) >= DRAW_BAR and json_len(input, "given") == 0;
-        let simply = early.out != "" and plain and not about_it and t.began == before.began and way == "" and not drawn and (not following.heard or moves_on(following.how));
-        if simply { t = early.t; }
+        let look = ahead.lookup > 0 and decide_take(ahead.lookup) >= LOOKUP_BAR;
+        // moved on, the same answer begins a conversation of its own; back in one from earlier, it goes on from there, unless
+        // what they said leans on what was said in it
+        let simply = early.out != "" and plain and not about_it and alone and way == "" and not drawn;
+        if simply {
+            // the answer puts right what they say was wrong, and what kin got wrong is doubted all the same
+            if corrects(following.how) { doubt(d, before.outcome); }
+            let talk = load_thread(thread_json(t));
+            t = early.t;
+            joins(t, talk);
+            t.restyle = restyles(following.how);
+        }
         else {
             let_early_go(d, early);
             begin(d, t, input, following);
@@ -8657,6 +9266,10 @@ fn turn_itself(d: i64, input: str) -> str uses Fs(read, "making"), Fs(write, "ma
             return working("Thinking back", "remember");
         }
         if simply { begun = early.out; }
+        if simply and look {
+            unsure_job(d, t.jobs[0]);
+            begun = f"[{set_field(json_raw(begun, "0"), "unsure", "true")}]";   // nor is what came of it already
+        }
         if t.outcome == "" { return f"[{say_block("What would you like to do?")}]"; }
         if t.ready > 0 {
             remember(d, t.outcome, t.steps, "", t.at, json_str(get_doc(d, t.ready), "body", ""));
@@ -8722,22 +9335,22 @@ fn runs_again(recipe: str) -> bool uses Alloc
     return false;
 }
 
-// whether the screen has been cleared since something was said
-fn was_cleared(turns: i64, input: str) -> bool
-  example was_cleared(1, "{\"blank\": true}")
-  example not was_cleared(0, "{\"blank\": true}")
-  example not was_cleared(2, "{}")
-{
-    return turns > 0 and json_bool(input, "blank", false);
+// only for plain words in a conversation at rest, with nothing open or being kept fresh, that no recipe answers: then
+// beginning changes nothing that has to be put back. Never with a model on this Mac, which would answer the quick questions
+// only after
+fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
+    if not just_asks(typed, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
+    return latest_doc(d, "growing") == "" and with_now(d) == "" and not runs_again(proven_recipe(d, typed));
 }
 
-// only for plain words in a conversation at rest, with nothing open or being kept fresh, that no recipe answers: then
-// beginning changes nothing that has to be put back. With the screen cleared since they last spoke it may well be something
-// new, so that waits to be sure; the first thing they say does not. Never with a model on this Mac, which would answer the quick
-// questions only after
-fn may_begin_early(d: i64, t: Thread, typed: str, input: str) -> bool uses Db(read), Model, Alloc {
-    if not just_asks(typed, input) or was_cleared(t.turns.len, input) or t.active or t.unasked or t.jobs.len > 0 or up_on(d) or model_provider(model_setting("model")) == "ollama" { return false; }
-    return latest_doc(d, "growing") == "" and with_now(d) == "" and not runs_again(proven_recipe(d, typed));
+// what was begun early goes on in the conversation it turned out to belong to
+fn joins(mut t: Thread, talk: Thread) {
+    if t.began == talk.began { return; }
+    t.turns = talk.turns;
+    t.summary = talk.summary;
+    t.began = talk.began;
+    t.gist = talk.gist;
+    t.focus = talk.focus;
 }
 
 fn let_early_go(d: i64, early: Early) uses Db, Model { if early.out != "" { for j in early.t.jobs { let _gone = take_job(d, j); } } }
@@ -8902,6 +9515,12 @@ fn begin(d: i64, mut t: Thread, input: str, following: Following) uses Net, Secr
 
 // one model call: a block for the person ends the work; anything else is done and reported as working
 fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making"), Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
+    // what they were just told of a thing kept, still to be made sure of
+    if json_bool(t.held, "kept", false) {
+        let a = f"{t.held}";
+        t.held = "";
+        return kept_told(d, t, a);
+    }
     // what the step waited on is back: its own model call's reply is the action, and the step goes on from there;
     // the web work of an action that was held is finished, and the action goes on
     if t.jobs.len > 0 {
@@ -8910,8 +9529,12 @@ fn step(d: i64, mut t: Thread) -> str uses Fs(read, "making"), Fs(write, "making
         t.jobs = list(i64);
         t.held = "";
         if held == "" {
+            let unsure = json_bool(job_body(d, jobs[0]), "unsure", false);
             let came = step_action(d, jobs[0]);
-            if came.again == 0 { return act(d, t, gist_apart(came.action)); }
+            // what its provider said is wrong, when asking again would come to the same, is said at once
+            let why = standing_by(model_provider(model_setting("model")), came.why);
+            if came.why != "" and no_use_asking(why) { t.active = false; return f"[{say_block(unanswered_for(why, ""))}]"; }
+            if came.again == 0 { return act(d, t, gist_apart(if unsure { or_looks(came.action, t.outcome, t.at) } else { came.action })); }
             t.jobs = list_of([came.again]);
             return waiting_on("", "think", t.jobs);
         }
@@ -9152,11 +9775,79 @@ fn grown_from(was: str, now: str) -> bool uses Alloc
     return had.len > 1 and same > 1 and same * 3 >= had.len * 2;
 }
 
-// an event put as new that is in the diary already (its name, at its time) is that one changed: a second would stay
-// when they cancel the first. So is a chart or table given again with more in it
-fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
-    if json_str(a, "action", "") != "put" or json_i64(a, "doc", 0) > 0 { return a; }
+// a thing of theirs changed, by its number: it is still the kind of thing it was, a list keeps its name, and an event moved with no word of its name, or
+// renamed with none of its time, has the ones it had
+fn still_itself(a: str, was: str, had: str) -> str uses Alloc
+  example json_str(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"at\\\": \\\"2026-12-30T10:30\\\"}\"}", "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30T11:30\"}"), "body", ""), "title", "") == "Dentist"
+  example json_str(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"title\\\": \\\"Hygienist\\\"}\"}", "event", "{\"title\": \"Dentist\", \"at\": \"2026-12-30T11:30\"}"), "body", ""), "at", "") == "2026-12-30T11:30"
+  example json_i64(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"at\\\": \\\"2026-12-30T18:00\\\"}\"}", "event", "{\"title\": \"Yoga\", \"at\": \"2026-12-30T11:30\", \"every\": \"week\", \"remind\": 30}"), "body", ""), "remind", 0) == 30
+  example not json_has(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"title\\\": \\\"Yoga\\\", \\\"at\\\": \\\"2026-12-30T18:00\\\"}\"}", "event", "{\"title\": \"Yoga\", \"at\": \"2026-12-30T11:30\", \"every\": \"week\"}"), "body", ""), "every")
+  example json_str(json_str(still_itself("{\"action\": \"put\", \"doc\": 4, \"body\": \"{\\\"items\\\": []}\"}", "list", "{\"title\": \"Shop\", \"items\": []}"), "body", ""), "title", "") == "Shop"
+  example json_str(still_itself("{\"action\": \"put\", \"kind\": \"note\", \"doc\": 4, \"body\": \"{\\\"name\\\": \\\"Ruth\\\"}\"}", "person", "{\"name\": \"Ruth\"}"), "kind", "") == "person"
+  example json_str(still_itself("{\"action\": \"put\", \"kind\": \"data\", \"doc\": 4, \"body\": \"{\\\"score\\\": 3}\"}", "app", "{}"), "kind", "") == "data"
+{
     let body = json_str(a, "body", "");
+    if was == "" or not json_object(body) { return a; }
+    let said = json_str(a, "kind", "");
+    let kind = if said != "" and said != was and thing_problem(said, body) != "" and thing_problem(was, body) == "" { set_field(a, "kind", json_quote(was)) } else { a };
+    if not among(was, "event,list") or not among(json_str(kind, "kind", ""), f",{was}") { return kind; }
+    // an event with no name or no day is only what changes of it: all the rest (how it comes round, its reminder) stays
+    let part = was == "event" and (not json_has(body, "title") or not json_has(body, "at"));
+    var whole = body;
+    for f in if part { json_keys(had, "") } else { list_of(["title"]) } { if not json_has(whole, f) and json_has(had, f) { whole = set_field(whole, f, json_raw(had, f)); } }
+    return if whole == body { kind } else { set_field(kind, "body", json_quote(whole)) };
+}
+
+// whether something put with an id and no doc is the thing with that number: the same kind of thing, by the same name. A model may
+// number new things too, and one of those never takes the place of another
+fn is_that_one(was: str, kind: str, body: str) -> bool uses Alloc
+  example is_that_one("{\"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"Garden\\\"}\"}", "list", "{\"title\": \"garden\", \"items\": []}")
+  example not is_that_one("{\"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"Shopping\\\"}\"}", "list", "{\"title\": \"Garden\"}")
+  example not is_that_one("{\"kind\": \"note\", \"body\": \"{\\\"title\\\": \\\"Garden\\\"}\"}", "list", "{\"title\": \"Garden\"}")
+  example not is_that_one("", "list", "{}")
+{
+    let had = json_str(was, "body", "");
+    let name = json_str(had, "title", json_str(had, "name", "")).trim().to_lower();
+    return name != "" and json_str(was, "kind", "") == kind and json_str(body, "title", json_str(body, "name", "")).trim().to_lower() == name;
+}
+
+// the newest list by a name, whatever its case; 0 when there is none
+fn list_called(d: i64, title: str) -> i64 uses Db(read), Alloc {
+    if title.trim() == "" { return 0; }
+    return json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'list' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) ORDER BY id DESC LIMIT 1", list_of([title.trim()])), "0.id", 0);
+}
+
+// whether everything on a list is on it still, as it is given again
+fn all_still_on(was: str, now: str) -> bool uses Alloc
+  example all_still_on("{\"items\": [{\"text\": \"Eggs\"}]}", "{\"items\": [{\"text\": \"eggs\", \"done\": true}, {\"text\": \"jam\"}]}")
+  example not all_still_on("{\"items\": [{\"text\": \"eggs\"}, {\"text\": \"jam\"}]}", "{\"items\": [{\"text\": \"eggs\"}]}")
+  example not all_still_on("{\"items\": []}", "{\"items\": [{\"text\": \"eggs\"}]}")
+{
+    var on = list(str);
+    for i in 0..json_len(now, "items") { on.push(json_str(now, f"items.{i}.text", "").trim().to_lower()); }
+    for i in 0..json_len(was, "items") { if not on.contains(json_str(was, f"items.{i}.text", "").trim().to_lower()) { return false; } }
+    return json_len(was, "items") > 0;
+}
+
+// an event put as new that is in the diary already (its name, at its time) is that one changed: a second would stay
+// when they cancel the first. So is a chart or table given again with more in it, and a list by the name of one they have with
+// all of that one on it
+fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
+    if json_str(a, "action", "") != "put" { return a; }
+    let body = json_str(a, "body", "");
+    // changes to the one list it says the work is about are to that one, its number left out
+    let about = if json_i64(a, "doc", 0) == 0 and json_len(a, "edits") > 0 { list_in_focus(d, a) } else { 0 };
+    if about > 0 { return of_kept(d, set_field(a, "doc", f"{about}")); }
+    if json_i64(a, "doc", 0) > 0 {
+        let was = get_doc(d, json_i64(a, "doc", 0));
+        let itself = still_itself(a, json_str(was, "kind", ""), json_str(was, "body", ""));
+        if json_len(a, "edits") < 1 { return itself; }
+        let whole = list_edited(json_str(was, "body", ""), json_raw(a, "edits"));
+        if whole != "" { return set_field(set_field(a, "body", json_quote(whole)), "edits", "null"); }
+        // edits that fit nothing on a list change nothing: what was written beside them is seldom all of it, and never takes its place
+        return if json_str(was, "kind", "") == "list" or (among(json_str(was, "kind", ""), "note,person,place,event,table,chart") and thing_problem(json_str(was, "kind", ""), json_str(itself, "body", "")) != "") { set_field(a, "body", "null") } else { itself };
+    }
+    if json_i64(a, "id", 0) > 0 and is_that_one(get_doc(d, json_i64(a, "id", 0)), json_str(a, "kind", ""), body) { return set_field(a, "doc", json_raw(a, "id")); }
     if json_str(a, "kind", "") == "person" { return of_known(d, a, body); }
     if json_str(a, "kind", "") == "chart" or json_str(a, "kind", "") == "table" {
         let all = docs_of_kind(d, json_str(a, "kind", ""), 20);
@@ -9166,11 +9857,52 @@ fn of_kept(d: i64, a: str) -> str uses Db(read), Alloc {
         }
         return a;
     }
+    if json_str(a, "kind", "") == "list" {
+        let had = list_called(d, json_str(body, "title", ""));
+        return if had > 0 and all_still_on(json_str(get_doc(d, had), "body", "{}"), body) { set_field(a, "doc", f"{had}") } else { a };
+    }
     if json_str(a, "kind", "") != "event" { return a; }
     if json_str(body, "title", "") == "" { return a; }
     let rows = db_query(d, "SELECT id FROM docs WHERE kind = 'event' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) AND json_extract(body, '$.at') = ? ORDER BY id DESC LIMIT 1", list_of([json_str(body, "title", ""), json_str(body, "at", "")]));
     let id = json_i64(rows, "0.id", 0);
     return if id > 0 { set_field(a, "doc", f"{id}") } else { a };
+}
+
+// the one list of theirs an action says its work is about, by its number; 0 when it names none, or more than one
+fn list_in_focus(d: i64, a: str) -> i64 uses Db(read), Alloc {
+    var found = 0;
+    for i in 0..json_len(a, "focus") {
+        let what = json_str(a, f"focus.{i}.what", "").trim();
+        let id = if what.starts_with("#") { parse_i64(what[1..what.len].split(" ")[0], 0) } else { 0 };
+        if id <= 0 or id == found or json_str(get_doc(d, id), "kind", "") != "list" { continue; }
+        if found > 0 { return 0; }
+        found = id;
+    }
+    return found;
+}
+
+example "an edit that fits nothing never leaves what was written beside it in the list's place" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "list", "{\"title\": \"Shopping\", \"items\": [{\"text\": \"oat milk\"}, {\"text\": \"soya milk\"}, {\"text\": \"eggs\"}]}");
+    for beside in ["{}", "{\"title\": \"Shopping\", \"items\": []}", "{\"items\": [{\"text\": \"milk\", \"done\": true}]}"] {
+        let a = of_kept(d, f"{{\"action\": \"put\", \"kind\": \"list\", \"doc\": {id}, \"edits\": [{{\"old\": \"milk\", \"done\": true}}], \"body\": {json_quote(beside)}, \"text\": \"Ticked.\"}}");
+        check refusal(d, a, "", "", "got the milk", "2026-12-28").starts_with("an edit's old text is not in");
+    }
+    let note = put_doc(d, "note", "{\"title\": \"Paint\", \"text\": \"Harbour Grey\"}");
+    let b = of_kept(d, f"{{\"action\": \"put\", \"kind\": \"note\", \"doc\": {note}, \"edits\": [{{\"old\": \"Grey\", \"new\": \"Blue\"}}], \"body\": \"{{}}\"}}");
+    check json_str(b, "body", "") == "" and refusal(d, b, "", "", "it's blue", "2026-12-28") == "";
+    db_close(d);
+}
+
+example "edits without a number are to the one list the work is about" {
+    let d = store_open(":memory:");
+    let id = put_doc(d, "list", "{\"title\": \"Party\", \"items\": [{\"text\": \"cake\"}]}");
+    let other = put_doc(d, "list", "{\"title\": \"Garden\", \"items\": []}");
+    let a = f"{{\"action\": \"put\", \"edits\": [{{\"new\": \"plates\", \"before\": \"cake\"}}], \"focus\": [{{\"what\": \"#{id} Party\"}}]}}";
+    check json_i64(of_kept(d, a), "doc", 0) == id;
+    check json_str(json_str(of_kept(d, a), "body", ""), "items.0.text", "") == "plates";
+    check json_i64(of_kept(d, a.replace("}]}", f"}}, {{\"what\": \"#{other}\"}}]}}")), "doc", 0) == 0;
+    db_close(d);
 }
 
 example "an event put again is the one kept" {
@@ -9179,6 +9911,9 @@ example "an event put again is the one kept" {
     let again = "{\"action\": \"put\", \"doc\": null, \"kind\": \"event\", \"body\": \"{\\\"title\\\": \\\"dentist\\\", \\\"at\\\": \\\"2026-12-26T11:30\\\", \\\"done\\\": true}\"}";
     check json_i64(of_kept(d, again), "doc", 0) == id;
     check json_i64(of_kept(d, again.replace("11:30", "12:30")), "doc", 0) == 0;
+    let shop = put_doc(d, "list", "{\"title\": \"Shopping\", \"items\": [{\"text\": \"eggs\"}]}");
+    check json_i64(of_kept(d, "{\"action\": \"put\", \"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"shopping\\\", \\\"items\\\": [{\\\"text\\\": \\\"eggs\\\"}, {\\\"text\\\": \\\"jam\\\"}]}\"}"), "doc", 0) == shop;
+    check json_i64(of_kept(d, "{\"action\": \"put\", \"kind\": \"list\", \"body\": \"{\\\"title\\\": \\\"Shopping\\\", \\\"items\\\": [{\\\"text\\\": \\\"jam\\\"}]}\"}"), "doc", 0) == 0;
     let kg = put_doc(d, "chart", "{\"labels\": [\"11 Dec\", \"18 Dec\"], \"series\": [{\"name\": \"Weight\", \"values\": [82.3, 81.6]}]}");
     check json_i64(of_kept(d, "{\"action\": \"put\", \"kind\": \"chart\", \"body\": \"{\\\"labels\\\": [\\\"11 Dec\\\", \\\"18 Dec\\\", \\\"25 Dec\\\"], \\\"series\\\": [{\\\"values\\\": [82.3, 81.6, 81.2]}]}\"}"), "doc", 0) == kg;
     db_close(d);
@@ -9198,10 +9933,14 @@ fn act(d: i64, mut t: Thread, a: str) -> str uses Env, Fs(read, "folders"), Fs(w
     // several things put at once are kept one after another, in the one step
     var all = list(str);
     for one in puts_in(drawn_not_said(a)) {
-        let timed = json_str(one, "action", "") == "put" and json_i64(one, "doc", 0) == 0 and among(json_str(one, "kind", ""), "event,when") and json_valid(json_str(one, "body", ""));
-        all.push(if timed { set_field(one, "body", json_quote(from_now(json_str(one, "body", ""), if t.at.len == 16 { t.at } else { minute_of(now_local()) }))) } else { one });
+        let dated = json_str(one, "action", "") == "put" and among(json_str(one, "kind", ""), "event,when") and json_valid(json_str(one, "body", ""));
+        if not dated { all.push(one); continue; }
+        let now = if t.at.len == 16 { t.at } else { minute_of(now_local()) };
+        let body = year_turned(json_str(one, "body", ""), now[0..10], f"{t.outcome}\n{json_str(one, "text", "")}");
+        all.push(set_field(one, "body", json_quote(if json_i64(one, "doc", 0) == 0 { from_now(body, now) } else { body })));
     }
     for i in 0..all.len - 1 { carry_out(d, t, of_kept(d, fact_not_put(all[i])), false); }
+    t.held = "";   // only the last of them is spoken of
     let b = blank_is_forgotten(of_kept(d, fact_not_put(all[all.len - 1])));
     let shown = with_their_pictures(d, whole_say(if t.pin == "" and asks_what(t.outcome) { shown_not_put(b) } else { b }));
     let lost = pictures_by_place(if json_str(shown, "action", "") == "say" { json_str(shown, "text", "") } else { "" });
@@ -9306,12 +10045,76 @@ fn waits_for(mut t: Thread, app: str) -> str uses Alloc {
     return working(f"Waiting for {app}", "wait");
 }
 
+// a model that writes a list out again can leave things off it that nobody spoke of, and says nothing of it. Each is asked about
+// by itself, and from the list as it was: told what the model did, a small model finds a reason for it (ADR 0112)
+const ASIDE_BAR: f64 = 0.8;
+const ASIDE_MOST: i64 = 12;
+fn aside_question() -> str { return "Are their words about something other than this one thing, so that it is left just as it is? yes: they talk of other things on the list, of something new, or of the order. no: they mean this one too: taking it off, ticking it, swapping it, or a different amount of it, also when they mean everything on the list, all but some others, or a kind of thing it is."; }
+fn aside_asked(had: str, before: str, said: str, one: str) -> str uses Alloc {
+    var on = list(str);
+    for i in 0..json_len(had, "items") { on.push(item_words(had, i)); }
+    return f"A list of theirs, {json_str(had, "title", "")}: {join(on, ", ")}\nTheir assistant had just said: {clip(before, 300)}\nThey say: {said}\n\nThe one thing: {one}";
+}
+
+// how sure it is that what they said leaves this one thing on their list alone
+fn left_aside(had: str, before: str, said: str, one: str) -> f64 uses Model, Alloc
+  example left_aside("{\"title\": \"Camping\", \"items\": [\"tent\", \"stove\", \"torch\"]}", "Camping is started.", "add a kettle and take off the torch", "stove") > ASIDE_BAR
+  example left_aside("{\"title\": \"Garden\", \"items\": [\"fix the fence\", \"rake the leaves\", \"clean the pots\", \"order bulbs\"]}", "Four jobs.", "done the pots", "order bulbs") > ASIDE_BAR
+  example left_aside("{\"title\": \"Shopping\", \"items\": [\"milk\", \"cheddar\", \"yoghurt\", \"soap\"]}", "Four things.", "got all the dairy", "cheddar") < ASIDE_BAR
+  example left_aside("{\"title\": \"Shopping\", \"items\": [\"milk\", \"eggs\", \"bread\"]}", "Three things on it.", "clear it", "bread") < ASIDE_BAR
+{
+    return decide(aside_question(), aside_asked(had, before, said, one));
+}
+
+// a list with these things of its own back on it, each after what it came after. One that was first goes behind what is first
+// now, when that was on the list too: it may be there because they asked for it
+fn with_back(was: str, now: str, back: List[str]) -> str uses Alloc
+  example with_back("{\"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"torch\"}]}", "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"kettle\"}]}", list_of(["stove"])) == "{\"title\": \"Camping\", \"items\": [{\"text\": \"tent\"}, {\"text\": \"stove\", \"done\": true}, {\"text\": \"kettle\"}]}"
+  example with_back("{\"items\": [\"tent\", \"stove\"]}", "{\"items\": [\"kettle\"]}", list_of(["tent", "stove"])) == "{\"items\": [\"tent\", \"stove\", \"kettle\"]}"
+  example with_back("{\"items\": [\"leaves\", \"fence\", \"pots\"]}", "{\"items\": [\"fence\", \"pots\"]}", list_of(["leaves"])) == "{\"items\": [\"fence\", \"leaves\", \"pots\"]}"
+{
+    var words = list(str);
+    var items = list(str);
+    for i in 0..json_len(now, "items") { words.push(item_words(now, i)); items.push(json_raw(now, f"items.{i}")); }
+    for i in 0..json_len(was, "items") {
+        if not among_strs(back, item_words(was, i)) { continue; }
+        // the nearest before it that is on the list still
+        var at = if words.len > 0 and item_at(was, words[0]) > i { 1 } else { 0 };
+        for h in 0..i { for j in 0..words.len { if words[j] == item_words(was, h) { at = j + 1; } } }
+        var then = list(str);
+        var said = list(str);
+        for j in 0..words.len + 1 {
+            if j == at { then.push(json_raw(was, f"items.{i}")); said.push(item_words(was, i)); }
+            if j < words.len { then.push(items[j]); said.push(words[j]); }
+        }
+        items = then;
+        words = said;
+    }
+    return set_field(now, "items", f"[{join(items, ", ")}]");
+}
+
+// a change to a list of theirs, with what they never spoke of still on it. What came and went within this ask is kin's own doing
+fn nothing_lost(d: i64, t: Thread, a: str) -> str uses Db(read), Model, Alloc {
+    let was = get_doc(d, json_i64(a, "doc", 0));
+    let now = json_str(a, "body", "");
+    if t.unasked or json_str(a, "action", "") != "put" or json_str(was, "kind", "") != "list" or not json_has(now, "items") { return a; }
+    let had = json_str(was, "body", "{}");
+    let gone = went_unnamed(had, now, t.outcome);
+    if gone.len == 0 or gone.len > ASIDE_MOST { return a; }
+    let did = came_of(t.talk);
+    var asked = list(i64);
+    for one in gone { asked.push(if did.contains(f"put on {one}") { 0 } else { decide_start(aside_question(), aside_asked(had, said_last(t), t.outcome, one)) }); }
+    var back = list(str);
+    for i in 0..gone.len { if asked[i] > 0 and decide_take(asked[i]) >= ASIDE_BAR { back.push(gone[i]); } }
+    return if back.len == 0 { a } else { set_field(a, "body", json_quote(with_back(had, now, back))) };
+}
+
 // an action, carried out; `yes` only when the person just said yes to this very one (ADR 0021)
 fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(read, "folders"), Fs(write, "folders"), Fs(read, "up"), Fs(write, "up"), Control, Model, Net, Secret, Db, Clock, Rand, Fs(read,"abilities"), Fs(write,"abilities"), Screen, Open, Fs(read, "Downloads"), Fs(write, "Downloads"), Fs(read, "browser"), Fs(write, "browser") {
     let keys = known_keys(d);
     let known = known_for(d, t.outcome);
     let named = if json_str(given, "text", "").contains("#") { set_field(given, "text", json_quote(with_names(d, json_str(given, "text", ""), shown_ids(t, known)))) } else { given };
-    let a = said_gone(d, as_app_says(show_whole(d, if yes { named } else { flock_asked(t, pins_asked(d, t, named)) }, t.talk), t.recent));
+    let a = nothing_lost(d, t, said_gone(d, as_app_says(show_whole(d, if yes { named } else { flock_asked(t, pins_asked(d, t, named)) }, t.talk), t.recent)));
     if a == "" {
         // up let its model go, or moved it, since this ask began: the step waits for it and is taken again
         if up_on(d) {
@@ -9321,7 +10124,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         if not has_mind(d) { t.active = false; return f"[{mind_ask(d, "")}]"; }
         // one that was only busy, or gave nothing, is asked twice more; a key it won't take, or no credit, is said at once
         let why = why_unanswered(d);
-        if t.misses < MAX_MISSES - 1 and not why.refused and why.word != "No credit" { t.misses += 1; return working("Asking my model again", "wait"); }
+        if t.misses < MAX_MISSES - 1 and not no_use_asking(why) { t.misses += 1; return working("Asking my model again", "wait"); }
         t.active = false;
         return f"[{say_block(unanswered_for(why, unanswered_now()))}]";
     }
@@ -9405,7 +10208,7 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let made_up = if unfound != "" and json_len(find_content(d, list_of([unfound]), 1), "") == 0 { unfound } else { "" };
     let rows = if act == "put" and among(json_str(a, "kind", ""), "table,chart") { json_str(a, "body", "").replace("\"", " ") } else { "" };
     let dated = f"{json_str(a, "text", "")}\n{json_str(json_str(a, "body", "{}"), "about", "")}\n{rows}";
-    let beside = wrong_weekday(dated, day_of(t.now, now_local()));
+    let beside = wrong_weekday(dated, day_of(t.now, now_local()), f"{t.outcome}\n{said_before(t)}");
     let off_day = if beside != "" or not is_block(a) or t.misses >= 2 { beside } else { misdated(dated, day_of(t.now, now_local())) };
     // a drawing is what they asked for, with a few words under it: there is nothing it could have left undone or got wrong
     let a_drawing = t.drawing and json_bool(a, "held", false);
@@ -9435,10 +10238,12 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
         else if (json_str(a, "action", "") == "say" or json_str(a, "action", "") == "ask") and speaks_workings(f"{json_str(a, "text", "")} {json_str(a, "title", "")}") { "speak to them in plain words about their things: never a #number, a document, a kind or the actions you take (put, fetch, refused)" }
         else if missing != "" { missing }
         else if act == "show" and t.misses < 2 and as_it_stands(d, a, came_of(t.talk)) != "" and belies_shown(json_str(a, "text", ""), as_it_stands(d, a, came_of(t.talk))) >= 0.7 { f"#{json_i64(a, "doc", 0)} would be shown just as it was, and your words say otherwise: put it as they asked for it now (its kind, and only what they want in body), then it is shown" }
+        else if t.misses < 1 and t.restyle and just_as_it_was(a, t.screen) and as_it_stands(d, a, came_of(t.talk)) != "" { f"#{json_i64(a, "doc", 0)} is in front of them just like that already, and they want it another way: put it as they asked for it now (its doc and kind, and in body only what they want, in the order they want), then it is shown" }
         else if act == "say" and t.misses < 2 and holds_table(json_str(a, "text", "")) and wants_chart(t.outcome) >= 0.6 { "they asked for a chart, and a table is not one: put it (kind chart, its labels and series in body), with a line on it in text" }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and only_figures(t.outcome, json_str(a, "brief", "")) { "that is a plain chart or table, which you draw yourself at once: put it (kind chart or table, its figures in body), with what it shows in text. Use figures you know well, saying they are rough if they are, or look them up first" }
         else if act == "make" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and json_str(a, "text", "").trim() == "" and wants_it_explained(t.outcome) { "they asked to understand something, and a page takes a while to make: give the same make again with text, before the brief: the whole explanation in one or two short paragraphs, which they read meanwhile" }
         else if act == "make" and t.misses < 3 and ids_at(a, "data").len == 0 and needs_data(t.outcome, json_str(a, "brief", "")) { "this page would show real figures or records, and none have been fetched: a page never has them from memory. Search for a public dataset or API that has them, fetch it whole (CSV or JSON, not an article about it), then make the page with its doc id in data" }
+        else if act == "put" and not was_told(t.talk, not_their_figure()) and miskept_in(d, a, t.outcome, f"{said}\n{known}\n{t.read}") != "" { f"{not_their_figure()}: {miskept_in(d, a, t.outcome, f"{said}\n{known}\n{t.read}")}. Put it again with every figure just as they gave it; if yours is truly the one they meant, put it again as you did" }
         else if act == "put" and not was_told(t.talk, its_way()) and unseen_way(d, a) != "" { f"{its_way()}, or what you put is lost on it. {unseen_way(d, a)}" }
         else if act == "put" and put_kind(d, a) == "event" and rings_never(json_str(a, "body", ""), now_local()) { "it begins this very minute, so a reminder before it can never come. Something to time is a timer: pin it, with until when it ends, and no event. If it truly has just begun and they want it kept, put it with no remind" }
         else if act == "put" and t.misses < 2 and json_i64(a, "doc", 0) == 0 and put_kind(d, a) == "event" and json_str(json_str(a, "body", ""), "every", "") != "" and just_once(said, json_str(json_str(a, "body", ""), "title", "")) >= 0.6 { "they said nothing of it coming round again: put it once, with no every" }
@@ -9461,11 +10266,15 @@ fn carry_out(d: i64, mut t: Thread, given: str, yes: bool) -> str uses Env, Fs(r
     let with = if cued { does_with(a) } else { join(list_of([does_with(set_field(a, "cue", "[]")), not_held()]), "\n").trim() };
     let unjudged = wrong != "" or t.unasked or words == "" or a_drawing or (not t.did and only_drawn(a));
     let has = if unjudged { "" } else { kept_now(d, t) };
-    let looked = if unjudged { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, slip: Slip.NoSlip, from_memory: 0.0, } }
-        else { judged(asked, said_last(t), away_lines(d, t.out), did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did) };
+    let claims = if unjudged { Claims { ids: list(i64), asked: list(i64), } } else { claims_start(d, t.outcome, f"{did}\n{with}", words) };
+    let looked = if unjudged { Judged { left: 0.0, told: Told.Fine, only_words: 0.0, slip: Slip.NoSlip, from_memory: 0.0, note: 0.0, } }
+        else { judged(t.outcome, said_last(t), away_lines(d, t.out), did, words, has, told_evidence(asked, has, did, with, words), does_with(a) == "", t.did, does_with(a) == "" and not t.did, json_bool(a, "bare", false)) };
+    let claimed = claims_not_so(d, t.talk, claims);
     let problem = if wrong != "" or t.unasked or words == "" { wrong }
+        else if looked.note >= NOTE_BAR and t.misses < 2 { said_as_note() }
+        else if claimed != "" { claimed }
         // the third time round only a promise is: one that says the rest is coming never ends a job half done
-        else if looked.left >= LEFT_BAR and (only_promised(looked.told) or (t.misses < 2 and not told_last(t.talk, part_left()) and not going_round(t.talk, did))) { f"{part_left()}. What was done: {done_short(did)}. Do the rest now, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly" }
+        else if looked.left >= LEFT_BAR and (only_promised(looked.told) or (t.misses < 2 and not told_last(before_this(t.talk), part_left()) and not going_round(t.talk, did))) { f"{part_left()}. What was done: {done_short(did)}. Do the rest now, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly" }
         else if looked.only_words >= ONLY_WORDS_BAR and t.misses < 2 { "they asked you to make it, and you only put it in words: nothing was made. Make it now (action make, its title, and what you described as its brief; for a picture or a diagram, what goes where in it, with those words as text for them to read meanwhile)" }
         else if untrue(looked.told, did, t.did or new_look(a), t.misses) != "" { untrue(looked.told, did, t.did or new_look(a), t.misses) }
         else if t.misses < 1 and looked.from_memory >= FROM_MEMORY_BAR { "that changes as time passes and you looked nothing up, so what you remember may be out of date: search for it now, then answer from what you find, and say where it is from" }
@@ -9951,6 +10760,70 @@ example "a tick by hand is kept, can be taken off, and is only ever on a list" {
     check list_read_off(d, "Still to get:\n- eggs\n- milk") == id and list_read_off(d, "- eggs\n- flour") == 0;
 }
 
+// ---- a list kin says it changed (ADR 0113) ----
+
+// how sure it is that a reply tells of a change to one list of theirs. Asked only of a list it names that nothing touched, so a
+// yes is a claim that is not so: the check on all of its words at once is unsure of a small thing among true ones
+const CLAIM_BAR: f64 = 0.8;
+fn claim_question() -> str { return "By this reply, is something on this list different now, or the list new, because of what kin just did? Only this list counts, by its name, and not another the reply also speaks of. yes: something was put on it, taken or moved off it, ticked or sorted on it. no: it is only mentioned: what is on it, what could be done to it, that it is as it was, or what was done to it another day."; }
+fn claim_asked(said: str, words: str, title: str) -> str uses Alloc { return f"They said: {said}\nkin replied: {clip(words, 600)}\n\nThe one list to judge: {title}"; }
+fn says_it_changed(said: str, words: str, title: str) -> f64 uses Model, Alloc
+  example says_it_changed("move the bulbs to my shopping list", "Bulbs are on your shopping list now, and off the garden one.", "Garden") > CLAIM_BAR
+  example says_it_changed("plan a lasagne for Saturday and put what I need on my shopping list", "Lasagne is in for Saturday. Added ricotta, spinach and passata to your shopping list.", "Shopping") > CLAIM_BAR
+  example says_it_changed("make it for eight", "It's for eight now. I've left the shopping list as it is.", "Shopping") < CLAIM_BAR
+  example says_it_changed("delete the packing list", "Packing is gone. Camping is still there.", "Camping") < CLAIM_BAR
+{
+    return decide(claim_question(), claim_asked(said, words, title));
+}
+
+// whether what was done speaks of a thing by its number
+fn names_id(did: str, id: i64) -> bool uses Alloc
+  example names_id("changed #28: put on tea", 28)
+  example names_id("holds on to it: [{\"what\": \"#28\"}]", 28)
+  example names_id("removed #28", 28)
+  example not names_id("changed #289: put on tea", 28)
+{
+    for after in [":", " ", "\"", ")", ",", "]", "\n"] { if f"{did}\n".contains(f"#{id}{after}") { return true; } }
+    return false;
+}
+
+// the lists of theirs a reply names that nothing in this ask touched, each with its question
+struct Claims { ids: List[i64], asked: List[i64] }
+
+fn claims_start(d: i64, said: str, did: str, words: str) -> Claims uses Db(read), Model, Alloc {
+    var ids = list(i64);
+    var asked = list(i64);
+    let rows = docs_of_kind(d, "list", LISTS_NEAR);
+    var touched = list(str);
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        if names_id(did, id) { touched.push(list_title(d, id)); }
+    }
+    for i in 0..json_len(rows, "") {
+        let id = json_i64(rows, f"{i}.id", 0);
+        let title = list_title(d, id);
+        // two by one name: the other may be the one it means
+        if title.len < 3 or touched.contains(title) or not words.to_lower().contains(title) { continue; }
+        ids.push(id);
+        asked.push(decide_start(claim_question(), claim_asked(said, words, json_str(json_str(get_doc(d, id), "body", "{}"), "title", ""))));
+    }
+    return Claims { ids: ids, asked: asked, };
+}
+
+fn list_title(d: i64, id: i64) -> str uses Db(read), Alloc { return json_str(json_str(get_doc(d, id), "body", "{}"), "title", "").trim().to_lower(); }
+
+fn untouched() -> str { return "nothing on it did"; }
+
+// what a reply says was changed and was not, for the model to put right; "" when there is none, or it was told that already
+fn claims_not_so(d: i64, talk: List[str], c: Claims) -> str uses Db(read), Model, Alloc {
+    var not_so = list(str);
+    for i in 0..c.ids.len {
+        if decide_take(c.asked[i]) < CLAIM_BAR or was_told(talk, untouched()) { continue; }
+        not_so.push(f"you say something changed on {thing_label(get_doc(d, c.ids[i]))} (#{c.ids[i]}), and {untouched()}. If they want that done, do it now: put it with doc {c.ids[i]}, with that change. Then say what was done; what is not wanted there, leave out of what you say");
+    }
+    return join(not_so, "; ");
+}
+
 // the list newly made in this ask, by what came of its steps, or 0
 fn made_list(came: str) -> i64 uses Alloc
   example made_list("keeps: list {}\nstored #9 list") == 9
@@ -10078,43 +10951,63 @@ fn worked(d: i64, mut t: Thread, a: str, w: Done) -> str uses Db, Model, Clock {
         t.screen = block_line(b);
         return f"[{b}]";
     }
-    // a put that says what to tell them once it is kept is the whole answer: said at once, with no second model call
-    // unless a part of what they asked is left, or the words are not so: then it stays kept and kin goes on
+    // a put that says what to tell them once it is kept is the whole answer: said at once, with no second model call,
+    // and there to read while it is held against what was done, as any answer is while it is written (ADR 0107)
     let words_with = json_str(a, "text", "").trim();
     if ((k == "put" and t.unshown == "") or (k == "mac" and handle_whole(a, w.line))) and w.ok and words_with != "" and not t.unasked {
         let left_wrong = not_put_right(d, t);
         if left_wrong != "" { noted(t, left_wrong); return working(doing(a), k); }
-        let kept_so_far = came_of(t.talk);
-        let asked = asked_after(t.outcome, said_last(t));
-        // a list in front of them stays there with the change on it; for one that is not, whether they want to see it is asked
-        let in_front = changed > 0 and shown_list(t.screen) == changed;
-        let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
-        let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
-        let has = kept_now(d, t);
-        let looked = judged(asked, said_last(t), away_lines(d, t.out), kept_so_far, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false);
-        let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
-        if looked.left >= LEFT_BAR and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
-            noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");
-            return working(doing(a), k);
-        }
-        let not_so = untrue(looked.told, kept_so_far, new_look(a), t.misses);
-        if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
-        t.restyle = false;
-        let app = pointed_app(d, t, words_with);
-        if app > 0 { return show_app(d, t, app, words_with); }
-        // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
-        // (one changed too, when the words lead into it: "ready for snow:")
-        let made = if put_kind != "list" { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else if in_front or to_see or words_with.ends_with(":") { changed } else { 0 };
-        answered(d, t, 0, words_with);
-        let b = if made > 0 { list_block(d, made, words_with, t.at) } else { with_rhythm(say_block(words_with), a) };
-        t.screen = block_line(b);
-        t.active = false;
-        return f"[{b}]";
+        t.held = set_field(a, "kept", "true");
+        return f"[{{\"type\": \"working\", \"text\": \"\", \"doing\": \"think\", \"kept\": {json_quote(words_with)}}}]";
     }
     // what was read (search results, pages) is what later fetch addresses must come from
     if w.full != "" { t.read = tail_of(f"{t.read}\n{w.full}", READ_MAX); }
     if not w.ok { t.failed = true; t.misses += 1; }
     return working(doing(a), json_str(a, "action", ""));
+}
+
+// what was said of a thing just kept, held against what was done. A part of what they asked left, or words that are not so:
+// then it stays kept, the words are taken back, and kin goes on
+fn kept_told(d: i64, mut t: Thread, a: str) -> str uses Db, Model, Clock {
+    let k = json_str(a, "action", "");
+    let put_kind = json_str(a, "kind", "");
+    let changed = json_i64(a, "doc", 0);
+    let words_with = json_str(a, "text", "").trim();
+    let kept_so_far = came_of(t.talk);
+    let asked = asked_after(t.outcome, said_last(t));
+    // a list in front of them stays there with the change on it; for one that is not, whether they want to see it is asked
+    let in_front = changed > 0 and shown_list(t.screen) == changed;
+    let changed_list = if put_kind == "list" and changed > 0 and not in_front { changed } else { 0 };
+    let seeing = if changed_list > 0 { decide_start(seeing_question(), seeing_asked(t.outcome, words_with)) } else { 0 };
+    // seeing it may be the part they asked for, so what is judged knows it is shown (ADR 0109): a list just made, one in
+    // front of them, or one the words lead into. When only the question above can say, both are asked, and one is heard
+    let shown = put_kind == "list" and (changed == 0 or in_front or words_with.ends_with(":"));
+    let did = if shown { f"{kept_so_far}\n{showed_list()}" } else { kept_so_far };
+    let if_shown = if seeing > 0 and not shown and not all_named(t.outcome, kept_so_far) { decide_start(left_question(), left_asked(asked, done_short(f"{kept_so_far}\n{showed_list()}"), words_with)) } else { 0 };
+    let has = kept_now(d, t);
+    let claims = claims_start(d, t.outcome, kept_so_far, words_with);
+    let looked = judged(t.outcome, said_last(t), away_lines(d, t.out), did, words_with, has, told_evidence(asked, has, kept_so_far, keeps_time(a), words_with), false, true, false, false);
+    let to_see = seeing > 0 and decide_take(seeing) >= SEEN_BAR;
+    let left_then = if if_shown > 0 { decide_take(if_shown) } else { looked.left };
+    let claimed = claims_not_so(d, t.talk, claims);
+    if claimed != "" { noted(t, f"that is done, but {claimed}"); return working(doing(a), k); }
+    if looked.left >= LEFT_BAR and (not to_see or left_then >= LEFT_BAR) and (only_promised(looked.told) or not going_round(t.talk, kept_so_far)) {
+        noted(t, f"that is done, but {part_left()}: do the next part now, never this one again, and speak once all of it is done; if none is left, tell them in a line what was done, and if a part cannot be done, say so plainly");
+        return working(doing(a), k);
+    }
+    let not_so = untrue(looked.told, kept_so_far, new_look(a), t.misses);
+    if not_so != "" { noted(t, not_so); t.misses += 1; return working("Trying another way", "retry"); }
+    t.restyle = false;
+    let app = pointed_app(d, t, words_with);
+    if app > 0 { return show_app(d, t, app, words_with); }
+    // a list just made is what they asked for: it comes with the words, never "here it is" over an empty screen
+    // (one changed too, when the words lead into it: "ready for snow:")
+    let made = if not (shown or to_see) { 0 } else if changed == 0 { json_i64(latest_doc(d, "list"), "id", 0) } else { changed };
+    answered(d, t, 0, words_with);
+    let b = if made > 0 { list_block(d, made, words_with, t.at) } else { with_rhythm(say_block(words_with), a) };
+    t.screen = block_line(b);
+    t.active = false;
+    return f"[{b}]";
 }
 
 // a kept thing linked as its put says: only the person's own things have links, and links that all go nowhere leave the
@@ -10234,8 +11127,8 @@ fn refusal(d: i64, a: str, known: str, read: str, said: str, today: str) -> str 
     // a second list by the same name is a copy of the first: the one they have is changed
     if k == "put" and changes == 0 and json_str(a, "kind", "") == "list" {
         let title = json_str(json_str(a, "body", ""), "title", "").trim();
-        let had = json_i64(db_query(d, "SELECT id FROM docs WHERE kind = 'list' AND json_valid(body) AND lower(json_extract(body, '$.title')) = lower(?) ORDER BY id DESC LIMIT 1", list_of([title])), "0.id", 0);
-        if title != "" and had > 0 { return f"they have a list called {title} already, document #{had}: {clip(json_str(get_doc(d, had), "body", ""), 600)}. Put it with doc {had} to change it, everything else on it kept; only when they want another beside it, give the new one its own title"; }
+        let had = list_called(d, title);
+        if had > 0 { return f"they have a list called {title} already, document #{had}: {clip(json_str(get_doc(d, had), "body", ""), 600)}. Put it with doc {had} to change it, everything else on it kept; only when they want another beside it, give the new one its own title"; }
     }
     if k == "put" and internal_kind(json_str(a, "kind", "")) and not among(json_str(a, "kind", ""), "quiet,run") {
         return f"{json_str(a, "kind", "")} is not a kind of thing to keep";
@@ -10583,6 +11476,15 @@ fn front_line(d: i64, id: i64) -> str uses Db(read), Alloc {
     return app_in_front(f"#{id} {json_str(json_str(doc, "body", "{}"), "title", "an app")}{if kept.len < 3 { "" } else { f". What they have put in it: {clip(kept, FRONT_KEPT)}" }}");
 }
 const FRONT_KEPT: i64 = 1500;
+
+fn not_their_figure() -> str { return "a figure is not the one they gave"; }
+
+// what a table, chart, list, note or person about to be kept gets wrong of the figures they gave (ADR 0115). One whose
+// sums were worked out holds figures of its own, and a time or a day is looked at elsewhere
+fn miskept_in(d: i64, a: str, asked: str, known: str) -> str uses Db(read), Alloc {
+    if json_bool(a, "summed", false) or not among(put_kind(d, a), "table,chart,list,note,person") { return ""; }
+    return miskept(asked, f"{json_str(a, "body", "")} {json_raw(a, "edits")}", f"{known}\n{json_str(get_doc(d, json_i64(a, "doc", 0)), "body", "")}");
+}
 
 fn its_way() -> str { return "see first how this app keeps things, and put it again just that way with the change made"; }
 

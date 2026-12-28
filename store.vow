@@ -360,6 +360,11 @@ pub fn record(db: i64, what: str, doc: i64) -> bool uses Db(write) {
     return db_exec(db, "INSERT INTO record(at, what, doc) VALUES (COALESCE((SELECT json_extract(body, '$.now') FROM docs WHERE kind = 'clock' AND at > datetime('now', '-10 minutes') ORDER BY id DESC LIMIT 1), strftime('%Y-%m-%dT%H:%M', 'now', 'localtime')), ?, ?)", list_of([what, f"{doc}"]));
 }
 
+// the newest line about one document, "" when there is none
+pub fn recorded_last(db: i64, doc: i64) -> str uses Db(read) {
+    return json_str(db_query(db, "SELECT what FROM record WHERE doc = ? ORDER BY id DESC LIMIT 1", list_of([f"{doc}"])), "0.what", "");
+}
+
 // the page's clock at the start of a turn ("YYYY-MM-DDTHH:MM", the person's time), for the record
 pub fn set_clock(db: i64, now: str) -> bool uses Db(write), Alloc {
     db_exec(db, "DELETE FROM docs WHERE kind = 'clock'", list(str));
@@ -603,6 +608,7 @@ example "the record" {
     let db = store_open(":memory:");
     check record(db, "Kept the list “Films”", 7);
     check record(db, "Told you: Dentist", 8);
+    check recorded_last(db, 7) == "Kept the list “Films”" and recorded_last(db, 9) == "";
     let rows = record_folded(db, "2000-01-01", 10);
     check json_len(rows, "") == 2;
     check json_str(rows, "0.what", "") == "Told you: Dentist";

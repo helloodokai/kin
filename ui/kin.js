@@ -164,6 +164,8 @@ async function go(input, pictures = [], before = []) {
         if (id) { away(id, last, input.text); offshoots.get(id).follows = true; blocks = [{ type: "say", text: last.words }]; break; }
       }
       Doing.step(last);
+      // it is kept, and what kin says of it is there to read while kin makes sure of the words
+      if (last.kept && !before.length && !Space.on() && !Look.on()) speakLive(last.kept);
       if (last.easel) Easel.show(last.easel).then(() => { if (!over() && Easel.on() === last.easel.doc && working()) Easel.working(); });
       if (withApp && last.level !== undefined) { kin.pointAcross(null); kin.ripple(innerHeight * last.level / 100); }
       // a service's own sign-in page opens in their browser; kin waits for its answer, then carries on
@@ -171,7 +173,9 @@ async function go(input, pictures = [], before = []) {
       // work in the background (kin's own thinking, a page, a search): kin waits to hear it is done, and an answer
       // forms as it is said; past half a minute the work goes off as an offshoot, still waiting
       if (last.jobs && last.jobs.length) {
-        const back = await hear(last.jobs, (m) => { if (over()) return; Doing.heard(m); if (m.saying && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); }, () => over() || ((!liveEl || unsure()) && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
+        const heard = (m) => { if (over()) return; Doing.heard(m); if (m.saying && !last.unsure && !before.length && !Space.on() && !Look.on()) speakLive(m.saying, m.layout); };
+        for (const j of last.jobs) if (news.has(j)) heard(news.get(j));   // what came while the turn was still with kin
+        const back = await hear(last.jobs, heard, () => over() || ((!liveEl || unsure()) && (giveWay() || performance.now() - began > AWAY_AFTER)), limitOf(last));
         if (over()) break;
         if (!back) {
           const id = Number(await vow.send_away());

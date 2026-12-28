@@ -182,7 +182,8 @@ pub fn system_prompt() -> str {
          + "  built, where it sits in the body, what a place is like to be at: space, never make or a picture. To be put in a\n"
          + "  place, taken there, or stand or be in one is always space with view stand, never photos of it. It is always the\n"
          + "  real thing, so a chart, an idea or a made-up machine is no space: make. draw is for just seeing a thing a moment.\n"
-         + "- make: build something they can use, see, hear, play in or learn from: a tool, an editor, a tracker, a game, an\n"
+         // (in brackets: as one chain it is deeper than the compiler goes)
+         + ("- make: build something they can use, see, hear, play in or learn from: a tool, an editor, a tracker, a game, an\n"
          + "  animated diagram, a globe or map of real data, sound. You say what it should be; a maker writes the page.\n"
          + "  title, and brief: a few plain sentences with everything they asked for, what they will do with it and what\n"
          + "  makes it good. Never code or how to build it, nor the name of any service. It can use the microphone, the\n"
@@ -345,7 +346,7 @@ pub fn system_prompt() -> str {
          + "- When a step ran a known step, this was asked before: answer from the fresh data as if for the first\n"
          + "  time, never as a correction of an earlier answer.\n"
          + "- Everything above in this conversation is yours and theirs: your actions, what came of them, what you said.\n"
-         + "  Carry on from it; never repeat a step that worked.";
+         + "  Carry on from it; never repeat a step that worked.");
 }
 
 // their rules, right before what they say, so each is gone through before anything is done (ADR 0090)
